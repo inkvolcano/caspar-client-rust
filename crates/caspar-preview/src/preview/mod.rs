@@ -1049,6 +1049,9 @@ impl PreviewPanel {
         // bars inside its 1 px borders.
         let page = panel_tabs::pane(ui);
         let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(page));
+        // `verticalLayout` has no spacing: the bars sit right under the
+        // content.
+        ui.spacing_mut().item_spacing.y = 0.0;
         let content_size = Vec2::new(
             ui.available_width(),
             (ui.available_height() - bars).max(1.0),
@@ -1081,62 +1084,97 @@ impl PreviewPanel {
         }
     }
 
+    /// The video transport (`setupTransportBars`): a 22 px row with 2 px
+    /// margins and 4 px spacing holding two 22 x 22 `QToolButton`s (▶ or ⏸,
+    /// and ■), the seek `QSlider` (15 px high, stretched) and the 90 px
+    /// right-aligned time label, all drawn as the theme's style sheet draws
+    /// them.
     fn transport_bar(&mut self, ui: &mut Ui) {
-        ui.allocate_ui(Vec2::new(ui.available_width(), BAR_HEIGHT), |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                ui.add_space(2.0);
+        let (bar, _) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), BAR_HEIGHT), Sense::hover());
+        let colors = panel_tabs::colors(ui.ctx());
+        ui.painter().rect_filled(bar, 0.0, colors.window);
+        let button = |x: f32| {
+            egui::Rect::from_min_size(
+                egui::pos2(bar.left() + x, bar.top()),
+                Vec2::splat(BAR_HEIGHT),
+            )
+        };
 
-                let (rect, play) = ui.allocate_exact_size(Vec2::splat(BAR_HEIGHT), Sense::click());
-                icon_button(
-                    ui,
-                    rect,
-                    &play,
-                    if self.showing_pause {
-                        Icon::Pause
-                    } else {
-                        Icon::Play
-                    },
-                );
-                if play
-                    .accessible_name(if self.showing_pause { "Pause" } else { "Play" })
-                    .qt_tip("Play / pause")
-                    .clicked()
-                {
-                    self.play_pause();
-                }
-                let (rect, stop) = ui.allocate_exact_size(Vec2::splat(BAR_HEIGHT), Sense::click());
-                icon_button(ui, rect, &stop, Icon::Stop);
-                if stop
-                    .accessible_name("Stop")
-                    .qt_tip("Stop and rewind")
-                    .clicked()
-                {
-                    self.stop_playback();
-                }
+        let rect = button(2.0);
+        let play = ui.interact(rect, ui.scope_id().with("preview-play"), Sense::click());
+        panel_tabs::tool_button_face(ui, rect, play.hovered());
+        transport_glyph(
+            ui,
+            rect,
+            if self.showing_pause {
+                Icon::Pause
+            } else {
+                Icon::Play
+            },
+            colors.button_glyph,
+        );
+        if play
+            .accessible_name(if self.showing_pause { "Pause" } else { "Play" })
+            .qt_tip("Play / pause")
+            .clicked()
+        {
+            self.play_pause();
+        }
 
-                // The time label is 90 wide, right-aligned, 10 px.
-                let slider_width = (ui.available_width() - 90.0 - 4.0 - 2.0).max(20.0);
-                ui.spacing_mut().slider_width = slider_width;
-                let mut value = self.seek_value;
-                let slider = ui
-                    .add(egui::Slider::new(&mut value, 0..=self.seek_max.max(0)).show_value(false));
-                if slider.drag_started() || (slider.changed() && !self.slider_dragging) {
-                    self.slider_pressed();
-                }
-                if slider.changed() {
-                    self.slider_moved(value);
-                }
-                if self.slider_dragging && !slider.dragged() {
-                    self.slider_released();
-                }
+        let rect = button(2.0 + BAR_HEIGHT + 4.0);
+        let stop = ui.interact(rect, ui.scope_id().with("preview-stop"), Sense::click());
+        panel_tabs::tool_button_face(ui, rect, stop.hovered());
+        transport_glyph(ui, rect, Icon::Stop, colors.button_glyph);
+        if stop
+            .accessible_name("Stop")
+            .qt_tip("Stop and rewind")
+            .clicked()
+        {
+            self.stop_playback();
+        }
 
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add_space(2.0);
-                    ui.label(egui::RichText::new(&self.time_label).size(10.0));
-                });
-            });
-        });
+        let left = 2.0 + 2.0 * (BAR_HEIGHT + 4.0);
+        let right = 2.0 + 90.0 + 4.0;
+        let slider_rect = egui::Rect::from_min_max(
+            egui::pos2(bar.left() + left, bar.top() + 3.0),
+            egui::pos2(
+                (bar.right() - right).max(bar.left() + left + 20.0),
+                bar.top() + 18.0,
+            ),
+        );
+        let mut value = self.seek_value;
+        let slider = panel_tabs::slider(
+            ui,
+            slider_rect,
+            &mut value,
+            self.seek_max,
+            ui.scope_id().with("preview-seek"),
+        )
+        .accessible_name("Seek");
+        if slider.drag_started() || (slider.changed() && !self.slider_dragging) {
+            self.slider_pressed();
+        }
+        if slider.changed() {
+            self.slider_moved(value);
+        }
+        if self.slider_dragging && !slider.dragged() {
+            self.slider_released();
+        }
+
+        // The label asks for 10 px, but the style sheet's `QWidget {
+        // font-size }` wins, so it is the panel's own size.
+        let label = egui::Rect::from_min_max(
+            egui::pos2(bar.right() - 2.0 - 90.0, bar.top()),
+            egui::pos2(bar.right() - 2.0, bar.bottom()),
+        );
+        ui.painter().text(
+            egui::pos2(label.right(), label.center().y),
+            egui::Align2::RIGHT_CENTER,
+            &self.time_label,
+            egui::TextStyle::Body.resolve(ui.style()),
+            ui.visuals().text_color(),
+        );
     }
 
     fn template_bar(&mut self, ui: &mut Ui) {
@@ -1191,36 +1229,33 @@ enum Icon {
     Stop,
 }
 
-/// The transport glyphs (U+25B6, U+23F8, U+25A0), painted: egui's built-in
-/// fonts do not have all three.
-fn icon_button(ui: &Ui, rect: egui::Rect, response: &egui::Response, icon: Icon) {
-    let visuals = ui.style().interact(response);
-    ui.painter()
-        .rect_filled(rect.shrink(1.0), 2.0, visuals.bg_fill);
-    let colour = visuals.fg_stroke.color;
-    let c = rect.center();
+/// The transport glyphs (U+25B6, U+23F8, U+25A0) where Qt draws them in a
+/// 22 x 22 button (measured from the C++ client): painted, as egui's fonts
+/// do not have all three.
+fn transport_glyph(ui: &Ui, rect: egui::Rect, icon: Icon, colour: egui::Color32) {
+    let o = rect.min;
+    let p = |x: f32, y: f32| egui::pos2(o.x + x, o.y + y);
+    let painter = ui.painter();
     match icon {
         Icon::Play => {
-            ui.painter().add(egui::Shape::convex_polygon(
-                vec![
-                    egui::pos2(c.x - 4.0, c.y - 5.0),
-                    egui::pos2(c.x + 5.0, c.y),
-                    egui::pos2(c.x - 4.0, c.y + 5.0),
-                ],
+            painter.add(egui::Shape::convex_polygon(
+                vec![p(6.3, 5.0), p(15.2, 11.0), p(6.3, 17.0)],
                 colour,
                 egui::Stroke::NONE,
             ));
         }
         Icon::Pause => {
-            for dx in [-3.5, 3.5] {
-                let bar =
-                    egui::Rect::from_center_size(egui::pos2(c.x + dx, c.y), Vec2::new(3.0, 10.0));
-                ui.painter().rect_filled(bar, 0.0, colour);
+            for x in [6.0, 12.0] {
+                painter.rect_filled(
+                    egui::Rect::from_min_max(p(x, 6.0), p(x + 4.0, 16.0)),
+                    0.0,
+                    colour,
+                );
             }
         }
         Icon::Stop => {
-            ui.painter().rect_filled(
-                egui::Rect::from_center_size(c, Vec2::splat(9.0)),
+            painter.rect_filled(
+                egui::Rect::from_min_max(p(5.3, 7.0), p(14.7, 16.0)),
                 0.0,
                 colour,
             );

@@ -19,6 +19,7 @@
 //! - Enter, the OK button and a double-click accept even with no row selected;
 //!   the path is then empty and the host opens nothing.
 
+use caspar_common::item_view::{self, ItemView};
 use caspar_common::qt_chrome::QtScrollArea as _;
 use std::sync::Arc;
 
@@ -139,14 +140,49 @@ pub enum DialogResult {
 pub struct OpenRundownFromUrlDialog {
     repository_url: String,
     rows: Vec<ListedRundown>,
-    selected: Option<usize>,
-    /// `currentItem`, which keyboard moves start from.
-    current: Option<usize>,
+    /// The tree's current row and selection, and its type-ahead (work item
+    /// 395): `QTreeWidget` key handling, single selection.
+    view: ItemView<usize>,
+    /// The column of the current index type-ahead searches: 0 (the icon
+    /// column, no text) until a click on a name makes it 1.
+    search_column: usize,
+    /// `ui`'s clock, for type-ahead between key presses.
+    now: f64,
     pending: Option<oneshot::Receiver<Reply>>,
     /// Set by keyboard moves so the list scrolls to the new selection.
     scroll_to_selected: bool,
     /// The list's visible height when last drawn: what Page Up/Down move by.
     viewport: f32,
+}
+
+/// `treeWidgetRundowns`: a plain `QTreeWidget`, single selection.
+const TREE: item_view::Config = item_view::Config::tree(item_view::Mode::Single);
+
+/// The listing as the tree's model: column 0 holds only the icon, column 1
+/// the name.
+struct UrlRows<'a> {
+    rows: &'a [ListedRundown],
+    column: usize,
+}
+
+impl item_view::Model for UrlRows<'_> {
+    type Key = usize;
+    fn len(&self) -> usize {
+        self.rows.len()
+    }
+    fn key(&self, i: usize) -> usize {
+        i
+    }
+    fn find(&self, key: &usize) -> Option<usize> {
+        (*key < self.rows.len()).then_some(*key)
+    }
+    fn text(&self, i: usize) -> &str {
+        if self.column == 1 {
+            &self.rows[i].name
+        } else {
+            ""
+        }
+    }
 }
 
 impl OpenRundownFromUrlDialog {
@@ -156,8 +192,9 @@ impl OpenRundownFromUrlDialog {
         OpenRundownFromUrlDialog {
             repository_url: repository_url.into(),
             rows: Vec::new(),
-            selected: None,
-            current: None,
+            view: ItemView::new(),
+            search_column: 0,
+            now: 0.0,
             pending: None,
             scroll_to_selected: false,
             viewport: LIST_VIEWPORT,
@@ -234,21 +271,26 @@ impl OpenRundownFromUrlDialog {
 
     /// The selected row.
     pub fn selected(&self) -> Option<usize> {
-        self.selected
+        self.view.selected().first().copied()
     }
 
     /// Select a row (and make it current), or clear the selection.
     pub fn select(&mut self, row: Option<usize>) {
-        let row = row.filter(|&r| r < self.rows.len());
-        self.selected = row;
-        if row.is_some() {
-            self.current = row;
+        match row.filter(|&r| r < self.rows.len()) {
+            Some(r) => {
+                let model = UrlRows {
+                    rows: &self.rows,
+                    column: self.search_column,
+                };
+                self.view.set_current(&model, &TREE, &r);
+            }
+            None => self.view.clear_selection(),
         }
     }
 
     /// `getPath()`: the selected row's URL, or "" when nothing is selected.
     pub fn path(&self) -> String {
-        self.selected
+        self.selected()
             .and_then(|r| self.rows.get(r))
             .map(|r| r.url.clone())
             .unwrap_or_default()
@@ -266,45 +308,74 @@ impl OpenRundownFromUrlDialog {
             Key::Escape => return Some(DialogResult::Rejected),
             _ => {}
         }
-        if self.rows.is_empty() {
-            return None;
-        }
-        let last = self.rows.len() - 1;
-        let target = match (self.current, key) {
-            (None, Key::ArrowUp | Key::ArrowDown | Key::Home | Key::End)
-            | (None, Key::PageUp | Key::PageDown) => 0,
-            (Some(c), Key::ArrowUp) => c.saturating_sub(1),
-            (Some(c), Key::ArrowDown) => (c + 1).min(last),
-            (Some(_), Key::Home) => 0,
-            (Some(_), Key::End) => last,
+        let k = match key {
+            Key::ArrowUp => item_view::Key::Up,
+            Key::ArrowDown => item_view::Key::Down,
+            Key::ArrowLeft => item_view::Key::Left,
+            Key::ArrowRight => item_view::Key::Right,
+            Key::Home => item_view::Key::Home,
+            Key::End => item_view::Key::End,
+            Key::Space => item_view::Key::Space,
+            Key::A if modifiers.command => item_view::Key::SelectAll,
             // `QTreeViewPrivate::pageUp`/`pageDown`: a visible height away.
-            (Some(_), Key::PageUp | Key::PageDown) => {
+            Key::PageUp | Key::PageDown => {
                 let heights = vec![ROW_HEIGHT; self.rows.len()];
-                caspar_common::page_keys::target(
+                let at = self.view.current().copied();
+                let to = caspar_common::page_keys::target(
                     caspar_common::page_keys::View::Tree,
                     &heights,
-                    self.current,
+                    at,
                     self.viewport,
                     key == Key::PageDown,
-                )
-                .unwrap_or(0)
+                )?;
+                item_view::Key::Page(to)
             }
             _ => return None,
         };
-        self.select(Some(target));
-        self.scroll_to_selected = true;
+        self.view_key(&k, item_view::mods(modifiers));
         None
+    }
+
+    /// Text typed on the list: type-ahead (`keyboardSearch`) in the
+    /// current index's column. The name column is searched only once a
+    /// click on a name made it the current column; from the keyboard alone
+    /// the current column is the icon's, which has no text, so nothing is
+    /// found (as in the C++ client).
+    pub fn type_text(&mut self, text: &str, shift: bool) {
+        let mods = item_view::Mods {
+            shift,
+            ..item_view::Mods::NONE
+        };
+        self.view_key(&item_view::Key::Text(text.to_string()), mods);
+    }
+
+    fn view_key(&mut self, key: &item_view::Key, mods: item_view::Mods) {
+        let mut model = UrlRows {
+            rows: &self.rows,
+            column: self.search_column,
+        };
+        let out = self.view.key(&mut model, &TREE, key, mods, self.now);
+        if out.current_changed {
+            self.scroll_to_selected = true;
+        }
     }
 
     /// A click on a row. Ctrl/Cmd+click on the selected row clears the
     /// selection, as single-selection trees do in Qt.
     pub fn click(&mut self, row: usize, modifiers: egui::Modifiers) {
-        if modifiers.command && self.selected == Some(row) {
-            self.selected = None;
-            self.current = Some(row);
-        } else {
-            self.select(Some(row));
-        }
+        let model = UrlRows {
+            rows: &self.rows,
+            column: self.search_column,
+        };
+        self.view
+            .click(&model, &TREE, Some(&row), item_view::mods(modifiers));
+    }
+
+    /// A click on a row at `x` pixels from the list's left edge: a click on
+    /// the name makes the name column the one type-ahead searches.
+    pub fn click_at(&mut self, row: usize, x: f32, modifiers: egui::Modifiers) {
+        self.search_column = usize::from(x >= ICON_COLUMN_WIDTH);
+        self.click(row, modifiers);
     }
 
     /// Draw the dialog as a modal window. Returns the result on the frame it
@@ -319,6 +390,23 @@ impl OpenRundownFromUrlDialog {
         }
 
         let mut result = None;
+        self.now = ctx.input(|i| i.time);
+        let typed: Vec<String> = ctx.input(|i| {
+            if i.modifiers.command || i.modifiers.alt || i.modifiers.ctrl {
+                return Vec::new();
+            }
+            i.events
+                .iter()
+                .filter_map(|e| match e {
+                    egui::Event::Text(t) if t != " " => Some(t.clone()),
+                    _ => None,
+                })
+                .collect()
+        });
+        let shift = ctx.input(|i| i.modifiers.shift);
+        for t in &typed {
+            self.type_text(t, shift);
+        }
         let keys: Vec<(egui::Key, egui::Modifiers)> = ctx.input(|i| {
             i.events
                 .iter()
@@ -366,7 +454,7 @@ impl OpenRundownFromUrlDialog {
                     .show_qt(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         for i in 0..self.rows.len() {
-                            let selected = self.selected == Some(i);
+                            let selected = self.view.is_selected(&i);
                             let (rect, response) = ui.allocate_exact_size(
                                 egui::vec2(ui.available_width(), ROW_HEIGHT),
                                 egui::Sense::click(),
@@ -400,7 +488,10 @@ impl OpenRundownFromUrlDialog {
                                 result = Some(DialogResult::Accepted);
                             } else if response.clicked() {
                                 let modifiers = ui.input(|i| i.modifiers);
-                                self.click(i, modifiers);
+                                let x = response
+                                    .interact_pointer_pos()
+                                    .map_or(0.0, |p| p.x - rect.left());
+                                self.click_at(i, x, modifiers);
                             }
                             if selected && self.scroll_to_selected {
                                 response.scroll_to_me(None);
@@ -506,6 +597,28 @@ mod tests {
             Some(DialogResult::Accepted)
         );
         assert_eq!(d.key(egui::Key::Escape, none), Some(DialogResult::Rejected));
+    }
+
+    /// Type-ahead searches the current index's column: from the keyboard
+    /// alone that is the icon column, which has no text, so typing finds
+    /// nothing; after a click on a name it is the name column (Qt 6.4 does
+    /// this with the C++ dialog too).
+    #[test]
+    fn typing_finds_a_name_only_after_a_click_on_one() {
+        let mut d = OpenRundownFromUrlDialog::new("");
+        d.finished("http://h/p/alpha.xml\nhttp://h/p/bravo.xml\nhttp://h/p/charlie.xml\n");
+        d.key(egui::Key::ArrowDown, egui::Modifiers::NONE);
+        assert_eq!(d.selected(), Some(0));
+        d.now = 1.0;
+        d.type_text("c", false);
+        assert_eq!(d.selected(), Some(0), "the icon column has no text");
+        d.click_at(0, ICON_COLUMN_WIDTH + 10.0, egui::Modifiers::NONE);
+        d.now = 2.0;
+        d.type_text("c", false);
+        assert_eq!(d.path(), "http://h/p/charlie.xml");
+        d.now = 3.0;
+        d.type_text("B", true);
+        assert_eq!(d.path(), "http://h/p/bravo.xml");
     }
 
     /// Page Up/Down move by the list's visible height, as a QTreeWidget

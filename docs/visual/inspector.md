@@ -19,8 +19,8 @@ that differ, in red, over the C++ picture dimmed).
   400 px wide, reads each row with `RundownTreeBaseWidget::readProperties` and
   fires `RundownItemSelectedEvent`, then grabs the widget.
 * **Rust.** [`tests/visual/inspector`](../../tests/visual/inspector/) renders
-  `InspectorPanel` in an egui_dock tab with the shell's theme, fonts and dock
-  style, its properties through `command_props` (what the shell's
+  `InspectorPanel` in a `dock::PanelFrame` with the shell's theme, fonts and
+  frame style, its properties through `command_props` (what the shell's
   `Inspected for Command` calls), lists and formats from a fresh database.
 * **Both** expand every section (Embedded Transform, Simple Mode and Template
   Settings start collapsed in both clients) and cut the picture below the last
