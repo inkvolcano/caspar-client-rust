@@ -32,6 +32,9 @@ pub(crate) enum Token {
         /// Qualified name and value, in file order, without namespace
         /// declarations.
         attributes: Vec<(String, String)>,
+        /// Every attribute as written, namespace declarations (`xmlns`,
+        /// `xmlns:p`) included, in file order.
+        all_attributes: Vec<(String, String)>,
     },
     EndElement,
     Characters {
@@ -449,6 +452,7 @@ impl Reader {
         // Namespace declarations scope over this element and its content.
         let mut declared = Vec::new();
         let mut attributes = Vec::new();
+        let all_attributes = raw.clone();
         for (name, value) in raw {
             if name == "xmlns" {
                 continue;
@@ -473,6 +477,7 @@ impl Reader {
             name,
             qualified_name: qualified_name.clone(),
             attributes,
+            all_attributes,
         });
         self.open.push((qualified_name, declared));
         self.stage = Stage::Content;

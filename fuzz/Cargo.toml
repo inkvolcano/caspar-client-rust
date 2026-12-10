@@ -12,6 +12,9 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 caspar-amcp = { path = "../crates/caspar-amcp" }
 caspar-common = { path = "../crates/caspar-common" }
+caspar-osc = { path = "../crates/caspar-osc" }
+caspar-repository = { path = "../crates/caspar-repository" }
+caspar-web = { path = "../crates/caspar-web" }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 
 # Its own workspace: the fuzz targets need nightly and libFuzzer, so they stay
@@ -39,6 +42,48 @@ bench = false
 [[bin]]
 name = "rundown_xml"
 path = "fuzz_targets/rundown_xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "osc_packet"
+path = "fuzz_targets/osc_packet.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "osc_websocket"
+path = "fuzz_targets/osc_websocket.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "server_config_xml"
+path = "fuzz_targets/server_config_xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rrup"
+path = "fuzz_targets/rrup.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "http_response"
+path = "fuzz_targets/http_response.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "qurl"
+path = "fuzz_targets/qurl.rs"
 test = false
 doc = false
 bench = false

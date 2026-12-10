@@ -195,8 +195,37 @@ fn actual(record: &Value, parsed: &mut HashMap<String, (Document, Vec<NodePtr>)>
     }
 }
 
+/// Server config inputs where the port writes something else on purpose
+/// (DIFFERENCES.md, "Server config whitespace in values" and "Server config
+/// namespaces"): the input, the original's text and the port's text in its
+/// `written` output.
+const DELIBERATE_XML: &[(&str, &str, &str)] = &[
+    (
+        "<a b=\"x\ty\nz\r\nw &#10; &amp;\"/>",
+        "b=\"x y z w \n &amp;\"",
+        "b=\"x y z w &#10; &amp;\"",
+    ),
+    (
+        "<a xmlns=\"u\" xmlns:p=\"v\" p:c=\"1\" d=\"2\"><p:e/></a>",
+        "<a p:c=\"1\" d=\"2\">\n    <e />",
+        "<a xmlns=\"u\" xmlns:p=\"v\" p:c=\"1\" d=\"2\">\n    <p:e />",
+    ),
+];
+
 /// What the original wrote for a record, in the shape [`actual`] returns.
 fn expected(r: &Value) -> Value {
+    if matches!(s(&r["k"]), "xml" | "xml-damaged") {
+        if let Some((_, original, port)) = DELIBERATE_XML
+            .iter()
+            .find(|(input, ..)| *input == s(&r["in"]))
+        {
+            let mut out = r["out"].clone();
+            let written = s(&out["written"]);
+            assert!(written.contains(original), "golden changed: {written}");
+            out["written"] = json!(written.replace(original, port));
+            return out;
+        }
+    }
     match s(&r["k"]) {
         "badge" => json!({"hue": r["hue"], "out": r["out"]}),
         "release" => json!({
