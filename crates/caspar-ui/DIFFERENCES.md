@@ -29,8 +29,8 @@
 - **Links read on every theme.** The original painted links in Qt's default
   link blue; here they are the theme's accent, lightened or darkened just
   enough to reach WCAG AA on dialogs (`Palette::link`). <!-- difference: ui/links-read-every-theme -->
-- **The dock tab bar grows with the font size.** 21 px at the 12 px default,
-  as the original; taller at larger sizes so the titles are not cut. <!-- difference: ui/dock-tab-bar-grows-font-size -->
+- **The dock tab bar grows with the font size.** 22 px at the 12 px default
+  (24 in Curve), as the original; at other sizes Qt's font height plus the tab's padding. <!-- difference: ui/dock-tab-bar-grows-font-size -->
 
 ## Colour text (`src/color.rs`)
 
@@ -495,7 +495,6 @@ the servers. What differs:
   as in the original. <!-- difference: ui/preview-s-decoders-programs-they-killed -->
 - **The GPI box closes when its worker's last handle is let go**, rather than
   by a call: same moment in the order, same result. <!-- difference: ui/gpi-box-closes-when-worker-s -->
-- **The time it took is logged** (`Closing the client took N ms`, debug). <!-- difference: ui/time-took-logged -->
 
 ## Smoke-test hook (`src/smoke.rs`)
 
