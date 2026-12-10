@@ -1034,7 +1034,11 @@ impl SettingsDialog {
                     }
                     env.services.fire_refresh_library();
                 }
-                closed.is_some() || !open
+                let done = closed.is_some() || !open;
+                if done {
+                    env.services.cancel_test();
+                }
+                done
             }
             Child::Osc(dialog, id) => {
                 let mut open = true;
