@@ -2547,12 +2547,13 @@ impl CoreRundownVm {
         }
     }
 
-    /// `RundownTreeBaseWidget::mouseMoveEvent`: a drag of rows has begun.
-    /// The dragged rows are selected and copied (`copySelectedItems`), so
-    /// the clipboard holds them as it does in the original after any drag,
-    /// and the copied rundown XML is returned: it is what the drag carries
-    /// to other programs (`application/rundown-item`). A C++ rundown that
-    /// takes the drop reads the clipboard, not the drag.
+    /// A drag of rows is going out to other programs. The dragged rows are
+    /// selected and copied (`copySelectedItems`, which the original does
+    /// at every drag start), and the copied rundown XML is returned: it is
+    /// what the drag carries (`application/rundown-item`). A C++ rundown
+    /// that takes the drop reads the clipboard, not the drag, so the copy
+    /// is needed; a drag that stays in this window never calls this
+    /// (`ui/drag-leaves-clipboard-alone`).
     pub fn drag_started(&mut self, tab: ViewTab, items: &[ViewId]) -> Option<String> {
         let tab = self.tab_of(tab);
         let rows: Vec<ItemId> = items.iter().filter_map(|&i| self.id_of(tab, i)).collect();
