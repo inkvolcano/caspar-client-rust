@@ -3,6 +3,7 @@
 //! rundown with before the real command types are joined on.
 
 use crate::item::{types, GatewayProps, Item, RundownCommand};
+use crate::transforms::{self, Transform, TransformCommand};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct BasicCommand {
@@ -22,6 +23,9 @@ pub struct BasicCommand {
     pub gateway: Option<GatewayProps>,
     pub allow_remote_triggering: bool,
     pub remote_trigger_id: String,
+    /// The transforms the row carries: a transform row's own value (none
+    /// means the type's default), a media item's embedded ones.
+    pub transforms: Vec<Transform>,
     /// Stands in for everything a real command carries besides.
     pub note: String,
 }
@@ -45,6 +49,7 @@ impl Default for BasicCommand {
             gateway: None,
             allow_remote_triggering: false,
             remote_trigger_id: String::new(),
+            transforms: Vec::new(),
             note: String::new(),
         }
     }
@@ -120,6 +125,57 @@ impl RundownCommand for BasicCommand {
     }
     fn gateway_mut(&mut self) -> Option<&mut GatewayProps> {
         self.gateway.as_mut()
+    }
+}
+
+impl TransformCommand for BasicCommand {
+    fn transform_value(&self, item_type: &str) -> Option<Transform> {
+        let default = transforms::default_transform(item_type)?;
+        Some(
+            self.transforms
+                .iter()
+                .find(|t| t.same_kind(&default))
+                .copied()
+                .unwrap_or(default),
+        )
+    }
+
+    fn has_embedded_transforms(&self, item_type: &str) -> bool {
+        transforms::types::CONTENT.contains(&item_type)
+    }
+
+    fn has_any_transform(&self) -> bool {
+        !self.transforms.is_empty()
+    }
+
+    fn absorb_transform(&mut self, value: &Transform) {
+        match self.transforms.iter_mut().find(|t| t.same_kind(value)) {
+            Some(slot) => *slot = *value,
+            None => self.transforms.push(*value),
+        }
+    }
+
+    fn take_extractable_transforms(&mut self) -> Vec<Transform> {
+        let (taken, kept) = self
+            .transforms
+            .drain(..)
+            .partition(|t: &Transform| t.is_extractable());
+        self.transforms = kept;
+        taken
+    }
+
+    fn transform_row(
+        _item_type: &str,
+        value: Option<&Transform>,
+        channel: i32,
+        videolayer: i32,
+    ) -> Option<Self> {
+        Some(BasicCommand {
+            channel,
+            videolayer,
+            transforms: value.copied().into_iter().collect(),
+            ..BasicCommand::default()
+        })
     }
 }
 
