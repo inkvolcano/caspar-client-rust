@@ -96,9 +96,9 @@ fn run(f: &[String]) -> String {
         "isAllowedSource" => yes(cr::is_allowed_source_in(&a(1), &[cr::ORIGINAL_SOURCE])),
         "assetFor" => {
             let names: Vec<String> = a(2).split('|').map(str::to_string).collect();
-            cr::asset_for(&a(1), &names)
+            cr::asset_for(&a(1), &names).unwrap_or_default().to_string()
         }
-        "sha256For" => cr::sha256_for(&a(1), &a(2)),
+        "sha256For" => cr::sha256_for(&a(1), &a(2)).unwrap_or_default(),
         "isPlainFileName" => yes(cr::is_plain_file_name(&a(1))),
         "isSha256Hex" => yes(cr::is_sha256_hex(&a(1))),
         "parseRecord" => {

@@ -4,7 +4,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use caspar_updater::client_update::{ClientUpdater, UpdaterEnv};
+use caspar_updater::client_update::{self, ClientUpdater, UpdaterEnv};
+use caspar_updater::deps::client_release as cr;
 use caspar_updater::deps::Settings;
 use caspar_updater::http::scripted::ScriptedHttp;
 use sha2::{Digest, Sha256};
@@ -80,10 +81,33 @@ fn release(tag: &str, notes: &str, with_sums: bool) -> String {
     )
 }
 
+/// The release list of a repository.
+fn list_url(source: &str) -> String {
+    format!("https://api.github.com/repos/{source}/releases?per_page=50")
+}
+
+/// The C++ client's repository publishes `releases`; every other source this
+/// build asks has published nothing yet.
 fn github(releases: &[String]) -> ScriptedHttp {
+    github_answering(200, format!("[{}]", releases.join(",")))
+}
+
+/// The C++ client's repository answers `status` and `body`; every other source
+/// has published nothing yet.
+fn github_answering(status: u16, body: String) -> ScriptedHttp {
     let http = ScriptedHttp::new();
-    http.route("GET", API, 200, format!("[{}]", releases.join(",")));
+    http.route("GET", API, status, body);
+    for source in cr::allowed_sources() {
+        if source != cr::ORIGINAL_SOURCE {
+            http.route("GET", &list_url(source), 200, "[]");
+        }
+    }
     http
+}
+
+/// How many release lists a check asks for before anything else is fetched.
+fn lists_asked() -> usize {
+    client_update::sources(MapSettings::with(&[]).as_ref()).len()
 }
 
 fn updater(
@@ -199,8 +223,7 @@ async fn failures_are_said_in_the_originals_words() {
             "Could not reach it: Error transferring https://api.github.com/repos/inkvolcano/casparcg-builds/releases?per_page=50 - server replied: Internal Server Error",
         ),
     ] {
-        let http = ScriptedHttp::new();
-        http.route("GET", API, status, "{}");
+        let http = github_answering(status, "{}".into());
         let mut u = updater(&dir, settings.clone(), &http);
         u.check().await;
         assert_eq!(u.said.text, said);
@@ -236,26 +259,27 @@ async fn failures_are_said_in_the_originals_words() {
 }
 
 #[tokio::test]
-async fn a_source_off_the_list_is_ignored_and_said_to_be() {
+async fn a_source_off_the_list_is_cleared_and_said_to_be() {
     let dir = tempfile::tempdir().unwrap();
     let http = github(&[release("v2.3.1-209", "", true)]);
-    let mut u = updater(
-        &dir,
-        MapSettings::with(&[("UpdateSource", "github:evil/builds")]),
-        &http,
-    );
+    let settings = MapSettings::with(&[("UpdateSource", "github:evil/builds")]);
+    let mut u = updater(&dir, settings.clone(), &http);
     assert!(u.said.problem);
     assert!(u
         .said
         .text
-        .starts_with("A different update source is configured, and is being ignored"));
-    assert_eq!(u.source(), "inkvolcano/casparcg-builds");
+        .starts_with("A different update source was configured, and has been cleared"));
+    assert_eq!(settings.get("UpdateSource"), "", "the row is cleared");
+    assert_eq!(u.source(), cr::default_source());
     u.check().await;
-    assert_eq!(
-        http.requests()[0].url,
-        API,
-        "the fixed source is asked, not the configured one"
+    assert!(
+        http.requests().iter().all(|r| !r.url.contains("evil")),
+        "the fixed sources are asked, not the configured one"
     );
+
+    // Said once: the next opening has nothing to say about it.
+    let again = updater(&dir, settings, &http);
+    assert_eq!(again.said.text, "Nothing has been checked yet.");
 
     let u = updater(
         &dir,
@@ -268,6 +292,101 @@ async fn a_source_off_the_list_is_ignored_and_said_to_be() {
         "an allowed source in another case is honoured"
     );
     assert!(!u.said.problem);
+}
+
+#[tokio::test]
+async fn the_cpp_clients_update_source_row_is_never_warned_about() {
+    // What a venue upgraded from the C++ client may have stored. Whatever this
+    // build was compiled to ask, it is not a problem, and the row stays for
+    // the C++ client to read after a rollback.
+    let dir = tempfile::tempdir().unwrap();
+    let http = github(&[release("v2.3.1-209", "", true)]);
+    for stored in [
+        "inkvolcano/casparcg-builds",
+        "github:inkvolcano/casparcg-builds@main",
+    ] {
+        let settings = MapSettings::with(&[("UpdateSource", stored)]);
+        let mut u = updater(&dir, settings.clone(), &http);
+        assert_eq!(u.said.text, "Nothing has been checked yet.");
+        assert!(!u.said.problem);
+        assert_eq!(settings.get("UpdateSource"), stored, "left as it is");
+        u.check().await;
+        assert!(!u.said.problem, "{}", u.said.text);
+    }
+}
+
+#[tokio::test]
+async fn every_compiled_in_source_is_asked_and_merged() {
+    if cr::allowed_sources().len() < 2 {
+        return; // Compiled to ask one repository only.
+    }
+    let rust = cr::RUST_SOURCE;
+    let dir = tempfile::tempdir().unwrap();
+    let http = ScriptedHttp::new();
+    http.route(
+        "GET",
+        API,
+        200,
+        format!("[{}]", release("v2.3.1-209", "from builds", true)),
+    );
+    // Dual-published 209 and a newer 210 only in the Rust repository.
+    let in_rust = format!(
+        "[{},{}]",
+        release("v2.3.1-210", "## What's new\n\n- ten", true).replace("/assets/", "/rust-assets/"),
+        release("v2.3.1-209", "from rust", true).replace("/assets/", "/rust-assets/"),
+    );
+    http.route("GET", &list_url(rust), 200, in_rust);
+
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    assert!(u.shown_source().contains(cr::ORIGINAL_SOURCE));
+    assert!(u.shown_source().contains(rust));
+    u.check().await;
+    let urls: Vec<String> = http.requests().iter().map(|r| r.url.clone()).collect();
+    assert_eq!(
+        urls,
+        vec![API.to_string(), list_url(rust)],
+        "the preferred source first"
+    );
+    assert_eq!(
+        u.labels,
+        vec!["2.3.1 build 210  (newest)", "2.3.1 build 209  (newer)"],
+        "a build published in both places is offered once"
+    );
+    assert_eq!(u.shown_source(), rust, "210 comes from the Rust repository");
+    assert!(u.offers[u.chosen.unwrap()]
+        .asset_url
+        .contains("/rust-assets/v2.3.1-210/"));
+    u.choose(1);
+    assert_eq!(
+        u.shown_source(),
+        cr::ORIGINAL_SOURCE,
+        "and 209 from the preferred source"
+    );
+    assert!(u.offers[u.chosen.unwrap()]
+        .asset_url
+        .contains("/assets/v2.3.1-209/"));
+
+    // The preferred source is the stored one, when it is allowed.
+    let http2 = ScriptedHttp::new();
+    http2.route("GET", API, 200, "[]");
+    http2.route("GET", &list_url(rust), 200, "[]");
+    let mut u = updater(&dir, MapSettings::with(&[("UpdateSource", rust)]), &http2);
+    u.check().await;
+    assert_eq!(http2.requests()[0].url, list_url(rust));
+
+    // One source down: the other's builds are still offered.
+    let http3 = ScriptedHttp::new();
+    http3.route("GET", API, 500, "{}");
+    http3.route(
+        "GET",
+        &list_url(rust),
+        200,
+        format!("[{}]", release("v2.3.1-210", "", true)),
+    );
+    let mut u = updater(&dir, MapSettings::with(&[]), &http3);
+    u.check().await;
+    assert!(!u.said.problem, "{}", u.said.text);
+    assert_eq!(u.labels, vec!["2.3.1 build 210  (newest)"]);
 }
 
 #[tokio::test]
@@ -304,8 +423,9 @@ async fn a_verified_download_is_kept_and_remembered() {
     assert!(u.buttons().install && u.buttons().reveal);
 
     let requests = http.requests();
+    let n = lists_asked();
     assert_eq!(
-        requests[1].headers,
+        requests[n].headers,
         vec![
             ("Accept".to_string(), "application/octet-stream".to_string()),
             ("User-Agent".to_string(), "CasparCG-Client".to_string()),
@@ -313,7 +433,7 @@ async fn a_verified_download_is_kept_and_remembered() {
         "the checksums are asked for as bytes"
     );
     assert_eq!(
-        requests[2].url,
+        requests[n + 1].url,
         "https://api.github.com/assets/v2.3.1-209/zip"
     );
 
@@ -407,7 +527,7 @@ async fn no_checksums_no_download() {
     );
     assert_eq!(
         http.requests().len(),
-        1,
+        lists_asked(),
         "not one byte of the package was asked for"
     );
 

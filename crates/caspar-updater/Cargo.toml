@@ -12,6 +12,7 @@ default = []
 ui = ["dep:egui"]
 
 [dependencies]
+caspar-common = { path = "../caspar-common" }
 qtcompat = { path = "../qtcompat" }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 tokio = { version = "1.54.1", features = ["rt", "time", "sync", "macros", "fs", "io-util"] }

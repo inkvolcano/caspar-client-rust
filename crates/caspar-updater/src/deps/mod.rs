@@ -6,7 +6,6 @@
 //!
 //! | Here | Stands in for |
 //! |---|---|
-//! | [`client_release`] | `caspar-common` ClientRelease (wave-1 item 3) |
 //! | [`server_releases`] | `caspar-common` ServerReleases (item 3) |
 //! | [`bug_report_rules`] | `caspar-common` BugReportRules (item 3) |
 //! | [`template_rules`] | TemplateInstaller's path rules (wave-2 item 22, caspar-ops) |
@@ -16,7 +15,8 @@
 //! | [`ClientFacts`] | PreviewWidget settings, RelayClient status (items 20, 21) |
 
 pub mod bug_report_rules;
-pub mod client_release;
+/// `Common/ClientRelease.h`, from the common crate.
+pub use caspar_common::client_release;
 pub mod server_releases;
 pub mod template_rules;
 
