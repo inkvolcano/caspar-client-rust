@@ -114,6 +114,8 @@ fn quitting_with_everything_running_leaves_nothing_behind() {
             if cfg!(windows) { "USERPROFILE" } else { "HOME" },
             home.path(),
         );
+        // Windows takes the home folder from the profile, not %USERPROFILE%.
+        std::env::set_var("CASPAR_TEST_HOME", home.path());
     }
     let client_dir = home.path().join(".CasparCG").join("Client");
 
