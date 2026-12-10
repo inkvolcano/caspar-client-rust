@@ -1,13 +1,16 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 //! CasparCG Client: the application entry (`src/Shell/Main.cpp`).
 //!
-//! Ported so far: the command line, the window, the fullscreen start, the
+//! Ported so far: App Nap off on macOS, the command line, the window, the fullscreen start, the
 //! database (`--sqlitepath`, `--dbmemory`, `~/.CasparCG/Client/Database.s3db`),
 //! the library and device managers, and the log file with its retention and
 //! crash records (`caspar-log`). Waiting on other crates: the startup guard
 //! and safe start prompt, and starting the OSC and GPI managers.
 
 use std::process::ExitCode;
+
+#[cfg(target_os = "macos")]
+mod app_nap;
 
 use std::path::PathBuf;
 
@@ -135,6 +138,10 @@ fn show_help(program: &str) {
 }
 
 fn main() -> ExitCode {
+    // `AppNap appNap;` on Q_OS_MAC: held until main returns.
+    #[cfg(target_os = "macos")]
+    let _app_nap = app_nap::AppNap::new();
+
     let args: Vec<String> = std::env::args().collect();
     let program = args
         .first()
