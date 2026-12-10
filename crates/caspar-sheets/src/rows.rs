@@ -62,7 +62,7 @@ pub fn rows_from_cache_json(body: &[u8]) -> (Vec<SheetRow>, Vec<String>) {
     let mut rows = Vec::new();
     let mut columns = Vec::new();
 
-    let Ok(Value::Array(items)) = serde_json::from_slice::<Value>(body) else {
+    let Some(Value::Array(items)) = qjson::parse(body) else {
         return (rows, columns);
     };
 

@@ -205,6 +205,8 @@ impl OscDispatcher {
     pub async fn run(mut self) {
         while let Some(event) = self.queue.recv().await {
             self.registry.dispatch(&event.path, &event.arguments);
+            // The subscribers' queues are read on the window's thread.
+            crate::wake::wake();
         }
     }
 

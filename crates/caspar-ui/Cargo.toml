@@ -28,7 +28,7 @@ caspar-panel-action = { path = "../caspar-panel-action" }
 caspar-sheets = { path = "../caspar-sheets" }
 # AccessKit: screen readers (item 120, docs/accessibility.md).
 eframe = { workspace = true, features = ["accesskit"] }
-egui_dock = "0.23"
+egui_dock = { workspace = true }
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }
 qtcompat = { path = "../qtcompat" }
 egui_extras = { version = "0.38", default-features = false, features = ["image"] }

@@ -479,8 +479,8 @@ pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
     // ---- strain ----
     if path.ends_with("/strain") || path == "/strain" {
         if method == "POST" {
-            let document = match serde_json::from_slice::<Value>(&request.body) {
-                Ok(Value::Object(o)) => o,
+            let document = match qjson::parse(&request.body) {
+                Some(Value::Object(o)) => o,
                 _ => return Response::json(400, r#"{"error":"Expected a JSON object"}"#),
             };
             return match ctx.resolver.accept_external_report(&document) {
