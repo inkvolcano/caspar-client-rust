@@ -94,10 +94,9 @@ it did not, and this PR makes it; **handed on** = larger work listed at the end;
    Inspector's table (`caspar-panel-inspector` template section) accepts no
    `application/library-dataitem` drop; the C++ `TemplateDataTreeBaseWidget`
    does. Small, but in the Inspector crate (item 161's area).
-2. **The rundown's own Add menu.** `ContextCommand::AddItem(type)` inserts a
-   row labelled with the type name, without the Library's CH/L and without a
-   gateway pair. The C++ menu fires `fireAddRudnownItemEvent(type)`
-   (`NEW_ITEM_LABELS` labels, then `insertRundownItem`). The fix is to route it
-   through `CoreRundownVm::add_library_item` with
-   `caspar_core::event_manager::NEW_ITEM_LABELS`; it belongs with the rundown
-   menu audit, so it is not changed here.
+2. **The rundown's own Add menu and the Library's CH/L.** Since #191 the
+   rundown's Add menu uses the C++ labels and adds gateway pairs, but its rows
+   keep their type's channel and layer. The C++ menu goes through
+   `insertRundownItem`, which sets the Library panel's CH/L selectors on every
+   new row. The fix is to set `library_drop` on those rows too, or to route the
+   menu through `CoreRundownVm::add_library_item`.
