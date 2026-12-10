@@ -1178,6 +1178,22 @@ Severity:
 - **Rust:** fixed (`playout/play-after-load-on-another-channel-sends-full-play`).
   Found by item 160.
 
+## 98. Light theme: a ticked check box looks empty
+
+- **Where:** `src/Widgets/Stylesheets/Light/Default.css`:
+  `QCheckBox::indicator` has `background-color: rgba(255, 255, 255, 255)`, and
+  `QCheckBox::indicator:checked` sets `image: url(:/Graphics/Images/CheckboxChecked.png)`.
+  That image is an 11 x 11 white tick (every pixel 255, 255, 255).
+- **Effect:** in Light, every ticked check box looks unticked, for example
+  Find and Replace's "Item labels", "Template field values" and "Operator
+  notes", the Settings dialog and the Inspector. Flat and Curve draw the
+  same tick on a dark box and are fine.
+- **Fix in C++:** a dark tick image for Light, or a darker indicator
+  background when checked.
+- **Rust:** shows the tick in every theme, on purpose (nick, 2026-12-10;
+  difference `ui/light-check-box-tick-shows`). Found by item 391
+  ([docs/visual/ops-themes.md](visual/ops-themes.md)).
+
 ## Kept up to date
 
 Add a note here whenever a crate's deliberate differences (in its

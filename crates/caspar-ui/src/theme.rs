@@ -1221,6 +1221,22 @@ mod tests {
         });
     }
 
+    // difference: ui/light-check-box-tick-shows
+    #[test]
+    fn a_ticked_check_box_shows_its_tick_in_every_theme() {
+        // egui paints the box in the inactive widget's fill and the tick in
+        // its foreground stroke. The C++ Light theme puts a white tick on a
+        // white box (KI 98); here the tick must read on the box.
+        for theme in Theme::ALL {
+            let w = theme.palette().visuals().widgets.inactive;
+            let ratio = caspar_common::contrast::ratio(
+                w.fg_stroke.color.to_srgba_unmultiplied(),
+                w.bg_fill.to_srgba_unmultiplied(),
+            );
+            assert!(ratio >= 3.0, "{theme:?}: tick on box is {ratio:.2}:1");
+        }
+    }
+
     #[test]
     fn light_is_the_only_light_theme() {
         assert!(Theme::Flat.palette().dark);
