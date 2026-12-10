@@ -572,17 +572,23 @@ pub struct ColumnFit {
 
 /// Whether panel `id`'s C++ widget changes its size hint with what it
 /// shows, so its column lays out again: the Server Status grows a row per
-/// server and a grid of channel locks. Its Rust panel reports what it drew
-/// ([`ColumnFit::set_content_height`]).
+/// server and a grid of channel locks, the Activity panel a row per item on
+/// air (and a header per channel) until the row is swept. Its Rust panel
+/// reports what it drew ([`ColumnFit::set_content_height`]); both draw top
+/// down without filling the body, so what they drew does not depend on the
+/// height they were given.
 pub fn sizes_to_content(id: &str) -> bool {
-    id == "ServerStatus"
+    matches!(id, "ServerStatus" | "Activity")
 }
 
 impl ColumnFit {
-    /// The size hint of panel `id` is now `height` (what its body drew,
-    /// margins included), as `updateGeometry` tells a Qt layout. Only a
-    /// panel that keeps its size hint takes it (not a fixed or an
-    /// expanding one); its column is fitted again when it changed.
+    /// The size hint of panel `id` is now `height` (what its body drew, in
+    /// C++ terms: see [`Chrome`]), as `updateGeometry` tells a Qt layout.
+    /// Its minimum follows: the rows are labels and badges that do not
+    /// shrink, so the C++ `minimumSizeHint` grows with them. A fixed panel
+    /// ignores it; an expanding one (the Activity panel by default) still
+    /// shares the spare height, but never gets less than its rows. The
+    /// column is fitted again when the hint changed.
     pub fn set_content_height(&mut self, id: &str, height: f32) {
         let tab = Tab::Panel(id.to_string());
         for (column, fitted) in &mut self.columns {
@@ -597,7 +603,7 @@ impl ColumnFit {
             else {
                 continue;
             };
-            if item.stretch != 0 || item.max.is_finite() {
+            if item.max.is_finite() {
                 continue;
             }
             let height = height.round();
@@ -1497,10 +1503,32 @@ mod tests {
         assert_eq!(heights[1], 170.0);
         // The Activity panel gives up the room, the Inspector keeps its share.
         assert_eq!(heights[2] + heights[5], 237.0 + 236.0 - 90.0);
-        // Fixed and expanding panels do not take a drawn height.
+        // A fixed panel does not take a drawn height.
         fit.columns[0].1 = Some(1046.0);
         fit.set_content_height("HttpLog", 400.0);
-        fit.set_content_height("Inspector", 400.0);
         assert_eq!(fit.columns[0].1, Some(1046.0));
+    }
+
+    #[test]
+    fn the_activity_panel_grows_with_its_rows_and_gives_the_room_back() {
+        let column = default_right_column();
+        let mut fit = ColumnFit {
+            columns: vec![(column, Some(1046.0))],
+        };
+        // Few rows: still an even share with the Inspector.
+        fit.set_content_height("Activity", 120.0);
+        let heights = cpp_heights(&fit.columns[0].0, 920.0);
+        assert_eq!((heights[2], heights[5]), (237.0, 236.0));
+        // Many rows: the Activity panel keeps them all, the Inspector, past
+        // its own size hint, gives up the rest.
+        fit.set_content_height("Activity", 300.0);
+        assert_eq!(fit.columns[0].1, None, "laid out again");
+        let heights = cpp_heights(&fit.columns[0].0, 920.0);
+        assert_eq!(heights[2], 300.0);
+        assert_eq!(heights[5], 237.0 + 236.0 - 300.0);
+        // Rows swept: back to the even share.
+        fit.set_content_height("Activity", 63.0);
+        let heights = cpp_heights(&fit.columns[0].0, 920.0);
+        assert_eq!((heights[2], heights[5]), (237.0, 236.0));
     }
 }
