@@ -19,6 +19,10 @@ caspar-sheets = { path = "../crates/caspar-sheets" }
 caspar-web = { path = "../crates/caspar-web" }
 qtcompat = { path = "../crates/qtcompat" }
 tokio = { version = "1", default-features = false, features = ["rt", "io-util", "time", "sync", "macros"] }
+caspar-gpi = { path = "../crates/caspar-gpi" }
+caspar-panel-settings = { path = "../crates/caspar-panel-settings" }
+caspar-settings = { path = "../crates/caspar-settings" }
+plist = "1"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 
 # Its own workspace: the fuzz targets need nightly and libFuzzer, so they stay
@@ -95,6 +99,76 @@ bench = false
 [[bin]]
 name = "qurl"
 path = "fuzz_targets/qurl.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "qt_json"
+path = "fuzz_targets/qt_json.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "xml_stream"
+path = "fuzz_targets/xml_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ptree_xml"
+path = "fuzz_targets/ptree_xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "settings_ini"
+path = "fuzz_targets/settings_ini.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "settings_plist"
+path = "fuzz_targets/settings_plist.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sheets"
+path = "fuzz_targets/sheets.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "gpi_box"
+path = "fuzz_targets/gpi_box.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "preset_import"
+path = "fuzz_targets/preset_import.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "command_line"
+path = "fuzz_targets/command_line.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "qt_numbers"
+path = "fuzz_targets/qt_numbers.rs"
 test = false
 doc = false
 bench = false

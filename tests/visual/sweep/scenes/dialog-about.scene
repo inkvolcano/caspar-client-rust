@@ -1,0 +1,5 @@
+# Help > About.
+click menu.Help
+click menuitem.Help.About
+wait 1
+shot dialog

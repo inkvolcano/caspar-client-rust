@@ -8,7 +8,7 @@
 //! the C++ resolved to.
 
 use crate::ptree::{Ptree, PtreeError};
-use crate::qt;
+use crate::text;
 use crate::xml_writer::XmlWriter;
 
 /// `MIXER FILL` settings.
@@ -843,7 +843,7 @@ impl TransformData {
         if !self.has_any_transform() && self.entrance.is_none() {
             return;
         }
-        let n = qt::number_f32;
+        let n = |v: f32| qtcompat::fmt_g(f64::from(v));
         writer.write_start_element("transform");
         if let Some(f) = &self.fill {
             writer.write_start_element("fill");
@@ -915,17 +915,17 @@ impl TransformData {
             writer.write_end_element();
         }
         if let Some(b) = self.blend_mode {
-            writer.write_text_element("blendmode", &qt::number_i32(b));
+            writer.write_text_element("blendmode", &b.to_string());
         }
         if let Some(k) = self.keyer {
-            writer.write_text_element("keyer", qt::bool_text(k));
+            writer.write_text_element("keyer", text::bool_text(k));
         }
         if let Some(e) = &self.entrance {
             writer.write_start_element("entrance");
             writer.write_text_element("property", &e.property);
             writer.write_text_element("from", &n(e.from));
             writer.write_text_element("to", &n(e.to));
-            writer.write_text_element("duration", &qt::number_i32(e.duration));
+            writer.write_text_element("duration", &e.duration.to_string());
             writer.write_text_element("tween", &e.tween);
             writer.write_end_element();
         }

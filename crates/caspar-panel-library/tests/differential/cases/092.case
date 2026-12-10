@@ -1,0 +1,24 @@
+config|OgrafEnabled|false
+config|UseDropFrameNotation|true
+server|15|Ünïcode|127.0.0.7|yes
+server|38|Backup|127.0.0.6|Yes
+server|37|Ｓtudio|127.0.0.5|yes
+server|22||127.0.0.5|yes
+item|4418|CLIPéЖ|37|4|25|01:25:19:02|-1|20070615185831
+item|2136|0|38|2|41|\z|1000|20251201120000
+item|1883| clip|37|2|28|00:52:22:06|656313409087|
+item|1467|openerẞOPENER_|42|3|\z|02:52:10:15|-5|20251201120000
+item|3438|a b/zZ1|38|4|9223372036854775807|\z|2000|20010313125703
+item|918|clips/newsǄ|15|1|45|02:05:06:19|-1|20251201120000
+item|3593|Ａ|37|4|3|02:06:25:09|0|20241022172618
+item|2126|007|38|1|12|27:53:51:06|717279033275|20220705093930
+item|449|カ|38|2|\z|\z|-1|
+item|3444| |15|4|-7|86:02:13:13|4000|20251201120000
+item|811|'Ωamb١٢|38|1|28|00:32:23:27|661454073947|20160823041840
+preset|100|ǅOpener1|<items><item/></items>
+preset|26|opener|<items/>
+preset|20|opener|
+preset|88|AMB|<items><item/></items>
+preset|54|ⅻ|<items/>
+preset|45|ǅ�İOpener|<items><item/></items>
+step|server|2

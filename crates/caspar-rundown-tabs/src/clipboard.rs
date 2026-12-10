@@ -34,6 +34,7 @@ pub trait SystemClipboard {
 pub struct MemoryClipboard(std::sync::Arc<std::sync::Mutex<String>>);
 
 impl MemoryClipboard {
+    /// An empty clipboard.
     pub fn new() -> Self {
         Self::default()
     }

@@ -288,10 +288,10 @@ fn through_tabs_playout(rundowns: &[&[String]], steps: &[Step]) -> Seen {
                         false,
                     );
                     take(now, &studio, events);
-                }
-                while on_air.next_deadline().is_some_and(|due| due <= now) {
-                    let events = on_air.poll(workspace, &Desk, &studio, now);
-                    take(now, &studio, events);
+                    while on_air.next_deadline().is_some_and(|due| due <= now) {
+                        let events = on_air.poll(workspace, &Desk, &studio, now);
+                        take(now, &studio, events);
+                    }
                 }
             }
             Step::Return(tab, gateway_id) => {
@@ -367,7 +367,7 @@ fn through_the_window(rundowns: &[&[String]], steps: &[Step]) -> Seen {
                     port: 1,
                     playout: db,
                 };
-                hosted.gpi_pulses(&[pulse], &Desk, false);
+                hosted.gpi_pulses(None, &[pulse], &Desk, false);
                 passes(&mut hosted);
                 take(step_no, &mut sent);
             }
@@ -679,4 +679,36 @@ fn a_gpi_pulse_on_a_gateway_crosses_tabs_while_the_window_is_hidden() {
             }
         }
     }
+}
+
+/// `RundownTreeWidget.cpp:147` connects every tree to the box in tab order,
+/// and a Command Gateway's relay is a direct connection: by the time the
+/// exit's tab hears the pulse, its current row is already the row after the
+/// exit, so a GPI row it stood on before does not play.
+#[test]
+fn a_gpi_relay_moves_the_other_tab_before_that_tab_hears_the_pulse() {
+    let first = [gpi(gateway(COMMAND, "c1", None))];
+    let second = [
+        gpi(still("Bug", 0, false)),
+        gateway(COMMAND, "c1", Some("Exit A")),
+        still("Remote target", 0, false),
+    ];
+    let seen = same(
+        &[&first, &second],
+        &[Step::Gpi(PlayoutType::Play), Step::Wait(3)],
+    );
+    assert_eq!(seen.sent, [(0, play("Remote target"))]);
+    assert_eq!(seen.current[1].as_deref(), Some("Remote target"));
+}
+
+/// Two tabs on GPI rows: each pulse reaches them in tab order.
+#[test]
+fn a_gpi_pulse_plays_every_tab_s_row_in_tab_order() {
+    let first = [gpi(still("One", 0, false))];
+    let second = [gpi(still("Two", 0, false))];
+    let seen = same(
+        &[&first, &second],
+        &[Step::Gpi(PlayoutType::Play), Step::Wait(1)],
+    );
+    assert_eq!(seen.sent, [(0, play("One")), (0, play("Two"))]);
 }

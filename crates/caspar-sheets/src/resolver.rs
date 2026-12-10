@@ -12,13 +12,12 @@
 
 use crate::connection::{parse_connection, TemplateSheetConnection};
 use crate::project::{template_file_path, SheetsProject, SheetsProjectRegistry};
-use crate::qjson;
 use crate::rows::{
     rows_from_api_json, rows_from_cache_json, rows_to_cache_json, SheetRow, SheetRowsOrigin, Source,
 };
 use crate::settings::Settings;
+use caspar_common::qt_json::{self, Json, JsonObject, JsonValue};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC};
-use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
@@ -445,19 +444,15 @@ impl ResolverState {
 
     /// A report from another application spending the same key. Read for numbers
     /// and identity and nothing else.
-    pub fn accept_external_report(
-        &mut self,
-        report: &Map<String, Value>,
-        now: i64,
-    ) -> Result<(), String> {
-        let sheets = qjson::array(report.get("sheets"));
+    pub fn accept_external_report(&mut self, report: &JsonObject, now: i64) -> Result<(), String> {
+        let sheets = report.get("sheets").items();
         if sheets.is_empty() {
             return Err("Expected a sheets array with at least one entry".into());
         }
 
         let mut entry = ExternalReport {
-            source: left_utf16(&qjson::to_string(report.get("source")), 64),
-            host: left_utf16(&qjson::to_string(report.get("host")), 64),
+            source: left_utf16(report.get("source").str(), 64),
+            host: left_utf16(report.get("host").str(), 64),
             received_at: now,
             ..Default::default()
         };
@@ -467,22 +462,21 @@ impl ResolverState {
         if entry.host.is_empty() {
             entry.host = "unknown".into();
         }
-        let window = qjson::to_int(report.get("windowSeconds"), 60);
+        let window = report.get("windowSeconds").int_or(60);
         entry.window_seconds = if window > 0 { window } else { 60 };
 
         for sheet in sheets.iter().take(MAXIMUM_SHEETS_PER_REPORT) {
-            let sheet = qjson::object(Some(sheet));
-            let id = left_utf16(&qjson::to_string(sheet.get("spreadsheetId")), 128);
+            let sheet = sheet.object_or_empty();
+            let id = left_utf16(sheet.get("spreadsheetId").str(), 128);
             if id.is_empty() {
                 continue;
             }
             // "reads" is the plain way to say it; the client's own report is also
             // accepted verbatim, which lets one client report to another.
-            let reads = if sheet.contains_key("reads") {
-                qjson::to_int(sheet.get("reads"), 0)
+            let reads = if sheet.contains("reads") {
+                sheet.get("reads").int_or(0)
             } else {
-                qjson::to_int(sheet.get("clientReads"), 0)
-                    + qjson::to_int(sheet.get("templateReads"), 0)
+                sheet.get("clientReads").int_or(0) + sheet.get("templateReads").int_or(0)
             };
             if reads > 0 {
                 entry.reads.insert(id, reads);
@@ -521,7 +515,7 @@ impl ResolverState {
         host: &str,
         at: &str,
         now: i64,
-    ) -> Value {
+    ) -> Json {
         let cutoff = now - 60_000;
         let mut sheets = Vec::new();
         for id in self.known_spreadsheet_ids(now) {
@@ -539,44 +533,44 @@ impl ResolverState {
                 continue;
             }
             let (group, project_name) = budget_group_for(registry, &id);
-            sheets.push(json!({
-                "spreadsheetId": id,
-                "project": project_name,
-                "keyId": group,
-                "clientReads": client_reads,
-                "templateReads": template_reads,
-                "templateReadsAre": if counted_reads > 0 { "counted" } else { "estimated" },
-                "templateReadsCounted": counted_reads,
-                "templateReadsEstimated": play_reads,
-                "externalReads": external_reads,
-                "total": client_reads + template_reads + external_reads,
-                "proxyReads": proxy_reads,
+            sheets.push(Json::from(caspar_common::json_object! {
+                "spreadsheetId" => id,
+                "project" => project_name,
+                "keyId" => group,
+                "clientReads" => client_reads,
+                "templateReads" => template_reads,
+                "templateReadsAre" => if counted_reads > 0 { "counted" } else { "estimated" },
+                "templateReadsCounted" => counted_reads,
+                "templateReadsEstimated" => play_reads,
+                "externalReads" => external_reads,
+                "total" => client_reads + template_reads + external_reads,
+                "proxyReads" => proxy_reads,
             }));
         }
 
-        let reporters: Vec<Value> = self
+        let reporters: Vec<Json> = self
             .external_reports
             .values()
             .map(|external| {
-                json!({
-                    "source": external.source,
-                    "host": external.host,
-                    "ageSeconds": (now - external.received_at) as f64 / 1000.0,
-                    "stale": !Self::is_report_fresh(external, now),
+                Json::from(caspar_common::json_object! {
+                    "source" => &external.source,
+                    "host" => &external.host,
+                    "ageSeconds" => (now - external.received_at) as f64 / 1000.0,
+                    "stale" => !Self::is_report_fresh(external, now),
                 })
             })
             .collect();
 
-        json!({
-            "source": "casparcg-client",
-            "host": host,
-            "windowSeconds": 60,
-            "limitPerMinute": limit_per_minute,
-            "at": at,
-            "sheets": sheets,
-            "warmQueue": self.warm_queue_length(),
-            "reporters": reporters,
-            "note": "clientReads are exact; templateReads are counted where a template reported them and otherwise estimated from plays; proxyReads cost nothing against the limit",
+        Json::from(caspar_common::json_object! {
+            "source" => "casparcg-client",
+            "host" => host,
+            "windowSeconds" => 60,
+            "limitPerMinute" => limit_per_minute,
+            "at" => at,
+            "sheets" => sheets,
+            "warmQueue" => self.warm_queue_length(),
+            "reporters" => reporters,
+            "note" => "clientReads are exact; templateReads are counted where a template reported them and otherwise estimated from plays; proxyReads cost nothing against the limit",
         })
     }
 
@@ -803,7 +797,7 @@ impl SheetDataResolver {
     }
 
     /// Takes a usage report from another application.
-    pub fn accept_external_report(&self, report: &Map<String, Value>) -> Result<(), String> {
+    pub fn accept_external_report(&self, report: &JsonObject) -> Result<(), String> {
         self.state().accept_external_report(report, now_ms())
     }
 
@@ -825,7 +819,7 @@ impl SheetDataResolver {
     }
 
     /// The strain report other applications are sent.
-    pub fn strain_report(&self) -> Value {
+    pub fn strain_report(&self) -> Json {
         let registry = self.registry.read().unwrap().clone();
         let at = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
         self.state().strain_report(
@@ -1043,14 +1037,14 @@ impl SheetDataResolver {
             return;
         }
         let report = self.strain_report();
-        if qjson::array(report.get("sheets")).is_empty() {
+        if report.get("sheets").items().is_empty() {
             return;
         }
         let _ = self
             .http
             .post(&url)
             .header(reqwest::header::CONTENT_TYPE, "application/json")
-            .body(qjson::compact(&report))
+            .body(qt_json::to_compact(&report))
             .send()
             .await;
     }

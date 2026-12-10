@@ -2,9 +2,9 @@
 
 mod support;
 
+use caspar_common::qt_json;
 use caspar_sheets::connection::TemplateSheetConnection;
 use caspar_sheets::project::{SheetsProject, SheetsProjectRegistry};
-use caspar_sheets::qjson;
 use caspar_sheets::resolver::{quota_limit, ResolverState};
 use caspar_sheets::{MemorySettings, Settings};
 use regex::Regex;
@@ -82,7 +82,7 @@ fn replay_strain(mode: &str) {
             }
             "proxyread" => state.note_proxy_read(a[1], now),
             "external" => {
-                let report = qjson::parse_object(&unescape(a[1]));
+                let report = qt_json::parse_object(&unescape(a[1]));
                 let r = state.accept_external_report(&report, now);
                 out += &format!(
                     "  {} [{}]\n",
@@ -93,7 +93,7 @@ fn replay_strain(mode: &str) {
             "report" => {
                 let report =
                     state.strain_report(&registry, quota_limit(&settings), "me", "now", now);
-                out += &format!("  {}\n", shows(&scrub(&qjson::indented(&report))));
+                out += &format!("  {}\n", shows(&scrub(&qt_json::to_indented(&report))));
             }
             "usage" => {
                 for u in state.quota_usage_by_key(&registry, now) {
