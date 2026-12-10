@@ -442,6 +442,9 @@ impl MessageBox {
                     }
                 }
             }
+            if hit.is_none() {
+                hit = box_mnemonic(ui, &settled.buttons, self.spec.layout);
+            }
             if let Some(i) = hit {
                 if Some(i) == settled.details {
                     self.details_shown = !self.details_shown;
@@ -469,6 +472,40 @@ impl MessageBox {
             role: b.role,
         })
     }
+}
+
+/// `QMessageBox::keyPressEvent`: a letter key, with no Alt, Ctrl or Meta,
+/// presses the button whose `&` mnemonic it is, and Alt with the letter
+/// does too (the button's own shortcut). The standard buttons carry the
+/// platform theme's mnemonics (`&Yes`, `&No`): with them the unsaved-changes
+/// boxes, whose buttons take no focus and have no default, answer Y and N
+/// (found by the keyboard-only show, work item 358: Quit's box could only
+/// be answered with the mouse in Rust).
+fn box_mnemonic(
+    ui: &Ui,
+    buttons: &[crate::button_box::BoxButton],
+    layout: crate::button_box::ButtonLayout,
+) -> Option<usize> {
+    for (index, button) in buttons.iter().enumerate() {
+        let Some(letter) = button
+            .standard
+            .and_then(|s| crate::button_box::mnemonic_of(s.text_with_mnemonic(layout)))
+        else {
+            continue;
+        };
+        let Some(key) = Key::from_name(&letter.to_string()) else {
+            continue;
+        };
+        let pressed = ui.input_mut(|i| {
+            i.consume_key(Modifiers::NONE, key)
+                || i.consume_key(Modifiers::SHIFT, key)
+                || i.consume_key(Modifiers::ALT, key)
+        });
+        if pressed {
+            return Some(index);
+        }
+    }
+    None
 }
 
 /// Shows the message box `spec` under `id` until it is answered, keeping its
@@ -552,6 +589,78 @@ pub fn exec_open(ctx: &Context) -> bool {
 mod tests {
     use super::*;
     use crate::button_box::{MessageSpec, StandardButton};
+
+    #[test]
+    fn a_letter_presses_the_button_of_its_mnemonic() {
+        // QMessageBox::keyPressEvent: Y and N (and Alt+Y) answer a box with
+        // Yes and No, whose buttons take no focus and have no default, as
+        // the unsaved-changes boxes have (work item 358).
+        let answer_with = |key: Key, modifiers: Modifiers| {
+            let ctx = Context::default();
+            let id = Id::NULL.with("mnemonic-box");
+            let mut answer = None;
+            for events in [
+                vec![],
+                vec![],
+                vec![egui::Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                }],
+            ] {
+                let input = egui::RawInput {
+                    events,
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(input, |ui| {
+                    if let Some(a) = message_box(ui.ctx(), id, || {
+                        let mut spec = MessageSpec::question(
+                            "Quit Application",
+                            "Save it?",
+                            &[
+                                StandardButton::Yes,
+                                StandardButton::No,
+                                StandardButton::Cancel,
+                            ],
+                            None,
+                        );
+                        for b in &mut spec.buttons {
+                            b.focusable = false;
+                        }
+                        spec
+                    }) {
+                        answer = Some(a);
+                    }
+                });
+                out.textures_delta.clear();
+            }
+            answer.and_then(|a| a.standard)
+        };
+        assert_eq!(
+            answer_with(Key::Y, Modifiers::NONE),
+            Some(StandardButton::Yes)
+        );
+        assert_eq!(
+            answer_with(Key::N, Modifiers::NONE),
+            Some(StandardButton::No)
+        );
+        assert_eq!(
+            answer_with(Key::Y, Modifiers::ALT),
+            Some(StandardButton::Yes)
+        );
+        assert_eq!(
+            answer_with(Key::Y, Modifiers::CTRL),
+            None,
+            "Ctrl+Y is not the mnemonic"
+        );
+        assert_eq!(
+            answer_with(Key::C, Modifiers::NONE),
+            None,
+            "Cancel has no mnemonic"
+        );
+    }
 
     #[test]
     fn an_open_message_box_counts_as_modal() {

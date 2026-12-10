@@ -98,6 +98,9 @@ impl NdiPanelView {
             });
 
         if !self.panel.is_collapsed() {
+            // The pane's box in Curve and Light (`QTabWidget::pane`).
+            let page = caspar_common::panel_tabs::framed_page(ui);
+            let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(page));
             if let Some(notice) = self.panel.notice() {
                 draw_notice(ui, notice);
             } else {
