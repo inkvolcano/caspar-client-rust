@@ -559,7 +559,10 @@ pub fn decompress(encoding: &str, data: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// `QString::fromUtf8` on the body.
+/// `QString::fromUtf8` on the body: a byte-order mark at the start is
+/// dropped, and every byte of a broken sequence becomes its own U+FFFD (Rust's
+/// lossy decoding gives one U+FFFD per broken sequence). Checked against Qt by
+/// oracle/open_from_url.
 pub fn body_text(body: &[u8]) -> String {
     qtcompat::from_utf8(body)
 }
