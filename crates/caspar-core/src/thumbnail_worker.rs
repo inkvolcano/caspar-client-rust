@@ -1,0 +1,174 @@
+//! `Core/ThumbnailWorker`: fetches the thumbnails a refresh found missing,
+//! one at a time.
+//!
+//! The original is a `QObject` with a single-shot `QTimer` and a slot on the
+//! server's `thumbnailRetrieveChanged`. Here it is the same state with the
+//! timer as a deadline: whoever owns the worker (the
+//! [`LibraryManager`](crate::library_manager::LibraryManager)) calls
+//! [`process`](ThumbnailWorker::process) when the deadline passes and
+//! [`thumbnail_retrieve_changed`](ThumbnailWorker::thumbnail_retrieve_changed)
+//! when a server the worker is listening to answers.
+
+use std::collections::VecDeque;
+use std::sync::{Arc, Weak};
+use std::time::Duration;
+
+use tokio::time::Instant;
+
+use crate::deps::{CasparDevice, SharedDevice, ThumbnailModel};
+use crate::events::{MediaChangedEvent, StatusbarEvent};
+use crate::library_manager::Services;
+
+// Paced by the server's answers rather than by a fixed clock. One thumbnail
+// every two seconds, answered or not, meant a thousand new clips took more
+// than half an hour to get their pictures in the Library. The next request
+// now goes out a quarter of a second after an answer; a request that is not
+// answered is given up on after two seconds, as long as a request ever got
+// before, so no case is slower than it was.
+pub const GAP_AFTER_ANSWER: Duration = Duration::from_millis(250);
+pub const WAIT_FOR_ANSWER: Duration = Duration::from_millis(2000);
+
+pub struct ThumbnailWorker {
+    /// The single-shot timer: when it next fires, if it is running.
+    deadline: Option<Instant>,
+
+    current_name: String,
+    current_timestamp: String,
+    current_size: String,
+    current_address: String,
+
+    thumbnail_models: VecDeque<ThumbnailModel>,
+
+    /// The servers whose answer this worker is connected to. A server is
+    /// added when a thumbnail is asked of it and taken off when it answers.
+    listening: Vec<Weak<dyn CasparDevice>>,
+}
+
+impl ThumbnailWorker {
+    pub fn new(thumbnail_models: Vec<ThumbnailModel>) -> Self {
+        Self {
+            deadline: None,
+            current_name: String::new(),
+            current_timestamp: String::new(),
+            current_size: String::new(),
+            current_address: String::new(),
+            thumbnail_models: thumbnail_models.into(),
+            listening: Vec::new(),
+        }
+    }
+
+    pub fn start(&mut self) {
+        // The first request waits as long as it always did, so a refresh that
+        // has just asked the server for its lists is not answered with a burst
+        // straight away.
+        self.deadline = Some(Instant::now() + WAIT_FOR_ANSWER);
+    }
+
+    /// When [`process`](Self::process) is next due; `None` when the worker
+    /// has stopped.
+    pub fn deadline(&self) -> Option<Instant> {
+        self.deadline
+    }
+
+    /// Thumbnails not asked for yet.
+    pub fn remaining(&self) -> usize {
+        self.thumbnail_models.len()
+    }
+
+    /// Whether an answer from `device` is for this worker.
+    pub fn is_listening_to(&self, device: &SharedDevice) -> bool {
+        self.listening
+            .iter()
+            .any(|known| std::ptr::addr_eq(known.as_ptr(), Arc::as_ptr(device)))
+    }
+
+    /// The timer fired: ask for the next thumbnail.
+    pub fn process(&mut self, services: &Services) {
+        // Single shot: not running again until something below starts it.
+        self.deadline = None;
+
+        let Some(next) = self.thumbnail_models.front() else {
+            services.events.fire(MediaChangedEvent::default());
+            return;
+        };
+
+        self.current_name = next.name.clone();
+        self.current_address = next.address.clone();
+        self.current_timestamp = next.timestamp.clone();
+        self.current_size = next.size.clone();
+
+        let device = services
+            .devices
+            .device_model_by_address(&self.current_address)
+            .filter(|model| model.shadow != "Yes")
+            // A model with no connection cannot happen while the two maps are
+            // kept together; the original would dereference null. Treated as
+            // a server that is gone.
+            .and_then(|model| services.devices.device_by_name(&model.name));
+        let Some(device) = device else {
+            // Dropped, not retried. Returning with the entry still at the head
+            // meant the same entry was looked at again every two seconds for
+            // as long as the client ran - the timer never stopped for a
+            // removed or shadow server.
+            self.thumbnail_models.pop_front();
+            self.deadline = Some(Instant::now() + GAP_AFTER_ANSWER);
+            return;
+        };
+
+        if !device.is_connected() {
+            services.events.fire(MediaChangedEvent::default());
+            return;
+        }
+
+        services.events.fire(StatusbarEvent::new(format!(
+            "Retrieving thumbnail {}...",
+            self.current_name
+        )));
+        tracing::debug!("Retrieving thumbnail {}", self.current_name);
+
+        // Once. This ran on every tick, and a reply slower than two seconds
+        // found a second connection added before the first was removed, so it
+        // was stored twice.
+        if !self.is_listening_to(&device) {
+            self.listening.push(Arc::downgrade(&device));
+        }
+        device.retrieve_thumbnail(&self.current_name);
+
+        self.thumbnail_models.pop_front();
+
+        // Given up on if no answer comes; an answer brings the next request
+        // forward.
+        self.deadline = Some(Instant::now() + WAIT_FOR_ANSWER);
+    }
+
+    /// A server this worker is listening to sent a thumbnail.
+    ///
+    /// It is stored under the name asked for last. An answer that comes after
+    /// its two seconds are up, when the next thumbnail has already been asked
+    /// for, is therefore stored under that next name, and the next answer is
+    /// not listened for. The original does the same; the wrong picture is put
+    /// right by the next refresh that finds the file changed.
+    pub fn thumbnail_retrieve_changed(
+        &mut self,
+        data: &str,
+        device: &SharedDevice,
+        services: &Services,
+    ) {
+        self.listening
+            .retain(|known| !std::ptr::addr_eq(known.as_ptr(), Arc::as_ptr(device)));
+        services.database.update_thumbnail(&ThumbnailModel::new(
+            0,
+            data,
+            &self.current_timestamp,
+            &self.current_size,
+            &self.current_name,
+            &self.current_address,
+        ));
+
+        // Answered: the next one shortly, rather than when the two seconds
+        // are up.
+        if self.deadline.is_some() {
+            self.deadline = Some(Instant::now() + GAP_AFTER_ANSWER);
+        }
+    }
+}

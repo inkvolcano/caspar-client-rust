@@ -1,0 +1,23 @@
+//! The rundown view: the egui panel that draws the rundown tree, its tabs and
+//! its timing bar, ported from the view half of `src/Widgets/Rundown`.
+//!
+//! The rundown's behaviour (autoplay, groups, undo, playout) is
+//! `caspar-rundown`'s; this crate reads it through [`RundownViewModel`] and
+//! answers with [`RundownAction`]s.
+
+pub mod animation;
+pub mod deps;
+pub mod format;
+pub mod keys;
+pub mod markers;
+pub mod menus;
+pub mod model;
+pub mod panel;
+pub mod qt;
+pub mod rows;
+pub mod search;
+pub mod tabs;
+pub mod timing;
+
+pub use model::{RundownAction, RundownViewModel};
+pub use panel::RundownPanel;

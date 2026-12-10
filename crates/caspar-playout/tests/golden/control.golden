@@ -1,0 +1,292 @@
+Brightness 1 10 250 1.5 12 Linear 1
+  PlayNow [MIXER 1-10 BRIGHTNESS 1.5 12 Linear DEFER]
+  Shadow [MIXER 1-10 BRIGHTNESS 1.5 12 Linear DEFER]
+  Preview [MIXER 5-10 BRIGHTNESS 1.5 12 Linear DEFER]
+  Stop [MIXER 1-10 BRIGHTNESS 1 ]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Brightness 2 20 0 0.333333 0 EaseInOutSine 0
+  PlayNow [MIXER 2-20 BRIGHTNESS 0.333333 0 EaseInOutSine ]
+  Shadow [MIXER 2-20 BRIGHTNESS 0.333333 0 EaseInOutSine ]
+  Preview [MIXER 5-20 BRIGHTNESS 0.333333 0 EaseInOutSine ]
+  Stop [MIXER 2-20 BRIGHTNESS 1 ]
+  ClearVideoLayer [MIXER 2-20 CLEAR]
+  ClearChannel [CLEAR 2] [MIXER 2 CLEAR]
+Contrast 1 10 0 0.75 25 Linear 0
+  PlayNow [MIXER 1-10 CONTRAST 0.75 25 Linear ]
+  Shadow [MIXER 1-10 CONTRAST 0.75 25 Linear ]
+  Preview [MIXER 5-10 CONTRAST 0.75 25 Linear ]
+  Stop [MIXER 1-10 CONTRAST 1 ]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Saturation 3 1 0 2 1 EaseOutBounce 1
+  PlayNow [MIXER 3-1 SATURATION 2 1 EaseOutBounce DEFER]
+  Shadow [MIXER 3-1 SATURATION 2 1 EaseOutBounce DEFER]
+  Preview [MIXER 5-1 SATURATION 2 1 EaseOutBounce DEFER]
+  Stop [MIXER 3-1 SATURATION 1 ]
+  ClearVideoLayer [MIXER 3-1 CLEAR]
+  ClearChannel [CLEAR 3] [MIXER 3 CLEAR]
+Opacity 1 10 250 0.5 12 Linear 1
+  PlayNow [MIXER 1-10 OPACITY 0.5 12 Linear DEFER]
+  Shadow [MIXER 1-10 OPACITY 0.5 12 Linear DEFER]
+  Preview [MIXER 5-10 OPACITY 0.5 12 Linear DEFER]
+  Stop [MIXER 1-10 OPACITY 1 ]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Opacity 1 10 0 0.1 0 Linear 0
+  PlayNow [MIXER 1-10 OPACITY 0.1 0 Linear ]
+  Shadow [MIXER 1-10 OPACITY 0.1 0 Linear ]
+  Preview [MIXER 5-10 OPACITY 0.1 0 Linear ]
+  Stop [MIXER 1-10 OPACITY 1 ]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Rotation 1 10 0 -45.5 10 Linear 0
+  PlayNow [MIXER 1-10 ROTATION -45.5 10 Linear ]
+  Shadow [MIXER 1-10 ROTATION -45.5 10 Linear ]
+  Preview [MIXER 5-10 ROTATION -45.5 10 Linear ]
+  Stop [MIXER 1-10 ROTATION 0 ]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Rotation 1 10 0 360 100 EaseInQuad 1
+  PlayNow [MIXER 1-10 ROTATION 360 100 EaseInQuad DEFER]
+  Shadow [MIXER 1-10 ROTATION 360 100 EaseInQuad DEFER]
+  Preview [MIXER 5-10 ROTATION 360 100 EaseInQuad DEFER]
+  Stop [MIXER 1-10 ROTATION 0 ]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Volume 1 10 0 0.25 5 Linear 0
+  PlayNow [MIXER 1-10 VOLUME 0.25 5 Linear ]
+  Shadow [MIXER 1-10 VOLUME 0.25 5 Linear ]
+  Preview
+  Stop [MIXER 1-10 VOLUME 1 ]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Volume 2 11 0 1e-07 5 Linear 1
+  PlayNow [MIXER 2-11 VOLUME 1e-07 5 Linear DEFER]
+  Shadow [MIXER 2-11 VOLUME 1e-07 5 Linear DEFER]
+  Preview
+  Stop [MIXER 2-11 VOLUME 1 ]
+  ClearVideoLayer [MIXER 2-11 CLEAR]
+  ClearChannel [CLEAR 2] [MIXER 2 CLEAR]
+Anchor 1 10 0 0.5 0.5 12 Linear 1
+  PlayNow [MIXER 1-10 ANCHOR 0.5 0.5 12 Linear DEFER]
+  Shadow [MIXER 1-10 ANCHOR 0.5 0.5 12 Linear DEFER]
+  Preview [MIXER 5-10 ANCHOR 0.5 0.5 12 Linear DEFER]
+  Stop [MIXER 1-10 ANCHOR 0 0 ]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Anchor 1 10 0 -0.125 1.25 0 Linear 0
+  PlayNow [MIXER 1-10 ANCHOR -0.125 1.25 0 Linear ]
+  Shadow [MIXER 1-10 ANCHOR -0.125 1.25 0 Linear ]
+  Preview [MIXER 5-10 ANCHOR -0.125 1.25 0 Linear ]
+  Stop [MIXER 1-10 ANCHOR 0 0 ]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+BlendMode 1 10 0 Screen
+  PlayNow [MIXER 1-10 BLEND Screen]
+  Shadow [MIXER 1-10 BLEND Screen]
+  Preview [MIXER 5-10 BLEND Screen]
+  Stop [MIXER 1-10 BLEND Normal]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+BlendMode 2 5 0 Overlay
+  PlayNow [MIXER 2-5 BLEND Overlay]
+  Shadow [MIXER 2-5 BLEND Overlay]
+  Preview [MIXER 5-5 BLEND Overlay]
+  Stop [MIXER 2-5 BLEND Normal]
+  ClearVideoLayer [MIXER 2-5 CLEAR]
+  ClearChannel [CLEAR 2] [MIXER 2 CLEAR]
+Chroma 1 10 0 Green 0.34 0.44 1
+  PlayNow [MIXER 1-10 CHROMA Green 0.34 0.44 1]
+  Shadow [MIXER 1-10 CHROMA Green 0.34 0.44 1]
+  Preview [MIXER 5-10 CHROMA Green 0.34 0.44 1]
+  Stop [MIXER 1-10 CHROMA None 0 0 0]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Chroma 1 10 0 Blue 0.1 0.2 0.30000001
+  PlayNow [MIXER 1-10 CHROMA Blue 0.1 0.2 0.3]
+  Shadow [MIXER 1-10 CHROMA Blue 0.1 0.2 0.3]
+  Preview [MIXER 5-10 CHROMA Blue 0.1 0.2 0.3]
+  Stop [MIXER 1-10 CHROMA None 0 0 0]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Clip 1 10 250 0.1 0.2 0.5 0.6 12 Linear 0
+  PlayNow [MIXER 1-10 CLIP 0.1 0.2 0.5 0.6 12 Linear ]
+  Shadow [MIXER 1-10 CLIP 0.1 0.2 0.5 0.6 250 Linear ]
+  Preview [MIXER 5-10 CLIP 0.1 0.2 0.5 0.6 12 Linear ]
+  Stop [MIXER 1-10 CLIP 0 0 1 1 ]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Clip 1 10 0 0 0 1 1 0 Linear 1
+  PlayNow [MIXER 1-10 CLIP 0 0 1 1 0 Linear DEFER]
+  Shadow [MIXER 1-10 CLIP 0 0 1 1 0 Linear DEFER]
+  Preview [MIXER 5-10 CLIP 0 0 1 1 0 Linear DEFER]
+  Stop [MIXER 1-10 CLIP 0 0 1 1 ]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Crop 1 10 300 0 0 1 0.5 1 Linear 1
+  PlayNow [MIXER 1-10 CROP 0 0 1 0.5 1 Linear DEFER]
+  Shadow [MIXER 1-10 CROP 0 0 1 0.5 300 Linear DEFER]
+  Preview [MIXER 5-10 CROP 0 0 1 0.5 1 Linear DEFER]
+  Stop [MIXER 1-10 CROP 0 0 1 1 ]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Crop 2 20 0 0.25 0.25 0.75 0.75 20 EaseInSine 0
+  PlayNow [MIXER 2-20 CROP 0.25 0.25 0.75 0.75 20 EaseInSine ]
+  Shadow [MIXER 2-20 CROP 0.25 0.25 0.75 0.75 0 EaseInSine ]
+  Preview [MIXER 5-20 CROP 0.25 0.25 0.75 0.75 20 EaseInSine ]
+  Stop [MIXER 2-20 CROP 0 0 1 1 ]
+  ClearVideoLayer [MIXER 2-20 CLEAR]
+  ClearChannel [CLEAR 2] [MIXER 2 CLEAR]
+Commit 1 10 0
+  PlayNow [MIXER 1 COMMIT]
+  Shadow [MIXER 1 COMMIT]
+  Preview [MIXER 5 COMMIT]
+  Stop
+  ClearVideoLayer
+  ClearChannel
+Commit 4 10 0
+  PlayNow [MIXER 4 COMMIT]
+  Shadow [MIXER 4 COMMIT]
+  Preview [MIXER 5 COMMIT]
+  Stop
+  ClearVideoLayer
+  ClearChannel
+Fill 1 10 0 0.25 0 0.5 0.5 20 EaseInSine 0 1
+  PlayNow [MIXER 1-10 MIPMAP 1] [MIXER 1-10 FILL 0.25 0 0.5 0.5 20 EaseInSine ]
+  Shadow [MIXER 1-10 MIPMAP 1] [MIXER 1-10 FILL 0.25 0 0.5 0.5 20 EaseInSine ]
+  Preview [MIXER 5-10 MIPMAP 1] [MIXER 5-10 FILL 0.25 0 0.5 0.5 20 EaseInSine ]
+  Stop [MIXER 1-10 MIPMAP 0] [MIXER 1-10 FILL 0 0 1 1 ]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Fill 1 10 0 0 0 1 1 0 Linear 1 0
+  PlayNow [MIXER 1-10 MIPMAP 0] [MIXER 1-10 FILL 0 0 1 1 0 Linear DEFER]
+  Shadow [MIXER 1-10 MIPMAP 0] [MIXER 1-10 FILL 0 0 1 1 0 Linear DEFER]
+  Preview [MIXER 5-10 MIPMAP 0] [MIXER 5-10 FILL 0 0 1 1 0 Linear DEFER]
+  Stop [MIXER 1-10 MIPMAP 0] [MIXER 1-10 FILL 0 0 1 1 ]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Grid 1 10 0 2 10 Linear 0
+  PlayNow [MIXER 1 GRID 2 10 Linear ]
+  Shadow [MIXER 1 GRID 2 10 Linear ]
+  Preview [MIXER 5 GRID 2 10 Linear ]
+  Stop [MIXER 1-1 CLEAR] [MIXER 1-2 CLEAR] [MIXER 1-3 CLEAR] [MIXER 1-4 CLEAR]
+  ClearVideoLayer [MIXER 1-1 CLEAR] [MIXER 1-2 CLEAR] [MIXER 1-3 CLEAR] [MIXER 1-4 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Grid 2 10 0 3 0 Linear 1
+  PlayNow [MIXER 2 GRID 3 0 Linear DEFER]
+  Shadow [MIXER 2 GRID 3 0 Linear DEFER]
+  Preview [MIXER 5 GRID 3 0 Linear DEFER]
+  Stop [MIXER 2-1 CLEAR] [MIXER 2-2 CLEAR] [MIXER 2-3 CLEAR] [MIXER 2-4 CLEAR] [MIXER 2-5 CLEAR] [MIXER 2-6 CLEAR] [MIXER 2-7 CLEAR] [MIXER 2-8 CLEAR] [MIXER 2-9 CLEAR]
+  ClearVideoLayer [MIXER 2-1 CLEAR] [MIXER 2-2 CLEAR] [MIXER 2-3 CLEAR] [MIXER 2-4 CLEAR] [MIXER 2-5 CLEAR] [MIXER 2-6 CLEAR] [MIXER 2-7 CLEAR] [MIXER 2-8 CLEAR] [MIXER 2-9 CLEAR]
+  ClearChannel [CLEAR 2] [MIXER 2 CLEAR]
+Keyer 1 10 0 1
+  PlayNow [MIXER 1-10 KEYER 1 DEFER]
+  Shadow [MIXER 1-10 KEYER 1 DEFER]
+  Preview [MIXER 5-10 KEYER 1 DEFER]
+  Stop [MIXER 1-10 KEYER 0 ]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Keyer 1 11 0 0
+  PlayNow [MIXER 1-11 KEYER 1 ]
+  Shadow [MIXER 1-11 KEYER 1 ]
+  Preview [MIXER 5-11 KEYER 1 ]
+  Stop [MIXER 1-11 KEYER 0 ]
+  ClearVideoLayer [MIXER 1-11 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Levels 1 10 0 0.0627 0.922 1 0 1 25 Linear 0
+  PlayNow [MIXER 1-10 LEVELS 0.0627 0.922 1 0 1 25 Linear ]
+  Shadow [MIXER 1-10 LEVELS 0.0627 0.922 1 0 1 25 Linear ]
+  Preview [MIXER 5-10 LEVELS 0.0627 0.922 1 0 1 25 Linear ]
+  Stop [MIXER 1-10 LEVELS 0 1 1 0 1 ]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Levels 1 10 0 0 1 1.5 0.1 0.9 0 Linear 1
+  PlayNow [MIXER 1-10 LEVELS 0 1 1.5 0.1 0.9 0 Linear DEFER]
+  Shadow [MIXER 1-10 LEVELS 0 1 1.5 0.1 0.9 0 Linear DEFER]
+  Preview [MIXER 5-10 LEVELS 0 1 1.5 0.1 0.9 0 Linear DEFER]
+  Stop [MIXER 1-10 LEVELS 0 1 1 0 1 ]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Perspective 1 10 0 0 0 1 0 1 1 0 1 0 Linear 0 0
+  PlayNow [MIXER 1-10 MIPMAP 0] [MIXER 1-10 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear ]
+  Shadow [MIXER 1-10 MIPMAP 0] [MIXER 1-10 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear ]
+  Preview [MIXER 5-10 MIPMAP 0] [MIXER 5-10 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear ]
+  Stop [MIXER 1-10 MIPMAP 0] [MIXER 1-10 PERSPECTIVE 0 0 1 0 1 1 0 1 ]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Perspective 1 10 0 0.1 0.1 0.9 0.05 0.95 0.95 0.05 0.9 25 Linear 1 1
+  PlayNow [MIXER 1-10 MIPMAP 1] [MIXER 1-10 PERSPECTIVE 0.1 0.1 0.9 0.05 0.95 0.95 0.05 0.9 25 Linear DEFER]
+  Shadow [MIXER 1-10 MIPMAP 1] [MIXER 1-10 PERSPECTIVE 0.1 0.1 0.9 0.05 0.95 0.95 0.05 0.9 25 Linear DEFER]
+  Preview [MIXER 5-10 MIPMAP 1] [MIXER 5-10 PERSPECTIVE 0.1 0.1 0.9 0.05 0.95 0.95 0.05 0.9 25 Linear DEFER]
+  Stop [MIXER 1-10 MIPMAP 0] [MIXER 1-10 PERSPECTIVE 0 0 1 0 1 1 0 1 ]
+  ClearVideoLayer [MIXER 1-10 CLEAR]
+  ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
+Reset 1 10 0
+  PlayNow [MIXER 1-10 CLEAR]
+  Shadow [MIXER 1-10 CLEAR]
+  Preview
+  Stop
+  ClearVideoLayer
+  ClearChannel
+Reset 2 3 0
+  PlayNow [MIXER 2-3 CLEAR]
+  Shadow [MIXER 2-3 CLEAR]
+  Preview
+  Stop
+  ClearVideoLayer
+  ClearChannel
+Custom 1 10 0 PLAY 1-10 AMB LOOP
+  PlayNow [PLAY 1-10 AMB LOOP]
+Custom 1 10 0  MIXER 1-10 OPACITY 0.5 
+  PlayNow [ MIXER 1-10 OPACITY 0.5 ]
+Split a b  c
+  split [a] [b] [c]
+Split "a b" c
+  split [a b] [c]
+Split a"b c"d
+  split [ab cd]
+Split """x"""
+  split ["x"]
+Split ""
+  split
+Split a "" b
+  split [a] [b]
+Split   lead trail  
+  split [lead] [trail]
+Split tab	here
+  split [tab] [here]
+Split "unterminated x
+  split [unterminated x]
+Split a"""b
+  split [a"b]
+Split "C:\Program Files\Tool\run.exe" --flag "x y"
+  split [C:\\Program Files\\Tool\\run.exe] [--flag] [x y]
+Osc 1 10 0 Boolean true
+  value bool 1
+Osc 1 10 0 Boolean TRUE
+  value bool 0
+Osc 1 10 0 Double 3.25
+  value double 3.25
+Osc 1 10 0 Double  1e400 
+  value double inf
+Osc 1 10 0 Double abc
+  value double 0
+Osc 1 10 0 Float 0.1
+  value float 0.100000001
+Osc 1 10 0 Float 1e40
+  value float inf
+Osc 1 10 0 Float -inf
+  value float -inf
+Osc 1 10 0 Integer  42 
+  value int 42
+Osc 1 10 0 Integer 3.5
+  value int 0
+Osc 1 10 0 Integer 2147483648
+  value int 0
+Osc 1 10 0 Integer +7
+  value int 7
+Osc 1 10 0 String hello world
+  value string [hello world]
+Osc 1 10 0 Blob x
+  value none

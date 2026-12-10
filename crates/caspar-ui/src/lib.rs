@@ -1,0 +1,22 @@
+//! The client's window, ported from `src/Shell`, `src/Widgets/MainWindow`, the
+//! stylesheets and `AppearanceSettings`, on egui + egui_dock.
+//!
+//! Everything that decides something (layout, header colours, themes, menus,
+//! the panic double-Esc) is a plain module with tests; [`app`] only draws
+//! what they decide. The panels are placeholders fed by [`mock`] until the
+//! core crates land.
+
+pub mod app;
+pub mod appearance;
+pub mod color;
+pub mod config;
+pub mod dock;
+pub mod layout;
+pub mod menu;
+pub mod mock;
+pub mod panels;
+pub mod pending_common;
+pub mod shell;
+pub mod theme;
+
+pub use app::{run, CasparApp, Options};
