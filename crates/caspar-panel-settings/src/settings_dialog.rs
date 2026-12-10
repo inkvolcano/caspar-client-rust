@@ -270,7 +270,14 @@ fn settings_table(
         }
         .into(),
     };
-    let size = egui::vec2(size.x.min(ui.available_width()), size.y);
+    // The tree is a stretch widget in the page's layout: 561 (251) is its
+    // height in the 1000 x 740 dialog; a smaller dialog shrinks it so the
+    // tool buttons (22 px) under it stay on the page.
+    let below = 22.0 + ui.spacing().item_spacing.y;
+    let size = egui::vec2(
+        size.x.min(ui.available_width()),
+        size.y.min((ui.available_height() - below).max(60.0)),
+    );
     let text = |r: usize, c: usize| {
         cells
             .get(r)
