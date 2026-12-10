@@ -792,6 +792,7 @@ dependencies = [
  "caspar-osc",
  "caspar-repository",
  "caspar-settings",
+ "flate2",
  "futures-util",
  "qtcompat",
  "rusqlite",
