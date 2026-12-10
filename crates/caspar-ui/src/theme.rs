@@ -952,6 +952,7 @@ mod tests {
         assert_eq!(p.button, button.representative());
     }
 
+    // difference: panel-rundown/selection-alternating-row-colours
     #[test]
     fn rundown_tree_colours_are_each_themes_rules() {
         use caspar_panel_rundown::qt::Rgba as Q;

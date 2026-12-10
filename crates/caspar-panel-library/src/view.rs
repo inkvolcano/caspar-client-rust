@@ -716,4 +716,148 @@ mod tests {
             "sort combo in {sizes:?}"
         );
     }
+
+    /// Draws one frame with the body font at `size` px and returns the
+    /// tree row heights, the tool box header height and the spin box sizes.
+    fn sizes_at(size: f32) -> (f32, f32, f32, Vec2, Vec2) {
+        let ctx = egui::Context::default();
+        ctx.global_style_mut(|s| {
+            s.text_styles
+                .insert(egui::TextStyle::Body, egui::FontId::proportional(size));
+        });
+        let mut got = None;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            got = Some((
+                row_height(ui, Page::Tools),
+                row_height(ui, Page::Movie),
+                header_height(ui),
+                spin_size(ui, CHANNEL_SPIN_SIZE),
+                spin_size(ui, LAYER_SPIN_SIZE),
+            ));
+        });
+        output.textures_delta.clear();
+        got.unwrap()
+    }
+
+    // difference: panel-library/fixed-sizes-grow-font-size-setting
+    #[test]
+    fn fixed_sizes_hold_at_the_default_font_and_grow_above_it() {
+        let (tools, media, header, ch, layer) = sizes_at(12.0);
+        assert_eq!(tools, crate::style::TOOL_ROW_HEIGHT);
+        assert_eq!(media, crate::style::MEDIA_ROW_HEIGHT);
+        assert_eq!(header, crate::style::TOOLBOX_TAB_HEIGHT);
+        assert_eq!(ch, CHANNEL_SPIN_SIZE);
+        assert_eq!(layer, LAYER_SPIN_SIZE);
+
+        let (tools, media, header, ch, layer) = sizes_at(30.0);
+        assert!(tools > crate::style::TOOL_ROW_HEIGHT);
+        assert!(media > crate::style::MEDIA_ROW_HEIGHT);
+        assert!(header > crate::style::TOOLBOX_TAB_HEIGHT);
+        assert!(ch.y > 22.0 && layer.y > 22.0);
+        // Spin boxes keep their shape.
+        assert!((ch.x / ch.y - 45.0 / 22.0).abs() < 0.05, "{ch:?}");
+        assert!((layer.x / layer.y - 50.0 / 22.0).abs() < 0.05, "{layer:?}");
+    }
+
+    /// The texts painted by one frame of `panel`.
+    fn painted_texts(panel: &mut LibraryPanel<MockViewModel>) -> Vec<String> {
+        let ctx = egui::Context::default();
+        let mut texts = Vec::new();
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(400.0, 700.0),
+                )),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| panel.ui(ui));
+            output.textures_delta.clear();
+            texts = output
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    egui::Shape::Text(t) => Some(t.galley.text().to_string()),
+                    _ => None,
+                })
+                .collect();
+        }
+        texts
+    }
+
+    // difference: panel-library/one-header-window
+    #[test]
+    fn the_header_row_is_drawn_only_when_the_host_asks_for_it() {
+        let mut panel = LibraryPanel::new(MockViewModel::new());
+        let own = painted_texts(&mut panel);
+        assert!(own.iter().any(|t| t == "\u{2261}"), "{own:?}");
+
+        panel.set_own_header(false);
+        let hosted = painted_texts(&mut panel);
+        assert!(!hosted.iter().any(|t| t == "\u{2261}"), "{hosted:?}");
+        // The host draws the menu button in its own tab bar.
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            panel.menu_button(ui);
+        });
+        output.textures_delta.clear();
+        assert!(output
+            .shapes
+            .iter()
+            .any(|c| matches!(&c.shape, egui::Shape::Text(t) if t.galley.text() == "\u{2261}")));
+    }
+
+    // difference: panel-library/panel-move-actions-panelhelper-addmoveactions-not
+    #[test]
+    fn the_panel_menu_has_no_move_actions() {
+        let mut panel = LibraryPanel::new(MockViewModel::new());
+        let ctx = egui::Context::default();
+        let mut at = None;
+        let mut texts = Vec::new();
+        for frame in 0..6 {
+            let events = match (frame, at) {
+                (2, Some(p)) => vec![egui::Event::PointerMoved(p)],
+                (3, Some(p)) | (4, Some(p)) => vec![egui::Event::PointerButton {
+                    pos: p,
+                    button: egui::PointerButton::Primary,
+                    pressed: frame == 3,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                _ => vec![],
+            };
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                at = Some(panel.menu_button(ui).rect.center());
+            });
+            output.textures_delta.clear();
+            texts = output
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    egui::Shape::Text(t) => Some(t.galley.text().to_string()),
+                    _ => None,
+                })
+                .collect();
+        }
+        // The menu is open and holds Collapse alone: Size Mode, Anchor, Move
+        // and Span are the shell's (egui_dock).
+        assert_eq!(texts, ["\u{2261}", "Collapse"]);
+    }
+
+    // difference: panel-library/sort-control-shown
+    #[test]
+    fn the_sort_control_is_shown_with_the_stored_sort() {
+        let mut vm = MockViewModel::new();
+        vm.configuration
+            .insert("LibrarySortBy".into(), SortBy::ALL[1].to_key().into());
+        let mut panel = LibraryPanel::new(vm);
+        let texts = painted_texts(&mut panel);
+        assert!(
+            texts.iter().any(|t| t == SortBy::ALL[1].label()),
+            "{texts:?}"
+        );
+    }
 }

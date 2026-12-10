@@ -54,8 +54,7 @@ why.
 - **Selection and alternating-row colours** are the theme's own rules
   (`DisplaySettings::tree`, which the shell reads from the stylesheets). The
   visual comparison with the original is docs/visual/rundown.md; what it
-  accepts as different is listed there.
-  original's came from the application style sheet, which the shell ports. <!-- difference: panel-rundown/selection-alternating-row-colours -->
+  accepts as different is listed there. <!-- difference: panel-rundown/selection-alternating-row-colours -->
 
 ## Behaviour that has no counterpart
 

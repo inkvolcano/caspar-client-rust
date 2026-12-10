@@ -71,7 +71,13 @@ fn the_invoke_rows_load_with_their_labels() {
 }
 
 fn with_template(f: impl FnOnce(&mut TemplateSection, &mut Ctx)) -> MockHost {
-    let mut host = MockHost::new();
+    with_template_in(MockHost::new(), f)
+}
+
+fn with_template_in(
+    mut host: MockHost,
+    f: impl FnOnce(&mut TemplateSection, &mut Ctx),
+) -> MockHost {
     let id = host.add_template();
     let selection = host.select(id);
     let mut section = TemplateSection::new();
@@ -131,4 +137,28 @@ impl Rows for MockHost {
         use caspar_panel_inspector::host::InspectorHost;
         self.get(id, "templateDataModels").as_key_values()
     }
+}
+
+// difference: panel-inspector/template-section-s-import-fields-reports
+#[test]
+fn import_fields_counts_every_parsed_pair_duplicates_too() {
+    let mut host = MockHost::new();
+    host.templates.insert(
+        "/templates/lower3rd.html".into(),
+        "<script>window.debugData = { \"f0\": \"A\", \"f2\": \"B\", \"f2\": \"C\" };</script>"
+            .into(),
+    );
+    let host = with_template_in(host, |section, cx| section.load_debug_data(cx));
+    let status: Vec<_> = host
+        .events
+        .iter()
+        .filter_map(|e| match e {
+            InspectorEvent::Statusbar(text, _) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        status,
+        ["Imported 3 fields (1 new) from: /templates/lower3rd.html"]
+    );
 }

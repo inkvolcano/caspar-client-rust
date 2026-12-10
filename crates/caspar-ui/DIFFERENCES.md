@@ -189,9 +189,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   until the text meets WCAG AA, as item 121 does for other text on colour. <!-- difference: ui/light-s-open-menu-title-darker -->
 - **Light's menus are wide enough for their shortcuts.** The C++ menus cut
   them off ("Shift" for `Shift+C`); egui sizes the menu to its entries. <!-- difference: ui/light-s-menus-wide-enough-their -->
-  until the text meets WCAG AA, as item 121 does for other text on colour. <!-- difference: ui/light-open-menu-title-darker-blue -->
-- **Light's menus are wide enough for their shortcuts.** The C++ menus cut
-  them off ("Shift" for `Shift+C`); egui sizes the menu to its entries. <!-- difference: ui/light-menus-wide-enough-shortcuts (no test: egui sizes a popup to its entries; the window-chrome screenshots, which need the C++ app, show it) -->
 - **A panel listed in two layout columns** shows once, in the last column, as
   the original's reparenting leaves it; the layout model still lists it in
   both (`layout::build` matches the C++ data), and `dock::plan` drops the
