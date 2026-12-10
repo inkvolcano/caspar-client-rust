@@ -240,32 +240,23 @@ fn custom_delay_dialog(
     let Some((tab, value)) = dialog.as_mut() else {
         return;
     };
-    let (tab, mut done, mut ok) = (*tab, false, false);
-    let modal =
-        egui::Modal::new(egui::Id::unique("rundown_auto_loop_custom_delay")).show(ctx, |ui| {
-            ui.heading(custom_delay::TITLE);
-            ui.label(custom_delay::LABEL);
-            let field = ui.add(
+    let tab = *tab;
+    // QInputDialog::getInt: the spin box has focus, Enter is OK, Esc cancels.
+    let answer = caspar_common::dialog::input_box(
+        ctx,
+        egui::Id::unique("rundown_auto_loop_custom_delay"),
+        custom_delay::TITLE,
+        custom_delay::LABEL,
+        |ui| {
+            ui.add_sized(
+                [ui.available_width(), 22.0],
                 egui::DragValue::new(value)
                     .range(custom_delay::MIN..=custom_delay::MAX)
                     .speed(1),
-            );
-            let _ = field;
-            // QInputDialog::getInt: OK | Cancel in the platform's order; the
-            // spin box has focus, so Enter is OK; Esc cancels.
-            use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
-            let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
-            let r = caspar_common::dialog::ButtonBox::new(&spec)
-                .field_first(true)
-                .show(ui);
-            if r.accepted {
-                (done, ok) = (true, true);
-            } else if r.rejected {
-                done = true;
-            }
-        });
-    let _ = modal;
-    if done {
+            )
+        },
+    );
+    if let Some(ok) = answer {
         if ok {
             actions.push(RundownAction::ContextMenu {
                 tab,

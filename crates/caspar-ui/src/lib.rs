@@ -46,6 +46,7 @@ pub mod panel_menu;
 pub mod panels;
 pub mod panic;
 pub mod perf;
+pub mod picker;
 pub mod pointer;
 pub mod remote;
 pub mod repaint;
