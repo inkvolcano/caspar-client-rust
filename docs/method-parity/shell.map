@@ -1,0 +1,396 @@
+# Method-level parity map for tools/method-parity-shell.py (work item 94).
+#
+#   Class::method = <file> :: <rust name>     the Rust counterpart (the script checks the name is in the file)
+#   Class::method ! <reason>                  no counterpart, and why
+#
+# Only declarations the script cannot match by name need a line here. "Owned by item N" names the
+# work item (parallel-work-items*.md) whose thread is wiring that part of the shell; those are not
+# finished yet, and docs/method-parity/shell-gaps.md lists them for the main thread.
+
+# ---------------------------------------------------------------- MainWindow: methods and slots
+MainWindow::closeEvent ! Not yet: no close interception. checkForSaveBeforeQuit and CloseApplicationEvent (LiveWidget stops its stream) are owned by item 71 (unsaved prompts on close/quit) with item 49's rundown I/O. See shell-gaps.md G1.
+MainWindow::eventFilter = crates/caspar-ui/src/app.rs :: handle_keys
+MainWindow::nativeEvent ! Windows WM_NCHITTEST widening of the top resize border on Windows 11's thin frame. winit draws its own resize zones; caspar-ui/DIFFERENCES.md.
+MainWindow::setupMenu = crates/caspar-ui/src/menu.rs :: menu_bar
+MainWindow::loadHotkeys = crates/caspar-ui/src/shortcuts.rs :: reload
+MainWindow::rebuildLayout = crates/caspar-ui/src/app.rs :: build_dock
+MainWindow::constrainToScreen = crates/caspar-ui/src/window.rs :: ScreenClamp
+MainWindow::offerAutoSaveRecovery ! Not yet: the Recover Rundowns box 500 ms after start is owned by item 49 (rundown saving, autosave and recovery, in progress). See shell-gaps.md G2.
+MainWindow::availableScreenHeight = crates/caspar-ui/src/window.rs :: constrained_size
+MainWindow::widgetById = crates/caspar-ui/src/panels.rs :: from_id
+MainWindow::openRecentMenuActionTriggered = crates/caspar-ui/src/app.rs :: OpenRecent
+MainWindow::openRecentMenuHovered = crates/caspar-ui/src/app.rs :: get_open_recent
+MainWindow::clearOpenRecent = crates/caspar-ui/src/app.rs :: delete_open_recent
+MainWindow::newRundown ! Not yet: Command::NewRundown is queued. Owned by item 50 (rundown tabs and presets, in progress).
+MainWindow::openRundown ! Not yet: Command::OpenRundown is queued. Owned by item 49 (rundown file I/O, in progress).
+MainWindow::openRundownFromUrl ! Not yet in the shell: caspar-panel-rundown open_from_url has the dialog; the menu command is owned by item 80 (Repository in the shell, PR in review).
+MainWindow::saveRundown ! Not yet: Command::Save is queued. Owned by item 49 (rundown file I/O, in progress).
+MainWindow::saveAsRundown ! Not yet: Command::SaveAs is queued. Owned by item 49 (rundown file I/O, in progress).
+MainWindow::exportAsRunLog ! Not yet: Command::ExportAsRunLog is queued. caspar-ops as_run_writer has the writer; the export flow and texts are owned by item 71/77.
+MainWindow::executeStop ! Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91).
+MainWindow::executePlay ! Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91).
+MainWindow::executePlayNow ! Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91).
+MainWindow::executePause ! Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91).
+MainWindow::executeLoad ! Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91).
+MainWindow::executeNext ! Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91).
+MainWindow::executeUpdate ! Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91).
+MainWindow::executeInvoke ! Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91).
+MainWindow::executePreview ! Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91).
+MainWindow::executeClear ! Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91).
+MainWindow::executeClearVideolayer ! Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91).
+MainWindow::executeClearChannel ! Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91).
+MainWindow::showAboutDialog = crates/caspar-ui/src/shell.rs :: ShowAbout
+MainWindow::showWhatsNewDialog ! Not on main yet: item 81's Help::whats_new (PR #90).
+MainWindow::showUpdateDialog ! Not on main yet: item 81's Help (UpdateDialog), PR #90.
+MainWindow::collectBugReport ! Not on main yet: item 81's Help (BugReportDialog), PR #90.
+MainWindow::showHelpDialog ! Not on main yet: item 81's Help, PR #90. (The original disables View Help: `action->setEnabled(false)`.)
+MainWindow::showSettingsDialog = crates/caspar-ui/src/shell.rs :: ShowSettings
+MainWindow::toggleFullscreen = crates/caspar-ui/src/shell.rs :: ToggleFullscreen
+MainWindow::importPreset ! Not yet: Command::ImportPreset is queued; the Library panel has its own import (presets.rs). Owned by item 50 (presets, in progress).
+MainWindow::exportPreset ! Not yet: Command::ExportPreset is queued. Owned by item 50 (presets, in progress).
+MainWindow::saveAsPreset ! Not yet: Command::SaveAsPreset is queued. Owned by item 50 (presets, in progress).
+MainWindow::closeRundown ! Not yet: Command::CloseRundown is queued. Owned by item 50 (rundown tabs, in progress).
+MainWindow::reloadRundown ! Not yet: Command::ReloadRundown is queued. Owned by item 49 (rundown file I/O, in progress).
+MainWindow::markItemAsUsed = crates/caspar-ui/src/host/commands.rs :: MarkAsUsed
+MainWindow::markItemAsUnused = crates/caspar-ui/src/host/commands.rs :: MarkAsUnused
+MainWindow::markAllItemsAsUsed = crates/caspar-ui/src/host/commands.rs :: MarkAllAsUsed
+MainWindow::markAllItemsAsUnused = crates/caspar-ui/src/host/commands.rs :: MarkAllAsUnused
+MainWindow::copyItemProperties = crates/caspar-ui/src/host/commands.rs :: CopyItemProperties
+MainWindow::pasteItemProperties = crates/caspar-ui/src/host/commands.rs :: PasteItemProperties
+MainWindow::insertRepositoryChanges ! Not on main yet: owned by item 80 (Repository in the shell, PR in review).
+MainWindow::compactView = crates/caspar-ui/src/host/commands.rs :: CompactView
+MainWindow::allowRemoteTriggering = crates/caspar-ui/src/host/commands.rs :: AllowRemoteTriggering
+MainWindow::lockRundown = crates/caspar-ui/src/host/commands.rs :: LockRundown
+MainWindow::hotkeyChanged = crates/caspar-ui/src/services.rs :: take_hotkeys_changed
+MainWindow::emptyRundown ! Not yet: Save as Preset is always disabled (menu.rs `disabled(...)`); enabling it on a selection and disabling it on EmptyRundownEvent is owned by item 50 (presets).
+MainWindow::activeRundownChanged = crates/caspar-ui/src/window.rs :: title_with_rundown
+MainWindow::newRundownMenu ! Not yet: NewRundownMenuEvent (enable/disable File > New Rundown) belongs with item 50's tabs; menu entries are always enabled today.
+MainWindow::openRundownMenu ! Not yet: OpenRundownMenuEvent enable/disable belongs with item 49/50; menu entries are always enabled today.
+MainWindow::openRundownFromUrlMenu ! Not yet: OpenRundownFromUrlMenuEvent enable/disable belongs with item 80.
+MainWindow::repositoryRundown ! Not on main yet: RepositoryRundownEvent enables Insert Repository Changes; item 80 (PR in review).
+MainWindow::exportPresetMenu ! Not yet: ExportPresetMenuEvent enable/disable belongs with item 50 (presets).
+MainWindow::saveAsPresetMenu ! Not yet: SaveAsPresetMenuEvent enable/disable belongs with item 50 (presets).
+MainWindow::reloadRundownMenu ! Not yet: ReloadRundownMenuEvent enable/disable belongs with item 49.
+MainWindow::disableCommandToggled = crates/caspar-ui/src/host/commands.rs :: disable_commands
+MainWindow::panicClearAll = crates/caspar-ui/src/shell.rs :: panic
+MainWindow::togglePreviewMode = crates/caspar-ui/src/shell.rs :: TogglePreviewMode
+MainWindow::toggleAutostepMode = crates/caspar-ui/src/shell.rs :: ToggleAutostepMode
+MainWindow::previewModeActivated = crates/caspar-ui/src/hosted.rs :: set_preview_mode
+MainWindow::previewModifierActivated = crates/caspar-ui/src/app.rs :: PreviewModifierHeld
+MainWindow::channelLockChanged = crates/caspar-ui/src/hosted.rs :: sync_locks
+MainWindow::updatePreviewBorder = crates/caspar-ui/src/shell.rs :: preview_border
+MainWindow::updateLockBorder = crates/caspar-ui/src/shell.rs :: lock_label
+MainWindow::handleReleaseHotkey = crates/caspar-ui/src/shortcuts.rs :: arming
+MainWindow::updateReleaseHint = crates/caspar-ui/src/shortcuts.rs :: release_hint
+
+# ---------------------------------------------------------------- MainWindow: menu entries
+# Every entry is in crates/caspar-ui/src/menu.rs with the same label, shortcut and order; these lines
+# say where it is carried out.
+MainWindow::menu[fileMenu:New Rundown] ! Queued; see MainWindow::newRundown (item 50).
+MainWindow::menu[fileMenu:Open Rundown...] ! Queued; see MainWindow::openRundown (item 49).
+MainWindow::menu[fileMenu:Open Rundown from repository...] ! Queued; see MainWindow::openRundownFromUrl (item 80).
+MainWindow::menu[fileMenu:Import Preset...] ! Queued; see MainWindow::importPreset (item 50).
+MainWindow::menu[fileMenu:Export Preset...] ! Queued; see MainWindow::exportPreset (item 50).
+MainWindow::menu[fileMenu:Save as Preset...] ! Queued; see MainWindow::saveAsPreset (item 50).
+MainWindow::menu[fileMenu:Save] ! Queued; see MainWindow::saveRundown (item 49).
+MainWindow::menu[fileMenu:Save As...] ! Queued; see MainWindow::saveAsRundown (item 49).
+MainWindow::menu[fileMenu:Rundown Versions...] ! Queued; caspar-ops rundown_versions has the dialog; hosting it is item 77 (in progress).
+MainWindow::menu[fileMenu:Export Run Sheet...] ! Queued; caspar-sheets run_sheet has the PDF export; hosting it is item 79 (in progress).
+MainWindow::menu[fileMenu:Export As-Run Log...] ! Queued; see MainWindow::exportAsRunLog (items 71/77).
+MainWindow::menu[fileMenu:Quit] = crates/caspar-ui/src/app.rs :: Effect::Quit
+MainWindow::menu[editMenu:Undo] = crates/caspar-ui/src/host/commands.rs :: Undo
+MainWindow::menu[editMenu:Redo] = crates/caspar-ui/src/host/commands.rs :: Redo
+MainWindow::menu[editMenu:Find and Replace...] ! Queued; caspar-ops find_replace has the dialog; hosting it is item 77 (in progress).
+MainWindow::menu[editMenu:Settings...] = crates/caspar-ui/src/app.rs :: open_settings
+MainWindow::menu[viewMenu:Compact View] = crates/caspar-ui/src/panels.rs :: set_compact_view
+MainWindow::menu[viewMenu:Simple Mode] = crates/caspar-ui/src/shell.rs :: RebuildLayout
+MainWindow::menu[viewMenu:Split Horizontal] ! Queued; split panes belong to item 50 (rundown tabs, in progress).
+MainWindow::menu[viewMenu:Split Vertical] ! Queued; split panes belong to item 50 (rundown tabs, in progress).
+MainWindow::menu[viewMenu:Toggle Fullscreen] = crates/caspar-ui/src/app.rs :: ViewportCommand::Fullscreen
+MainWindow::menu[libraryMenu:Refresh Library] = crates/caspar-ui/src/host/commands.rs :: RefreshLibraryEvent
+MainWindow::menu[markMenu:As Used] = crates/caspar-ui/src/host/commands.rs :: MarkAsUsed
+MainWindow::menu[markMenu:As Unused] = crates/caspar-ui/src/host/commands.rs :: MarkAsUnused
+MainWindow::menu[markMenu:All as Used] = crates/caspar-ui/src/host/commands.rs :: MarkAllAsUsed
+MainWindow::menu[markMenu:All as Unused] = crates/caspar-ui/src/host/commands.rs :: MarkAllAsUnused
+MainWindow::menu[rundownMenu:Copy Item Properties] = crates/caspar-ui/src/host/commands.rs :: CopyItemProperties
+MainWindow::menu[rundownMenu:Paste Item Properties] = crates/caspar-ui/src/host/commands.rs :: PasteItemProperties
+MainWindow::menu[rundownMenu:Go to Top] = crates/caspar-ui/src/host/commands.rs :: GoToTop
+MainWindow::menu[rundownMenu:Go to Bottom] = crates/caspar-ui/src/host/commands.rs :: GoToBottom
+MainWindow::menu[rundownMenu:Allow Remote Triggering] = crates/caspar-ui/src/host/commands.rs :: AllowRemoteTriggering
+MainWindow::menu[rundownMenu:Lock Rundown] = crates/caspar-ui/src/host/commands.rs :: LockRundown
+MainWindow::menu[rundownMenu:Arm Time Triggers] ! The check mark toggles but nothing is armed: caspar-ops time_triggers has TimeTriggers; hosting it is item 77 (in progress).
+MainWindow::menu[rundownMenu:Check Before Going Live...] ! Queued; caspar-ops readiness has the dialog; hosting it is item 77 (in progress).
+MainWindow::menu[rundownMenu:Presenter View On A Channel...] ! Queued; caspar-preview presenter_output has the dialog; hosting it is item 78 (in progress).
+MainWindow::menu[rundownMenu:Insert Repository Changes] ! See MainWindow::insertRepositoryChanges (item 80).
+MainWindow::menu[rundownMenu:Reload Rundown] ! Queued; see MainWindow::reloadRundown (item 49).
+MainWindow::menu[rundownMenu:Close Rundown] ! Queued; see MainWindow::closeRundown (item 50).
+MainWindow::menu[playoutMenu:Stop] ! Queued; item 61 (PR #91).
+MainWindow::menu[playoutMenu:Play] ! Queued; item 61 (PR #91).
+MainWindow::menu[playoutMenu:Load] ! Queued; item 61 (PR #91).
+MainWindow::menu[playoutMenu:Pause / Resume] ! Queued; item 61 (PR #91).
+MainWindow::menu[playoutMenu:Next] ! Queued; item 61 (PR #91).
+MainWindow::menu[playoutMenu:Update] ! Queued; item 61 (PR #91).
+MainWindow::menu[playoutMenu:Invoke] ! Queued; item 61 (PR #91).
+MainWindow::menu[playoutMenu:Preview] ! Queued; item 61 (PR #91).
+MainWindow::menu[playoutMenu:Clear] ! Queued; item 61 (PR #91).
+MainWindow::menu[playoutMenu:Clear Video Layer] ! Queued; item 61 (PR #91).
+MainWindow::menu[playoutMenu:Clear Channel] ! Queued; item 61 (PR #91).
+MainWindow::menu[playoutMenu:Play Now] ! Queued; item 61 (PR #91).
+MainWindow::menu[otherMenu:Disable Commands] = crates/caspar-ui/src/host/commands.rs :: DisableCommands
+MainWindow::menu[otherMenu:Disconnect Stream] ! Queued; DisconnectStreamEvent to the Live panel is item 78 (in progress).
+MainWindow::menu[otherMenu:Sheet Cache Bypass] ! The check mark toggles but SheetCacheServer is not told, and the menu does not re-read the state on aboutToShow; item 79 (in progress). See shell-gaps.md G6.
+MainWindow::menu[helpMenu:View Help] ! Item 81 (PR #90). Disabled in the original too.
+MainWindow::menu[helpMenu:What's New...] ! Item 81 (PR #90).
+MainWindow::menu[helpMenu:Check for Updates...] ! Item 81 (PR #90).
+MainWindow::menu[helpMenu:Show Log...] ! Item 81 (PR #90).
+MainWindow::menu[bugReportMenu:Collect a Bug Report...] ! Item 81 (PR #90). Disabled off Windows as in the original (menu.rs).
+MainWindow::menu[bugReportMenu:Works on Windows only, for now] = crates/caspar-ui/src/menu.rs :: Works on Windows only, for now
+MainWindow::menu[helpMenu:About CasparCG Client...] = crates/caspar-ui/src/shell.rs :: ShowAbout
+MainWindow::submenu[Bug Report] = crates/caspar-ui/src/menu.rs :: Bug Report
+MainWindow::submenu[Open Recent Rundown] = crates/caspar-ui/src/menu.rs :: OpenRecent
+MainWindow::submenu[Mark Item] = crates/caspar-ui/src/menu.rs :: Mark Item
+MainWindow::menu[openRecentMenu:Clear Menu] = crates/caspar-ui/src/app.rs :: Clear Menu
+
+# ---------------------------------------------------------------- MainWindow: hidden actions
+MainWindow::action[bank] = crates/caspar-ui/src/shortcuts.rs :: Bank
+MainWindow::action[togglePreview] = crates/caspar-ui/src/shell.rs :: TogglePreviewMode
+MainWindow::action[toggleAutostep] = crates/caspar-ui/src/shell.rs :: ToggleAutostepMode
+MainWindow::action[panicShortcut] = crates/caspar-ui/src/shortcuts.rs :: PanicClearAll
+
+# ---------------------------------------------------------------- MainWindow: timers
+MainWindow::timer[rundownItemSelected->updateReleaseHint] = crates/caspar-ui/src/app.rs :: release_hint
+MainWindow::timer[constrainToScreen at start] = crates/caspar-ui/src/window.rs :: ScreenClamp
+MainWindow::timer[offerAutoSaveRecovery after 500 ms] ! Owned by item 49 (shell-gaps.md G2).
+MainWindow::timer[WhatsNewDialog::showOnStartupIfEnabled after 10 s] ! Not called at startup: item 81 adds Help::whats_new_on_startup (PR #90) but nothing calls it yet. See shell-gaps.md G3.
+MainWindow::timer[panic disarm] = crates/caspar-ui/src/shell.rs :: panic_window_ms
+MainWindow::timer[release hint after a key press while armed] = crates/caspar-ui/src/app.rs :: release_hint
+MainWindow::timer[release hint after a modifier release] = crates/caspar-ui/src/app.rs :: release_hint
+MainWindow::timer[constrainToScreen after rebuildLayout] = crates/caspar-ui/src/window.rs :: ScreenClamp
+
+# ---------------------------------------------------------------- MainWindow: events it handles
+MainWindow::event[Resize] = crates/caspar-ui/src/app.rs :: overlays
+MainWindow::event[KeyPress] = crates/caspar-ui/src/shortcuts.rs :: modifier_changes
+MainWindow::event[KeyRelease] = crates/caspar-ui/src/shortcuts.rs :: modifier_changes
+MainWindow::event[WindowDeactivate] = crates/caspar-ui/src/shortcuts.rs :: focus_lost
+
+# ---------------------------------------------------------------- MainWindow: event-bus subscriptions
+MainWindow::bus[previewModeChanged] = crates/caspar-ui/src/hosted.rs :: set_preview_mode
+MainWindow::bus[rundownItemSelected] = crates/caspar-ui/src/app.rs :: release_hint
+MainWindow::bus[previewModifierHeld] = crates/caspar-ui/src/app.rs :: PreviewModifierHeld
+MainWindow::bus[emptyRundown] ! See MainWindow::emptyRundown (item 50).
+MainWindow::bus[activeRundownChanged] = crates/caspar-ui/src/window.rs :: title_with_rundown
+MainWindow::bus[newRundownMenu] ! See MainWindow::newRundownMenu.
+MainWindow::bus[openRundownMenu] ! See MainWindow::openRundownMenu.
+MainWindow::bus[openRundownFromUrlMenu] ! See MainWindow::openRundownFromUrlMenu.
+MainWindow::bus[compactView] = crates/caspar-ui/src/host/commands.rs :: sync_checks
+MainWindow::bus[allowRemoteTriggering] = crates/caspar-ui/src/host/commands.rs :: sync_checks
+MainWindow::bus[lockRundown] = crates/caspar-ui/src/host/commands.rs :: sync_checks
+MainWindow::bus[repositoryRundown] ! See MainWindow::repositoryRundown (item 80).
+MainWindow::bus[exportPresetMenu] ! See MainWindow::exportPresetMenu.
+MainWindow::bus[saveAsPresetMenu] ! See MainWindow::saveAsPresetMenu.
+MainWindow::bus[reloadRundownMenu] ! See MainWindow::reloadRundownMenu.
+MainWindow::bus[rebuildLayout] = crates/caspar-ui/src/app.rs :: WindowEvent::RebuildLayout
+MainWindow::bus[channelLockChanged] = crates/caspar-ui/src/hosted.rs :: sync_locks
+
+# ---------------------------------------------------------------- Shell/Main.cpp and Application
+Application::notify ! Qt's per-event exception guard (catches what a slot throws and logs it). A Rust panic goes to caspar_log::crash's hook instead; caspar-log/DIFFERENCES.md.
+Main::loadConfiguration = crates/caspar-ui/src/app.rs :: StartFullscreen
+# (its `-r <rundown>` half is still "needs the rundown port": item 49, shell-gaps.md G2)
+
+# ---------------------------------------------------------------- Status panels (caspar-panel-status)
+ActivityPanelWidget::toggleActivityCollapse = crates/caspar-panel-status/src/activity.rs :: collapsed
+ActivityPanelWidget::cleanupStaleEntries = crates/caspar-panel-status/src/activity.rs :: CLEANUP_INTERVAL_MS
+ActivityPanelWidget::bigBoldModeChangedSlot = crates/caspar-panel-status/src/activity.rs :: set_big_bold
+ClockWidget::toggleExpandCollapse = crates/caspar-panel-status/src/clock.rs :: collapsed
+DurationWidget::updateTime = crates/caspar-panel-status/src/duration.rs :: remaining
+DurationWidget::executePlayoutCommand ! Not yet: Duration::reset exists, but keyed ExecutePlayoutCommand events (F1/F10/F11/F12 from Playout Command items; the menu's type-only events carry key 0 and never reset it) are not routed to it. Owned by item 61 (play wiring, PR #91). See shell-gaps.md G4.
+HttpResponsePanelWidget::clearLog = crates/caspar-panel-status/src/http_log.rs :: clear
+HttpResponsePanelWidget::toggleExpandCollapse = crates/caspar-panel-status/src/http_log.rs :: collapsed
+HttpResponsePanelWidget::togglePlayoutLog = crates/caspar-panel-status/src/http_log.rs :: LogPlayoutActions
+PerformancePanelWidget::showEvent = crates/caspar-panel-status/src/performance.rs :: poll
+PerformancePanelWidget::hideEvent ! egui only runs a panel's ui() while it is shown, and the sampler is polled from there, so there is no timer to stop.
+PerformancePanelWidget::toggleExpandCollapse = crates/caspar-panel-status/src/performance.rs :: collapsed
+StatusBarWidget::toggleExpanded = crates/caspar-panel-status/src/status_bar.rs :: expanded
+ServerStatusPanelWidget::updateCacheStatus = crates/caspar-panel-status/src/server_status.rs :: cache_row
+ServerStatusPanelWidget::updateRelayStatus = crates/caspar-panel-status/src/server_status.rs :: relay_row
+ServerStatusPanelWidget::toggleServerCollapse = crates/caspar-panel-status/src/server_status.rs :: collapsed
+ServerStatusPanelWidget::deviceAdded = crates/caspar-panel-status/src/server_status.rs :: servers_changed
+ServerStatusPanelWidget::deviceConnectionStateChanged = crates/caspar-panel-status/src/server_status.rs :: connection_changed
+ServerStatusPanelWidget::deviceMediaChanged = crates/caspar-panel-status/src/server_status.rs :: listing_succeeded
+ServerStatusPanelWidget::deviceTemplateChanged = crates/caspar-panel-status/src/server_status.rs :: listing_succeeded
+ServerStatusPanelWidget::deviceDataChanged = crates/caspar-panel-status/src/server_status.rs :: listing_succeeded
+ServerStatusPanelWidget::deviceThumbnailChanged = crates/caspar-panel-status/src/server_status.rs :: listing_succeeded
+ServerStatusPanelWidget::recheckStandingFailures = crates/caspar-panel-status/src/server_status.rs :: due_rechecks
+ServerStatusPanelWidget::channelLockChanged = crates/caspar-panel-status/src/server_status.rs :: lock_look
+ServerStatusPanelWidget::timedLockTick = crates/caspar-panel-status/src/server_status.rs :: remaining_secs
+ServerStatusPanelWidget::previewModeChanged = crates/caspar-panel-status/src/server_status.rs :: pvw_look
+ServerStatusPanelWidget::autostepModeChanged = crates/caspar-panel-status/src/server_status.rs :: step_look
+
+# ---------------------------------------------------------------- Settings (caspar-panel-settings)
+# The per-field slots write one Configuration row each; catalog.rs holds the rows by key and
+# settings_dialog.rs after_write runs what the slot ran besides the write.
+SettingsDialog::startFullscreenChanged = crates/caspar-panel-settings/src/catalog.rs :: StartFullscreen
+SettingsDialog::autoSynchronizeChanged = crates/caspar-panel-settings/src/settings_dialog.rs :: fire_auto_refresh_library
+SettingsDialog::synchronizeIntervalChanged = crates/caspar-panel-settings/src/settings_dialog.rs :: RefreshLibraryInterval
+SettingsDialog::showThumbnailTooltipChanged = crates/caspar-panel-settings/src/settings_dialog.rs :: ShowThumbnailTooltip
+SettingsDialog::enableOscInputControlChanged = crates/caspar-panel-settings/src/catalog.rs :: EnableOscInputControl
+SettingsDialog::enableOscInputMonitorChanged = crates/caspar-panel-settings/src/catalog.rs :: EnableOscInputMonitor
+SettingsDialog::enableOscInputWebSocketChanged = crates/caspar-panel-settings/src/catalog.rs :: EnableOscInputWebSocket
+SettingsDialog::disableInAndOutPointsChanged = crates/caspar-panel-settings/src/catalog.rs :: DisableInAndOutPoints
+SettingsDialog::reverseOscTimeChanged = crates/caspar-panel-settings/src/settings_dialog.rs :: ReverseOscTime
+SettingsDialog::gpi1Changed = crates/caspar-panel-settings/src/settings_dialog.rs :: set_gpi
+SettingsDialog::gpi2Changed = crates/caspar-panel-settings/src/settings_dialog.rs :: set_gpi
+SettingsDialog::gpi3Changed = crates/caspar-panel-settings/src/settings_dialog.rs :: set_gpi
+SettingsDialog::gpi4Changed = crates/caspar-panel-settings/src/settings_dialog.rs :: set_gpi
+SettingsDialog::gpi5Changed = crates/caspar-panel-settings/src/settings_dialog.rs :: set_gpi
+SettingsDialog::gpi6Changed = crates/caspar-panel-settings/src/settings_dialog.rs :: set_gpi
+SettingsDialog::gpi7Changed = crates/caspar-panel-settings/src/settings_dialog.rs :: set_gpi
+SettingsDialog::gpi8Changed = crates/caspar-panel-settings/src/settings_dialog.rs :: set_gpi
+SettingsDialog::gpo1Changed = crates/caspar-panel-settings/src/settings_dialog.rs :: set_gpo
+SettingsDialog::gpo2Changed = crates/caspar-panel-settings/src/settings_dialog.rs :: set_gpo
+SettingsDialog::gpo3Changed = crates/caspar-panel-settings/src/settings_dialog.rs :: set_gpo
+SettingsDialog::gpo4Changed = crates/caspar-panel-settings/src/settings_dialog.rs :: set_gpo
+SettingsDialog::gpo5Changed = crates/caspar-panel-settings/src/settings_dialog.rs :: set_gpo
+SettingsDialog::gpo6Changed = crates/caspar-panel-settings/src/settings_dialog.rs :: set_gpo
+SettingsDialog::gpo7Changed = crates/caspar-panel-settings/src/settings_dialog.rs :: set_gpo
+SettingsDialog::gpo8Changed = crates/caspar-panel-settings/src/settings_dialog.rs :: set_gpo
+SettingsDialog::serialPortChanged = crates/caspar-panel-settings/src/settings_dialog.rs :: GpiSerialPort
+SettingsDialog::streamPortChanged = crates/caspar-panel-settings/src/settings_dialog.rs :: osc_port_text
+SettingsDialog::baudRateChanged = crates/caspar-panel-settings/src/settings_dialog.rs :: GpiBaudRate
+SettingsDialog::oscMonitorPortChanged = crates/caspar-panel-settings/src/settings_dialog.rs :: OscMonitorPort
+SettingsDialog::oscControlPortChanged = crates/caspar-panel-settings/src/settings_dialog.rs :: OscControlPort
+SettingsDialog::oscWebSocketPortChanged = crates/caspar-panel-settings/src/settings_dialog.rs :: OscWebSocketPort
+SettingsDialog::repositoryPortChanged = crates/caspar-panel-settings/src/settings_dialog.rs :: RepositoryPort
+SettingsDialog::showAddOscOutputDialog = crates/caspar-panel-settings/src/settings_dialog.rs :: insert_osc_output
+SettingsDialog::oscOutputItemDoubleClicked = crates/caspar-panel-settings/src/settings_dialog.rs :: update_osc_output
+SettingsDialog::durationFormatChanged = crates/caspar-panel-settings/src/settings_dialog.rs :: fire_unit_settings_changed
+SettingsDialog::logLevelChanged = crates/caspar-panel-settings/src/catalog.rs :: LogLevel
+SettingsDialog::themeChanged = crates/caspar-panel-settings/src/catalog.rs :: Theme
+SettingsDialog::rundownRepositoryChanged = crates/caspar-panel-settings/src/catalog.rs :: RundownRepository
+SettingsDialog::storeThumbnailsInDatabaseChanged = crates/caspar-panel-settings/src/catalog.rs :: StoreThumbnailsInDatabase
+SettingsDialog::markUsedItemsChanged = crates/caspar-panel-settings/src/settings_dialog.rs :: MarkUsedItems
+SettingsDialog::disableAudioInStreamChanged = crates/caspar-panel-settings/src/catalog.rs :: DisableAudioInStream
+SettingsDialog::networkCacheChanged = crates/caspar-panel-settings/src/catalog.rs :: NetworkCache
+SettingsDialog::streamQualityChanged = crates/caspar-panel-settings/src/settings_dialog.rs :: StreamQuality
+SettingsDialog::useFreezeOnLoadChanged = crates/caspar-panel-settings/src/settings_dialog.rs :: UseFreezeOnLoad
+SettingsDialog::useDropFrameNotationChanged = crates/caspar-panel-settings/src/catalog.rs :: UseDropFrameNotation
+SettingsDialog::hotkeyEditChanged = crates/caspar-panel-settings/src/settings_dialog.rs :: hotkey_capture
+SettingsDialog::restoreDefaultHotkeysClicked = crates/caspar-panel-settings/src/settings_dialog.rs :: restore_default_hotkeys
+DeviceDialog::eventFilter = crates/caspar-panel-settings/src/device_dialog.rs :: filter_name
+DeviceDialog::nameChanged = crates/caspar-panel-settings/src/device_dialog.rs :: name_free
+DeviceDialog::addressChanged = crates/caspar-panel-settings/src/device_dialog.rs :: address_free
+DeviceDialog::previewChannelChanged = crates/caspar-panel-settings/src/device_dialog.rs :: set_preview
+DeviceDialog::lockedChannelChanged = crates/caspar-panel-settings/src/device_dialog.rs :: set_locked
+DeviceDialog::browseMediaPath = crates/caspar-panel-settings/src/device_dialog.rs :: run_browse
+DeviceDialog::browseServerPath = crates/caspar-panel-settings/src/device_dialog.rs :: run_browse
+OscOutputDialog::eventFilter = crates/caspar-panel-settings/src/device_dialog.rs :: filter_name
+OscOutputDialog::nameChanged = crates/caspar-panel-settings/src/device_dialog.rs :: name_free
+OscOutputDialog::addressChanged = crates/caspar-panel-settings/src/device_dialog.rs :: address_free
+LayoutPresetBar::presetApplied = crates/caspar-panel-settings/src/layout_editor.rs :: apply
+LayoutPresetBar::saveClicked = crates/caspar-panel-settings/src/layout_editor.rs :: save_as
+LayoutPresetBar::applyClicked = crates/caspar-panel-settings/src/layout_editor.rs :: apply
+LayoutPresetBar::renameClicked = crates/caspar-panel-settings/src/layout_editor.rs :: rename
+LayoutPresetBar::deleteClicked = crates/caspar-panel-settings/src/layout_editor.rs :: delete
+ServerConfigDialog::reject = crates/caspar-panel-settings/src/server_config.rs :: Save the changes to casparcg.config?
+ServerConfigFile::scannerPort = crates/caspar-common/src/server_config_file.rs :: scanner_port
+
+# ---------------------------------------------------------------- Shell widgets (caspar-ui)
+PanelResizeHandle::mousePressEvent ! egui_dock's own splitters resize the columns; the original's handle under each fixed-height panel is replaced by dock::enforce_min_widths and the layout heights. caspar-ui/DIFFERENCES.md.
+PanelResizeHandle::mouseMoveEvent ! As mousePressEvent.
+PanelResizeHandle::mouseReleaseEvent ! As mousePressEvent.
+PanelResizeHandle::enterEvent ! As mousePressEvent (the hover cursor is egui_dock's).
+PanelResizeHandle::leaveEvent ! As mousePressEvent.
+WheelGuard::applyToInputs ! Qt-only: stops a scroll wheel from changing a combo or spin box the pointer passes over. egui's ComboBox and DragValue do not take wheel input unless focused, so there is nothing to guard.
+
+# ---------------------------------------------------------------- Inspector, Library (caspar-panel-inspector, caspar-panel-library)
+InspectorUndo::eventFilter = crates/caspar-panel-inspector/src/undo.rs :: field_event
+SimpleInspectorWidget::addKeyClicked = crates/caspar-panel-inspector/src/simple_inspector.rs :: New Template Data
+SimpleInspectorWidget::editKeyClicked = crates/caspar-panel-inspector/src/simple_inspector.rs :: Edit Template Data
+SimpleInspectorWidget::removeKeyClicked = crates/caspar-panel-inspector/src/simple_inspector.rs :: Remove selected key
+PresetDialog::nameChanged = crates/caspar-panel-library/src/presets.rs :: PresetDialog
+
+# ---------------------------------------------------------------- Live, preview, NDI (caspar-preview, caspar-panel-ndi)
+AudioMeterWidget::hideEvent ! The decay timer exists only to repaint; egui repaints a meter only while it is drawn, so a hidden meter costs nothing.
+PreviewAudioAnalyser::levelsAvailable = crates/caspar-preview/src/preview/audio_analyser.rs :: LevelsAvailable
+PreviewAudioAnalyser::noAudio = crates/caspar-preview/src/preview/audio_analyser.rs :: NoAudio
+PreviewAudioAnalyser::decodingFinished = crates/caspar-preview/src/preview/audio_analyser.rs :: poll
+PreviewAudioAnalyser::decodingErrored = crates/caspar-preview/src/preview/audio_analyser.rs :: NoAudio
+PreviewContentWidget::doubleClicked = crates/caspar-preview/src/preview/content.rs :: zoomed
+PreviewContentWidget::mouseMoveEvent = crates/caspar-preview/src/preview/content.rs :: pan
+PreviewContentWidget::mouseReleaseEvent = crates/caspar-preview/src/preview/content.rs :: pan
+NdiPanelWidget::outputCountSelected = crates/caspar-panel-ndi/src/panel.rs :: set_output_count
+NdiPanelWidget::onViewerSourceChanged = crates/caspar-panel-ndi/src/panel.rs :: save_config
+NdiViewerWidget::contextMenuEvent = crates/caspar-panel-ndi/src/ui.rs :: context_menu
+NdiSourceQuery::finished = crates/caspar-preview/src/ndi_source_query.rs :: poll
+
+# ---------------------------------------------------------------- Sheets (caspar-sheets)
+RelayClient::progress = crates/caspar-sheets/src/relay.rs :: subscribe
+RelayClient::checkInTested = crates/caspar-sheets/src/relay.rs :: ping_check_in
+RelayClient::finished = crates/caspar-sheets/src/relay.rs :: last_summary
+RelayClient::packsListed = crates/caspar-sheets/src/relay.rs :: list_packs
+SheetCacheServer::acceptConnection = crates/caspar-sheets/src/cache_server.rs :: listener.accept
+SheetCacheServer::forgetSocket ! Each connection is a tokio task that ends with its socket; there is no socket list to forget from.
+SheetDataResolver::processWarmQueue = crates/caspar-sheets/src/resolver.rs :: warm_queue
+SheetsPanelWidget::tabChanged = crates/caspar-sheets/src/panel.rs :: SheetsPanelTab
+SheetsPanelWidget::toggleExpandCollapse = crates/caspar-sheets/src/panel_ui.rs :: collapsed
+
+# ---------------------------------------------------------------- Show operations (caspar-ops)
+AsRunLogWriter::deviceAdded = crates/caspar-ops/src/as_run_writer.rs :: command_sent
+ShotboxPanelWidget::dragEnterEvent = crates/caspar-ops/src/shotbox.rs :: drop_items
+ShotboxPanelWidget::dragMoveEvent = crates/caspar-ops/src/shotbox.rs :: drop_items
+ShotboxPanelWidget::dropEvent = crates/caspar-ops/src/shotbox.rs :: drop_items
+ShotboxPanelWidget::eventFilter = crates/caspar-ops/src/ui/shotbox.rs :: click_and_drag
+ShotboxPanelWidget::toggleExpandCollapse = crates/caspar-ops/src/ui/shotbox.rs :: collapsed
+TriggerBanksPanelWidget::toggleBanksCollapse = crates/caspar-ops/src/trigger_banks.rs :: collapsed
+SimpleModeWidget::rundownChanged = crates/caspar-ops/src/simple_mode.rs :: refresh
+SimpleModeWidget::rundownStructureChanged = crates/caspar-ops/src/simple_mode.rs :: structure_changed
+SimpleModeWidget::rundownItemFired = crates/caspar-ops/src/simple_mode.rs :: item_fired
+SimpleModeWidget::rundownItemStopped = crates/caspar-ops/src/simple_mode.rs :: item_stopped
+SimpleModeWidget::invokeDataChanged = crates/caspar-ops/src/simple_mode.rs :: structure_changed
+SimpleModeWidget::labelChanged = crates/caspar-ops/src/simple_mode.rs :: structure_changed
+SimpleModeWidget::rundownItemSelected = crates/caspar-ops/src/simple_mode.rs :: item_selected
+SimpleModeWidget::resizeEvent = crates/caspar-ops/src/simple_mode.rs :: compute_cell_size
+SimpleModeWidget::showEvent = crates/caspar-ops/src/simple_mode.rs :: refresh
+SimpleModeWidget::keyPressEvent = crates/caspar-ops/src/simple_mode.rs :: navigate_cursor
+
+# ---------------------------------------------------------------- Updater (caspar-updater)
+RepoPublisher::progress = crates/caspar-updater/src/repo_publisher.rs :: progress
+RepoPublisher::planned = crates/caspar-updater/src/repo_publisher.rs :: Planned
+RepoPublisher::pushed = crates/caspar-updater/src/repo_publisher.rs :: Pushed
+ServerDownloadDialog::reject = crates/caspar-updater/src/ui.rs :: Stop the download?
+BugReport::show = crates/caspar-updater/src/ui.rs :: BugReportDialog
+
+# ---------------------------------------------------------------- Rundown utilities (caspar-rundown)
+AutoLoopController::firePlay = crates/caspar-rundown/src/autoloop.rs :: FirePlay
+ItemScheduler::executeUpdate = crates/caspar-rundown/src/scheduler.rs :: Update
+
+# ---------------------------------------------------------------- Push (caspar-push)
+PushTarget::authorise = crates/caspar-push/src/http.rs :: authorised
+PushWindow::browseForSource = crates/caspar-push/src/main.rs :: pick_folder
+
+# ---------------------------------------------------------------- Qt event handlers and signals a name match cannot find
+AudioMeterWidget::paintEvent = crates/caspar-preview/src/audio_meter.rs :: lit_blocks
+AudioMeterWidget::mousePressEvent = crates/caspar-preview/src/audio_meter.rs :: clicked
+AudioMeterWidget::showEvent ! The decay timer starts with the panel in the original; egui draws (and so decays) a meter only while it is shown.
+FrozenOutputs::changed = crates/caspar-preview/src/frozen_outputs.rs :: changes
+LoudnessMonitor::changed = crates/caspar-preview/src/loudness_monitor.rs :: poll
+LoudnessReadout::showEvent = crates/caspar-preview/src/loudness_readout.rs :: showEvent
+LoudnessReadout::mouseDoubleClickEvent = crates/caspar-preview/src/loudness_readout.rs :: double_clicked
+NdiPanelWidget::resizeEvent = crates/caspar-panel-ndi/src/ui.rs :: available_rect_before_wrap
+NdiPanelWidget::showEvent = crates/caspar-panel-ndi/src/ui.rs :: showEvent
+NdiViewerWidget::resizeEvent = crates/caspar-panel-ndi/src/ui.rs :: areas
+PreviewContentWidget::paintEvent = crates/caspar-preview/src/preview/content.rs :: image_rect
+PreviewContentWidget::mouseDoubleClickEvent = crates/caspar-preview/src/preview/content.rs :: zoomed
+PreviewContentWidget::mousePressEvent = crates/caspar-preview/src/preview/content.rs :: pan
+PreviewWidget::resizeEvent = crates/caspar-preview/src/preview/mod.rs :: resizeEvent
+PreviewWidget::showEvent = crates/caspar-preview/src/preview/mod.rs :: showEvent
+ServerReleaseWatcher::changed = crates/caspar-updater/src/release_watcher.rs :: changed
+ServerStatusPanelWidget::deviceRemoved = crates/caspar-panel-status/src/server_status.rs :: servers_changed
+StatusBarWidget::statusbar = crates/caspar-panel-status/src/status_bar.rs :: message
+WheelGuard::eventFilter ! As WheelGuard::applyToInputs: egui's combo boxes, drag values and sliders take no wheel input, so there is nothing to forward.
+WheelGuard::apply ! As WheelGuard::applyToInputs.
+Main::main = crates/caspar-client/src/main.rs :: main
+PushMain::main = crates/caspar-push/src/main.rs :: main
+MainWindow::refreshLibrary = crates/caspar-ui/src/host/commands.rs :: RefreshLibraryEvent
+ServerConfigFile::load = crates/caspar-common/src/server_config_file.rs :: load
+DeviceDialog::connectionStateChanged = crates/caspar-panel-settings/src/device_dialog.rs :: connection_tested

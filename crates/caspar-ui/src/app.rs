@@ -93,6 +93,12 @@ impl CasparApp {
                 .map(settings_from)
                 .unwrap_or_else(Config::schema_defaults)
         });
+        // Main.cpp loadConfiguration: `-f`, or Settings > Start in fullscreen.
+        let fullscreen = options.fullscreen || config.get("StartFullscreen") == "true";
+        if fullscreen && !options.fullscreen {
+            cc.egui_ctx
+                .send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
+        }
         let mut shell = Shell::new(config, options.safe_start);
         let menus = menu::menu_bar();
         let keyboard = Keyboard::new(&shell.config, &menus);
@@ -141,7 +147,7 @@ impl CasparApp {
             show_about: false,
             show_settings: false,
             styled: None,
-            fullscreen: options.fullscreen,
+            fullscreen,
             services: opened,
             startup: options.startup,
             notices,
@@ -257,6 +263,10 @@ impl CasparApp {
                 return;
             }
             Command::ClearOpenRecent => {
+                // `clearOpenRecent`: the list lives in the database.
+                if let Some(services) = &self.services {
+                    services.core.database.delete_open_recent();
+                }
                 self.data.recent.clear();
                 return;
             }
@@ -431,6 +441,11 @@ impl CasparApp {
                 }
                 Entry::OpenRecent => {
                     ui.menu_button("Open Recent Rundown", |ui| {
+                        // `openRecentMenuHovered`: the list is read again each
+                        // time the submenu shows.
+                        if let Some(services) = &self.services {
+                            self.data.recent = services.core.database.get_open_recent();
+                        }
                         for (i, path) in self.data.recent.iter().enumerate() {
                             if ui.button(path).clicked() {
                                 fired.push(Command::OpenRecent(i));
