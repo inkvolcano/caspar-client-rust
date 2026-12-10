@@ -1,0 +1,14 @@
+[package]
+name = "caspar-panel-inspector"
+description = "The Inspector panel: the per-item property editor, ported from src/Widgets/Inspector"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+egui = "0.38"
+regex = "1"
+qtcompat = { path = "../qtcompat" }
+
+[dev-dependencies]
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }

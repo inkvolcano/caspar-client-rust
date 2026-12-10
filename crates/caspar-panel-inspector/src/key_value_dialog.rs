@@ -1,0 +1,230 @@
+//! `KeyValueDialog` from src/Widgets/Inspector/KeyValueDialog.{h,cpp,ui}: the
+//! small dialog that adds or edits one template data or HTTP data row.
+
+/// The edit modes, as the combo box lists them: (text, data).
+pub const MODES: [(&str, i32); 6] = [
+    ("Text", 0),
+    ("Integer", 1),
+    ("Decimal", 2),
+    ("Boolean", 3),
+    ("Color", 4),
+    ("Cycle", 5),
+];
+
+/// What the dialog was closed with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyValueResult {
+    pub key: String,
+    pub value: String,
+    pub mode: i32,
+    pub cycle_values: String,
+}
+
+/// The dialog's state. Open it with [`KeyValueDialog::new`], draw it every frame
+/// with [`KeyValueDialog::show`] until that returns something.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeyValueDialog {
+    title: String,
+    key: String,
+    value: String,
+    /// Index into [`MODES`].
+    mode_index: usize,
+    cycle_values: String,
+    /// Where it opens: [`crate::dialog_position::move_near_cursor`] at the press.
+    position: Option<egui::Pos2>,
+    focus_value: bool,
+}
+
+/// What a frame of the dialog came to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DialogOutcome {
+    Open,
+    Accepted(KeyValueResult),
+    Rejected,
+}
+
+impl KeyValueDialog {
+    pub fn new(title: &str) -> Self {
+        Self {
+            title: title.to_string(),
+            key: String::new(),
+            value: String::new(),
+            mode_index: 0,
+            cycle_values: String::new(),
+            position: None,
+            focus_value: false,
+        }
+    }
+
+    /// `setKey`: also moves the focus to the value, as the C++ does.
+    pub fn set_key(&mut self, key: &str) {
+        self.key = key.to_string();
+        self.focus_value = true;
+    }
+
+    pub fn set_value(&mut self, value: &str) {
+        self.value = value.to_string();
+    }
+
+    /// `setMode`: an unknown mode leaves the current one.
+    pub fn set_mode(&mut self, mode: i32) {
+        if let Some(index) = MODES.iter().position(|(_, data)| *data == mode) {
+            self.mode_index = index;
+        }
+    }
+
+    pub fn set_cycle_values(&mut self, values: &str) {
+        self.cycle_values = values.to_string();
+    }
+
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    pub fn value(&self) -> &str {
+        &self.value
+    }
+
+    pub fn mode(&self) -> i32 {
+        MODES[self.mode_index].1
+    }
+
+    pub fn cycle_values(&self) -> &str {
+        &self.cycle_values
+    }
+
+    /// The values field shows only for the Cycle mode.
+    pub fn cycle_values_visible(&self) -> bool {
+        self.mode() == 5
+    }
+
+    /// Opens near the cursor, the way `DialogPosition::moveNearCursor` places it.
+    pub fn near_cursor(mut self, ctx: &egui::Context) -> Self {
+        let cursor = ctx.input(|i| i.pointer.latest_pos()).unwrap_or_default();
+        let screen = ctx.content_rect();
+        let size = (360, 200);
+        let rect = crate::dialog_position::ScreenRect {
+            left: screen.left() as i32,
+            top: screen.top() as i32,
+            width: screen.width() as i32,
+            height: screen.height() as i32,
+        };
+        let (x, y) = crate::dialog_position::move_near_cursor((cursor.x as i32, cursor.y as i32), size, Some(rect));
+        self.position = Some(egui::pos2(x as f32, y as f32));
+        self
+    }
+
+    /// `accept()`: refused while the key is empty.
+    pub fn accept(&self) -> Option<KeyValueResult> {
+        if self.key.is_empty() {
+            return None;
+        }
+        Some(KeyValueResult {
+            key: self.key.clone(),
+            value: self.value.clone(),
+            mode: self.mode(),
+            cycle_values: self.cycle_values.clone(),
+        })
+    }
+
+    pub fn show(&mut self, ctx: &egui::Context) -> DialogOutcome {
+        let mut outcome = DialogOutcome::Open;
+        let mut open = true;
+        let mut window = egui::Window::new(self.title.clone())
+            .id(egui::Id::unique(("key-value-dialog", self.title.as_str())))
+            .collapsible(false)
+            .resizable(true)
+            .open(&mut open);
+        if let Some(pos) = self.position.take() {
+            window = window.current_pos(pos);
+        }
+        window.show(ctx, |ui| {
+            egui::Grid::new("key-value-grid").num_columns(2).show(ui, |ui| {
+                ui.label("Key");
+                ui.text_edit_singleline(&mut self.key);
+                ui.end_row();
+
+                ui.label("Value");
+                // The .ui sets tabChangesFocus on this field.
+                let value = ui.add(egui::TextEdit::multiline(&mut self.value).lock_focus(false).desired_rows(3));
+                if self.focus_value {
+                    value.request_focus();
+                    self.focus_value = false;
+                }
+                ui.end_row();
+
+                ui.label("Mode");
+                egui::ComboBox::from_id_salt("key-value-mode")
+                    .selected_text(MODES[self.mode_index].0)
+                    .show_ui(ui, |ui| {
+                        for (index, (text, _)) in MODES.iter().enumerate() {
+                            ui.selectable_value(&mut self.mode_index, index, *text);
+                        }
+                    });
+                ui.end_row();
+
+                if self.cycle_values_visible() {
+                    ui.label("Values");
+                    ui.add(egui::TextEdit::singleline(&mut self.cycle_values).hint_text("option1|option2|option3"));
+                    ui.end_row();
+                }
+            });
+            ui.horizontal(|ui| {
+                let alt_o = ui.input(|i| i.modifiers.alt && i.key_pressed(egui::Key::O));
+                if ui.button("OK").clicked() || alt_o {
+                    if let Some(result) = self.accept() {
+                        outcome = DialogOutcome::Accepted(result);
+                    }
+                }
+            });
+            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                outcome = DialogOutcome::Rejected;
+            }
+        });
+        if !open {
+            outcome = DialogOutcome::Rejected;
+        }
+        outcome
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn modes_are_listed_in_order() {
+        let names: Vec<&str> = MODES.iter().map(|(n, _)| *n).collect();
+        assert_eq!(names, ["Text", "Integer", "Decimal", "Boolean", "Color", "Cycle"]);
+    }
+
+    #[test]
+    fn an_empty_key_is_not_accepted() {
+        let mut dialog = KeyValueDialog::new("New Template Data");
+        dialog.set_value("x");
+        assert_eq!(dialog.accept(), None);
+        dialog.set_key("f0");
+        assert_eq!(
+            dialog.accept(),
+            Some(KeyValueResult { key: "f0".into(), value: "x".into(), mode: 0, cycle_values: String::new() })
+        );
+    }
+
+    #[test]
+    fn cycle_values_show_only_in_cycle_mode() {
+        let mut dialog = KeyValueDialog::new("t");
+        assert!(!dialog.cycle_values_visible());
+        dialog.set_mode(5);
+        assert!(dialog.cycle_values_visible());
+        dialog.set_mode(3);
+        assert!(!dialog.cycle_values_visible());
+    }
+
+    #[test]
+    fn an_unknown_mode_keeps_the_current_one() {
+        let mut dialog = KeyValueDialog::new("t");
+        dialog.set_mode(2);
+        dialog.set_mode(42);
+        assert_eq!(dialog.mode(), 2);
+    }
+}
