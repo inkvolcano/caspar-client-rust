@@ -20,6 +20,7 @@ behaviour and needs reading.
 | `amcp_oracle` | `Caspar/AmcpDevice`, `Caspar/CasparDevice` (commands, replies, and `readMessage` framing through Qt's UTF-8 decoder) | `crates/caspar-amcp/tests/golden/` |
 | `playout-control/control_oracle` | `Caspar/CasparDevice` as the mixer rundown widgets call it, `QProcess::splitCommand`, the OSC item's `QString` conversions | `crates/caspar-playout/tests/golden/control.*` |
 | `ndi_layout_oracle` | NDI SDK headers in `lib/ndi/include`: struct, field and function-table layout | `crates/caspar-ndi/tests/golden/` |
+| `common_media/common_media_oracle` | Batch B of `src/Common`: media info, loudness/meters, NDI and presenter commands, reference capture/image strings, watch folders, OGraf, template preview/root/scan, and Qt's JSON reader/writer through them (`common_media/build.sh`) | `crates/caspar-common/tests/golden/common_media.txt` |
 
 The only liberty taken is `#define private public` around the original's
 headers, so the reply parser can be fed lines without a socket.
