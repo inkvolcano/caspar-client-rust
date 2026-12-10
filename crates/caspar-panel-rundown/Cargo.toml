@@ -3,7 +3,9 @@ name = "caspar-panel-rundown"
 description = "The rundown view: the egui panel over the rundown, ported from src/Widgets/Rundown"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 
 [dependencies]
 caspar-common = { path = "../caspar-common", features = ["egui"] }

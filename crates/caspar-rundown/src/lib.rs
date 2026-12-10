@@ -22,10 +22,13 @@
 //!
 //! The logic is written against [`RundownCommand`]; the client's rundowns are
 //! `Rundown<caspar_commands::Command>` ([`CommandRundown`]), opened from and
-//! saved to rundown XML by [`file`]. `ANALYSIS.md` beside
+//! saved to rundown XML by [`file`](mod@file). `ANALYSIS.md` beside
 //! this crate's `Cargo.toml` maps the C++ sources to these modules and lists
 //! what is left for the layers above.
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
 
+pub mod auto_loop_menu;
 pub mod autoloop;
 pub mod banks;
 pub mod basic;

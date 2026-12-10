@@ -10,10 +10,14 @@ anything.
 
 - [Architecture](#architecture)
 - [Crate map](#crate-map)
+- [How a panel is hosted](#how-a-panel-is-hosted)
+- [How an item plays](#how-an-item-plays)
 - [How to port the next thing](#how-to-port-the-next-thing)
 - [Oracles: proving "the same as the original"](#oracles)
 - [Differences and known issues](#differences-and-known-issues)
 - [Documentation](#documentation)
+- [Dependencies](#dependencies)
+- [Releases](#releases)
 - [Before you push](#before-you-push)
 
 ## Architecture
@@ -22,29 +26,68 @@ The C++ client is a Qt application in which widgets, signals and business
 rules are woven together: a rundown item widget decides what AMCP to send, a
 `QTimer` on the same widget drives autoplay, and a `QSqlQuery` deep inside a
 dialog reads a setting. The port separates those threads so that almost
-everything can be tested without a window, a socket or a clock.
+everything can be tested without a window, a socket or a clock, and then
+joins them again in one place: the shell (`caspar-ui`).
+
+```mermaid
+flowchart TD
+    bin["caspar-client (bin)"] --> ui
+    push["caspar-push (bin)"] --> settings
+    ui["caspar-ui: shell, HostedPanels, host/*, settings_services"]
+    ui --> panels["caspar-panel-* (action, inspector, library,<br/>ndi, rundown, settings, status)"]
+    ui --> features["caspar-preview, caspar-sheets, caspar-ops,<br/>caspar-updater, caspar-rundown-tabs"]
+    ui --> onair["caspar-onair (items on air: timers, auto-loop, shadows)"]
+    onair --> rundown["caspar-rundown (tree, autoplay, undo)"]
+    onair --> playout["caspar-playout (what an item sends)"]
+    onair --> core
+    ui --> core["caspar-core (event bus, device/library/OSC/GPI managers)"]
+    rundown --> commands["caspar-commands (45 command types, rundown XML)"]
+    playout --> commands
+    playout --> amcp
+    core --> amcp["caspar-amcp"]
+    core --> db["caspar-db"]
+    core --> osc["caspar-osc"]
+    core --> gpi["caspar-gpi"]
+    core --> repo["caspar-repository"]
+    amcp --> common["caspar-common (src/Common rules)"]
+    db --> common
+    commands --> common
+    common --> qt["qtcompat (Qt quirks that reach the wire)"]
+```
+
+The same picture in plain text, for a terminal:
 
 ```
-                         caspar-client (bin)        caspar-push (bin)
-                                 |
-                caspar-ui  +  caspar-panel-*   (egui + egui_dock; draw only)
-                                 |
-                  caspar-core  (event bus, managers: device, library, OSC, GPI)
-                  /         |            \
-   caspar-rundown     caspar-playout     caspar-commands
-   (autoplay, groups) (what items send)  (45 command types, rundown XML)
-          \                 |                /
-   caspar-amcp  caspar-osc  caspar-gpi  caspar-ndi  caspar-web  caspar-db
-   (protocols and storage: sans-IO core + a thin tokio or thread driver)
-                                 |
-                          caspar-common  (src/Common: the testable rules)
-                                 |
-                              qtcompat   (Qt's formatting quirks that reach the wire)
+                 caspar-client (bin)                    caspar-push (bin)
+                         |                                     |
+   caspar-ui: the shell. HostedPanels, host/<area>.rs,   caspar-settings
+   settings_services, onair_host, rundown_host
+     |               |                       |
+ caspar-panel-*   caspar-preview, -sheets,  caspar-onair -------------+
+ (draw + host     -ops, -updater,           (Player/Playout: items,   |
+  traits)         -rundown-tabs, -rundown-io timers, auto-loops)      |
+                                             /          \             |
+                              caspar-rundown    caspar-playout        |
+                              (tree, autoplay,  (Effects: AMCP text,  |
+                               undo, clones)     timers requested)    |
+                                     \              /                 |
+                                     caspar-commands                  |
+                                                                      |
+                 caspar-core (event bus, managers) <------------------+
+                 /        |        |        \         \
+        caspar-amcp  caspar-db  caspar-osc  caspar-gpi  caspar-repository
+        caspar-ndi   caspar-web   caspar-log   caspar-screens   caspar-settings
+                 (protocols, storage: sans-IO core + thin tokio/thread driver)
+                                     |
+                       caspar-common (src/Common rules)
+                                     |
+                       qtcompat (Qt's formatting quirks)
 ```
 
-Arrows point down: a crate depends only on crates below it. Some of the boxes
-above are still being ported (see the [crate map](#crate-map)); the layering
-is the plan they are written against.
+Arrows point down: a crate depends only on crates below it (the exact edges
+are in each `Cargo.toml`; `cargo tree -p <crate> -e normal --depth 1` prints
+them). Only `caspar-ui` and the test crates (`caspar-e2e`, `caspar-soak`)
+see all of it.
 
 ### Principles that shape every crate
 
@@ -62,7 +105,9 @@ is the plan they are written against.
 - **The UI only draws.** Everything that decides something in the window
   (layout spans, header colours, menus, the panic double-Esc) lives in plain
   modules of `caspar-ui` with tests; `app.rs` and the panels draw what those
-  decide. A panel's view model comes from `caspar-core`, not from the widget.
+  decide. A panel asks for the rest of the client through its own `*Host`
+  trait, which the shell implements (see
+  [How a panel is hosted](#how-a-panel-is-hosted)).
 - **Same bytes, same files.** Wire text and on-disk formats are the
   original's, character for character. Anything Qt does differently from Rust
   (`QString::arg(double)` is `%g` with six digits; `qChecksum` is
@@ -73,6 +118,11 @@ is the plan they are written against.
   while playout and the server connections, which run on tokio, carry on.
   Every profile keeps `panic = "unwind"` for this. See
   [panics.md](panics.md).
+- **Unsafe code only where Rust cannot check.** Most crates
+  `#![forbid(unsafe_code)]`; the eight that call NDI, Win32, CoreFoundation
+  or libc allow it in one module each, with a `SAFETY:` comment on every
+  block and a test for it. See [unsafe.md](unsafe.md) for the list and the
+  rules; `tools/unsafe-audit.py` checks them in CI.
 - **Runtime choices.** tokio for network I/O, rusqlite for the database
   (same schema and the 55 change scripts as text), egui + egui_dock for the
   window, `libloading` for the NDI runtime (loaded at run time as the original
@@ -87,34 +137,210 @@ side. Functions keep their C++ names in snake case unless that would mislead.
 
 ## Crate map
 
-Status as of 2026-12-10. [coverage.md](coverage.md) is regenerated after each
-merge wave and wins where the two disagree.
+36 crates under `crates/`, plus `xtask` (`cargo xtask check`, the port of
+`tools/check-all.py`, and the check that every `.rs` file is reached by a
+`mod`). Every crate is on `main`. What each one still
+lacks is in [coverage.md](coverage.md) and [method-parity.md](method-parity.md),
+which are regenerated and win where this table disagrees.
 
-| Crate | Ports (C++ `src/`) | Status | Notes |
-|---|---|---|---|
-| `qtcompat` | Qt formatting used on the wire | main | `fmt_g`, CRC-16, UTF-16 compare, `toLongLong`. Shared: changes go through its owner. |
-| `caspar-common` | `Common/` rules headers | main (batches A, B), batch C in progress | One module per header. Number formatting is `qtcompat::fmt_f`/`fmt_g` (Qt's ties away from zero). |
-| `caspar-amcp` | `Caspar/` (AmcpDevice, CasparDevice, Models) | main | Sans-IO parser, command builders, tokio connection with the five-second reconnect. |
-| `caspar-db` | `Core/Sql`, `DatabaseManager`, `Core/Models` | main | Owns the model types. Opens and upgrades a C++ database unchanged. |
-| `caspar-gpi` | `Gpi/` | main | Serial GPI/GPO boxes; `GpiManager` glue is `caspar-core`'s. |
-| `caspar-ndi` | `Ndi/`, `lib/ndi` | main | Runtime-loaded SDK; audio playback behind the `playback` feature (needs `libasound2-dev` on Linux). |
-| `caspar-playout` | what `Widgets/Rundown/Rundown*Widget.cpp` send | main | `media` (item 13) and `control` (item 14). Pure: returns `Effect`s. |
-| `caspar-ui` | `Shell/`, `MainWindow`, stylesheets, `AppearanceSettings` | main | egui shell, docking layout, theme. Panels are placeholders until wired (item 29). |
-| `caspar-client` | `Shell/Main.cpp` | main | The binary. Command line, window, fullscreen. |
-| `caspar-osc` | `Osc/`, `lib/oscpack` | PR | OSC 1.0 codec, UDP and WebSocket listeners. |
-| `caspar-web`, `caspar-repository` | `Web/`, `Repository/` | in progress | HTTP actions; rundown repository and RRUP device. |
-| `caspar-commands` | `Core/Commands` | in progress | 45 command types and their XML. |
-| `caspar-core` | `Core/` managers and events | in progress | Event bus; replaces `deps.rs` stand-ins with the real crates (item 27). |
-| `caspar-rundown` | logic in `Widgets/Rundown` | in progress | Autoplay, nested groups, timing, undo, without widgets. |
-| `caspar-onair` | `Widgets/Utils/ItemScheduler`, `AutoLoopController`, the widgets' device calls | in progress | Plays rundown items on the servers: `Player` (no clock, no sockets) and `OnAir` (tokio, real devices). Timers fire in Qt's order; see its DIFFERENCES.md. |
-| `caspar-panel-*` | `Widgets/<panel>` | in progress | One crate per panel: inspector, library, rundown, status, settings. |
-| `caspar-preview`, `caspar-sheets`, `caspar-ops`, `caspar-updater` | Live/Preview, Sheets, Simple Mode, updates | in progress | |
-| `caspar-rundown-io` | file handling in `Widgets/Rundown`, `MainWindow::offerAutoSaveRecovery` | PR | Open, save, save as, recent files, auto-save recovery copies, the recovery offer and the unsaved-changes prompts, without widgets. |
-| `caspar-push` | `Push/` | in progress | The push/assignments tool, a second binary. |
-| `caspar-docs` | `tools/check-changelog.py`, `tools/release-notes.py` | this guide's PR | Checks that keep `docs/` honest; the `release-notes` tool. |
+**Foundations** (no UI, no I/O of their own unless said)
+
+| Crate | Ports (C++ `src/`) | Notes |
+|---|---|---|
+| `qtcompat` | Qt formatting that reaches the wire | `fmt_g`, CRC-16, UTF-16 compare, `toLongLong`. Shared: changes go through its owner. |
+| `caspar-common` | `Common/` rules headers | One module per header. Number formatting through `qtcompat`. |
+| `caspar-perf` | the workloads of `PERFORMANCE.md` | Generated inputs for benches; see [performance.md](performance.md). |
+| `caspar-log` | `messageHandler` in `Shell/Main.cpp`, the log files | Also `crash::catch`, used by the window and the panel guard. |
+| `caspar-settings` | `QSettings` INI, `LayoutPreset`, Push settings | Reads and writes the C++ client's settings files unchanged. |
+| `caspar-screens` | screen geometry rules | Which screen a window may open on. |
+
+**Protocols and storage** (sans-IO core plus a thin driver)
+
+| Crate | Ports | Notes |
+|---|---|---|
+| `caspar-amcp` | `Caspar/` (AmcpDevice, CasparDevice, Models) | Parser and command builders are pure; `connection` is tokio with the five-second reconnect. |
+| `caspar-osc` | `Osc/`, `lib/oscpack` | OSC 1.0 codec, UDP and WebSocket listeners, subscription registry, sender. |
+| `caspar-gpi` | `Gpi/` | Serial GPI/GPO boxes; `engine` has no I/O. |
+| `caspar-ndi` | `Ndi/`, `lib/ndi` | SDK loaded at run time; audio behind the `playback` feature. |
+| `caspar-db` | `Core/Sql`, `DatabaseManager`, `Core/Models` | Owns the model types; opens and upgrades a C++ database unchanged. |
+| `caspar-web` | `Web/` | HTTP GET/POST rundown actions. |
+| `caspar-repository` | `Repository/` | Rundown repository and the RRUP device. |
+
+**The client without a window**
+
+| Crate | Ports | Notes |
+|---|---|---|
+| `caspar-commands` | `Core/Commands` | The 45 command types and their XML. |
+| `caspar-core` | `Core/` managers, `EventManager` | `ClientCore`: event bus, device, library, OSC and GPI managers on the real crates. See its `lib.rs` and `DIFFERENCES.md` for the wiring. |
+| `caspar-rundown` | the rules in `Widgets/Rundown` | `Rundown<C>`: tree, selection, undo, autoplay, gateways, linked clones, transforms. Returns `Effect`s. `file` reads and writes rundown XML. |
+| `caspar-playout` | what `Rundown*Widget.cpp` send | `media` and `control`: an item's data in, AMCP text and timer requests out. Pure. |
+| `caspar-onair` | `ItemScheduler`, `AutoLoopController`, the widgets' device calls | `Player` (no clock, no socket) and `OnAir` (tokio, real servers); see [How an item plays](#how-an-item-plays). |
+| `caspar-rundown-io` | file handling in `Widgets/Rundown`, `offerAutoSaveRecovery` | Open, save, recent files, auto-save and recovery, without widgets. |
+| `caspar-rundown-tabs` | `RundownWidget` | Every open rundown: tabs, split view, clipboard, presets, gateways across tabs. |
+| `caspar-ops` | Shotbox, Trigger Banks, Simple Mode, show-operation dialogs | |
+| `caspar-sheets` | Google Sheets data | Resolver, sheet cache, key usage. |
+| `caspar-updater` | updates, server management, bug reports | Also process control for the Server Status panel. |
+
+**Panels and the window**
+
+| Crate | Ports | Notes |
+|---|---|---|
+| `caspar-panel-action` | `Widgets/Action` | |
+| `caspar-panel-inspector` | `Widgets/Inspector` | Every section; `InspectorHost` is the shell's side. |
+| `caspar-panel-library` | `Widgets/Library` | `LibraryPanel<VM>`: `DbViewModel` on the real database, `MockViewModel` without one. |
+| `caspar-panel-ndi` | NDI viewer grid | |
+| `caspar-panel-rundown` | the rundown tree view, tabs, menus, keys | Draws a `RundownView`; edits come back as `RundownAction`s. |
+| `caspar-panel-settings` | Settings and configuration dialogs | Talks to the client through `SettingsBackend` and `SettingsServices`. |
+| `caspar-panel-status` | status bar, Activity, Clock, Duration, HTTP Log, Performance, Server Status, Log Viewer | Each panel has its own `*Host` trait. |
+| `caspar-preview` | Live, Preview, Audio Levels | FFmpeg built from source; see its README. |
+| `caspar-ui` | `Shell/`, `MainWindow`, stylesheets, `AppearanceSettings` | The shell: docking, theme, menus, shortcuts, and every panel hosted on the running core. |
+
+**Binaries and test crates**
+
+| Crate | What |
+|---|---|
+| `caspar-client` | The client binary (`Shell/Main.cpp`): command line, startup, window. |
+| `caspar-push` | The Template Push tool, a second binary (`src/Push`). |
+| `caspar-docs` | Changelog check and the `release-notes` binary (`tools/check-changelog.py`, `tools/release-notes.py`). |
+| `caspar-e2e` | End-to-end tests across the crates, against fake servers and the on-air smoke show. |
+| `caspar-soak` | Hours of a looping rundown; run nightly (`.github/workflows/soak.yml`). |
 
 `oracle/` is not a crate: it is C++ that compiles the original. See
 [Oracles](#oracles).
+
+## How a panel is hosted
+
+A panel crate does not know the shell. It draws, and it asks for everything
+outside itself through a trait it declares, for example
+`caspar_panel_status::clock::ClockHost` (`now_utc`, `save_setting`,
+`save_collapsed`). The shell implements those traits and owns the panels.
+
+```mermaid
+flowchart LR
+    dock["egui_dock tab<br/>(registry id, e.g. Clock)"] --> kind["panels::PanelKind::from_id<br/>(MainWindow::widgetById)"]
+    kind --> draw["panels::draw<br/>one match arm per kind"]
+    draw --> guard["panel_guard<br/>(a panic stays in the panel)"]
+    guard --> panel["hosted.clock.ui(ui, host)"]
+    panel -- "ClockHost calls" --> host["hosted::ShellHost<br/>config, Services, ClientCore"]
+```
+
+The pieces, all in `crates/caspar-ui/src`:
+
+- **`hosted.rs`**: `HostedPanels` holds one instance of every panel and of
+  the feature hosts (Library, rundown, status panels, NDI, preview media,
+  on-air, ops, sheets, Action, Inspector). `ShellHost` is the shell's side of
+  the panels' `*Host` traits: settings go to the window's `Config`, servers
+  and channel locks to the core, preview and autostep mode are the shell's
+  own. `HostedPanels::pump` hands each panel what the event bus said since
+  the last frame.
+- **`panels.rs`**: `PanelKind` (17 kinds, each with its registry id) and
+  `draw`, which calls the panel's `ui`. The match is exhaustive, so a new
+  kind does not compile until it has an id and an arm.
+- **`host/<area>.rs`**: what the window does for one area of menu commands
+  or one panel whose hosting is more than a call: `inspector.rs` (selection,
+  undo steps, `Bridge` as `InspectorHost`), `preview.rs`, `ops.rs`,
+  `sheets.rs`, `server_config.rs`, `repository.rs`, `drag_drop.rs`,
+  `undo.rs`, `main_menu.rs`, `as_run_export.rs`, `help.rs`, `action.rs`,
+  `commands.rs`. Each takes its commands off `Shell::queued`.
+- **`services.rs`**: `Services`, the running client behind the window
+  (`ClientCore`: database, event bus, servers, library) and the Settings
+  dialog over it. Without a database (examples, screenshots) the window runs
+  on `mock.rs` data and panels get their mock view models.
+- **`settings_host.rs` and `settings_services/`**: the Settings dialog on
+  the real database (`DbBackend`) and its `SettingsServices` (`CoreServices`).
+  `CoreServices` forwards each group of calls to a module of
+  `settings_services/` once its crate is wired (`templates.rs` for template
+  push and repository publishing, `updates.rs` for the update rows); a group
+  not moved yet is answered by `caspar_panel_settings::mock::RecordingServices`.
+- **`rundown_vm.rs`, `rundown_host.rs`, `onair_host.rs`**: the rundown panel's
+  model over `caspar-rundown`, what a rundown asks the running client
+  (`caspar_rundown::Host`), and items on air (next section).
+
+To host a new panel:
+
+1. Give the panel crate a `*Host` trait for what it needs from outside, and
+   a `ui(&mut self, ui, &mut impl Host)` (or the shape its siblings use).
+   Test the panel against a recording host in its own crate.
+2. Add a field to `HostedPanels` and build it in `HostedPanels::new`, which
+   runs both with `Services` (the real client) and without (mock data).
+3. Implement the trait on `ShellHost` in `hosted.rs`, or in
+   `host/<panel>.rs` when it needs more than a few lines.
+4. Add the `PanelKind`, its id (the C++ registry id, unchanged, so saved
+   layouts still open) and the arm in `panels::draw`.
+5. If it listens to the bus, take a `Subscription` when it is built and
+   drain it in `HostedPanels::pump`.
+6. If the Settings dialog changes it, move the matching `SettingsServices`
+   group into `settings_services/<group>.rs` and forward it from
+   `CoreServices`.
+
+## How an item plays
+
+From a key press to bytes on a server's socket, for an item in the shell's
+rundown:
+
+```mermaid
+sequenceDiagram
+    participant W as Window (F2, Playout menu, GPI, Simple Mode)
+    participant H as HostedPanels
+    participant R as caspar-rundown
+    participant O as caspar-onair Playout
+    participant P as caspar-playout
+    participant C as caspar-core / caspar-amcp
+    W->>H: execute_playout(playout, source, item)
+    H->>O: OnAirHost::execute(rundown, Outside, ...)
+    O->>R: which rows the action reaches, autoplay, locks
+    R-->>O: Effect::Execute { item, playout } ...
+    O->>P: item data + Context (devices, shadows)
+    P-->>O: Effect list: AMCP text, timers asked for
+    O->>C: write(command) per server, shadows included
+    C-->>O: OSC from the server (movie position)
+    Note over H,O: every frame: HostedPanels::play -> OnAirHost::frame<br/>(rundown effects, due timers, movie OSC)
+    O-->>H: caspar_onair::Event (status, activity, durations) for the panels
+```
+
+Step by step:
+
+1. **The trigger.** A hotkey, the Playout menu, a GPI pulse, an OSC or HTTP
+   trigger or Simple Mode reaches `HostedPanels::execute_playout`, the port
+   of `RundownTreeWidget::executeCommand`. Rundown edits in the panel that
+   play something (Preview from the Inspector, autoplay after an edit) leave
+   `caspar_rundown::Effect`s on the rundown instead, which
+   `HostedPanels::play` collects once a frame (`CoreRundownVm::take_effects`).
+2. **The rundown decides which rows act** (`caspar-rundown`): selection,
+   groups, locked channels, preview redirect, autoplay chains. Its answer is
+   data: `Effect::Execute { item, playout }`, `ExecutePlay`,
+   `ClearVideolayer`, status lines. It asks the outside world through
+   `caspar_rundown::Host` (`rundown_host::CoreRundownHost`).
+3. **On-air plays them** (`caspar-onair`). `OnAirHost` (in
+   `caspar-ui/src/onair_host.rs`) keeps a `Playout` beside the rundown.
+   For each item it asks `caspar-playout` what that item type sends
+   (`caspar_onair::from_commands` turns a `caspar_commands::Command` row into
+   a `PlayItem`), queues the Delay, Duration and Auto-Loop timers in Qt's
+   firing order, and returns `Output`s.
+4. **The servers get the text.** `caspar_onair::CoreEnv` writes each AMCP
+   command to the server by name (`CasparDevice::writeMessage`) through
+   `caspar-core`'s device manager and `caspar-amcp`'s connection, shadows
+   included. GPO pulses go to the GPI box, OSC Output messages to
+   `caspar-osc`'s sender.
+5. **Time and feedback.** `HostedPanels::play` calls `OnAirHost::frame` once
+   a frame (and from `App::logic` while minimized): due timers fire, and each
+   movie row hears its channel and layer's OSC, which is how a movie with
+   AutoPlay starts the next row. The window asks egui for a repaint at
+   `OnAirHost::next_due`.
+6. **Back to the panels.** `caspar_onair::Event`s (status bar text, activity
+   rows, durations, the row's play state) wait in `HostedPanels` until the
+   panels take them.
+
+Without a window, `caspar_onair::OnAir` does the same on tokio's clock, and
+`caspar_onair::Player` with no clock at all: the e2e tests
+(`crates/caspar-e2e`, on `Rundown<caspar_commands::Command>`, the client's
+real rows) and the soak test drive those.
+
+One gap to know about: the shell's rundown panel still holds a single
+`Rundown<BasicCommand>` (`rundown_vm.rs`; see `crates/caspar-ui/DIFFERENCES.md`),
+and `caspar-rundown-tabs` and `caspar-rundown-io` are not yet dependencies of
+`caspar-ui`. Until they are joined on, the shell plays one rundown tab, and
+`caspar-onair`'s `PlayoutSource` impl for `BasicCommand` is what it plays.
 
 ## How to port the next thing
 
@@ -156,6 +382,10 @@ merge wave and wins where the two disagree.
 10. **Open the PR against `main`.** Merge `origin/main` into your branch first;
     if `Cargo.lock` conflicts, take `main`'s and run `cargo build`.
 
+When the C++ client changes after the port, follow
+[porting-changes.md](porting-changes.md) instead: `tools/cpp-diff-to-rust.py`
+maps a C++ commit range to the Rust crates, files and oracles to update.
+
 ### Patterns that recur
 
 - **Qt `arg()` chains.** `QString("%1 %2").arg(a).arg(b)` re-substitutes
@@ -191,8 +421,42 @@ crates/<crate>/tests/<name>.rs  replays the golden file against the port
 ```
 
 `oracle/build.sh <client checkout>` runs every `oracle/*/build.sh`, so a new
-oracle never needs that file edited. (`amcp_oracle.cpp`, `db_oracle.cpp` and
+oracle never needs that file edited. `cargo xtask check --oracle <checkout>`
+does the same and fails if any golden file moved. (`amcp_oracle.cpp`, `db_oracle.cpp` and
 `ndi_layout_oracle.cpp` sit at the top level from before that rule.)
+
+### Where they live
+
+Each oracle is a directory under `oracle/`; its golden files sit in the crate
+it checks, under `tests/golden/`, with the test that replays them in that
+crate's `tests/`.
+
+| Crate | Oracles (`oracle/...`) |
+|---|---|
+| `qtcompat` | `qtcompat/` |
+| `caspar-common` | `common_rules/`, `common_media/`, `common_batch_c/`, `rundown_helper/` |
+| `caspar-amcp` | `amcp_oracle.cpp` |
+| `caspar-db` | `db_oracle.cpp` + `db_oracle.sh`, `db/`, `perf/` |
+| `caspar-osc` | `osc/` |
+| `caspar-gpi` | `gpi/` |
+| `caspar-ndi` | `ndi_layout_oracle.cpp` |
+| `caspar-web`, `caspar-repository` | `web/`, `repository/` |
+| `caspar-settings` | `settings/` |
+| `caspar-log` | `log/` |
+| `caspar-commands` | `commands/`, `item_factory/`, `rundown/` |
+| `caspar-rundown` | `clone_sync/`, `rundown_transforms/` |
+| `caspar-playout` | `playout/`, `playout-control/` |
+| `caspar-onair` | `caspar-onair/` |
+| `caspar-rundown-io` | `rundown_io/` |
+| `caspar-ops`, `caspar-sheets`, `caspar-updater`, `caspar-preview`, `caspar-push` | `ops/`, `sheets/`, `caspar-updater/`, `preview/`, `push/` |
+| `caspar-panel-*` | `library/`, `panel_action/`, `panel_rundown/`, `open_from_url/`, `status_panels/` |
+| `caspar-ui` | `shortcuts/`, `theme/` |
+| `caspar-docs` | `release_notes/` (runs the original Python) |
+| `caspar-e2e` | `e2e/`, `smoke/` (the C++ app itself, headless) |
+| (none) | `suites/`: the original's own test suites, run by `.github/workflows/oracle.yml` |
+
+[oracle/README.md](../oracle/README.md) has a row per program with exactly
+what it drives; add yours there.
 
 ### Writing one
 
@@ -218,6 +482,10 @@ oracle never needs that file edited. (`amcp_oracle.cpp`, `db_oracle.cpp` and
    golden file and list the case in a `*.divergent` file beside it, with the
    port's answer and a pointer to the DIFFERENCES entry. The Rust test checks
    both.
+7. Write the replay test in the crate (`crates/<crate>/tests/<name>.rs`),
+   add a row to [oracle/README.md](../oracle/README.md) and any extra
+   packages to the table under [Running them](#running-them), and commit the
+   golden file, `ORIGINAL_COMMIT`, `build.sh` and the `.cpp` together.
 
 ### Running them
 
@@ -274,10 +542,13 @@ Three places, each with its own reader:
 | `docs/user/ORIGINAL_COMMIT` | The C++ commit the user docs were carried over from |
 | `docs/developer-guide.md` | This guide |
 | `docs/coverage.md` | Port coverage, generated by `tools/coverage-audit.py` |
+| `docs/porting-changes.md` | The playbook for porting a later C++ change: `tools/cpp-diff-to-rust.py`, oracle, golden files, port, DIFFERENCES.md |
 | `docs/method-parity.md` | Every public method and signal of src/Caspar, Osc, Gpi, Repository, Web, Ndi, Core and Common mapped to Rust, generated by `tools/method-parity-audit.py` (reasons for the rest under "Method parity" in each crate's DIFFERENCES.md; the oracle workflow runs it with `--check`) |
+| `docs/parity/status-window.md` | Every status bar message, Server Status slot and window title change of the C++ client, checked in the Rust window (item 163); open gaps at the end |
 | `docs/test-coverage.md` | Every C++ test check and the Rust test that ports it, generated by `tools/test-port-audit.py` |
 | `docs/acceptance.md` | The venue acceptance run: a scripted show day on the C++ client, the Rust client over the same install, and the C++ client put back, generated by `tools/acceptance/run.py` (see `tools/acceptance/README.md`) |
 | `docs/known-issues-in-cpp-client.md` | Bugs in the C++ client found while porting |
+| `docs/accessibility.md` | Screen readers and keyboard: what names each control, the Tab order per panel, Ctrl+F6, what is checked and what to check by hand (item 120) |
 | `docs/release.md` | The release dry run: how to run one (a dispatch of `release.yml`) and what the last one found |
 
 ### User docs
@@ -326,7 +597,11 @@ cargo doc --workspace --no-deps --open
 
 Versions shared by several crates live in `[workspace.dependencies]`; see
 [dependencies.md](dependencies.md) for the rules, the feature flags and how
-test-only code is kept out of release builds.
+test-only code is kept out of release builds, and for Dependabot and the
+MSRV (`rust-version`, checked by the `msrv` CI job). Upgrading egui or
+egui_dock is a port of its own: see [upgrading-egui.md](upgrading-egui.md),
+including how to check the panels visually.
+
 ## Releases
 
 Version numbers, the build number (which continues the C++ client's) and the

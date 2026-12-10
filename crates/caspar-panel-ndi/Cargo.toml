@@ -2,7 +2,9 @@
 name = "caspar-panel-ndi"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 description = "The NDI panel: a grid of NDI viewers over caspar-ndi (port of NdiPanelWidget and NdiViewerWidget)"
 
 [features]

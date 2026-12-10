@@ -25,8 +25,8 @@ offered it and the `updater` job fails with "Up to date".
 | `windows` (release-windows.yml) | static exe builds, signed when the `WINDOWS_SIGN_*` secrets exist, zipped with the NDI DLL, symbols and relay PHP; imports only system DLLs; the updater installs it over a C++ installation and puts the C++ build back |
 | `unix` (release-unix.yml) | deb and AppImage on Ubuntu 22.04, both dmgs (signed and notarised when the Apple secrets exist); the deb installs with apt and opens a window under Xvfb; each dmg mounts and has the right architecture |
 | `assemble` | every asset in one place with `SHA256SUMS.txt` over them, kept as the `release-dist` artifact: the exact files a tag would publish |
-| `updater` (Ubuntu, Windows, macOS) | a build 321 updater is served that release as GitHub serves a published one, is offered it, picks its platform's package, downloads it and verifies it against that `SHA256SUMS.txt` (`end_to_end -- release_dry_run`); on Windows the real zip is then installed over a C++ installation, restarted and put back; on Linux the deb is installed with apt and reports the new version |
-| `publish` | skipped: it runs on a tag only, and on a tag only after `updater` passed |
+| `updater` (Ubuntu, Windows, macOS) | a build 321 updater is served that release as GitHub serves a published one, is offered it, picks its platform's package, downloads it and verifies it against that `SHA256SUMS.txt` (`end_to_end -- release_dry_run`); on Windows the real zip is then installed over a C++ installation, restarted and put back; on Linux the deb is installed with apt and reports the new version; Template Push is in the deb, the Windows zip and both dmgs |
+| `publish` | skipped: it runs on a tag only, and on a tag only after `updater` passed. It publishes to `inkvolcano/casparcg-builds` (RELEASE_REPO), the only update source compiled in, and needs the `RELEASE_TOKEN` secret |
 
 On a tag, `publish` uploads the `release-dist` files unchanged, so what was
 checked is what venues download.

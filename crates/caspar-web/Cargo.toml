@@ -2,7 +2,9 @@
 name = "caspar-web"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 description = "Port of src/Web: HTTP GET/POST rundown actions and the HTTP response log"
 
 [dependencies]

@@ -22,7 +22,8 @@ use crate::appearance::ChannelColor;
 use crate::catalog::{self, IntRead, Kind, Read, Row, SECTIONS};
 use crate::deps::{
     GpiPortModel, GpoPortModel, LayoutRules, PanelCatalog, PlayoutType, ServiceEvent,
-    SettingsBackend, SettingsServices, SheetsProject, SCOPE_PANEL, SCOPE_SIMPLE,
+    SettingsBackend, SettingsServices, SheetsProject, DEFAULT_STATUS_TIMEOUT_MS, SCOPE_PANEL,
+    SCOPE_SIMPLE,
 };
 use crate::device_dialog::{
     Closed, DeviceDialog, DeviceForm, ImportDeviceDialog, OscOutputDialog, OscOutputForm,
@@ -57,6 +58,7 @@ pub const GPI_ACTIONS: &[&str] = &[
     "ClearVideoLayer",
     "ClearChannel",
 ];
+/// GPI edge combo entries.
 pub const EDGES: &[&str] = &["Rising Edge", "Falling Edge"];
 
 /// The device list's columns (SettingsDialog.ui), after the hidden id column
@@ -75,6 +77,7 @@ pub const DEVICE_COLUMNS: &[&str] = &[
     "Preview Channel",
     "Locked Channel",
 ];
+/// OSC output table columns.
 pub const OSC_OUTPUT_COLUMNS: &[&str] = &["Name", "Address", "Port", "Description"];
 
 /// The question the main window asks after Settings closes with settings that
@@ -227,12 +230,19 @@ pub fn osc_port_text(key: &str, typed: &str) -> String {
 /// handlers.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OkFields {
+    /// Text fields, by key.
     pub text: BTreeMap<&'static str, String>,
+    /// Number fields, by key.
     pub int: BTreeMap<&'static str, i32>,
+    /// Check boxes, by key.
     pub check: BTreeMap<&'static str, bool>,
+    /// Relay packs.
     pub relay_packs: Vec<PackItem>,
+    /// Relay packs summary line.
     pub relay_packs_line: String,
+    /// Update source.
     pub update_source: String,
+    /// Panel sizes: (panel, width, height).
     pub panel_sizes: Vec<(String, String, String)>,
 }
 
@@ -245,6 +255,7 @@ pub const SHEETS_INTS: &[(&str, i32, i32, i32, &str, i32)] = &[
 ];
 
 impl OkFields {
+    /// Reads the fields from the backend.
     pub fn load(
         backend: &dyn SettingsBackend,
         services: &dyn SettingsServices,
@@ -431,9 +442,13 @@ pub fn panel_sizing(
 
 /// Everything the dialog reaches, for one frame.
 pub struct Env<'a> {
+    /// The database.
     pub backend: &'a mut dyn SettingsBackend,
+    /// Everything else.
     pub services: &'a mut dyn SettingsServices,
+    /// Layout rules.
     pub rules: &'a dyn LayoutRules,
+    /// Panel catalog.
     pub panels: &'a dyn PanelCatalog,
 }
 
@@ -445,9 +460,12 @@ pub enum Outcome {
     /// OK. `restart` are the startup-only settings changed; `reopen` is the
     /// section to open again on after a Reset Section ("" for none).
     Accepted {
+        /// Startup-only settings changed.
         restart: Vec<String>,
+        /// Section to reopen on ("" for none).
         reopen: String,
     },
+    /// Cancel.
     Cancelled,
 }
 
@@ -465,14 +483,21 @@ enum Child {
     Import(ImportDeviceDialog),
 }
 
+/// The Settings dialog.
 pub struct SettingsDialog {
+    /// Settings at open.
     pub session: Session,
+    /// Selected section.
     pub section: usize,
+    /// Selected part.
     pub part: usize,
+    /// Search text.
     pub search: String,
+    /// Search hits.
     pub hits: Vec<SearchHit>,
     /// The row a search result jumped to, drawn highlighted.
     pub found: Option<String>,
+    /// Values written on OK.
     pub ok_fields: OkFields,
     texts: BTreeMap<String, String>,
     font_size: i32,
@@ -571,10 +596,12 @@ impl SettingsDialog {
         dialog
     }
 
+    /// Name of the selected section.
     pub fn section_name(&self) -> &'static str {
         SECTIONS[self.section].0
     }
 
+    /// Name of the selected part.
     pub fn part_name(&self) -> &'static str {
         let parts = SECTIONS[self.section].1;
         parts[self.part.min(parts.len() - 1)]
@@ -593,6 +620,7 @@ impl SettingsDialog {
         self.found = Some(hit.id.clone());
     }
 
+    /// Sets the search text and finds hits.
     pub fn set_search(&mut self, text: &str, backend: &dyn SettingsBackend) {
         self.search = text.to_string();
         let customize = backend.config("CustomizeWidgetHeaders") == "true";
@@ -687,6 +715,7 @@ impl SettingsDialog {
         env.services.gpi_binding_changed(port.port, action);
     }
 
+    /// Sets a GPO port.
     pub fn set_gpo(&mut self, env: &mut Env, index: usize, rising_edge: bool, pulse: i32) {
         let port = GpoPortModel {
             port: self.gpo[index].port,
@@ -709,6 +738,7 @@ impl SettingsDialog {
         }
     }
 
+    /// Removes the selected OSC output.
     pub fn remove_osc_output(&mut self, env: &mut Env) {
         if let Some(id) = self.osc_selected.take() {
             env.backend.delete_osc_output(id);
@@ -784,7 +814,7 @@ impl SettingsDialog {
             (Pending::ClearSheetCache, Answer::Yes) => match env.services.clear_sheet_cache() {
                 Ok(removed) => env.services.status(
                     &format!("Cleared {removed} cached sheet file(s)"),
-                    0,
+                    DEFAULT_STATUS_TIMEOUT_MS,
                     false,
                 ),
                 Err(error) => env.services.status(&error, 8000, true),
@@ -871,6 +901,7 @@ impl SettingsDialog {
                         let mut text = self.search.clone();
                         if ui
                             .add(egui::TextEdit::singleline(&mut text).hint_text("Search settings"))
+                            .accessible_name("Search settings")
                             .changed()
                         {
                             self.set_search(&text, env.backend);
@@ -1316,9 +1347,10 @@ impl SettingsDialog {
             "DeleteThumbnails" => {
                 // "&Delete Now!": egui draws no mnemonics.
                 if ui.button("Delete Now!").clicked() {
-                    env.services.status("Deleting thumbnails...", 0, false);
+                    env.services
+                        .status("Deleting thumbnails...", DEFAULT_STATUS_TIMEOUT_MS, false);
                     env.backend.delete_thumbnails();
-                    env.services.status("", 0, false);
+                    env.services.status("", DEFAULT_STATUS_TIMEOUT_MS, false);
                     self.prompt = Some((
                         Prompt::info(
                             "Database",
@@ -1554,12 +1586,21 @@ impl SettingsDialog {
                 ui.end_row();
                 for (shown, suffix, _) in catalog::HOTKEYS {
                     ui.label(*shown);
-                    for key in [format!("Hotkey{suffix}"), format!("Hotkey{suffix}Alt")] {
+                    for (key, which) in [
+                        (format!("Hotkey{suffix}"), "Primary Hotkey"),
+                        (format!("Hotkey{suffix}Alt"), "Alternative Hotkey"),
+                    ] {
                         let capturing = self.hotkey_capture.as_deref() == Some(key.as_str());
                         let text = if capturing {
                             "Press a key...".to_string()
                         } else {
                             env.backend.config(&key)
+                        };
+                        // The button shows only the key: say whose key it is.
+                        let name = if text.is_empty() {
+                            format!("{shown} {which}: none")
+                        } else {
+                            format!("{shown} {which}: {text}")
                         };
                         if ui
                             .add(
@@ -1567,6 +1608,7 @@ impl SettingsDialog {
                                     .min_size(egui::vec2(140.0, 0.0))
                                     .selected(capturing),
                             )
+                            .accessible_name(name)
                             .clicked()
                         {
                             self.hotkey_capture = Some(key.clone());
@@ -1803,7 +1845,9 @@ impl SettingsDialog {
                         for (n, a) in GPI_ACTIONS.iter().enumerate() {
                             ui.selectable_value(&mut action, n, *a);
                         }
-                    });
+                    })
+                    .response
+                    .accessible_name(format!("GPI Input {} Action", i + 1));
                 self.set_gpi(env, i, edge == 0, PlayoutType::ALL[action]);
                 ui.end_row();
             }
@@ -2041,8 +2085,11 @@ impl SettingsDialog {
         if clear {
             let (count, _) = env.services.cached_sheet_count();
             if count == 0 {
-                env.services
-                    .status("The sheet cache is already empty", 0, false);
+                env.services.status(
+                    "The sheet cache is already empty",
+                    DEFAULT_STATUS_TIMEOUT_MS,
+                    false,
+                );
             } else {
                 // setText, then setInformativeText under it.
                 let informative = format!(
@@ -2114,7 +2161,7 @@ impl SettingsDialog {
                             project.name,
                             if on { "true" } else { "false" }
                         );
-                        env.services.status(&line, 0, false);
+                        env.services.status(&line, DEFAULT_STATUS_TIMEOUT_MS, false);
                     }
                     Err(error) => env.services.status(&error, 6000, true),
                 }
@@ -2796,6 +2843,49 @@ mod tests {
     /// page, the dialog still ends inside the window. (It found two: the
     /// section list did not scroll, and a page with part tabs overran by the
     /// height of the tabs, pushing the info line out of the window.)
+    /// Item 120: every control on every Settings page has a name a screen
+    /// reader can read out.
+    #[test]
+    fn every_settings_page_names_its_controls() {
+        let mut f = Fixture::new();
+        let mut found = Vec::new();
+        for (s, (section, parts)) in SECTIONS.iter().enumerate() {
+            for (p, part) in parts.iter().enumerate() {
+                let mut dialog = SettingsDialog::open(&mut f.env(), section);
+                dialog.section = s;
+                dialog.part = p;
+                let mut env = f.env();
+                let ctx = egui::Context::default();
+                ctx.enable_accesskit();
+                let screen =
+                    egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 4000.0));
+                let mut tree = None;
+                for _ in 0..2 {
+                    let input = egui::RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    };
+                    let mut output = ctx.run_ui(input, |ui| {
+                        let _ = dialog.ui(ui, &mut env);
+                        // As the window does at the end of every frame.
+                        caspar_common::accessible::name_from_neighbours(ui.ctx());
+                    });
+                    output.textures_delta.clear();
+                    tree = output.platform_output.accesskit_update;
+                }
+                for unnamed in caspar_common::accessible::audit(&tree.expect("AccessKit is on")) {
+                    found.push(format!("{section} > {part}: {unnamed:?}"));
+                }
+            }
+        }
+        assert!(
+            found.is_empty(),
+            "{} unnamed controls:\n{}",
+            found.len(),
+            found.join("\n")
+        );
+    }
+
     #[test]
     fn every_settings_page_scrolls_in_a_short_window() {
         const HEIGHT: f32 = 320.0;

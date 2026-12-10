@@ -22,6 +22,16 @@ on:
         required: true
         type: string
 
+# Where releases are published: the repository the C++ client's updater reads,
+# and the only update source compiled into Rust builds (CASPAR_UPDATE_SOURCE in
+# release-windows.yml and release-unix.yml). Fixed here, not a repository
+# variable: moving it means moving the updaters' source too, in a release of
+# both clients. The workflow's own token cannot write to another repository,
+# so publishing needs the secret RELEASE_TOKEN: a fine-grained token with
+# contents:write on inkvolcano/casparcg-builds.
+env:
+  RELEASE_REPO: inkvolcano/casparcg-builds
+
 jobs:
   meta:
     runs-on: ubuntu-latest
@@ -53,38 +63,15 @@ jobs:
             *) echo "::error::v$VERSION does not match the source, which is $SOURCE build $BUILD (v$SOURCE-$BUILD)"; exit 1 ;;
           esac
 
-      # C++ and Rust builds share one count (docs/releasing.md). If the C++
-      # client publishes a build after the last one this repository knew of,
-      # a Rust build with the same or a lower number would be hidden by it in
-      # the updater (both sources are asked and builds are told apart by tag).
-      # So the tag must be above every build already in either repository.
+      # C++ and Rust builds share one count (docs/releasing.md), and both
+      # updaters read RELEASE_REPO: a number at or below its latest build would
+      # be hidden by, or hide, the build already there. Checked again in
+      # publish, in case a C++ build was published while this one was built.
       - name: Build number above every published build
         env:
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
-          SOURCES: inkvolcano/casparcg-builds ${{ vars.RELEASE_REPO || github.repository }} ${{ github.repository }}
-        run: |
-          key() { echo "$1" | sed -E 's/^v//; s/^([0-9]+)\.([0-9]+)\.([0-9]+)-?(build)?([0-9]*).*$/\1.\2.\3.\5/'; }
-          mine="$(key "$VERSION")"; mine="${mine%.}"
-          for repo in $(echo $SOURCES | tr ' ' '\n' | sort -u); do
-            if ! tags="$(gh api "repos/$repo/releases?per_page=100" --jq '.[].tag_name' 2>/dev/null)"; then
-              echo "::warning::cannot read the releases of $repo; its build numbers are not checked"
-              continue
-            fi
-            for tag in $tags; do
-              [ "$tag" = "v$VERSION" ] && [ "$repo" = "$GITHUB_REPOSITORY" ] && continue
-              theirs="$(key "$tag")"
-              case "$theirs" in *[!0-9.]* | *.) continue ;; esac
-              highest="$(printf '%s\n%s\n' "$theirs" "$mine" | sort -V | tail -n1)"
-              if [ "$highest" = "$theirs" ]; then
-                msg="$repo already has $tag ($theirs), at or above v$VERSION ($mine). Raise DEV_BUILD_ID in crates/caspar-ui/src/shell.rs above it."
-                # A dispatch only packages; a tag would publish.
-                if [ "$GITHUB_REF_TYPE" = tag ]; then echo "::error::$msg"; exit 1; fi
-                echo "::warning::$msg"; exit 0
-              fi
-            done
-          done
-          echo "v$VERSION ($mine) is above every published build"
+        run: packaging/check-build-number.sh "$VERSION" ${{ github.ref_type == 'tag' && 'strict' || '' }}
 
   windows:
     needs: meta
@@ -141,7 +128,9 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       CASPAR_DRY_RUN_VERSION: ${{ needs.meta.outputs.version }}
-      CASPAR_UPDATE_SOURCE: ${{ vars.RELEASE_REPO || github.repository }},inkvolcano/casparcg-builds,inkvolcano/caspar-client-rust
+      # As the packages are built (release-unix.yml, release-windows.yml):
+      # RELEASE_REPO, which the env context cannot give a job's env.
+      CASPAR_UPDATE_SOURCE: inkvolcano/casparcg-builds
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -177,6 +166,31 @@ jobs:
           /usr/bin/casparcg-client --version | tee version.txt
           grep -q "^CasparCG Client ${CASPAR_DRY_RUN_VERSION%%-*}" version.txt
           dpkg-query -W -f='${Version}\n' casparcg-client | grep -qx "$CASPAR_DRY_RUN_VERSION"
+          # Template Push comes with it (packaging/push/).
+          test -x /usr/bin/casparcg-template-push
+
+      # What a venue downloads holds Template Push beside the client: the
+      # Windows zip and each dmg (the packaging jobs smoke-test them; this is
+      # the assembled release, after SHA256SUMS.txt was written).
+      - name: Template Push in the zip (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem "$env:RUNNER_TEMP\dist" -Filter *-windows.zip | Select-Object -First 1
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $names = [IO.Compression.ZipFile]::OpenRead($zip.FullName).Entries.FullName
+          if (-not ($names -match '/CasparCG Template Push\.exe$')) { throw "$($zip.Name) has no CasparCG Template Push.exe" }
+
+      - name: Template Push in the dmgs (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          for dmg in "$RUNNER_TEMP"/dist/*.dmg; do
+            mount=$(mktemp -d)
+            hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$dmg"
+            test -d "$mount/CasparCG Template Push.app"
+            test -d "$mount/CasparCG Client.app"
+            hdiutil detach "$mount"
+          done
 
   publish:
     needs: [meta, assemble, updater]
@@ -194,37 +208,35 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: src
-      # Where the release goes. By default this repository; the C++ client
-      # only ever reads inkvolcano/casparcg-builds, so C++ venues do not see it.
-      # The Rust builds are compiled to ask this repository first and then both
-      # inkvolcano/casparcg-builds and inkvolcano/caspar-client-rust
-      # (CASPAR_UPDATE_SOURCE in release-windows.yml, release-unix.yml), so a
-      # Rust client keeps finding updates whichever of the two they go to. To ship to C++ venues, set the
-      # repository variable RELEASE_REPO to inkvolcano/casparcg-builds and the
-      # secret RELEASE_TOKEN to a fine-grained token with contents:write on it
-      # (the workflow's own token cannot write to another repository). The
-      # first such release needs a DEV_BUILD_ID above the last C++ build, or
-      # C++ venues on that build see it as the build they already run.
+      # The last word before venues see it: still above every published
+      # build (a C++ release may have gone out while this one was built).
+      - name: Build number above every published build
+        working-directory: src
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The secret RELEASE_TOKEN is not set: a fine-grained token with contents:write on $RELEASE_REPO (docs/releasing.md)"
+            exit 1
+          fi
+          packaging/check-build-number.sh "$VERSION" strict
+
+      # The tag is this repository's; the releases repository gets a tag of
+      # the same name on its own default branch, as publish-build.ps1 does.
+      # Never over an existing release: a venue may already run it.
       - name: Create the release
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
-          TARGET_REPO: ${{ vars.RELEASE_REPO || github.repository }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
-          if [ "$TARGET_REPO" = "$GITHUB_REPOSITORY" ]; then
-            gh release create "$GITHUB_REF_NAME" dist/* --repo "$TARGET_REPO" --title "$GITHUB_REF_NAME" --notes-file src/packaging/release-notes.md --verify-tag
-          else
-            # The tag is this repository's; the releases repository gets a tag
-            # of the same name on its own default branch, as publish-build.ps1
-            # does. Never over an existing one: a venue may already run it.
-            if gh release view "$GITHUB_REF_NAME" --repo "$TARGET_REPO" >/dev/null 2>&1; then
-              echo "$TARGET_REPO already has a release $GITHUB_REF_NAME; not overwriting it" >&2
-              exit 1
-            fi
-            gh release create "$GITHUB_REF_NAME" dist/* --repo "$TARGET_REPO" --title "$GITHUB_REF_NAME" \
-              --notes-file src/packaging/release-notes.md
+          if gh release view "$GITHUB_REF_NAME" --repo "$RELEASE_REPO" >/dev/null 2>&1; then
+            echo "::error::$RELEASE_REPO already has a release $GITHUB_REF_NAME; not overwriting it"
+            exit 1
           fi
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$RELEASE_REPO" --title "$GITHUB_REF_NAME" \
+            --notes-file src/packaging/release-notes.md
           # Read it back: a release missing an asset looks complete until a
           # venue needs the missing one.
-          gh release view "$GITHUB_REF_NAME" --repo "$TARGET_REPO" --json assets --jq '.assets[].name' | sort > published.txt
+          gh release view "$GITHUB_REF_NAME" --repo "$RELEASE_REPO" --json assets --jq '.assets[].name' | sort > published.txt
           (cd dist && ls) | sort > built.txt
           diff built.txt published.txt

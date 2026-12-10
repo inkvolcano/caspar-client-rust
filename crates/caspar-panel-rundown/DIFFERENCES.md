@@ -93,3 +93,20 @@ original dialog against a local server). What differs:
   without a trailing newline loses a rundown), the HTTP status is ignored (an
   error page's lines are listed), and accepting with no row selected gives an
   empty path, so nothing opens.
+- **The tree is one Tab stop and its rows are not** (item 120), as one
+  QTreeWidget is. Rows were Tab stops of their own before, and the tree itself
+  could not be reached with Tab, so the arrow keys only worked after a click.
+  The Go to top/bottom buttons are not Tab stops (`Qt::NoFocus`, as in the
+  original). Rows read out as tree items: label, type, server, channel, layer
+  and states.
+
+## Readable row text (item 121)
+
+- **Row text follows the theme and its contrast.** The original's rows take
+  the theme's `QLabel` colour; the port had fixed light grey, unreadable on
+  Light. The label, the second line and the status icons now use the theme's
+  text colour, switched to black or white where the item's colour (or the
+  selection over it) would put it under WCAG AA (`caspar_common::contrast`).
+  Stored item colours are unchanged.
+- The Hard out field's "none" hint is in the bar's own 11 px font, so a large
+  font size setting does not push it out of the bar.

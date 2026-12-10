@@ -14,6 +14,7 @@ use crate::widgets::rgb;
 use egui::{Color32, Rect, Sense, Ui, Vec2};
 use std::sync::Arc;
 
+/// Blocks in one meter.
 pub const BLOCK_COUNT: usize = 10;
 const BLOCK_X: f32 = 3.0;
 const BLOCK_WIDTH: f32 = 26.0;
@@ -21,7 +22,9 @@ const BLOCK_HEIGHT: f32 = 7.0;
 const BLOCK_GAP: f32 = 1.0;
 const METER_TOP: f32 = 3.0;
 
+/// The level at the bottom of the meter, in dBFS.
 pub const DB_MIN: f64 = -61.0;
+/// The level at the top of the meter, in dBFS.
 pub const DB_MAX: f64 = 0.0;
 const DB_RANGE: f64 = DB_MAX - DB_MIN;
 
@@ -59,9 +62,12 @@ pub const BLOCK_COLORS_OFF: [Color32; BLOCK_COUNT] = [
     rgb(0x2e, 0x08, 0x08),
 ];
 
+/// The peak marker's colour.
 pub const PEAK_COLOR: Color32 = rgb(0xff, 0xff, 0xff);
 const PEAK_HEIGHT: f32 = 2.0;
+/// The clip light's colour when lit.
 pub const CLIP_COLOR: Color32 = rgb(0xff, 0x30, 0x20);
+/// The clip light's colour when off.
 pub const CLIP_COLOR_OFF: Color32 = rgb(0x30, 0x0c, 0x0a);
 const CLIP_HEIGHT: f32 = 3.0;
 
@@ -91,6 +97,7 @@ pub fn peak_block(peak: f64) -> usize {
     block.clamp(0, BLOCK_COUNT as i64 - 1) as usize
 }
 
+/// One audio channel's meter, fed by OSC (`AudioMeterWidget`).
 pub struct AudioMeter {
     services: Services,
     /// The audio channel shown, from 1. -1 until configured.
@@ -107,6 +114,7 @@ pub struct AudioMeter {
 }
 
 impl AudioMeter {
+    /// A meter not yet set to an audio channel.
     pub fn new(services: Services) -> Self {
         let peak_hold_enabled = services.settings.get("MeterPeakHold") != "false";
         let clip_indicator_enabled = services.settings.get("MeterClipIndicator") != "false";
@@ -158,18 +166,22 @@ impl AudioMeter {
         self.subscription = Some(self.services.osc.subscribe(&filter));
     }
 
+    /// The meter's label.
     pub fn label(&self) -> &str {
         &self.label
     }
 
+    /// The current level in dBFS.
     pub fn level(&self) -> f64 {
         self.current_level
     }
 
+    /// The level, peak and clip state.
     pub fn meter(&self) -> &Meter {
         &self.meter
     }
 
+    /// Whether it listens to OSC.
     pub fn has_subscription(&self) -> bool {
         self.subscription.is_some()
     }
@@ -287,9 +299,14 @@ impl AudioMeter {
         }
     }
 
+    /// Draws the meter.
     pub fn ui(&mut self, ui: &mut Ui) -> egui::Response {
         self.pump(now_ms());
-        let (rect, response) = ui.allocate_exact_size(SIZE, Sense::click());
+        // Click clears the clip light; not a Tab stop, as in the original.
+        let (rect, response) = ui.allocate_exact_size(SIZE, Sense::CLICK);
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::accesskit::Role::Meter, true, "Audio meter")
+        });
         if response.clicked() {
             self.clear_clip();
         }

@@ -1,9 +1,13 @@
 [workspace]
 resolver = "2"
-members = ["crates/*", "xtask"]
+members = ["crates/*", "xtask", "tests/resilience"]
 
 [workspace.package]
 edition = "2021"
+# The oldest Rust that builds the workspace (MSRV). egui 0.38, egui_dock 0.23
+# and sysinfo 0.40 need 1.95; CI checks it in the `msrv` job. Raise it only
+# with a dependency that needs it, see docs/dependencies.md.
+rust-version = "1.95"
 license = "GPL-3.0-only"
 # The client's version, MAJOR.MINOR.REVISION of caspar-ui's shell::version
 # (the port of Version.h; a test there keeps the two equal). The build number
@@ -44,6 +48,7 @@ tempfile = "3"
 tokio = { version = "1.54.1", default-features = false }
 tokio-tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
 tracing = "0.1.44"
+uuid = { version = "1", default-features = false, features = ["std", "v4"] }
 windows-sys = "0.61"
 
 # Panics unwind in every profile, never abort: the window catches a panic in

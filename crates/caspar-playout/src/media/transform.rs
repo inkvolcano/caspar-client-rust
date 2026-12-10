@@ -7,12 +7,18 @@
 
 use caspar_amcp::commands as amcp;
 
+/// A MIXER FILL item as it plays out: its command and play state.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Fill {
+    /// Horizontal position.
     pub x: f32,
+    /// Vertical position.
     pub y: f32,
+    /// Horizontal scale.
     pub scale_x: f32,
+    /// Vertical scale.
     pub scale_y: f32,
+    /// Whether mipmapping is on.
     pub mipmap: bool,
 }
 
@@ -28,11 +34,16 @@ impl Default for Fill {
     }
 }
 
+/// A MIXER CLIP item as it plays out: its command and play state.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Clip {
+    /// Horizontal position.
     pub x: f32,
+    /// Vertical position.
     pub y: f32,
+    /// Width.
     pub width: f32,
+    /// Height.
     pub height: f32,
 }
 
@@ -47,11 +58,16 @@ impl Default for Clip {
     }
 }
 
+/// A MIXER CROP item as it plays out: its command and play state.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Crop {
+    /// Left edge.
     pub left: f32,
+    /// Top edge.
     pub top: f32,
+    /// Right edge.
     pub right: f32,
+    /// Bottom edge.
     pub bottom: f32,
 }
 
@@ -66,9 +82,12 @@ impl Default for Crop {
     }
 }
 
+/// A MIXER ANCHOR item as it plays out: its command and play state.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Anchor {
+    /// Horizontal position.
     pub x: f32,
+    /// Vertical position.
     pub y: f32,
 }
 
@@ -78,9 +97,12 @@ impl Default for Anchor {
     }
 }
 
+/// A MIXER PERSPECTIVE item as it plays out: its command and play state.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Perspective {
+    /// The four corners, as one value.
     pub corners: amcp::Corners,
+    /// Whether mipmapping is on.
     pub mipmap: bool,
 }
 
@@ -98,12 +120,18 @@ impl Default for Perspective {
     }
 }
 
+/// A MIXER LEVELS item as it plays out: its command and play state.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Levels {
+    /// Minimum input level.
     pub min_in: f32,
+    /// Maximum input level.
     pub max_in: f32,
+    /// Gamma.
     pub gamma: f32,
+    /// Minimum output level.
     pub min_out: f32,
+    /// Maximum output level.
     pub max_out: f32,
 }
 
@@ -128,9 +156,11 @@ pub struct Entrance {
     /// Stored and read back but never sent: the animation starts from
     /// whatever the deferred values left.
     pub from: f32,
+    /// Value at the end.
     pub to: f32,
     /// Frames. Zero or less sends nothing.
     pub duration: i32,
+    /// Tween (easing curve) of the transition.
     pub tween: String,
 }
 
@@ -183,20 +213,35 @@ pub const BLEND_NAMES: [&str; 29] = [
 /// deferred block at all.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TransformData {
+    /// MIXER FILL settings, when the item sets them.
     pub fill: Option<Fill>,
+    /// MIXER CLIP settings, when the item sets them.
     pub clip: Option<Clip>,
+    /// MIXER CROP settings, when the item sets them.
     pub crop: Option<Crop>,
+    /// MIXER ANCHOR settings, when the item sets them.
     pub anchor: Option<Anchor>,
+    /// MIXER PERSPECTIVE settings, when the item sets them.
     pub perspective: Option<Perspective>,
+    /// Opacity.
     pub opacity: Option<f32>,
+    /// Rotation, in degrees.
     pub rotation: Option<f32>,
+    /// Brightness.
     pub brightness: Option<f32>,
+    /// Contrast.
     pub contrast: Option<f32>,
+    /// Saturation.
     pub saturation: Option<f32>,
+    /// Volume.
     pub volume: Option<f32>,
+    /// MIXER LEVELS settings, when the item sets them.
     pub levels: Option<Levels>,
+    /// Blend mode.
     pub blend_mode: Option<i32>,
+    /// Whether the layer is a keyer.
     pub keyer: Option<bool>,
+    /// An animation of one property as the item enters, when set.
     pub entrance: Option<Entrance>,
 }
 

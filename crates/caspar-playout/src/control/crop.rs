@@ -7,13 +7,21 @@ use caspar_amcp::commands as c;
 /// The fields `CropCommand` gives the widget.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CropItem {
+    /// State every command or item shares.
     pub base: ItemBase,
+    /// Left edge.
     pub left: f32,
+    /// Top edge.
     pub top: f32,
+    /// Right edge.
     pub right: f32,
+    /// Bottom edge.
     pub bottom: f32,
+    /// Transition duration, in frames.
     pub transition_duration: i32,
+    /// Tween (easing curve) of the transition.
     pub tween: String,
+    /// Whether the MIXER change waits for a `MIXER COMMIT`.
     pub defer: bool,
 }
 

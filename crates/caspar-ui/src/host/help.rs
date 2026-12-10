@@ -64,6 +64,7 @@ pub const CHANGES_HTML: &str = include_str!("../../../../docs/user/CHANGES.html"
 /// What the window has to do after [`Help::ui`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
+    /// Nothing.
     None,
     /// An updater or restore script waits for this process to end.
     Quit,
@@ -83,10 +84,15 @@ pub struct Help {
     watcher: Arc<ServerReleaseWatcher>,
     /// The What's New window (`HideWhatsNew` is read when it opens).
     pub whats_new: Option<WhatsNewDialog>,
+    /// Help > View Help is open.
     pub view_help: bool,
+    /// Help > About is open.
     pub about: bool,
+    /// Check for Updates, when open.
     pub update: Option<UpdateDialog>,
+    /// The log viewer, when open.
     pub log: Option<LogViewer>,
+    /// The bug report window, when open.
     pub bug_report: Option<BugReportDialog>,
     /// One per server, by name, in the order they were opened.
     pub server_downloads: Vec<ServerDownloadDialog>,
@@ -136,7 +142,8 @@ impl Help {
                 Box::new(MemoryBackend::new()),
             ),
         };
-        let facts: Arc<dyn ClientFacts> = Arc::new(SettingsFacts(settings.clone()));
+        let relay = services.map(|s| s.relay().client().clone());
+        let facts: Arc<dyn ClientFacts> = Arc::new(SettingsFacts(settings.clone(), relay));
         let watcher = ServerReleaseWatcher::new(settings.clone(), http.clone());
         if services.is_some() {
             // `MainWindow` starts the watcher with the window; it waits a
@@ -411,7 +418,7 @@ pub fn updater_version() -> (i32, i32, i32, i32) {
 }
 
 /// The first line of the bug report's about.txt (`MainWindow::collectBugReport`):
-/// "CasparCG Client 2.3.1 build 322 (<commit>)".
+/// `"CasparCG Client 2.3.1 build 322 (<commit>)"`.
 pub fn version_line() -> String {
     format!(
         "CasparCG Client {}.{}.{} build {} ({})",
@@ -502,8 +509,11 @@ fn device_from_db(m: caspar_db::DeviceModel) -> Device {
 
 /// The Device table and the device manager.
 pub struct CoreDevices {
+    /// The database.
     pub database: Arc<Database>,
+    /// The server connections.
     pub servers: caspar_core::DeviceManager,
+    /// Where background work runs.
     pub handle: tokio::runtime::Handle,
 }
 
@@ -551,9 +561,27 @@ impl Devices for NoDevices {
 }
 
 /// What the bug report says about the client, read from the settings the
-/// owning parts read. The relay's last poll is "never" until the relay runs
-/// in the shell.
-pub struct SettingsFacts(pub Arc<dyn Settings>);
+/// owning parts read, and the running relay client's last poll (when the
+/// window has one).
+pub struct SettingsFacts(
+    pub Arc<dyn Settings>,
+    pub Option<caspar_sheets::relay::RelayClient>,
+);
+
+/// The updater's settings as the relay's, for `RelayClient`'s readers.
+struct RelaySettings<'a>(&'a dyn Settings);
+
+impl caspar_sheets::Settings for RelaySettings<'_> {
+    fn get(&self, name: &str) -> String {
+        self.0.get(name)
+    }
+    fn set(&self, name: &str, value: &str) {
+        self.0.set(name, value)
+    }
+    fn devices(&self) -> Vec<caspar_sheets::Device> {
+        Vec::new()
+    }
+}
 
 impl SettingsFacts {
     fn on(&self, name: &str) -> bool {
@@ -584,25 +612,23 @@ impl ClientFacts for SettingsFacts {
         self.on("OgrafEnabled")
     }
     fn relay_enabled(&self) -> bool {
-        self.on("RelayEnabled")
+        caspar_sheets::relay::is_enabled(&RelaySettings(&*self.0))
     }
     fn relay_url(&self) -> String {
-        self.0.get("RelayUrl").trim().to_string()
+        caspar_sheets::relay::url(&RelaySettings(&*self.0))
     }
     fn relay_source_label(&self) -> String {
-        self.relay_url()
+        caspar_sheets::relay::source_label(&RelaySettings(&*self.0))
     }
     fn relay_pack_filter(&self) -> Vec<String> {
-        self.0
-            .get("RelayPacks")
-            .split(',')
-            .map(str::trim)
-            .filter(|p| !p.is_empty())
-            .map(str::to_string)
-            .collect()
+        caspar_sheets::relay::pack_filter(&RelaySettings(&*self.0))
     }
+    /// `RelayClient::getInstance().lastSummary()`: empty before a poll.
     fn relay_last_summary(&self) -> String {
-        "never".to_string()
+        self.1
+            .as_ref()
+            .map(caspar_sheets::relay::RelayClient::last_summary)
+            .unwrap_or_default()
     }
     fn template_push_enabled(&self) -> bool {
         self.on("TemplatePushEnabled")
@@ -710,11 +736,15 @@ mod tests {
         settings.set("PreviewLegacyMode", "true");
         settings.set("RelayPacks", "news, sport,,");
         settings.set("RelayUrl", " https://relay.example/ ");
-        let facts = SettingsFacts(settings);
+        let facts = SettingsFacts(settings.clone(), None);
         assert!(facts.preview_legacy());
         assert!(!facts.preview_movies());
         assert_eq!(facts.relay_pack_filter(), ["news", "sport"]);
         assert_eq!(facts.relay_url(), "https://relay.example/");
+        assert_eq!(facts.relay_source_label(), "https://relay.example/");
+        assert_eq!(facts.relay_last_summary(), "");
+        settings.set("RelayUrl", "GitHub:owner/repo@main");
+        assert_eq!(facts.relay_source_label(), "github.com/owner/repo (main)");
     }
 
     #[test]

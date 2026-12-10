@@ -18,6 +18,7 @@ pub enum Level {
 }
 
 impl Level {
+    /// The letter.
     pub fn letter(self) -> char {
         match self {
             Level::Debug => 'D',
@@ -61,15 +62,17 @@ pub fn format_line(time: &NaiveDateTime, thread: u64, level: Level, message: &st
 
 /// `QThread::currentThreadId()`: `pthread_self()` on Unix, the thread id
 /// Windows shows in its tools (and in a crash dump) on Windows.
+#[allow(unsafe_code)] // pthread_self / GetCurrentThreadId: see docs/unsafe.md
 pub fn current_thread_id() -> u64 {
     #[cfg(unix)]
     {
-        // SAFETY: pthread_self has no preconditions.
+        // SAFETY: pthread_self takes nothing, cannot fail and only returns
+        // the calling thread's handle (libc marks every C function unsafe).
         (unsafe { libc::pthread_self() }) as u64
     }
     #[cfg(windows)]
     {
-        // SAFETY: GetCurrentThreadId has no preconditions.
+        // SAFETY: GetCurrentThreadId takes nothing and cannot fail.
         (unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() }) as u64
     }
     #[cfg(not(any(unix, windows)))]
@@ -82,6 +85,16 @@ pub fn current_thread_id() -> u64 {
 mod tests {
     use super::*;
     use chrono::NaiveDate;
+
+    #[test]
+    fn thread_ids_are_per_thread_and_stable() {
+        let here = current_thread_id();
+        assert_eq!(here, current_thread_id());
+        let there = std::thread::spawn(current_thread_id).join().unwrap();
+        #[cfg(any(unix, windows))]
+        assert_ne!(here, there);
+        let _ = there;
+    }
 
     #[test]
     fn line_shape() {

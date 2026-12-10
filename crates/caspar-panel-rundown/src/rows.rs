@@ -8,15 +8,25 @@ use crate::model::{DisplaySettings, ItemId, RundownItem, RundownTab};
 /// The second-line labels an item type's `.ui` form has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Form {
+    /// Shows the server.
     pub device: bool,
+    /// Shows the video layer.
     pub videolayer: bool,
+    /// Shows the delay.
     pub delay: bool,
+    /// Shows the duration.
     pub duration: bool,
+    /// Shows the remote trigger id.
     pub remote_trigger: bool,
+    /// Has the GPI icon.
     pub gpi_icon: bool,
+    /// Has the disconnected icon.
     pub disconnected_icon: bool,
+    /// Has the auto-play icon.
     pub auto_play_icon: bool,
+    /// Has the loop overlay.
     pub loop_overlay: bool,
+    /// Has the OSC time display.
     pub osc_time: bool,
 }
 
@@ -155,13 +165,22 @@ pub fn duration_text(item: &RundownItem, settings: &DisplaySettings) -> String {
 /// them. The active strip always ends the row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatusIcon {
+    /// The clip's time display.
     OscTime,
-    Gpi { connected: bool },
+    /// GPI.
+    Gpi {
+        /// Whether the GPI box is connected.
+        connected: bool,
+    },
+    /// Auto-play.
     AutoPlay,
+    /// Loop.
     Loop,
+    /// The server is disconnected.
     Disconnected,
 }
 
+/// The status icons for `item`, in order.
 pub fn status_icons(item: &RundownItem) -> Vec<StatusIcon> {
     let f = form(&item.item_type);
     let mut icons = Vec::new();
@@ -183,6 +202,37 @@ pub fn status_icons(item: &RundownItem) -> Vec<StatusIcon> {
         icons.push(StatusIcon::Disconnected);
     }
     icons
+}
+
+/// What a screen reader reads for a row: its label, type, where it plays
+/// and the states the row's colours and icons show.
+pub fn accessible_text(item: &RundownItem) -> String {
+    let mut text = label_text(item);
+    if !item.item_type.is_empty() {
+        text.push_str(&format!(", {}", item.item_type.to_lowercase()));
+    }
+    if !item.device.is_empty() {
+        text.push_str(&format!(", {}", item.device));
+    }
+    if item.channel > 0 {
+        text.push_str(&format!(", channel {}", item.channel));
+    }
+    if item.videolayer > 0 {
+        text.push_str(&format!(", layer {}", item.videolayer));
+    }
+    for (on, state) in [
+        (item.active, "on air"),
+        (item.disabled, "disabled"),
+        (item.used, "used"),
+        (item.auto_play, "autoplay"),
+        (item.looping, "loop"),
+    ] {
+        if on {
+            text.push_str(", ");
+            text.push_str(state);
+        }
+    }
+    text
 }
 
 /// The row's main label: a movie shows the last part of its Library path, a
@@ -234,13 +284,19 @@ pub fn shell_command_label(item: &RundownItem, allowed: bool) -> Option<(String,
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExitButton {
     /// On an entrance: pick this exit. `selected` is the one it takes now.
-    Exit { label: String, selected: bool },
+    Exit {
+        /// The exit's label.
+        label: String,
+        /// Whether the entrance takes this exit now.
+        selected: bool,
+    },
     /// On an exit: "\u{2190} Return" to the entrance.
     Return,
 }
 
-/// The original's button sizes (`rebuildExitButtons`).
+/// Exit button height; the original's sizes (`rebuildExitButtons`).
 pub const EXIT_BUTTON_HEIGHT: f32 = 18.0;
+/// Space between exit buttons.
 pub const EXIT_BUTTON_SPACING: f32 = 2.0;
 
 /// `rebuildExitButtons`: one button per exit on an entrance, Return on an
@@ -275,8 +331,11 @@ pub fn exit_button_colors(item_type: &str) -> ([u8; 4], [u8; 4], [u8; 4]) {
 /// group (the original's `inGroup`, which draws the group stripe).
 #[derive(Debug, Clone, Copy)]
 pub struct VisibleRow<'a> {
+    /// The item.
     pub item: &'a RundownItem,
+    /// How deep it is; 0 at the top.
     pub depth: usize,
+    /// The group it is in.
     pub parent: Option<ItemId>,
 }
 

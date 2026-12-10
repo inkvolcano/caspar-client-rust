@@ -11,23 +11,32 @@ use crate::shotbox::{label_of, ItemFactory, ShotPlayout, Shotbox};
 
 /// `Panel::DEFAULT_SHOTBOX_HEIGHT` and `COMPACT_SHOTBOX_HEIGHT`.
 pub const DEFAULT_HEIGHT: f32 = 300.0;
+/// The panel's collapsed height.
 pub const COMPACT_HEIGHT: f32 = 25.0;
 const ROW_HEIGHT: f32 = 30.0;
 
 /// What the panel acts through.
 pub struct ShotboxContext<'a> {
+    /// The settings.
     pub config: &'a mut dyn ConfigStore,
+    /// Builds and saves items.
     pub factory: &'a dyn ItemFactory,
+    /// Fires items.
     pub playout: &'a mut dyn ShotPlayout,
+    /// The servers.
     pub devices: &'a dyn Devices,
     /// Preview mode, or the preview modifier held now.
     pub preview: bool,
+    /// Events for the shell.
     pub events: &'a mut Vec<OpsEvent>,
 }
 
 #[derive(Default)]
+/// The Shotbox panel.
 pub struct ShotboxPanel {
+    /// The Shotbox.
     pub shotbox: Shotbox,
+    /// Whether the panel is collapsed.
     pub collapsed: bool,
     confirm_clear: bool,
 }
@@ -36,6 +45,7 @@ pub struct ShotboxPanel {
 struct RowDrag(usize);
 
 impl ShotboxPanel {
+    /// A panel over `shotbox`.
     pub fn new(shotbox: Shotbox, collapsed: bool) -> Self {
         Self {
             shotbox,
@@ -44,6 +54,7 @@ impl ShotboxPanel {
         }
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut Ui, cx: &mut ShotboxContext<'_>) {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Shotbox").strong());
@@ -61,7 +72,9 @@ impl ShotboxPanel {
                         self.collapsed = !self.collapsed;
                         ui.close();
                     }
-                });
+                })
+                .response
+                .accessible_name("Menu");
             });
         });
         if self.confirm_clear {

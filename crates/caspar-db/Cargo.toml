@@ -2,7 +2,9 @@
 name = "caspar-db"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 description = "The client's SQLite database: schema, change scripts and every query DatabaseManager makes, with the Core/Models types"
 
 [dependencies]

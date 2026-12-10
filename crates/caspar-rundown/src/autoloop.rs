@@ -8,11 +8,17 @@
 /// `AutoLoopCountdownEvent`: one row of the Activity panel's LOOP display.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AutoLoopCountdown {
+    /// Channel on the server.
     pub channel: i32,
+    /// Video layer on the channel.
     pub videolayer: i32,
+    /// Label shown in the rundown.
     pub label: String,
+    /// Rundown item type name.
     pub item_type: String,
+    /// Seconds until the item fires again.
     pub remaining: i32,
+    /// Delay in seconds.
     pub delay_seconds: i32,
     /// False removes the row.
     pub active: bool,
@@ -28,6 +34,7 @@ pub enum AutoLoopTick {
     FirePlay,
 }
 
+/// The Auto-Loop countdowns of a rundown's items.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AutoLoop {
     delay_seconds: i32,
@@ -56,6 +63,7 @@ impl Default for AutoLoop {
 }
 
 impl AutoLoop {
+    /// Creates an `AutoLoop` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -73,10 +81,12 @@ impl AutoLoop {
         self.delay_seconds = delay_seconds.max(1);
     }
 
+    /// The delay in seconds.
     pub fn delay_seconds(&self) -> i32 {
         self.delay_seconds
     }
 
+    /// Whether it is active.
     pub fn is_active(&self) -> bool {
         self.active
     }
@@ -86,6 +96,7 @@ impl AutoLoop {
         self.ticking
     }
 
+    /// The seconds left.
     pub fn remaining_seconds(&self) -> i32 {
         self.remaining
     }

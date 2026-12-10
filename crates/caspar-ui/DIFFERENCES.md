@@ -20,6 +20,18 @@
   theme, as Qt's raster engine does. egui's dark-mode default draws Open Sans
   visibly heavier than the original.
 
+- **Windows high contrast is followed** (`src/theme/high_contrast.rs`). The
+  original's stylesheets set every colour, so high contrast changed nothing.
+  The Rust client paints with the system colours (`GetSysColor`) while it is
+  on, whichever theme is chosen, and re-reads the setting every 2 s.
+  `CASPAR_HIGH_CONTRAST=1|white|0` forces it on any OS (used by the
+  screenshot sweep).
+- **Links read on every theme.** The original painted links in Qt's default
+  link blue; here they are the theme's accent, lightened or darkened just
+  enough to reach WCAG AA on dialogs (`Palette::link`).
+- **The dock tab bar grows with the font size.** 21 px at the 12 px default,
+  as the original; taller at larger sizes so the titles are not cut.
+
 ## Keyboard (`src/shortcuts.rs`)
 
 - **No keypad flag, one Enter.** egui does not say whether a key came from the
@@ -46,6 +58,12 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   that ambiguous. Changing it would change which of the two an operator gets.
 - In split view, holding Left or Right switches panes over and over (the
   double tap does not skip auto-repeat).
+- **The rundown's own playout keys, reference images and drops from the
+  Library** still say in the status bar that they wait for the part of the
+  client that does them (`rundown_vm.rs`). Tabs, split view, the clipboard,
+  presets and files are hosted: the model holds a
+  `caspar_rundown_tabs::Workspace` of rundowns whose rows are
+  `caspar_commands::Command`.
 - **The hosted rundown runs on `caspar_rundown::BasicCommand`** until the
   real command types (caspar-commands) are joined on. Row colours, which the
   original keeps on each command, are kept beside the rundown by item
@@ -63,6 +81,13 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   not yet its duration or thumbnail (the Library lookup the row widgets do).
   Without a running client there is no event bus, so a Library selection
   does not reach the Inspector in that mode.
+- **Inspector network answers.** The Media line, NDI LIST and the
+  expected-row box answer on worker threads and the panel polls them each
+  frame; the original's callbacks arrive on the GUI thread instead, with the
+  same texts. `NdiSourceQuery`'s "Could not reach the server: ..." uses Qt's
+  wording for refused, closed and unreachable connections and "Unknown
+  error" for anything else, where Qt has more cases. Without a running client the
+  expected-row box answers "Sheets are not running in this window".
 - **Symbols and emoji come from bundled fonts.** egui 0.38 no longer ships an
   emoji font, and the panels draw type icons and menu marks as text, so the
   shell bundles a FreeSerif symbol subset and Noto Emoji (see
@@ -79,9 +104,20 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - **Settings is caspar-panel-settings' dialog on the real database.** `DbBackend` is its
   `SettingsBackend` over `caspar_db::Database`; `CoreServices` its `SettingsServices`, real
   for the event bus (status bar, library refresh, auto refresh, OSC output, layout, units, undo
-  limit) and Test Connection. Services whose crates have not merged (relay, sheets, template
-  push, updater, GPI box, web server, keep-awake) answer from the settings crate's recording
-  stand-in until they land.
+  limit) and Test Connection. Services whose crates have not merged (relay, template push,
+  updater, GPI box, keep-awake) answer from the settings crate's recording stand-in until they
+  land.
+- **Sheets, the web server and the live run sheet are `caspar-sheets`** (`src/settings_services/sheets.rs`).
+  One `SheetsServices` (registry, resolver, cache server, live run sheet) is made by `Services`
+  and shared with the Sheets panel, as the original's singletons are, so a key or `local` flag
+  written in Settings is what the panel and resolver read next. `restart_web_server` is stop
+  then start; the start retries the port for up to a second while the old listener is dropped.
+- **The live run sheet reads a copy of the open rundowns** (`host/live_run_sheet.rs` `LiveViews`), taken
+  at most every 250 ms while the setting is on, where the original walked the widgets on each
+  request. Every pane's tabs are listed; the focused pane's current tab is the one on screen.
+  Countdowns start from every `Execute`/`ExecutePlay` the on-air player acts on
+  (`caspar_onair::Playout::take_executed` -> `note_executed`); the item is looked up by id in the
+  open tabs, the first tab holding it wins.
 - **Layout presets are not written from Settings yet.** Their JSON comes with caspar-common
   batch C; the dialog's stand-in rules would put another format into a real database, so
   `DbBackend` refuses those three writes until then (reading works).
@@ -92,18 +128,6 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 
 ## Repository rundowns (`src/host/repository.rs`)
 
-- **A repository rundown opens into the rundown tab.** The original adds a
-  new tab for it. The hosted rundown has one tab until rundown tabs are
-  ported, so the tab is emptied and takes the URL as its path; the host keeps
-  one `RepositorySource` for it. With tabs, keep one source per tab.
-- **Rows carry the shared command fields only.** Until the rundown runs on
-  `caspar_commands::Command`, the rundown and the stories are read with
-  `caspar_commands::rundown_xml::read_items` into `BasicCommand` (channel,
-  layer, duration, GPI, disabled, clone group, trigger bank, story id, note).
-  Swap `StoryItems` for the real command type when the rundown takes it.
-- **The rundown limit is not checked.** `RundownWidget` turns New/Open/Open
-  from repository off at `Rundown::MAX_NUMBER_OF_RUNDONWS` tabs; that belongs
-  with the tabs.
 - **A rundown that is not rundown data says so in the status bar.** The
   original's `pasteXml` returns false and the URL open ignores it, leaving an
   empty tab without a word.
@@ -120,8 +144,11 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   dereferences a null tab.
 - Edit > Undo/Redo, Rundown > Copy/Paste Item Properties and View > Compact
   View (work item 94) also run on the hosted rundown directly. Undo and Redo
-  act on its own stack; the original's `QUndoGroup` follows whichever tab is
-  active, which is the same while the shell hosts one rundown. The rundown's
+  act on the stack of the rundown in front, as the original's `QUndoGroup`
+  follows whichever tab is active. The two entries
+  are enabled and labelled ("Undo Move Up") from that stack each frame
+  (`host/undo.rs`), and an Inspector edit in progress is recorded before
+  Undo, Redo or the Edit menu opening, as `InspectorUndo` does. The rundown's
   own Compact View sets the menu's check, as `compactView(CompactViewEvent)`
   does.
 
@@ -185,13 +212,42 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine.
 
+## Drag and drop (`src/host/drag_drop.rs`)
+
+- **Several Library rows dropped on the upper half of a row keep their
+  order.** `insertRundownItem` placed each one at the anchor's row with paste
+  offset 0 after making the previous one current, so they landed reversed.
+  Every other place already kept the order.
+- **A linked clone moved by dragging stays linked.** `dropMimeData` pasted
+  the moved rows without `preserveCloneLinks`, which cleared their clone
+  group ids; a move is not a copy, so the port keeps them.
+- **A drop and the rows it takes from the same rundown are one undo step**
+  ("Drag & Drop"), as in the original. A drop from another rundown is one step
+  in each of the two rundowns, since each has its own history.
+
+## Rundown files (`src/host/rundown_file.rs`, `src/host/workspace_files.rs`)
+
+- **Prompts do not block.** `QMessageBox::exec()` runs its own event loop;
+  an egui frame cannot. The Close Rundown, Quit Application, Recover
+  Rundowns and warning boxes are drawn over the window until answered, and
+  the window's shortcuts wait while one is up. What the original did after
+  `exec()` returned happens when the answer comes, in the same order. The
+  native file dialogs still block, as `QFileDialog` does.
+- **The close box during the quit prompts** asks about the same rundown
+  again rather than opening a second box; the original's modal box made a
+  second close request impossible.
+- **Auto-save and the recovery offer need the database.** The mock shell
+  (`--example shell` without a database) never writes to or offers from
+  `~/.CasparCG/Client/AutoSave`, so a demo cannot disturb a real session's
+  recovery copies.
+
 ## Menu enabling, Export As-Run Log, sheet cache and relay (`src/host/main_menu.rs`, `src/host/as_run_export.rs`, `src/host/sheets.rs`)
 
-- **Save as Preset follows the hosted rundown's state, not its signals**, until the shell hosts
-  `caspar_rundown_tabs::Workspace` (which fires `SaveAsPresetMenuEvent` itself).
-  `SelectionFollower` turns it on while there is a current item and a selection and off
-  otherwise, which is the state at every point `RundownTreeWidget` fires; it changes the menu
-  only and puts nothing on the bus.
+- **Save as Preset also follows the rundown in front's state.** The tabs workspace fires
+  `SaveAsPresetMenuEvent` and `EmptyRundownEvent` as `RundownTreeWidget` does; beside that,
+  `SelectionFollower` turns the entry on while there is a current item and a selection and off
+  otherwise, which is the state at every point the original fires, so the entry is also right
+  after a change of tab. It changes the menu only and puts nothing on the bus.
 - **Sheet Cache Bypass is greyed from the setting every frame**, not only as the Other menu
   opens (`aboutToShow`): egui draws an open menu every frame, so the two cannot be told apart.
 - **The Export As-Run Log boxes are egui windows**, not modal `QInputDialog`/`QMessageBox`. The
@@ -218,3 +274,65 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   screen's; if the window opens on another screen, the layout is fitted
   again once in its first two seconds.
 
+
+## Playout from the window (`onair_host.rs`)
+
+- **Item timers run on the window's thread**, as the original's `QTimer`s
+  ran on the GUI thread: `App::logic` runs them before each frame and, while
+  the window is minimized or hidden, whenever a repaint is due, so a Delay,
+  Duration or Auto-Loop does not stop when the window is minimized. A delay
+  of 0 runs on the next frame, as a 0 ms `QTimer` runs on the next pass of
+  the event loop.
+- **A Shell Command item set to wait blocks the window** until its program
+  ends or times out, as the original blocks its GUI thread on purpose. Item
+  timers, GPI and OSC wait with it, as they did.
+- **An HTTP item's reply is logged with the URL as Qt's `QUrl::toString`
+  writes it** (`caspar_web`), as the original logs it; a client without a
+  database (the examples) has no network runtime and sends nothing.
+- **The Shotbox plays movies and stills only**: it keeps a copy of the row's
+  basic fields (`caspar_ops::deps::ItemData`), not the whole command, so other
+  types report that they wait. Transitions of a Shotbox copy are the defaults.
+- **One player per rundown tab**, as each `RundownTreeWidget` runs its own
+  items' timers; a closed tab's timers stop with it. The Shotbox has a player
+  of its own.
+- **Simple Mode's invoke override is dropped**: the row's own invoke runs.
+
+## Accessibility (`src/a11y.rs`)
+
+- **Item 120.** The window is built with AccessKit, so screen
+  readers see the egui widgets as Qt's accessibility bridge showed the Qt ones.
+  Where Qt would have read a glyph or nothing, the Rust client names the
+  control: the ≡ corner menus ("Menu"), Find previous/next, Close Tab, the
+  lock buttons ("Studio A channel 1: unlocked"), the hotkey buttons ("Play
+  Primary Hotkey: F2"), the rundown rows and the Simple Mode keys. Fields are
+  named after the label left of them (`name_from_neighbours`), as QFormLayout
+  does. Ctrl+F6 / Ctrl+Shift+F6 between panels is new; the C++ client had no
+  panel key. See docs/accessibility.md.
+## Quitting (`src/shutdown.rs`)
+
+The order is `Main.cpp`'s (`CloseApplicationEvent`, the markers, then the
+managers, then the window's children), and nothing is stopped or cleared on
+the servers. What differs:
+
+- **The preview's decoders are programs, and they are killed on quit.** The
+  C++ client linked libVLC in, so it had no decoder processes; the Rust
+  client runs `ffmpeg`, and a decoder held by a reader thread would outlive
+  the client (a Rust `Child` is not killed when dropped, and threads are not
+  unwound when `main` returns). Every program the client starts and owns goes
+  through `caspar_common::child_process::TrackedChild`, and the last step of
+  the quit kills what still runs, as `~QProcess` does for Shell Command
+  items (with Qt's "Destroyed while process" warning for those only).
+  Detached programs (servers, the scanner, update scripts) are left running,
+  as in the original.
+- **The GPI box closes when its worker's last handle is let go**, rather than
+  by a call: same moment in the order, same result.
+- **The time it took is logged** (`Closing the client took N ms`, debug).
+
+## Smoke-test hook (`src/smoke.rs`)
+
+- **`CASPAR_SMOKE_QUIT_FILE` closes the window.** Added for the packaged-build
+  smoke test (`tests/smoke`, item 118): when the variable is set, the window
+  looks for the file it names and, once it appears, logs which rundown is
+  open and which servers are connected, then closes as through the window's
+  close box. The C++ client has nothing like it; unset (always, outside the
+  test) nothing changes.

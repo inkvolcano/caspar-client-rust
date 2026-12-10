@@ -19,7 +19,7 @@
 //! screenshots) the settings are in memory and nothing is fetched.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex};
 
 use caspar_amcp::commands;
 use caspar_core::events::ChannelActivityEvent as ChannelActivity;
@@ -31,20 +31,19 @@ use caspar_panel_status::activity::ActivityPanel;
 use caspar_panel_status::http_log::HttpLogPanel;
 use caspar_panel_status::performance::SheetsKeyUsage;
 use caspar_panel_status::server_status::{CacheStatus, RelayStatus};
-use caspar_sheets::cache_server::{self, CacheContext, SheetCacheServer};
+use caspar_sheets::cache_server::{self, SheetCacheServer};
 use caspar_sheets::panel::{SheetsHost, SheetsPanelModel};
 use caspar_sheets::panel_ui::SheetsPanel;
-use caspar_sheets::project::SheetsProjectRegistry;
 use caspar_sheets::relay::{self, RelayClient};
-use caspar_sheets::resolver::SheetDataResolver;
 use caspar_sheets::run_sheet::{self, Row, RunSheetSource};
-use caspar_sheets::{InstallerPacks, MemorySettings, Settings};
+use caspar_sheets::{InstallerPacks, Settings};
 use eframe::egui::{self, Align2};
 
 use crate::hosted::HostedPanels;
 use crate::menu::Command;
 use crate::services::Services;
-use crate::shell::Shell;
+use crate::settings_services::sheets::SheetsServices;
+use crate::shell::{Shell, StatusMessage};
 
 /// The commands this module runs.
 pub const COMMANDS: [Command; 2] = [Command::SheetCacheBypass, Command::ExportRunSheet];
@@ -57,25 +56,39 @@ pub const EXPORT_TITLE: &str = "Export Run Sheet";
 pub enum SheetsEffect {
     /// `EventManager::fireChannelActivityEvent`.
     ChannelActivity {
+        /// Channel.
         channel: i32,
+        /// Layer.
         layer: i32,
+        /// Item label.
         label: String,
+        /// Item type.
         kind: String,
+        /// Whether it went on air.
         on_air: bool,
     },
     /// `EventManager::playoutAction`, for the as-run lines in the HTTP log.
     PlayoutAction {
+        /// What was done.
         action: String,
+        /// Item label.
         label: String,
+        /// Server name.
         device: String,
+        /// Channel.
         channel: i32,
+        /// Layer.
         layer: i32,
     },
     /// `HttpResponseLog::logResponse`.
     Response {
+        /// HTTP method.
         method: String,
+        /// Request URL.
         url: String,
+        /// Status code.
         status: i32,
+        /// Response body.
         body: String,
     },
 }
@@ -189,11 +202,14 @@ impl SheetsHost for ShellSheetsHost {
 
 /// The Sheets panel and what runs behind it.
 pub struct HostedSheets {
+    /// The Sheets panel.
     pub panel: SheetsPanel,
     /// The client's settings (the database), or settings in memory.
     pub settings: Arc<dyn Settings>,
     effects: Arc<Mutex<Vec<SheetsEffect>>>,
-    cache_server: Arc<SheetCacheServer>,
+    /// The cache server, project registry and resolver, shared with the
+    /// Settings dialog (`crate::settings_services::sheets`).
+    pub services: SheetsServices,
     /// `RelayClient`: template packs pulled from a relay or GitHub. Only
     /// with a runtime; its timer runs once [`HostedSheets::start_relay`]
     /// was called.
@@ -209,7 +225,7 @@ impl HostedSheets {
     /// server and the relay's poll start here unless this is a safe start.
     pub fn new(services: Option<&Services>, safe_start: bool) -> Self {
         let effects = Arc::new(Mutex::new(Vec::new()));
-        let (settings, host, runtime): (Arc<dyn Settings>, _, _) = match services {
+        let (sheets, host) = match services {
             Some(services) => {
                 let core = &services.core;
                 let host = ShellSheetsHost {
@@ -217,19 +233,29 @@ impl HostedSheets {
                     database: Some(core.database.clone()),
                     effects: effects.clone(),
                 };
-                (core.database.clone(), host, core.handle())
+                let sheets = services
+                    .sheets()
+                    .cloned()
+                    .unwrap_or_else(|| SheetsServices::new(core.database.clone(), core.handle()));
+                (sheets, host)
             }
             None => (
-                Arc::new(MemorySettings::new()),
+                SheetsServices::in_memory(),
                 ShellSheetsHost {
                     devices: None,
                     database: None,
                     effects: effects.clone(),
                 },
-                None,
             ),
         };
-        let hosted = Self::with(settings, Arc::new(host), runtime, effects);
+        let mut hosted = Self::with(sheets, Arc::new(host), effects);
+        // One relay client, as `RelayClient::getInstance()`: the one the
+        // Settings dialog tests, checks and lists packs with.
+        if let Some(services) = services {
+            if hosted.relay.is_some() {
+                hosted.relay = Some(services.relay().client().clone());
+            }
+        }
         if !safe_start {
             hosted.start_cache_server();
             hosted.start_relay();
@@ -238,18 +264,12 @@ impl HostedSheets {
     }
 
     fn with(
-        settings: Arc<dyn Settings>,
+        sheets: SheetsServices,
         host: Arc<dyn SheetsHost>,
-        runtime: Option<tokio::runtime::Handle>,
         effects: Arc<Mutex<Vec<SheetsEffect>>>,
     ) -> Self {
-        let registry = Arc::new(RwLock::new(SheetsProjectRegistry::new()));
-        let resolver = SheetDataResolver::new(settings.clone(), registry);
-        let cache_server = Arc::new(SheetCacheServer::new());
-        if let Some(runtime) = &runtime {
-            let _entered = runtime.enter();
-            resolver.start();
-        }
+        let runtime = sheets.runtime();
+        let settings = sheets.settings.clone();
         let relay = runtime.as_ref().map(|_| {
             let packs = Arc::new(InstallerPacks::new(settings.clone()));
             let relay = RelayClient::new(settings.clone(), packs);
@@ -258,12 +278,12 @@ impl HostedSheets {
             relay.set_client_version(&format!("{MAJOR}.{MINOR}.{REVISION}"), DEV_BUILD_ID);
             relay
         });
-        let model = SheetsPanelModel::new(settings.clone(), resolver, host, runtime.clone());
+        let model = SheetsPanelModel::new(settings, sheets.resolver.clone(), host, runtime.clone());
         Self {
             panel: SheetsPanel::new(model),
-            settings,
+            settings: sheets.settings.clone(),
             effects,
-            cache_server,
+            services: sheets,
             relay,
             runtime,
             warning: None,
@@ -285,7 +305,7 @@ impl HostedSheets {
     pub fn status(&self) -> SheetStatus {
         SheetStatus {
             settings: self.settings.clone(),
-            cache_server: self.cache_server.clone(),
+            cache_server: self.services.server.clone(),
             relay: self.relay.clone(),
             runtime: self.runtime.clone(),
         }
@@ -297,32 +317,47 @@ impl HostedSheets {
         cache_server::is_enabled(&*self.settings)
     }
 
+    /// The resolver and runtime the Inspector's expected-row box reads through.
+    pub fn inspector_link(&self) -> crate::host::inspector::SheetsLink {
+        crate::host::inspector::SheetsLink {
+            resolver: self.panel.model.resolver.clone(),
+            runtime: self.runtime.clone(),
+        }
+    }
+
+    /// The Sheets projects the resolver reads (`SheetsProjectRegistry::getInstance()`),
+    /// the same registry Settings writes to.
+    pub fn projects(
+        &self,
+    ) -> Arc<std::sync::RwLock<caspar_sheets::project::SheetsProjectRegistry>> {
+        self.services.registry.clone()
+    }
+
     /// `SheetCacheServer::start`: listens when the cache, template push or
     /// the live run sheet is switched on; does nothing when it already runs
     /// or there is no runtime.
     pub fn start_cache_server(&self) {
-        let Some(runtime) = &self.runtime else {
-            return;
-        };
-        let ctx = CacheContext {
-            settings: self.settings.clone(),
-            resolver: self.panel.model.resolver.clone(),
-            packs: Arc::new(InstallerPacks::new(self.settings.clone())),
-            run_sheet: None,
-        };
-        let server = self.cache_server.clone();
-        runtime.spawn(async move {
-            if let Err(e) = server.start(ctx).await {
-                log::warn!("The sheet cache server could not start: {e}");
-            }
-        });
+        self.services.start_web_server();
+    }
+
+    /// `RelayClient::stop`, on the way out: no more polling.
+    pub fn stop_relay(&self) {
+        if let Some(relay) = &self.relay {
+            relay.stop();
+        }
+    }
+
+    /// `SheetCacheServer::stop`, on the way out: the port is let go.
+    pub fn stop_cache_server(&self) {
+        self.services.server.stop();
     }
 
     /// The port the cache server listens on, 0 when it does not run.
     pub fn cache_port(&self) -> u16 {
-        self.cache_server.listening_port()
+        self.services.listening_port()
     }
 
+    /// Draws the panel.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
         self.panel.ui(ui);
     }
@@ -492,22 +527,53 @@ impl SheetStatus {
 /// flipped its check mark, and takes it off `shell.queued`. Returns whether
 /// it ran. Export Run Sheet asks for the file with the system dialog.
 pub fn run(command: Command, shell: &mut Shell, hosted: &mut HostedPanels) -> bool {
-    run_with(command, shell, hosted, |name| {
-        rfd::FileDialog::new()
+    run_with(command, shell, hosted, |suggested| {
+        let mut dialog = rfd::FileDialog::new()
             .set_title(EXPORT_TITLE)
-            .set_file_name(name)
-            .add_filter("PDF", &["pdf"])
-            .save_file()
+            .add_filter("PDF", &["pdf"]);
+        if let Some(name) = suggested.file_name() {
+            dialog = dialog.set_file_name(name.to_string_lossy());
+        }
+        if let Some(dir) = suggested.parent() {
+            dialog = dialog.set_directory(dir);
+        }
+        dialog.save_file()
     })
 }
 
-/// [`run`] with the save dialog given: it gets the suggested file name and
+/// Where Export Run Sheet suggests saving: `Run sheet.pdf` in the home
+/// folder for a rundown never saved, otherwise `<name> run sheet.pdf` next
+/// to the rundown file (`MainWindow::setupMenu`).
+pub fn suggested_run_sheet_path(rundown_path: &str, home: &Path) -> PathBuf {
+    if rundown_path.is_empty() || rundown_path == caspar_common::global::rundown::DEFAULT_NAME {
+        return home.join("Run sheet.pdf");
+    }
+    let file = Path::new(rundown_path);
+    let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+    dir.join(format!(
+        "{} run sheet.pdf",
+        qtcompat::file_info::complete_base_name(rundown_path)
+    ))
+}
+
+/// `"Run sheet saved to " + toNativeSeparators(path)`, up six seconds.
+pub fn run_sheet_saved(path: &Path) -> StatusMessage {
+    StatusMessage::timed(
+        format!(
+            "Run sheet saved to {}",
+            caspar_updater::platform::to_native_separators(&path.to_string_lossy())
+        ),
+        6000,
+    )
+}
+
+/// [`run`] with the save dialog given: it gets the suggested path and
 /// returns the path picked, `None` when cancelled.
 pub fn run_with(
     command: Command,
     shell: &mut Shell,
     hosted: &mut HostedPanels,
-    pick: impl FnOnce(&str) -> Option<PathBuf>,
+    pick: impl FnOnce(&Path) -> Option<PathBuf>,
 ) -> bool {
     if !COMMANDS.contains(&command) {
         return false;
@@ -522,17 +588,13 @@ pub fn run_with(
         }
         Command::ExportRunSheet => {
             let source = run_sheet_source(&hosted.rundown.model);
-            let name = format!(
-                "{}.pdf",
-                source
-                    .as_ref()
-                    .map(RunSheetSource::name)
-                    .unwrap_or_default()
-            );
+            let home = std::env::home_dir().unwrap_or_default();
+            let suggested = suggested_run_sheet_path(&hosted.rundown.model.path(), &home);
             if source.is_some() {
-                if let Some(path) = pick(&name) {
-                    if let Err(e) = export_run_sheet(source.as_ref(), &path) {
-                        hosted.sheets.warning = Some(e);
+                if let Some(path) = pick(&suggested) {
+                    match export_run_sheet(source.as_ref(), &path) {
+                        Ok(()) => shell.status.push(run_sheet_saved(&path)),
+                        Err(e) => hosted.sheets.warning = Some(e),
                     }
                 }
             } else if let Err(e) = export_run_sheet(None, Path::new("")) {
@@ -662,22 +724,44 @@ mod tests {
         let (mut shell, mut hosted) = setup();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sheet.pdf");
-        let mut suggested = String::new();
+        let mut suggested = PathBuf::new();
         shell.run(Command::ExportRunSheet);
+        shell.status.clear();
         assert!(run_with(
             Command::ExportRunSheet,
             &mut shell,
             &mut hosted,
             |name| {
-                suggested = name.to_string();
+                suggested = name.to_path_buf();
                 Some(path.clone())
             }
         ));
         assert!(shell.queued.is_empty());
-        assert_eq!(suggested, "Untitled rundown.pdf");
+        assert_eq!(
+            suggested.file_name().unwrap().to_string_lossy(),
+            "Run sheet.pdf"
+        );
         let bytes = std::fs::read(&path).unwrap();
         assert!(bytes.starts_with(b"%PDF-"));
         assert!(hosted.sheets.warning.is_none());
+        assert_eq!(shell.status, vec![run_sheet_saved(&path)]);
+        assert_eq!(
+            shell.status[0].timeout,
+            Some(std::time::Duration::from_secs(6))
+        );
+    }
+
+    #[test]
+    fn the_run_sheet_is_suggested_next_to_the_rundown() {
+        let home = Path::new("/home/op");
+        assert_eq!(
+            suggested_run_sheet_path("New Rundown", home),
+            home.join("Run sheet.pdf")
+        );
+        assert_eq!(
+            suggested_run_sheet_path("/shows/Late.show.xml", home),
+            Path::new("/shows").join("Late.show run sheet.pdf")
+        );
     }
 
     #[test]
@@ -801,12 +885,7 @@ mod tests {
             database: None,
             effects: effects.clone(),
         };
-        let mut sheets = HostedSheets::with(
-            Arc::new(MemorySettings::new()),
-            Arc::new(host),
-            None,
-            effects,
-        );
+        let mut sheets = HostedSheets::with(SheetsServices::in_memory(), Arc::new(host), effects);
         let mut activity = ActivityPanel::new(ActivitySettings::from_config("", "", "", ""));
         let mut http_log = HttpLogPanel::new(HttpLog::from_config("false", "true"), false);
         let host = &sheets.panel.model.host;
@@ -824,9 +903,8 @@ mod tests {
     fn a_button_sends_cg_add_to_the_projects_server() {
         let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
         let mut sheets = HostedSheets::with(
-            Arc::new(MemorySettings::new()),
+            SheetsServices::in_memory(),
             recorder.clone(),
-            None,
             Arc::default(),
         );
         let model = &mut sheets.panel.model;

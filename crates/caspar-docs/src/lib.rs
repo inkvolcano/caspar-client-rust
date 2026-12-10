@@ -11,6 +11,7 @@
 //! repository; see `docs/developer-guide.md`.
 
 #![deny(missing_docs)]
+#![forbid(unsafe_code)]
 
 pub mod changelog;
 pub mod release_notes;

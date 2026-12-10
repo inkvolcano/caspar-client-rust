@@ -3,7 +3,9 @@ name = "caspar-panel-inspector"
 description = "The Inspector panel: the per-item property editor, ported from src/Widgets/Inspector"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 
 [features]
 # In-memory stand-ins (the `mock` module) for examples and tests; kept out

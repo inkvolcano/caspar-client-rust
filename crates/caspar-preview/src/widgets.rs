@@ -11,6 +11,8 @@ pub fn panel_menu_button(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) -> Res
             ui.spacing_mut().button_padding = Vec2::ZERO;
             ui.menu_button(egui::RichText::new("      ").size(14.0), add_contents)
                 .response
+                // The bars are painted, so the button has no text to read out.
+                .accessible_name("Menu")
         })
         .inner;
     let rect = Rect::from_center_size(response.rect.center(), Vec2::splat(22.0));
@@ -90,14 +92,17 @@ impl VideoSurface {
         }
     }
 
+    /// Removes the picture.
     pub fn clear(&mut self) {
         self.texture = None;
     }
 
+    /// Whether there is a picture.
     pub fn has_picture(&self) -> bool {
         self.texture.is_some()
     }
 
+    /// Draws the picture in `rect`, letterboxed on black.
     pub fn paint(&self, ui: &Ui, rect: Rect) {
         let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
         painter.rect_filled(rect, 0.0, Color32::BLACK);

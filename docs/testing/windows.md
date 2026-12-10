@@ -133,6 +133,10 @@ on-air state and countdown show, and a row with a delay or duration fires on tim
 - [ ] Preview panel: select a Movie row and a Still row. **Look for:** the right frame and thumbnail.
 - [ ] Preview an HTML template. **Look for:** it renders in Edge WebView2; note anything that looks
       different from the output.
+- [ ] On a machine without the WebView2 Runtime (Windows 10 LTSC, or set
+      `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` to an empty folder before starting), preview an HTML
+      template. **Look for:** the panel says the Microsoft Edge WebView2 Runtime is missing; Movie and
+      Still previews, Live and playout all work. See `docs/windows-matrix.md`.
 - [ ] Audio meters and loudness move with the programme.
 
 ## 9. Update from the Rust build

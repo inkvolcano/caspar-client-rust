@@ -2,7 +2,9 @@
 name = "caspar-settings"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 description = "Where the C++ client and its Push tool keep their settings, read and written the way Qt does: QSettings INI, Windows registry and macOS preferences, the data folder, and named layouts"
 
 [dependencies]
@@ -18,4 +20,6 @@ core-foundation = "0.10"
 core-foundation-sys = "0.8"
 
 [dev-dependencies]
+# The reverse test reads the layout JSON with a parser that is neither client's.
+serde_json = { workspace = true }
 tempfile = { workspace = true }
