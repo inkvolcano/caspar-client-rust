@@ -227,6 +227,15 @@ pub const fn delayed_auto_scroll_ms() -> u64 {
     double_click_interval_ms() + 100
 }
 
+/// Whether a press `now` (seconds) is the second press of a double click:
+/// `same` when it is on the row the press at `at` was on. Qt sends that
+/// press as `mouseDoubleClickEvent`, which clears `pressedIndex`, so the
+/// delayed scroll the first press started does nothing; a press on another
+/// row is an ordinary press. The OS's double-click distance is not checked.
+pub fn is_double_press(same: bool, at: f64, now: f64) -> bool {
+    same && now >= at && now - at < double_click_interval_ms() as f64 / 1000.0
+}
+
 /// `LogViewerDialog::refreshView`'s "kept at the bottom when it was there":
 /// at the end when the scroll value is at most two steps (lines) short of
 /// the maximum.

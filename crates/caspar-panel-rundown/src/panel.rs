@@ -2154,13 +2154,28 @@ fn row_ui(
     // Interaction.
     let mods = ui.input(|i| i.modifiers);
     let ctrl = mods.command || mods.ctrl;
-    // A press, with any button, starts Qt's delayed scroll to the row.
+    // A press, with any button, starts Qt's delayed scroll to the row. The
+    // second press of a double click on the same row is Qt's
+    // `mouseDoubleClickEvent`, which clears `pressedIndex`: the delayed
+    // scroll then does nothing (it exists to leave double clicks alone).
     if response.contains_pointer() && ui.input(|i| i.pointer.any_pressed()) {
-        state.pressed = Some(Pressed {
-            tab: tab.id,
-            item: item.id,
-            at: ui.input(|i| i.time),
-        });
+        let now = ui.input(|i| i.time);
+        state.pressed = match state.pressed {
+            Some(p)
+                if caspar_common::scroll_to::is_double_press(
+                    p.tab == tab.id && p.item == item.id,
+                    p.at,
+                    now,
+                ) =>
+            {
+                None
+            }
+            _ => Some(Pressed {
+                tab: tab.id,
+                item: item.id,
+                at: now,
+            }),
+        };
     }
     if response.clicked() || response.secondary_clicked() {
         ui.memory_mut(|m| m.request_focus(tree_id));
@@ -2793,8 +2808,22 @@ fn scroll_target(
         }
     };
 
+    // A `scrollToItem` that waited while the tree was not drawn, with the
+    // current row moved on since: Qt scrolled to it at once, then to the
+    // new current row (`currentChanged`, or on show), so it goes first.
+    let new_request = tab
+        .scroll_request
+        .filter(|r| state.scroll_serials.insert(tab.id, r.serial) != Some(r.serial));
+    let (early, late) = match new_request {
+        Some(r) if r.current != tab.current => (Some(r), None),
+        other => (None, other),
+    };
+    if let Some(request) = early {
+        scroll(request.item, request.hint, &mut offset);
+    }
+
     let current_moved = state.last_current.insert(tab.id, tab.current) != Some(tab.current);
-    if let Some(current) = tab.current.filter(|_| current_moved) {
+    if let Some(current) = tab.current.filter(|_| current_moved || early.is_some()) {
         // A press set the current row with auto-scroll off.
         let by_press = state
             .pressed
@@ -2823,10 +2852,8 @@ fn scroll_target(
         }
     }
 
-    if let Some(request) = tab.scroll_request {
-        if state.scroll_serials.insert(tab.id, request.serial) != Some(request.serial) {
-            scroll(request.item, request.hint, &mut offset);
-        }
+    if let Some(request) = late {
+        scroll(request.item, request.hint, &mut offset);
     }
     target
 }
@@ -3376,6 +3403,7 @@ mod tests {
             serial: 1,
             item: ItemId(29),
             hint: ScrollHint::PositionAtBottom,
+            current: Some(ItemId(29)),
         });
         let expected = row_scroll(
             &tab,
@@ -3393,6 +3421,38 @@ mod tests {
         assert_eq!(
             scroll_frame(&ctx, &tab, &mut state, 0.2, Vec::new(), true).0,
             None
+        );
+
+        // Asked while the tree was not drawn, and the current row moved on
+        // after it (a gateway jump to row 2, then autostep to row 27): the
+        // request first, then the current row, which ends in view as in Qt.
+        let at_bottom = expected.unwrap();
+        tab.scroll_request = Some(ScrollRequest {
+            serial: 2,
+            item: ItemId(2),
+            hint: ScrollHint::EnsureVisible,
+            current: Some(ItemId(2)),
+        });
+        tab.current = Some(ItemId(27));
+        let jumped = row_scroll(
+            &tab,
+            ItemId(2),
+            at_bottom,
+            viewport,
+            ScrollHint::EnsureVisible,
+        )
+        .expect("row 2 is out of view");
+        let expected = row_scroll(
+            &tab,
+            ItemId(27),
+            jumped,
+            viewport,
+            ScrollHint::EnsureVisible,
+        );
+        assert!(expected.is_some());
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 0.3, Vec::new(), true).0,
+            expected
         );
     }
 
@@ -3674,6 +3734,45 @@ mod tree_keys {
         assert_eq!(selected(&down), [ItemId(3)], "the arrows stay in the tree");
         let end = frame(&ctx, &tab, &mut state, vec![key(egui::Key::End)]);
         assert_eq!(selected(&end), [ItemId(3)], "End: the last row");
+    }
+
+    // Qt: QTreeView::mouseDoubleClickEvent clears pressedIndex, item 424
+    #[test]
+    fn a_double_click_cancels_the_delayed_scroll_a_click_starts() {
+        let mut tab = RundownTab::new(1, "");
+        tab.items = vec![
+            RundownItem::new(1, "MOVIE", "a"),
+            RundownItem::new(2, "MOVIE", "b"),
+        ];
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        frame(&ctx, &tab, &mut state, Vec::new());
+        let row = pos2(200.0, 20.0);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: row,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&ctx, &tab, &mut state, vec![egui::Event::PointerMoved(row)]);
+        frame(&ctx, &tab, &mut state, vec![button(true)]);
+        frame(&ctx, &tab, &mut state, vec![button(false)]);
+        assert!(
+            matches!(
+                state.pressed,
+                Some(Pressed {
+                    item: ItemId(1),
+                    ..
+                })
+            ),
+            "a click starts it"
+        );
+        frame(&ctx, &tab, &mut state, vec![button(true)]);
+        frame(&ctx, &tab, &mut state, vec![button(false)]);
+        assert!(state.pressed.is_none(), "the double click's press stops it");
+        // A third press is an ordinary press again.
+        frame(&ctx, &tab, &mut state, vec![button(true)]);
+        assert!(state.pressed.is_some());
     }
 
     #[test]

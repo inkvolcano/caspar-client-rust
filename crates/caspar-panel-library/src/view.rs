@@ -483,7 +483,20 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             scrolled.state.clamped_offset().y,
         );
         if let Some(row) = pressed {
-            self.pressed = Some((page, row, now));
+            // The second press of a double click on the same row cancels
+            // the delayed scroll (Qt's `mouseDoubleClickEvent`).
+            self.pressed = match self.pressed {
+                Some((p, r, at))
+                    if caspar_common::scroll_to::is_double_press(
+                        p == page && r == row,
+                        at,
+                        now,
+                    ) =>
+                {
+                    None
+                }
+                _ => Some((page, row, now)),
+            };
         }
 
         if clicked.is_some() || double_clicked.is_some() || secondary.is_some() {
@@ -904,6 +917,15 @@ mod tests {
     /// (`delayedAutoScroll`: double-click interval + 100 ms), item 424.
     #[test]
     fn a_clicked_row_scrolls_into_view_after_qts_delay() {
+        for double in [false, true] {
+            clicked_row_scrolls(double);
+        }
+    }
+
+    /// A click on a cut-off row scrolls it in after Qt's delay; a double
+    /// click does not scroll it at all (`mouseDoubleClickEvent` clears
+    /// `pressedIndex`, so the delayed scroll finds nothing to do).
+    fn clicked_row_scrolls(double: bool) {
         use crate::view_model::{DeviceModel, LibraryModel};
         let delay = caspar_common::scroll_to::delayed_auto_scroll_ms() as f64 / 1000.0;
         let mut vm = MockViewModel::new();
@@ -953,6 +975,10 @@ mod tests {
             at(1.0, vec![egui::Event::PointerMoved(pos), button(true)]),
         );
         run(&mut panel, at(1.05, vec![button(false)]));
+        if double {
+            run(&mut panel, at(1.07, vec![button(true)]));
+            run(&mut panel, at(1.09, vec![button(false)]));
+        }
         let current = panel
             .tree(Page::Movie)
             .current()
@@ -967,8 +993,16 @@ mod tests {
         );
         run(&mut panel, at(1.0 + delay, Vec::new()));
         run(&mut panel, at(1.0 + delay + 0.05, Vec::new()));
+        // Past the delay counted from the second press too.
+        run(&mut panel, at(1.0 + delay + 0.2, Vec::new()));
+        run(&mut panel, at(1.0 + delay + 0.25, Vec::new()));
         let (_, offset) = panel.tree_views[Page::Movie.index()];
-        assert!(offset > 0.0, "scrolled to row {current}");
+        if double {
+            assert_eq!(offset, 0.0, "a double click does not scroll");
+            assert!(panel.pressed.is_none());
+        } else {
+            assert!(offset > 0.0, "scrolled to row {current}");
+        }
         assert_eq!(panel.tree(Page::Movie).current(), Some(current));
     }
 

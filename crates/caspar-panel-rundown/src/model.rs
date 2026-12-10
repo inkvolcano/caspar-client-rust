@@ -350,6 +350,10 @@ pub struct ScrollRequest {
     pub item: ItemId,
     /// Where the row goes.
     pub hint: caspar_common::scroll_to::ScrollHint,
+    /// The current row when it was asked. Qt scrolls at once, also on a
+    /// hidden tree; if the current row has moved since, the tree then
+    /// scrolls on to that row, so the current row wins.
+    pub current: Option<ItemId>,
 }
 
 impl RundownTab {

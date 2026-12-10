@@ -674,6 +674,20 @@ impl Target<'_> {
 }
 
 impl<'a> ShellRundown<'a> {
+    /// Check Before Going Live's Show (`ReadinessDialog::showSelected`):
+    /// `setCurrentItem(item)` and `scrollToItem(item)` on the rundown tree,
+    /// which opens collapsed groups around the row and scrolls to it even
+    /// when it was current already (item 424).
+    pub fn show_row(&mut self, item: OpsId) {
+        OpsRundown::set_current(self, Some(item));
+        if self.gone() {
+            return;
+        }
+        if let Some(id) = self.id(item) {
+            self.target.edit(|r| r.scroll_to(id));
+        }
+    }
+
     /// The active rundown over the view model.
     pub fn new(vm: &'a mut CoreRundownVm, playout: &'a mut Vec<OpsPlayout>) -> Self {
         let tab = shown_tab(vm);
@@ -1675,7 +1689,7 @@ impl OpsHost {
         if let Some(window) = self.readiness.as_mut() {
             let mut again = false;
             if let Some(item) = window.show(ctx, Some(&rundown), &mut again) {
-                rundown.set_current(Some(item));
+                rundown.show_row(item);
                 self.simple.grid.item_selected(Some(item));
             }
             if again {
@@ -2070,6 +2084,45 @@ mod tests {
         assert!(group.is_group());
         assert_eq!(rundown.children(Some(top[1].raw())).len(), 2);
         assert_eq!(rundown.path(), crate::rundown_vm::NEW_RUNDOWN);
+    }
+
+    /// `ReadinessDialog::showSelected` ends in `scrollToItem(item)` on the
+    /// rundown tree: a row in a collapsed group opens the group, and the
+    /// tree is asked to scroll even when the row was current already.
+    #[test]
+    fn readiness_show_opens_the_group_and_scrolls_to_the_row() {
+        let (_, mut hosted) = setup();
+        let mut playout = Vec::new();
+        let vm = &mut hosted.rundown.model;
+        let tree = vm.rundown().tree();
+        let group = tree
+            .all()
+            .into_iter()
+            .find(|&id| tree.is_group(id) && !tree.children(Some(id)).is_empty())
+            .expect("the demo rundown has a group with rows");
+        let row = tree.children(Some(group))[0];
+        vm.edit(|r| r.set_expanded(group, false));
+        vm.take_effects();
+        for _ in 0..2 {
+            {
+                let mut rundown = ShellRundown::new(vm, &mut playout);
+                rundown.show_row(row.raw());
+            }
+            assert!(vm.rundown().tree().node(group).expanded);
+            assert_eq!(vm.rundown().current(), Some(row));
+            let scrolls: Vec<_> = vm
+                .take_effects()
+                .into_iter()
+                .filter(|(_, e)| matches!(e, caspar_rundown::Effect::ScrollTo { .. }))
+                .collect();
+            assert!(
+                matches!(
+                    scrolls.as_slice(),
+                    [(_, caspar_rundown::Effect::ScrollTo { item, hint: caspar_rundown::ScrollHint::EnsureVisible })] if *item == row
+                ),
+                "{scrolls:?}"
+            );
+        }
     }
 
     #[test]

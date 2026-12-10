@@ -55,7 +55,10 @@ Qt's default `ScrollPerItem` mode, which works in whole rows, below.
   partly in view is not moved under the pointer. `doubleClickInterval() + 100`
   ms later (500 ms on Linux, 600 ms on Windows and macOS by default), if the
   pressed row is still current, the view scrolls it into view. Any key press
-  on the view in between stops that.
+  on the view in between stops that, and so does a double click: its second
+  press is `mouseDoubleClickEvent`, which clears `pressedIndex` (the delay is
+  there to leave double clicks alone). A press on another row is an ordinary
+  press.
 - **Rows made again** (undo/redo, a Library refresh or search) keep the scroll
   value, clamped to the new range: the layout is deferred, so the range never
   drops to nothing in between. No row is current after a Library refill.
@@ -76,11 +79,18 @@ Qt's default `ScrollPerItem` mode, which works in whole rows, below.
   The window's on-air host hands those to the tab
   (`CoreRundownVm::request_scroll`, `RundownTab::scroll_request`), so Go to
   Top/Bottom and gateway jumps scroll even when the row was current already.
+  A request made while the tab was not drawn, with the current row moved on
+  since, is acted on before the current row's scroll, as Qt scrolls at once
+  and then to the current row when the tree is shown. Check Before Going
+  Live's Show opens the row's groups and asks for the scroll too
+  (`ShellRundown::show_row`), as `ReadinessDialog::showSelected` calls
+  `scrollToItem`.
   The tree no longer has 40 px of empty space under the last row when the rows
   fill the view: it scrolls no further than its last row, as a QTreeView.
 - Library (`caspar-panel-library` `view.rs`): keyboard moves use the
   per-item rule on the media trees (`tree_offset_per_item`) and the per-pixel
-  rule on Tools; a click scrolls its row into view after the same delay. A refresh
+  rule on Tools; a click scrolls its row into view after the same delay
+  (not a double click). A refresh
   keeps the scroll offset (egui keeps it, clamped).
 - Log Viewer: follows the end from within two lines of it, otherwise goes to
   the top after each refresh.

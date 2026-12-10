@@ -1696,12 +1696,17 @@ impl CoreRundownVm {
     /// next frame. Takes effect at the next settle.
     pub fn request_scroll(&mut self, tab: TabId, item: ItemId, hint: caspar_rundown::ScrollHint) {
         self.scroll_serial += 1;
+        let current = self
+            .rundown_of(tab)
+            .and_then(|r| r.current())
+            .map(|c| ViewId(c.raw()));
         self.scroll_requests.insert(
             tab,
             caspar_panel_rundown::model::ScrollRequest {
                 serial: self.scroll_serial,
                 item: ViewId(item.raw()),
                 hint,
+                current,
             },
         );
     }
