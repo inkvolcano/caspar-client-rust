@@ -442,6 +442,7 @@ async fn the_http_parser_survives_a_real_socket() {
     r.server.stop();
 }
 
+// difference: sheets/cache-server-limits
 #[test]
 fn a_request_announcing_too_large_a_body_is_dropped() {
     use caspar_sheets::cache_server::{parse_request, Parsed, MAX_BODY};
@@ -457,6 +458,7 @@ fn a_request_announcing_too_large_a_body_is_dropped() {
 /// Not in the original (DIFFERENCES.md): a web page's script reaches the
 /// server from loopback too, so a request carrying `Origin` needs the token,
 /// and wrong tokens sent to /bypass count towards the push lockout.
+// difference: sheets/bypass-from-web-page-needs-token
 #[tokio::test(flavor = "multi_thread")]
 async fn bypass_from_a_web_page_needs_the_token_and_guesses_are_throttled() {
     let r = start(

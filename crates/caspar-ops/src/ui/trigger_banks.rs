@@ -64,17 +64,7 @@ impl TriggerBanksPanel {
                     let (fill, text) = if self.banks.is_lit(bank) {
                         (rgba(255, 165, 0, 220), egui::Color32::WHITE)
                     } else {
-                        // The original's grey on grey (100 on 60) vanishes
-                        // on the Light theme; the unlit label stays dim but
-                        // readable (item 121).
-                        let fill = rgba(60, 60, 60, 200);
-                        let under = ui.visuals().panel_fill;
-                        let text = caspar_common::contrast::readable_text_egui(
-                            egui::Color32::from_gray(170),
-                            fill,
-                            under,
-                        );
-                        (fill, text)
+                        unlit_bank_label(ui.visuals().panel_fill)
                     };
                     chip(
                         ui,
@@ -130,6 +120,43 @@ impl TriggerBanksPanel {
                 );
             });
             ui.add_space(1.0);
+        }
+    }
+}
+
+/// An unlit B1-B9 label's fill and text over the panel's background. The
+/// original's grey on grey (100 on 60) vanishes on the Light theme; the unlit
+/// label stays dim but readable (item 121).
+fn unlit_bank_label(under: egui::Color32) -> (egui::Color32, egui::Color32) {
+    let fill = rgba(60, 60, 60, 200);
+    let text =
+        caspar_common::contrast::readable_text_egui(egui::Color32::from_gray(170), fill, under);
+    (fill, text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use caspar_common::contrast::{over, ratio};
+
+    // difference: ops/unlit-b1-b9-labels-grey-grey
+    #[test]
+    fn unlit_bank_labels_read_on_every_background() {
+        let un = |c: egui::Color32| c.to_srgba_unmultiplied();
+        for under in [
+            egui::Color32::WHITE,
+            egui::Color32::from_gray(240),
+            egui::Color32::from_gray(45),
+            egui::Color32::BLACK,
+        ] {
+            let (fill, text) = unlit_bank_label(under);
+            let shown = over(un(fill), un(under));
+            assert!(
+                ratio(un(text), shown) >= 4.5,
+                "B1 label {text:?} on {shown:?} (panel {under:?})"
+            );
+            // The original's 100 grey would not be.
+            assert!(ratio([100, 100, 100, 255], shown) < 4.5);
         }
     }
 }

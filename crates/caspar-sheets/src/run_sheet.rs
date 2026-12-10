@@ -593,6 +593,7 @@ mod tests {
         );
     }
 
+    // difference: sheets/run-sheet-pdf
     #[test]
     fn pdf_has_the_picture_and_the_title() {
         let bytes = pdf_bytes(&source(), at());
@@ -611,6 +612,7 @@ mod tests {
         );
     }
 
+    // difference: sheets/run-sheet-pdf
     #[test]
     fn many_rows_take_more_pages() {
         let mut s = source();

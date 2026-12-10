@@ -885,6 +885,7 @@ mod tests {
         }
     }
 
+    // difference: sheets/sheetshost-trait-implemented-window-caspar-ui
     #[test]
     fn the_panels_reports_reach_the_activity_and_http_log_panels() {
         let effects = Arc::new(Mutex::new(Vec::new()));
@@ -907,6 +908,7 @@ mod tests {
         assert!(log.contains("https://sheets"), "{log}");
     }
 
+    // difference: sheets/sheetshost-trait-implemented-window-caspar-ui
     #[test]
     fn a_button_sends_cg_add_to_the_projects_server() {
         let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
