@@ -5,3 +5,4 @@
 pub mod commands;
 pub mod help;
 pub mod repository;
+pub mod server_config;

@@ -1168,6 +1168,7 @@ dependencies = [
  "qtcompat",
  "read-fonts",
  "rfd",
+ "tempfile",
  "tokio",
 ]
 

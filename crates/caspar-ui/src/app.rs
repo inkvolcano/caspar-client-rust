@@ -894,6 +894,7 @@ impl eframe::App for CasparApp {
                     now: local_now.with_timezone(&chrono::Utc),
                     help: Some(&self.help),
                     server_downloads: Vec::new(),
+                    server_configs: Vec::new(),
                 };
                 host.expire_timed_locks();
                 let mut viewer = Viewer {
@@ -924,11 +925,15 @@ impl eframe::App for CasparApp {
                     std::mem::take(&mut viewer.cx.host.writes),
                     viewer.cx.rebuild_layout,
                     std::mem::take(&mut viewer.cx.host.server_downloads),
+                    std::mem::take(&mut viewer.cx.host.server_configs),
                 )
             });
-        let (writes, rebuild_layout, server_downloads) = central.inner;
+        let (writes, rebuild_layout, server_downloads, server_configs) = central.inner;
         for server in server_downloads {
             self.help.open_server_download(&server);
+        }
+        for server in server_configs {
+            self.help.open_server_config(&server);
         }
         if let Some(services) = &self.services {
             // Panel settings go to the database as the C++ panels write them.
