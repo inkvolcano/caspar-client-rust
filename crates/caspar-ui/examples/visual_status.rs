@@ -15,6 +15,7 @@ use caspar_core::events::{ChannelActivityEvent, DurationChangedEvent, PlaybackPr
 use caspar_panel_status::osc_time::OscTime;
 use caspar_panel_status::performance::Cell;
 use caspar_panel_status::server_status::ServerInfo;
+use caspar_ui::color::ToColor32;
 use caspar_ui::config::Config;
 use caspar_ui::hosted::{HostedPanels, ShellHost, TimedLocks};
 use caspar_ui::mock::MockData;

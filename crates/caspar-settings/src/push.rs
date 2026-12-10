@@ -7,9 +7,9 @@
 //! How an address is taken apart (`PushTarget::readAddress`) is the Push
 //! tool's business; this module stores and returns what it is given.
 
-use crate::qjson::{self, Json, JsonObject};
 use crate::store::Settings;
 use crate::value::Value;
+use caspar_common::qt_json::{self, Json, JsonObject, JsonValue};
 
 /// `QSettings` organisation and application of the Push tool.
 pub const ORGANIZATION: &str = "CasparCG";
@@ -66,7 +66,7 @@ impl PushSettings {
             .value("targets")
             .map(|v| v.to_byte_array())
             .unwrap_or_default();
-        let targets = match qjson::parse(&bytes) {
+        let targets = match qt_json::document(&bytes) {
             Some(Json::Array(items)) => items
                 .iter()
                 .map(|item| {
@@ -76,11 +76,11 @@ impl PushSettings {
                         _ => &empty,
                     };
                     StoredTarget {
-                        send: qjson::to_bool(entry.get("send"), true),
-                        name: qjson::to_string(entry.get("name")),
-                        host: qjson::to_string(entry.get("host")),
-                        port: qjson::to_int(entry.get("port"), 3000),
-                        token: qjson::to_string(entry.get("token")),
+                        send: entry.get("send").bool_or(true),
+                        name: entry.get("name").str().to_string(),
+                        host: entry.get("host").str().to_string(),
+                        port: entry.get("port").int_or(3000),
+                        token: entry.get("token").str().to_string(),
                     }
                 })
                 .collect(),
@@ -104,7 +104,7 @@ impl PushSettings {
                 Json::Object(entry)
             })
             .collect();
-        qjson::to_compact(&Json::Array(array))
+        qt_json::to_compact(&Json::Array(array)).into_bytes()
     }
 
     /// `saveSettings`. The source is stored trimmed, as the tool does.

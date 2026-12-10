@@ -5,8 +5,9 @@
 //! the part that matters, *which colour wins for which panel header*, is ported
 //! as [`Appearance::header`] and the shell paints with the answer.
 
-use crate::color::{self, Rgba};
+use crate::color::Rgba;
 use crate::config::Config;
+use qtcompat::color::{from_string, from_style_sheet};
 
 /// `Global.h`, namespace `ChannelColor`: the defaults of the channel hue wheel.
 pub mod channel_color {
@@ -184,7 +185,7 @@ impl Appearance {
             specific
                 .filter(|s| !s.is_empty())
                 .or(Some(master).filter(|s| !s.is_empty()))
-                .and_then(|s| color::parse(s))
+                .and_then(|s| from_style_sheet(s))
         };
         HeaderColors {
             line: pick(specific.map(|h| &h.line), &self.master.line),
@@ -196,7 +197,7 @@ impl Appearance {
     /// `MainWindow::updatePreviewBorder`: the stored colour, or the yellow the
     /// client has always used.
     pub fn preview_border_color(&self) -> Rgba {
-        color::parse(&self.preview_border).unwrap_or(Rgba::new(230, 200, 40, 220))
+        from_string(&self.preview_border).unwrap_or(Rgba::new(230, 200, 40, 220))
     }
 
     /// `ChannelColor::hue(channel)`, degrees in [0, 360).

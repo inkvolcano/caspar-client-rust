@@ -13,7 +13,9 @@
 //! window. The rundown opens through File > Open's code. Panels are drawn in
 //! one panel frame with the window's frame style; dialogs are drawn over a magenta
 //! background that the run script trims away.
+#![deny(missing_docs)]
 
+use caspar_ui::color::ToColor32;
 use std::path::PathBuf;
 use std::time::Instant;
 

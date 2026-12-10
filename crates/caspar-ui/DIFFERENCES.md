@@ -32,6 +32,19 @@
 - **The dock tab bar grows with the font size.** 21 px at the 12 px default,
   as the original; taller at larger sizes so the titles are not cut. <!-- difference: ui/dock-tab-bar-grows-font-size -->
 
+## Colour text (`src/color.rs`)
+
+- **Colour settings are read with the reader the original used for them**
+  (item 330), no longer with one parser that took both `#aarrggbb` and
+  `rgba()`. Preview border, active indicator and the PVW/STEP buttons go
+  through `QColor(QString)` (`qtcompat::color::from_string`), so an
+  `rgba(...)` or space-padded value there is invalid and the default is used,
+  as in the original. Header, clock and Library section-line colours and the
+  theme's style sheets go through Qt's style-sheet colour rules
+  (`qtcompat::color::from_style_sheet`): `rgba(1, 2, 3)` without alpha is
+  invalid, `rgba(1, 2, 3, 0.5)` is half transparent and `rgb(1.5, ...)`
+  rounds, as Qt paints them. <!-- difference: ui/colour-settings-read-original-reader -->
+
 ## Keyboard (`src/shortcuts.rs`)
 
 - **No keypad flag, one Enter.** egui does not say whether a key came from the
@@ -148,6 +161,12 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   Countdowns start from every `Execute`/`ExecutePlay` the on-air player acts on
   (`caspar_onair::Playout::take_executed` -> `note_executed`); the item is looked up by id in the
   open tabs, the first tab holding it wins. <!-- difference: ui/live-run-sheet-reads-copy-open -->
+- **An audio row's clip time on the live run sheet lasts between OSC sets.** `RundownAudioWidget::clipTime`
+  reads `oscTime`/`oscTotalTime`, which `fireProgressEvent` zeroes after every complete set, so the
+  original shows an audio clip's countdown only when a request lands between a `file/time` and the
+  message that completes the set. Here the last set heard while the row plays is kept for half a
+  second (`CoreRundownVm::audio_progress`, the same check as a movie row's time display), so the
+  countdown shows for the whole clip, as a movie's does. <!-- difference: ui/audio-clip-time-lasts-between-sets -->
 - **The window follows the database after OK.** The configuration is reread, the appearance
   reloaded and the layout rebuilt, where the original reloads its style sheet and layout. <!-- difference: ui/window-follows-database-after-ok -->
 - **File and folder pickers are the platform's** (rfd), with the original's titles and Qt
@@ -228,9 +247,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   row listens on and hands each message to every row that answers it, in row order, then to
   the rows holding the bank it names. Handlers for the same address therefore run rows first,
   banks second, rather than in the order the widgets happened to be built. <!-- difference: ui/one-subscription-per-address-not-per -->
-- **Item OSC triggers execute through the rundown's effects.** A row's own control makes an
-  `Effect::Execute` and a "Play (OSC)" log line; the device calls behind `Effect::Execute` wait
-  for the commands port, as the rundown's own playout does. <!-- difference: ui/item-osc-triggers-execute-through-rundown -->
 
 ## Help menu and server tools (`src/host/help.rs`)
 
@@ -349,6 +365,36 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 - **On Wayland** nothing says where screens are, so the cap is the size of
   the monitor egui reports (task bars included) and the window is not
   moved; the compositor keeps it on screen. <!-- difference: ui/wayland -->
+
+Display changes while the client runs (item 248): the C++ client has no handler for them; Qt and
+the OS move and rescale its windows, and `constrainToScreen` runs only on a layout rebuild. The
+port goes further, so nothing an operator set up is lost after a scale or resolution change, a
+Remote Desktop session or a monitor coming and going:
+
+- **A window shrunk for a smaller screen grows back** to the size it had once its screen has room
+  again (back to 100%, the Remote Desktop session ended), unless someone resized it in between.
+  In the C++ the window keeps whatever size the OS gave it. <!-- difference: ui/window-grows-back-after-display-change -->
+- **A window brought back from an unplugged monitor returns to it** when a screen of the same name
+  shows its old place again, unless someone moved it in between. Windows 11 does this itself for
+  windows it moved; Qt does not. <!-- difference: ui/window-returns-to-replugged-monitor -->
+- **Nothing is moved or resized while the OS reports no screens** (a locked or disconnected
+  session) or while the window is minimized (Windows reports it at -32000,-32000). <!-- difference: ui/window-untouched-without-screens -->
+- **The Live window comes back from an unplugged monitor** too, to the middle of the primary
+  screen, as the main window does. <!-- difference: ui/other-windows-brought-back -->
+- **Columns squeezed by a narrow window come back.** A side column keeps its own width
+  (`dock::PanelDock::column_widths`): a window narrower than the columns squeezes them only for as
+  long as it is narrow, and they are as wide as before when it widens, as a QSplitter column with no
+  stretch keeps its width. A column dragged meanwhile keeps where it was
+  dropped (within its minimum). <!-- difference: ui/columns-come-back-after-narrow-window -->
+- **A new window's frame is fitted inside the work area.** The window shrinks so that its frame
+  (title bar and borders) fits, not only its inside, and a window that opens past the right or
+  bottom edge (Windows' default spot, 488,488 at 250%) is moved in, once after it opens and once
+  after each display change. Later, as `constrainToScreen`, only the top and left edges are
+  enforced. `constrainToScreen` caps only the inside (`QWidget::size`), so the C++ frame can run
+  over the task bar; Qt centres a new window only when it fits. <!-- difference: ui/new-window-frame-fitted-work-area -->
+- **Not tested on real hardware here:** a GPU driver reset or an OpenGL context lost across a
+  Remote Desktop switch. eframe's glow renderer does not recreate a lost context; Windows 10 and
+  later keep the session's GPU context across RDP, which is what the port relies on. <!-- difference: ui/gl-context-across-rdp (no test: needs a Windows RDP session and a GPU) -->
 - **Panel heights are fitted to the work area of the window's screen**, as
   `availableScreenHeight` does. Before the first frame that is the primary
   screen's; if the window opens on another screen, the layout is fitted
@@ -401,7 +447,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   same moment. <!-- difference: ui/gateway-into-another-tab-after-call -->
 - **Linked clones are synced in the frame after a change** (`CoreRundownVm::sync_clones`),
   as the original queues the sync for the next pass of the event loop. <!-- difference: ui/linked-clones-synced-next-frame -->
-- **Simple Mode's invoke override is dropped**: the row's own invoke runs. <!-- difference: ui/simple-mode-s-invoke-override-dropped -->
 
 ## Accessibility (`src/a11y.rs`)
 

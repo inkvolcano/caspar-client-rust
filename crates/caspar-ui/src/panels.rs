@@ -5,6 +5,7 @@
 //! `MainWindow::widgetById`. A placeholder is deliberately plain: enough to
 //! see the layout, the theme and the header colours working.
 
+use crate::color::ToColor32;
 use eframe::egui::{Color32, Ui};
 
 use crate::color::Rgba;
@@ -270,7 +271,7 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
 /// The duration counter is drawn in the clock's first colour and shadow.
 fn duration_colours(config: &crate::config::Config) -> (Color32, Color32) {
     let pick = |name: &str, default: Color32| {
-        crate::color::parse(config.get(name)).map_or(default, Rgba::to_color32)
+        qtcompat::color::from_style_sheet(config.get(name)).map_or(default, Rgba::to_color32)
     };
     (
         pick(

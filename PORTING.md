@@ -185,9 +185,14 @@ colliding:
   already has `QChar` classes and case folding, UTF-16 `left`/`size`,
   case-insensitive `contains`/`startsWith`/`endsWith`/`compare` (Qt folds,
   it does not lower-case), `fromUtf8` and the streaming decoder, `QFileInfo`
-  names, `cleanPath`, percent encoding, `QColor(QString)`/`fromHslF` and
-  `QUrl`. Use them rather than `to_lowercase`, `from_utf8_lossy` or `trim`
-  where Qt's answer matters.
+  names, `cleanPath`, `absolutePath`, percent encoding,
+  `QColor(QString)`/`fromHslF`, `qRound`/`qBound`, `mid`/`section`/
+  `simplified`/`rightJustified`/`arg(int, width, base, fill)`, `toInt(&ok,
+  base)`, `QDir::entryList`, text-mode reading, MD5 hex and `QUrl`. Use them
+  rather than `to_lowercase`, `from_utf8_lossy` or `trim` where Qt's answer
+  matters. All JSON goes through `caspar_common::qt_json` (Qt's parser and
+  writer); CI (`tools/ci/qt-json-check.py`) refuses a crate's own `qjson.rs`
+  and serde_json in a crate whose JSON is Qt's.
 - **Port the tests with the code.** Every check in the matching
   `tools/test-*.cpp` and `src/Tests/*Test.cpp` becomes a Rust test with the
   same wording. Name the source file at the top of each test module.

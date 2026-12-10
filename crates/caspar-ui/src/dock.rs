@@ -879,6 +879,44 @@ pub struct Shown {
     pub geometry: Geometry,
 }
 
+/// Each column's kind, stretch and panels in order: what decides how the
+/// columns and their handles are put together.
+fn shape(layout: &Layout) -> Vec<(u8, bool, Vec<Vec<String>>)> {
+    let ids = |items: &[ColumnItem]| -> Vec<String> {
+        items
+            .iter()
+            .map(|i| match i {
+                ColumnItem::Panel(slot) => slot.id.clone(),
+                ColumnItem::Stretch => String::new(),
+            })
+            .collect()
+    };
+    layout
+        .columns
+        .iter()
+        .map(|column| match &column.content {
+            ColumnContent::Main { simple_mode } => (*simple_mode as u8, column.stretch, Vec::new()),
+            ColumnContent::Empty => (4, column.stretch, Vec::new()),
+            ColumnContent::Side { items } => (2, column.stretch, vec![ids(items)]),
+            ColumnContent::Compound { rows } => (
+                3,
+                column.stretch,
+                rows.iter()
+                    .flat_map(|row| match row {
+                        CompoundRow::Span { panel, .. } => {
+                            vec![vec![panel.as_ref().map_or(String::new(), |p| p.id.clone())]]
+                        }
+                        CompoundRow::Segment { columns, .. } => {
+                            columns.iter().map(|c| ids(c)).collect()
+                        }
+                        CompoundRow::Stretch => vec![Vec::new()],
+                    })
+                    .collect(),
+            ),
+        })
+        .collect()
+}
+
 /// The window's panels: the [`Layout`] and what was changed since it was
 /// built. Rebuilt (`rebuildLayout`) whenever the layout configuration
 /// changes, which, as in the C++, forgets dragged column widths.
@@ -913,6 +951,24 @@ impl PanelDock {
             clock_side_by_side: false,
             drag: None,
         }
+    }
+
+    /// Takes the layout built again from the configuration after the panels
+    /// `ids` were collapsed or expanded: their items become the new
+    /// layout's, laid out on the next frame, as Qt lays a box out again
+    /// after a panel's own `setFixedHeight`. Column widths and the other
+    /// panels' dragged heights stay. `false` when the columns are made up
+    /// differently now: then the dock must be built again.
+    pub fn refresh(&mut self, mut layout: Layout, ids: &[&str]) -> bool {
+        keep_last(&mut layout);
+        if shape(&layout) != shape(&self.layout) {
+            return false;
+        }
+        self.layout = layout;
+        for id in ids {
+            self.overrides.dragged.remove(*id);
+        }
+        true
     }
 
     /// Every placed panel, left to right and top to bottom.
@@ -1905,6 +1961,73 @@ mod tests {
         ]);
         let g = d.geometry(window(), Chrome::DEFAULT);
         assert_eq!(g.columns[1].width(), 500.0);
+    }
+
+    /// Library | Rundown, the Library column `width` wide by hand.
+    fn library_and_rundown(width: f32) -> PanelDock {
+        let mut d = dock(&[
+            ("LayoutColumnOrder", "panel1,mainwindow"),
+            ("LayoutPanel1", "Library"),
+        ]);
+        d.widths.insert(0, width);
+        d
+    }
+
+    fn library_width(d: &PanelDock, window: f32) -> f32 {
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(window, 800.0));
+        d.geometry(rect, Chrome::DEFAULT).columns[0].width()
+    }
+
+    // difference: ui/columns-come-back-after-narrow-window
+    #[test]
+    fn columns_squeezed_by_a_narrow_window_come_back_when_it_widens() {
+        let d = library_and_rundown(365.0);
+        assert_eq!(library_width(&d, 1460.0), 365.0);
+        // A side column keeps its pixels while the rundown gives way.
+        assert_eq!(library_width(&d, 1024.0), 365.0);
+        // Narrower than the column: squeezed, never below the Library's 290.
+        assert_eq!(library_width(&d, 300.0), 294.0);
+        assert_eq!(library_width(&d, 200.0), 290.0);
+        // Wide again: the width it had, nothing was forgotten.
+        assert_eq!(library_width(&d, 1460.0), 365.0);
+    }
+
+    #[test]
+    fn a_dragged_column_keeps_where_it_was_dropped() {
+        let mut d = dock(&[
+            ("LayoutColumnOrder", "panel1,mainwindow"),
+            ("LayoutPanel1", "Library"),
+        ]);
+        let narrow = Rect::from_min_size(pos2(0.0, 0.0), vec2(1024.0, 800.0));
+        let g = d.geometry(narrow, Chrome::DEFAULT);
+        let (handle, at) = handles(&g)
+            .into_iter()
+            .find(|(h, _)| *h == Handle::Column { left: 0 })
+            .unwrap();
+        let start = g.columns[0].width();
+        d.drag = Some(Drag {
+            handle: handle.clone(),
+            from: at.center(),
+            start,
+            widths: vec![start + g.columns[1].width()],
+        });
+        // Dragged wider while the window is narrow.
+        d.drag_to(&g, at.center() + vec2(120.0, 0.0));
+        d.drag = None;
+        assert_eq!(library_width(&d, 1024.0), start + 120.0);
+        assert_eq!(library_width(&d, 1460.0), start + 120.0);
+        // Dragged below the minimum: held at the minimum, and that is kept.
+        let g = d.geometry(narrow, Chrome::DEFAULT);
+        d.drag = Some(Drag {
+            handle,
+            from: at.center(),
+            start: g.columns[0].width(),
+            widths: vec![g.columns[0].width() + g.columns[1].width()],
+        });
+        d.drag_to(&g, at.center() - vec2(1000.0, 0.0));
+        d.drag = None;
+        assert_eq!(library_width(&d, 1024.0), 290.0);
+        assert_eq!(library_width(&d, 2000.0), 290.0);
     }
 
     #[test]
