@@ -56,8 +56,8 @@ impl<C: RundownCommand> Rundown<C> {
     /// Reported on every call, as the C++ command emits `autoLoopChanged`
     /// on every call: switching on a row whose box is already ticked but
     /// whose loop was stopped (Stop, Clear, a file opened with the box on)
-    /// starts its loop. The on-air layer leaves a loop that is already
-    /// counting down alone (caspar-onair `Player`).
+    /// starts its loop, and one whose loop is counting down starts the
+    /// countdown over (`restartCountdown`, in caspar-onair `Player`).
     pub fn set_item_auto_loop(&mut self, item: ItemId, enabled: bool) -> bool {
         if self.auto_loop_of(item).is_none() {
             return false;

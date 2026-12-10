@@ -16,8 +16,8 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
+use caspar_common::item_view;
 use caspar_common::os_window::OsWindow;
-use caspar_common::page_keys;
 use egui::{Color32, ComboBox, DragValue, RichText, ScrollArea, Ui};
 
 use crate::appearance::ChannelColor;
@@ -994,26 +994,35 @@ impl SettingsDialog {
                                 .id_salt("hits")
                                 .max_height(height / 2.0)
                                 .show(ui, |ui| {
+                                    let list_id = egui::Id::unique("settings-search-results");
+                                    let view = item_view::stored(ui.ctx(), list_id);
                                     let mut rows = Vec::with_capacity(self.hits.len());
-                                    for hit in &self.hits {
+                                    for (i, hit) in self.hits.iter().enumerate() {
                                         let row = ui
-                                            .selectable_label(false, &hit.line)
+                                            .selectable_label(view.is_selected(&i), &hit.line)
                                             .on_hover_text(&hit.line);
                                         if row.clicked() {
                                             chosen = Some(hit.clone());
                                         }
                                         rows.push(row);
                                     }
-                                    // A QListWidget: Page Up/Down move the
-                                    // current row (the jump is on a click or
-                                    // Enter, `itemClicked`/`itemActivated`).
-                                    let viewport = ui.clip_rect().height();
-                                    page_keys::focused_rows(
-                                        ui,
-                                        page_keys::View::List,
-                                        &rows,
-                                        viewport,
+                                    // A QListWidget: the keys move the current
+                                    // row (and type ahead); the jump is on a
+                                    // click or Enter (`itemClicked`,
+                                    // `itemActivated`).
+                                    let mut model = item_view::Rows::list(
+                                        self.hits
+                                            .iter()
+                                            .enumerate()
+                                            .map(|(i, h)| (i, h.line.clone())),
                                     );
+                                    if let Some((_, out)) = item_view::focused_rows(
+                                        ui, list_id, &rows, &mut model, &LIST,
+                                    ) {
+                                        if let Some(i) = out.activated {
+                                            chosen = self.hits.get(i).cloned();
+                                        }
+                                    }
                                 });
                             if let Some(hit) = chosen {
                                 self.go_to(&hit);
@@ -1026,6 +1035,7 @@ impl SettingsDialog {
                         }
                         // A QListWidget's rows: full width, no gap between them.
                         ui.spacing_mut().item_spacing.y = 0.0;
+                        let list_id = egui::Id::unique("settings-section-list");
                         let mut rows = Vec::with_capacity(SECTIONS.len());
                         for (i, (name, _)) in SECTIONS.iter().enumerate() {
                             let item = egui::Button::selectable(self.section == i, *name)
@@ -1038,15 +1048,29 @@ impl SettingsDialog {
                             }
                             rows.push(row);
                         }
-                        // `QListView::moveCursor(MovePageUp/Down)`; the new
-                        // current row shows its page (`currentRowChanged`).
-                        let viewport = ui.clip_rect().height();
-                        if let Some((i, _)) =
-                            page_keys::focused_rows(ui, page_keys::View::List, &rows, viewport)
+                        // A QListWidget: the keys move the current row (and
+                        // type ahead); the new current row shows its page
+                        // (`currentRowChanged`).
+                        let mut model = item_view::Rows::list(
+                            SECTIONS
+                                .iter()
+                                .enumerate()
+                                .map(|(i, (name, _))| (i, name.to_string())),
+                        );
+                        // `setCurrentRow`: the view follows the page shown.
+                        let mut view = item_view::stored(ui.ctx(), list_id);
+                        if view.current() != Some(&self.section) {
+                            view.set_current(&model, &LIST, &self.section);
+                            ui.data_mut(|d| d.insert_temp(list_id, view));
+                        }
+                        if let Some((Some(i), out)) =
+                            item_view::focused_rows(ui, list_id, &rows, &mut model, &LIST)
                         {
-                            self.section = i;
-                            self.part = 0;
-                            self.found = None;
+                            if out.current_changed && i != self.section {
+                                self.section = i;
+                                self.part = 0;
+                                self.found = None;
+                            }
                         }
                     });
             });
@@ -1933,11 +1957,9 @@ impl SettingsDialog {
                     }
                 });
         });
-        // A QTreeWidget: Page Up/Down move the selection by its height.
-        let viewport = ui.clip_rect().height();
-        if let Some((i, _)) =
-            page_keys::focused_rows(ui, page_keys::View::Tree, &device_rows, viewport)
-        {
+        // A QTreeWidget: the keys move the current row (and type ahead).
+        let names: Vec<&str> = devices.iter().map(|d| d.name.as_str()).collect();
+        if let Some((Some(i), _)) = table_keys(ui, "settings-devices", &device_rows, &names) {
             self.device_selected = Some(devices[i].id);
         }
         if let Some(model) = open {
@@ -2008,10 +2030,8 @@ impl SettingsDialog {
                     ui.end_row();
                 }
             });
-        let viewport = ui.clip_rect().height();
-        if let Some((i, _)) =
-            page_keys::focused_rows(ui, page_keys::View::Tree, &output_rows, viewport)
-        {
+        let names: Vec<&str> = outputs.iter().map(|o| o.name.as_str()).collect();
+        if let Some((Some(i), _)) = table_keys(ui, "settings-osc-outputs", &output_rows, &names) {
             self.osc_selected = Some(outputs[i].id);
         }
         if let Some(model) = open {
@@ -2487,10 +2507,23 @@ impl SettingsDialog {
                                 .iter_mut()
                                 .map(|item| ui.checkbox(&mut item.ticked, &item.text))
                                 .collect();
-                            // A QListWidget: Page Up/Down move the current
-                            // row; no tick changes.
-                            let viewport = ui.clip_rect().height();
-                            page_keys::focused_rows(ui, page_keys::View::List, &rows, viewport);
+                            // A QListWidget of checkable rows: the keys move
+                            // the current row (and type ahead); Space ticks,
+                            // which the focused check box does itself.
+                            let mut model = item_view::Rows::list(
+                                self.ok_fields
+                                    .relay_packs
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(i, p)| (i, p.text.clone())),
+                            );
+                            item_view::focused_rows(
+                                ui,
+                                egui::Id::unique("settings-relay-packs"),
+                                &rows,
+                                &mut model,
+                                &LIST,
+                            );
                         });
                     get_packs = ui
                         .button("Get packs")
@@ -2795,6 +2828,41 @@ fn bold_runs_job(ui: &Ui, html: &str, colour: egui::Color32) -> egui::text::Layo
         job.append(&text, 0.0, egui::TextFormat::simple(font, colour));
     }
     job
+}
+
+/// A `QListWidget`, single selection.
+const LIST: item_view::Config = item_view::Config::list(item_view::Mode::Single);
+
+/// The server and OSC output tables' keys (`QTreeWidget`, single
+/// selection). Column 0 (the id) is hidden and column 1 holds only the
+/// icon, so from the keyboard alone the current column is the icon's and
+/// type-ahead finds nothing; once a click on a name made the name column
+/// current, typing searches the names (as Qt does with the C++ dialog).
+fn table_keys(
+    ui: &Ui,
+    salt: &str,
+    rows: &[egui::Response],
+    names: &[&str],
+) -> Option<(Option<usize>, item_view::Outcome<usize>)> {
+    let id = egui::Id::unique(salt);
+    let clicked_id = id.with("name-column");
+    let mut on_names: bool = ui.data(|d| d.get_temp(clicked_id).unwrap_or(false));
+    if rows.iter().any(|r| r.clicked()) {
+        on_names = true;
+        ui.data_mut(|d| d.insert_temp(clicked_id, true));
+    }
+    let mut model = item_view::Rows::list(names.iter().enumerate().map(|(i, n)| {
+        (
+            i,
+            if on_names {
+                n.to_string()
+            } else {
+                String::new()
+            },
+        )
+    }));
+    let tree = item_view::Config::tree(item_view::Mode::Single);
+    item_view::focused_rows(ui, id, rows, &mut model, &tree)
 }
 
 #[cfg(test)]
@@ -3484,5 +3552,86 @@ mod tests {
         // every section and so goes to the last.
         assert!(after_one_page[0] < after_one_page[1], "{after_one_page:?}");
         assert_eq!(after_one_page[1], SECTIONS.len() - 1);
+    }
+
+    /// The section list takes a QListWidget's keys (work item 395): arrows,
+    /// Home/End, and type-ahead, where a repeated letter searches the whole
+    /// input (`QAbstractItemView::keyboardSearch`; only trees step through
+    /// rows by a repeated letter).
+    #[test]
+    fn the_section_list_takes_arrows_and_type_ahead() {
+        fn texts(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+            match shape {
+                egui::Shape::Vec(v) => v.iter().for_each(|s| texts(s, out)),
+                egui::Shape::Text(t) => out.push((
+                    t.galley.text().to_string(),
+                    t.galley.rect.translate(t.pos.to_vec2()),
+                )),
+                _ => {}
+            }
+        }
+        let key = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let mut f = Fixture::new();
+        let mut dialog = SettingsDialog::open(&mut f.env(), "");
+        let mut env = f.env();
+        let ctx = egui::Context::default();
+        let mut time = 0.0;
+        let mut frame = |dialog: &mut SettingsDialog, events: Vec<egui::Event>| {
+            time += 1.0;
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1000.0, 700.0),
+                )),
+                time: Some(time),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let _ = dialog.ui(ui, &mut env);
+            });
+            output.textures_delta.clear();
+            let mut out = Vec::new();
+            for clipped in &output.shapes {
+                texts(&clipped.shape, &mut out);
+            }
+            out
+        };
+        let drawn = frame(&mut dialog, Vec::new());
+        let (_, rect) = drawn
+            .iter()
+            .filter(|(t, r)| t == SECTIONS[0].0 && r.left() < 190.0)
+            .max_by(|a, b| a.1.top().total_cmp(&b.1.top()))
+            .expect("the first section is drawn")
+            .clone();
+        let at = rect.center();
+        frame(&mut dialog, vec![egui::Event::PointerMoved(at)]);
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&mut dialog, vec![press(true), press(false)]);
+        frame(&mut dialog, Vec::new());
+        frame(&mut dialog, vec![key(egui::Key::ArrowDown)]);
+        assert_eq!(dialog.section, 1, "Down");
+        frame(&mut dialog, vec![key(egui::Key::End)]);
+        assert_eq!(dialog.section, SECTIONS.len() - 1, "End");
+        frame(&mut dialog, vec![key(egui::Key::Home)]);
+        assert_eq!(dialog.section, 0, "Home");
+        frame(&mut dialog, vec![egui::Event::Text("s".into())]);
+        assert_eq!(SECTIONS[dialog.section].0, "Servers");
+        // A pause, then "s" again: the next row starting with it.
+        frame(&mut dialog, vec![egui::Event::Text("s".into())]);
+        assert_eq!(SECTIONS[dialog.section].0, "Sharing");
+        frame(&mut dialog, vec![egui::Event::Text("s".into())]);
+        assert_eq!(SECTIONS[dialog.section].0, "Simple Mode");
     }
 }

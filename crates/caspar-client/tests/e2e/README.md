@@ -13,6 +13,7 @@ is one workflow:
 | `group_autoplay.rs` | Two images grouped with Ctrl+G, Auto Play ticked, F2 on the group: the second plays when the first one's duration ends |
 | `undo_redo.rs` | Delete and an Inspector edit undone with Ctrl+Z and redone with Ctrl+Y in order, the Edit menu's Undo text |
 | `save_reopen.rs` | File > Save As through the dialog, Ctrl+S after an edit, Ctrl+N and Ctrl+O: the same rows, which play the same |
+| `server_errors.rs` | A server refusing F2/F1 (404, 501, 400): the Server Status failure line names the newest refusal, the row still goes on air, no message box; after a 400 the window still hears the server |
 
 Run them with:
 
