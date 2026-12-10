@@ -3,6 +3,7 @@ name = "caspar-push"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 description = "CasparCG Template Push: send template packs to clients, relays and repositories"
 
 [lib]

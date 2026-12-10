@@ -69,6 +69,13 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   not yet its duration or thumbnail (the Library lookup the row widgets do).
   Without a running client there is no event bus, so a Library selection
   does not reach the Inspector in that mode.
+- **Inspector network answers.** The Media line, NDI LIST and the
+  expected-row box answer on worker threads and the panel polls them each
+  frame; the original's callbacks arrive on the GUI thread instead, with the
+  same texts. `NdiSourceQuery`'s "Could not reach the server: ..." uses Qt's
+  wording for refused, closed and unreachable connections and "Unknown
+  error" for anything else, where Qt has more cases. Without a running client the
+  expected-row box answers "Sheets are not running in this window".
 - **Symbols and emoji come from bundled fonts.** egui 0.38 no longer ships an
   emoji font, and the panels draw type icons and menu marks as text, so the
   shell bundles a FreeSerif symbol subset and Noto Emoji (see
@@ -114,8 +121,8 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   dereferences a null tab.
 - Edit > Undo/Redo, Rundown > Copy/Paste Item Properties and View > Compact
   View (work item 94) also run on the hosted rundown directly. Undo and Redo
-  act on its own stack; the original's `QUndoGroup` follows whichever tab is
-  active, which is the same while the shell hosts one rundown. The rundown's
+  act on the stack of the rundown in front, as the original's `QUndoGroup`
+  follows whichever tab is active. The rundown's
   own Compact View sets the menu's check, as `compactView(CompactViewEvent)`
   does.
 
@@ -197,11 +204,11 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 
 ## Menu enabling, Export As-Run Log, sheet cache and relay (`src/host/main_menu.rs`, `src/host/as_run_export.rs`, `src/host/sheets.rs`)
 
-- **Save as Preset follows the hosted rundown's state, not its signals**, until the shell hosts
-  `caspar_rundown_tabs::Workspace` (which fires `SaveAsPresetMenuEvent` itself).
-  `SelectionFollower` turns it on while there is a current item and a selection and off
-  otherwise, which is the state at every point `RundownTreeWidget` fires; it changes the menu
-  only and puts nothing on the bus.
+- **Save as Preset also follows the rundown in front's state.** The tabs workspace fires
+  `SaveAsPresetMenuEvent` and `EmptyRundownEvent` as `RundownTreeWidget` does; beside that,
+  `SelectionFollower` turns the entry on while there is a current item and a selection and off
+  otherwise, which is the state at every point the original fires, so the entry is also right
+  after a change of tab. It changes the menu only and puts nothing on the bus.
 - **Sheet Cache Bypass is greyed from the setting every frame**, not only as the Other menu
   opens (`aboutToShow`): egui draws an open menu every frame, so the two cannot be told apart.
 - **The Export As-Run Log boxes are egui windows**, not modal `QInputDialog`/`QMessageBox`. The
@@ -228,3 +235,22 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   screen's; if the window opens on another screen, the layout is fitted
   again once in its first two seconds.
 
+
+## Playout from the window (`onair_host.rs`)
+
+- **Item timers run on the window's thread**, as the original's `QTimer`s
+  ran on the GUI thread: `App::logic` runs them before each frame and, while
+  the window is minimized or hidden, whenever a repaint is due, so a Delay,
+  Duration or Auto-Loop does not stop when the window is minimized. A delay
+  of 0 runs on the next frame, as a 0 ms `QTimer` runs on the next pass of
+  the event loop.
+- **HTTP GET/POST and Shell Command items** report "waits for the part of the
+  client that does it" in the status bar; their requests are not sent yet.
+- **The Shotbox plays movies and stills only**: it keeps a copy of the row's
+  basic fields (`caspar_ops::deps::ItemData`), not the whole command, so other
+  types report that they wait. Transitions of a Shotbox copy are the defaults.
+- **Until the shell's rundown holds `caspar_commands::Command`**, its rows are
+  `BasicCommand`s, which play nothing (`PlayoutSource` returns `None`):
+  Play/Stop/... run the rundown's own rules (current playing row, autoplay
+  queue, activity) and no command is sent. Simple Mode's invoke override is
+  dropped for the same reason.

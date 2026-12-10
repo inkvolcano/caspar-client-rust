@@ -19,6 +19,7 @@ use crate::gpi::ShellGpi;
 use crate::remote::RemoteTriggers;
 use crate::server_status_feed::ServerStatusFeed;
 use crate::settings_host::{CoreServices, DbBackend};
+use crate::settings_services::templates::TemplateServices;
 use caspar_core::GpiUpdate;
 
 /// What the window has to act on, from the core's event bus.
@@ -82,6 +83,8 @@ impl Services {
             .handle()
             .map(|runtime| ShellGpi::start(&runtime, core.database.clone()));
         settings_services.gpi = gpi.as_ref().map(ShellGpi::handle);
+        settings_services.templates =
+            Some(TemplateServices::new(core.database.clone(), core.handle()));
         Ok(Self {
             core,
             window_events,
@@ -127,6 +130,11 @@ impl Services {
     /// icons, `execute_output` / `poll_outputs` for GPI Output items.
     pub fn gpi(&mut self) -> Option<&mut ShellGpi> {
         self.gpi.as_mut()
+    }
+
+    /// The GPI box's handle, to pulse a GPO from a GPI Output item.
+    pub fn gpi_handle(&self) -> Option<caspar_core::GpiHandle> {
+        self.gpi.as_ref().map(ShellGpi::handle)
     }
 
     /// What the GPI box reported on this frame's [`pump`](Self::pump).

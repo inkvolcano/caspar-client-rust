@@ -20,21 +20,46 @@
 //! | Copy / Paste Item Properties | `CopyItemPropertiesEvent` / `PasteItemPropertiesEvent` to the active tab | `RundownCommand::CopyItemProperties`/`PasteItemProperties` |
 //! | Allow Remote Triggering | `AllowRemoteTriggeringEvent(checked)`; the active tab's switch and its OSC subscriptions | `RundownCommand::AllowRemoteTriggering(checked)`; `remote_triggers` subscribes from the rundown |
 //! | View > Compact View | `CompactViewEvent(checked)`; the rundown's dropdown sets the check back | the shell's check, which the rundown panel follows |
+//! | Playout > Stop ... Play Now, and their hotkeys | `MainWindow::executeStop` and friends: `ExecutePlayoutCommandEvent(type)`; the active tab's `executeCommand(type, KeyPress, nullptr, true)` | [`HostedPanels::execute_playout`] with the window's preview redirect |
 //!
-//! Play, Stop, Load and the other playout commands are not here (they go
-//! through the playout wiring).
+//! The OSC and GPI triggers themselves are not here (`crate::remote`, `crate::gpi`).
 
 use caspar_core::events::RefreshLibraryEvent;
 use caspar_core::DeviceManager;
 use caspar_panel_rundown::menus::RundownCommand;
 use caspar_panel_rundown::{RundownAction, RundownViewModel};
+use caspar_rundown::{ActionSource, PlayoutType};
 
 use crate::hosted::{HostedPanels, Library};
 use crate::menu::Command;
 use crate::services::Services;
 use crate::shell::Shell;
 
-/// The commands this module runs.
+/// The Playout menu's commands and what each executes.
+pub const PLAYOUT: [(Command, PlayoutType); 12] = [
+    (Command::Stop, PlayoutType::Stop),
+    (Command::Play, PlayoutType::Play),
+    (Command::PlayNow, PlayoutType::PlayNow),
+    (Command::Load, PlayoutType::Load),
+    (Command::PauseResume, PlayoutType::PauseResume),
+    (Command::Next, PlayoutType::Next),
+    (Command::Update, PlayoutType::Update),
+    (Command::Invoke, PlayoutType::Invoke),
+    (Command::Preview, PlayoutType::Preview),
+    (Command::Clear, PlayoutType::Clear),
+    (Command::ClearVideoLayer, PlayoutType::ClearVideoLayer),
+    (Command::ClearChannel, PlayoutType::ClearChannel),
+];
+
+/// The playout a Playout menu command executes.
+pub fn playout_of(command: Command) -> Option<PlayoutType> {
+    PLAYOUT
+        .iter()
+        .find(|(c, _)| *c == command)
+        .map(|&(_, playout)| playout)
+}
+
+/// The commands this module runs besides [`PLAYOUT`].
 pub const COMMANDS: [Command; 15] = [
     Command::Undo,
     Command::Redo,
@@ -62,6 +87,18 @@ pub fn run(
     hosted: &mut HostedPanels,
     services: Option<&Services>,
 ) -> bool {
+    if let Some(playout) = playout_of(command) {
+        if shell.queued.last() == Some(&command) {
+            shell.queued.pop();
+        }
+        // `RundownTreeWidget::executePlayoutCommand` answers only on the
+        // active tab: none open, nothing happens.
+        if focused_tab(&hosted.rundown.model).is_some() {
+            let preview = shell.preview_mode || shell.preview_modifier_held;
+            hosted.execute_playout(services, playout, ActionSource::KeyPress, None, preview);
+        }
+        return true;
+    }
     if !COMMANDS.contains(&command) {
         return false;
     }
@@ -220,6 +257,71 @@ mod tests {
         run(command, shell, hosted, None)
     }
 
+    #[test]
+    fn each_tab_plays_on_a_player_of_its_own() {
+        let (mut shell, mut hosted) = setup();
+        let one = hosted.rundown.model.active_tab().unwrap();
+        let first = hosted.rundown.model.rundown().tree().top_level()[0];
+        hosted
+            .rundown
+            .model
+            .edit(|r| r.select(Some(first), &[first]));
+        assert!(menu(&mut shell, &mut hosted, Command::Play));
+        assert!(hosted.onair_of(one).is_some());
+
+        // A second rundown in front: Play there leaves the first tab's
+        // playing row alone and runs on a second player.
+        hosted
+            .rundown
+            .model
+            .handle_event(&Event::from(caspar_core::events::NewRundownEvent));
+        let two = hosted.rundown.model.active_tab().unwrap();
+        assert_ne!(one, two);
+        assert!(menu(&mut shell, &mut hosted, Command::Play));
+        assert!(hosted.onair_of(two).is_some());
+        let playing = |hosted: &HostedPanels, tab| {
+            let rundown = hosted.rundown.model.rundown_of(tab).unwrap();
+            rundown
+                .current_playing()
+                .values()
+                .copied()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(playing(&hosted, one), [first]);
+        assert!(playing(&hosted, two).is_empty());
+
+        // A closed tab's player goes with it.
+        hosted.rundown.model.finish_close(two);
+        hosted.play(None);
+        assert!(hosted.onair_of(two).is_none());
+        assert!(hosted.onair_of(one).is_some());
+    }
+
+    #[test]
+    fn the_playout_menu_executes_on_the_current_row() {
+        let (mut shell, mut hosted) = setup();
+        let first = hosted.rundown.model.rundown().tree().top_level()[0];
+        hosted
+            .rundown
+            .model
+            .edit(|r| r.select(Some(first), &[first]));
+        hosted.rundown.model.take_effects();
+        assert!(menu(&mut shell, &mut hosted, Command::Play));
+        // RundownTreeWidget::executeCommand ran on the row: it is the
+        // channel's playing row now.
+        let playing = hosted.rundown.model.rundown().current_playing().clone();
+        assert_eq!(
+            playing.values().copied().collect::<Vec<_>>(),
+            [first],
+            "{playing:?}"
+        );
+        // Every Playout entry is taken here, none waits.
+        for (command, _) in PLAYOUT {
+            assert!(menu(&mut shell, &mut hosted, command));
+            assert!(!shell.queued.contains(&command));
+        }
+    }
+
     fn used(hosted: &HostedPanels) -> Vec<bool> {
         let tree = hosted.rundown.model.rundown().tree();
         tree.all()
@@ -360,9 +462,9 @@ mod tests {
     #[test]
     fn other_commands_stay_queued() {
         let (mut shell, mut hosted) = setup();
-        shell.run(Command::Play);
-        assert!(!run(Command::Play, &mut shell, &mut hosted, None));
-        assert_eq!(shell.queued, [Command::Play]);
+        shell.run(Command::ViewHelp);
+        assert!(!run(Command::ViewHelp, &mut shell, &mut hosted, None));
+        assert_eq!(shell.queued, [Command::ViewHelp]);
     }
 
     #[test]

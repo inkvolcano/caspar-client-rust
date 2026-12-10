@@ -22,6 +22,8 @@ on:
   pull_request:
     paths:
       - packaging/windows/**
+      - packaging/notices/**
+      - about.toml
       - .github/workflows/release-windows.yml
       - crates/caspar-client/**
       - crates/caspar-updater/**
@@ -113,6 +115,16 @@ jobs:
           path: original
           sparse-checkout: tools/php
 
+      # THIRD-PARTY-NOTICES.txt for every package this job makes (packaging/notices).
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - name: Third-party notices
+        shell: bash
+        run: |
+          packaging/notices/generate.sh "${{ steps.version.outputs.version }}" "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
+          echo "THIRD_PARTY_NOTICES=$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt" >> "$GITHUB_ENV"
+
       - name: Package
         shell: pwsh
         env:
@@ -124,6 +136,7 @@ jobs:
           packaging/windows/package.ps1
           -Version "${{ steps.version.outputs.version }}"
           -Exe target/release/caspar-client.exe
+          -Notices "$env:THIRD_PARTY_NOTICES"
           -Pdb target/release/caspar_client.pdb
           -NdiDll "${{ steps.ndi.outputs.dll }}"
           -Php original/tools/php

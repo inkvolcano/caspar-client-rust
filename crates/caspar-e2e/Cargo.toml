@@ -16,3 +16,5 @@ caspar-playout = { path = "../caspar-playout" }
 caspar-rundown = { path = "../caspar-rundown" }
 tempfile = "3"
 tokio = { version = "1.54.1", features = ["sync", "time", "rt", "rt-multi-thread", "macros", "net", "io-util"] }
+caspar-gpi = { path = "../caspar-gpi" }
+caspar-ui = { path = "../caspar-ui" }

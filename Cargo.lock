@@ -516,9 +516,11 @@ dependencies = [
  "caspar-commands",
  "caspar-core",
  "caspar-db",
+ "caspar-gpi",
  "caspar-onair",
  "caspar-playout",
  "caspar-rundown",
+ "caspar-ui",
  "tempfile",
  "tokio",
 ]
@@ -870,6 +872,7 @@ name = "caspar-ui"
 version = "2.3.1"
 dependencies = [
  "arboard",
+ "base64 0.22.1",
  "caspar-amcp",
  "caspar-commands",
  "caspar-common",
@@ -902,12 +905,17 @@ dependencies = [
  "eframe",
  "egui_dock",
  "egui_extras",
+ "futures-util",
+ "hex",
  "image",
  "log",
  "qtcompat",
  "raw-window-handle",
  "read-fonts",
+ "reqwest",
  "rfd",
+ "serde_json",
+ "sha1",
  "tempfile",
  "tokio",
 ]

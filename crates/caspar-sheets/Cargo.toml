@@ -3,6 +3,7 @@ name = "caspar-sheets"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 description = "Google Sheets data for templates: the resolver, the client-hosted sheet cache, the template relay, the live run sheet, and the Sheets panel"
 
 [dependencies]

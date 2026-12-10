@@ -94,8 +94,8 @@ pub struct CasparApp {
     /// Panels that panicked, shown as errors while playout carries on
     /// ([`crate::panel_guard`]).
     guard: crate::panel_guard::PanelGuard,
-    /// Save as Preset from the hosted rundown's selection, until the tabs
-    /// workspace fires it ([`crate::host::main_menu::SelectionFollower`]).
+    /// Save as Preset from the selection of the rundown in front
+    /// ([`crate::host::main_menu::SelectionFollower`]).
     selection_menu: crate::host::main_menu::SelectionFollower,
     /// File > Export As-Run Log... while its boxes are up.
     as_run_export: crate::host::as_run_export::AsRunExport,
@@ -577,6 +577,47 @@ impl CasparApp {
         }
     }
 
+    /// What has to keep running while the window is hidden, as the
+    /// original's GUI thread kept running when minimized: the GPI box's
+    /// pulses go to the rundown (`RundownWidget::gpiPortTriggered`), and the
+    /// rundown's items play (`crate::hosted::HostedPanels::play`). Runs
+    /// before each frame and, while hidden, whenever a repaint is asked for;
+    /// asks for one when the next item timer is due.
+    fn playout(&mut self, ctx: &egui::Context) {
+        self.hosted.preview_redirect = self.shell.preview_mode || self.shell.preview_modifier_held;
+        if let Some(services) = self.services.as_mut() {
+            services.pump();
+            let pulses = services
+                .gpi_updates()
+                .iter()
+                .any(|u| matches!(u, caspar_core::GpiUpdate::Pulse { .. }));
+            if pulses {
+                let host = crate::rundown_host::CoreRundownHost {
+                    core: &services.core,
+                    config: &self.shell.config,
+                };
+                let preview = self.shell.preview_mode || self.shell.preview_modifier_held;
+                let updates = services.gpi_updates();
+                // Every tab's rundown hears the box, as every
+                // `RundownTreeWidget` connects to `gpiTriggered`.
+                let vm = self.hosted.rundown_vm_mut();
+                vm.with_rundowns(|rundowns| {
+                    crate::gpi::ShellGpi::deliver(
+                        updates,
+                        rundowns.iter_mut().map(|r| &mut **r),
+                        &host,
+                        preview,
+                    )
+                });
+                vm.settle();
+            }
+        }
+        self.hosted.play(self.services.as_ref());
+        if let Some(due) = self.hosted.next_due() {
+            ctx.request_repaint_after(due);
+        }
+    }
+
     /// The timers `main` sets once the window is up: the start counts as
     /// finished after five seconds, and the startup notices go to the status
     /// bar after a second and a half.
@@ -623,7 +664,6 @@ impl CasparApp {
         let Some(services) = self.services.as_mut() else {
             return;
         };
-        services.pump();
         let now = chrono::Utc::now().timestamp_millis();
         let feed = &mut services.server_status;
         feed.pump(
@@ -661,8 +701,8 @@ impl CasparApp {
     }
 
     /// The menu entries the window works out for itself rather than hears
-    /// on the bus: Save as Preset from the hosted rundown (until the tabs
-    /// workspace fires it) and Sheet Cache Bypass from the setting
+    /// on the bus: Save as Preset from the rundown in front (so that it is
+    /// right after a change of tab too) and Sheet Cache Bypass from the setting
     /// (`otherMenu` `aboutToShow`; egui draws the menu every frame it is
     /// open, so it is read every frame).
     fn follow_menus(&mut self) {
@@ -1309,6 +1349,7 @@ impl TabViewer for Viewer<'_> {
 impl eframe::App for CasparApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.screen.apply(ctx);
+        self.playout(ctx);
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
@@ -1461,6 +1502,9 @@ impl CasparApp {
             self.services.as_ref(),
             local_now.naive_local(),
         );
+        // Simple Mode, time triggers and the Shotbox play now.
+        let ops = self.hosted.ops_playout(self.services.as_ref());
+        self.shell.status.extend(ops);
         crate::host::commands::sync_checks(&mut self.shell, &self.hosted);
         crate::host::sheets::sync_checks(&mut self.shell, &self.hosted);
         self.overlays(&ctx, central.response.rect);
@@ -1476,6 +1520,10 @@ impl CasparApp {
         }
         // The meters and the clock move.
         ctx.request_repaint_after(Duration::from_millis(50));
+        // An item timer due sooner (a Delay, a Duration, an auto-loop).
+        if let Some(due) = self.hosted.next_due() {
+            ctx.request_repaint_after(due);
+        }
     }
 }
 
