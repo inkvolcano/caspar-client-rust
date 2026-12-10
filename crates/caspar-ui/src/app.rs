@@ -954,10 +954,10 @@ impl CasparApp {
         self.set_menu_enabled(Command::SheetCacheBypass, bypass);
     }
 
-    /// Edit > Undo and Redo follow the active rundown's stack, as the
+    /// Edit > Undo and Redo follow the undo group's active stack, as the
     /// actions `QUndoGroup::createUndoAction` / `createRedoAction` made do.
     fn follow_undo(&mut self) {
-        let state = crate::host::undo::menu_state(self.hosted.rundown.model.rundown().undo_stack());
+        let state = crate::host::undo::window_menu_state(&self.hosted.rundown.model);
         for (command, enabled, label) in state {
             self.set_menu_enabled(command, enabled);
             self.menu_labels.insert(command, label);
