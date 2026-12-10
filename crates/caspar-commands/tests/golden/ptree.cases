@@ -1,0 +1,105 @@
+=== simple
+<?xml version="1.0" encoding="UTF-8"?><r><k>v</k></r>
+=== declaration-only-standalone
+<?xml version="1.0" standalone="yes"?>
+<r><k>v</k></r>
+=== no-declaration
+<r><k>v</k></r>
+=== formatted
+<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <item>
+        <type>MOVIE</type>
+        <label>A clip</label>
+    </item>
+</items>
+=== whitespace-text
+<r><k>  padded  </k><e>   </e><n>
+</n></r>
+=== mixed-content
+<r>  before <k>v</k> middle <j/> after  </r>
+=== entities
+<r><k>&lt;&gt;&amp;&quot;&apos;</k><u>&unknown; &amp</u></r>
+=== numeric-references
+<r><d>&#65;&#233;&#x263A;&#x1F3AC;&#10;&#13;&#9;</d><z>a&#0;b</z><big>&#1114111;</big><empty>&#;&#x;</empty></r>
+=== numeric-reference-no-digits
+<r>
+<k>&#xZZ;</k></r>
+=== numeric-reference-too-big
+<r><k>&#1114112;</k></r>
+=== numeric-reference-in-attribute
+<r a="&#233;&#10;b"><k>v</k></r>
+=== numeric-reference-wide-digit
+<r><k>&#1ı;</k></r>
+=== error-line-after-reference
+<r><k>&#10;&#10;</k>
+<j>&#xZZ;</j></r>
+=== error-line-after-name-terminator
+<r
+><k
+>v</k
+><j>&#xZZ;</j></r>
+=== cdata-unterminated
+<r><![CDATA[never ends</r>
+=== comment-unterminated
+<r><!-- never ends</r>
+=== bang-other
+<r><!ELEMENT r ANY><k>v</k></r>
+=== doctype-internal-subset
+<!DOCTYPE r [ <!ENTITY e "x"> ]><r><k>&e;</k></r>
+=== attribute-spaces
+<r a = "1"  b='2'/>
+=== attribute-no-value
+<r a><k>v</k></r>
+=== element-name-chars
+<r><a:b.c-d_e>v</a:b.c-d_e><é>x</é></r>
+=== element-no-name
+<r>< k>v</k></r>
+=== xml-declaration-uppercase
+<?XML version="1.0"?><r/>
+=== xml-declaration-unterminated
+<?xml version="1.0"
+=== cdata
+<r><k><![CDATA[<raw> & stuff]]></k><m>a<![CDATA[b]]>c</m></r>
+=== comments
+<r><!-- note --><k>v<!-- inside --></k></r>
+=== attributes
+<r a="1" b='two'><k x="&lt;y&gt;">v</k></r>
+=== duplicates
+<r><k>first</k><k>second</k><j>other</j><k>third</k></r>
+=== empty-elements
+<r><k/><j></j><l> </l></r>
+=== doctype
+<!DOCTYPE r><r><k>v</k></r>
+=== processing-instruction
+<r><?pi data?><k>v</k></r>
+=== two-roots
+<r><k>v</k></r><s>w</s>
+=== crlf escaped
+<r>\r\n  <k>a\r\nb</k>\r\n</r>
+=== unicode
+<r><k>é ü 日本 🎬</k></r>
+=== bom escaped
+\xEF\xBB\xBF<r><k>v</k></r>
+=== error-unclosed
+<r><k>v</k>
+=== error-mismatched
+<r><k>v</j></r>
+=== error-empty
+
+=== error-text-only
+just text
+=== error-bad-entity-amp
+<r><k>a & b</k></r>
+=== error-attribute-unquoted
+<r a=1><k>v</k></r>
+=== closing-tag-not-validated
+<r><k>v</kk></r>
+=== lt-in-attribute
+<r a="x<y"><k>v</k></r>
+=== gt-in-text
+<r><k>a > b</k></r>
+=== nested-same-name
+<r><r><k>inner</k></r><k>outer</k></r>
+=== tabs-between escaped
+<r>\t<k>v</k>\t</r>

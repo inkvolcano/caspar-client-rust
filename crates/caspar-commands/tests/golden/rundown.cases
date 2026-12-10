@@ -1,0 +1,208 @@
+=== empty
+<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <allowremotetriggering>false</allowremotetriggering>
+</items>
+=== not-a-rundown
+<?xml version="1.0"?><rundown><item/></rundown>
+=== malformed
+<items><item><type>MOVIE</type>
+=== defaults-every-type
+<items>
+<item><type>BLENDMODE</type></item>
+<item><type>BRIGHTNESS</type></item>
+<item><type>CONTRAST</type></item>
+<item><type>CLIP</type></item>
+<item><type>CHROMAKEY</type></item>
+<item><type>DECKLINKINPUT</type></item>
+<item><type>NDIINPUT</type></item>
+<item><type>FILERECORDER</type></item>
+<item><type>FILL</type></item>
+<item><type>GRID</type></item>
+<item><type>GPIOUTPUT</type></item>
+<item><type>KEYER</type></item>
+<item><type>LEVELS</type></item>
+<item><type>AUDIO</type></item>
+<item><type>MOVIE</type></item>
+<item><type>STILL</type></item>
+<item><type>OPACITY</type></item>
+<item><type>SATURATION</type></item>
+<item><type>TEMPLATE</type></item>
+<item><type>VOLUME</type></item>
+<item><type>COMMIT</type></item>
+<item><type>IMAGESCROLLER</type></item>
+<item><type>SEPARATOR</type></item>
+<item><type>PRINT</type></item>
+<item><type>CLEAROUTPUT</type></item>
+<item><type>SOLIDCOLOR</type></item>
+<item><type>CUSTOMCOMMAND</type></item>
+<item><type>OSCOUTPUT</type></item>
+<item><type>PLAYOUTCOMMAND</type></item>
+<item><type>FADETOBLACK</type></item>
+<item><type>PERSPECTIVE</type></item>
+<item><type>ROTATION</type></item>
+<item><type>ANCHOR</type></item>
+<item><type>CROP</type></item>
+<item><type>HTTPGET</type></item>
+<item><type>HTTPPOST</type></item>
+<item><type>RESET</type></item>
+<item><type>HTML</type></item>
+<item><type>ROUTECHANNEL</type></item>
+<item><type>ROUTEVIDEOLAYER</type></item>
+<item><type>AUTOPLAYGATEWAY</type></item>
+<item><type>FOCUSGATEWAY</type></item>
+<item><type>COMMANDGATEWAY</type></item>
+<item><type>STOPAUTOLOOPS</type></item>
+<item><type>SHELLCOMMAND</type></item>
+<item><type>GROUP</type><items/></item>
+</items>
+=== unknown-type-skipped
+<items><item><type>HOLOGRAM</type><label>x</label></item><item><type>MOVIE</type><label>kept</label></item><other><type>MOVIE</type></other></items>
+=== base-properties
+<items>
+<allowremotetriggering>true</allowremotetriggering>
+<item><type>PLAYOUTCOMMAND</type><devicename>Server A</devicename><label>Stop all</label><name>n</name>
+<channel>3</channel><videolayer>15</videolayer><delay>500</delay><duration>2000</duration>
+<allowgpi>true</allowgpi><allowremotetriggering>true</allowremotetriggering><remotetriggerid>remote-1</remotetriggerid>
+<storyid>story &amp; 1</storyid><triggerbank>5</triggerbank><clonegroupid>clone-a</clonegroupid><disabled>true</disabled>
+<showinsimplemode>true</showinsimplemode><simplemodeslot>4</simplemodeslot><simplemodenextbutton>true</simplemodenextbutton>
+<simplemodegroupinvokes>true</simplemodegroupinvokes><simplemodewidth>2</simplemodewidth><simplemodeheight>3</simplemodeheight>
+<simplemodelabelsize>14</simplemodelabelsize><simplemodeicon>🎬</simplemodeicon><referenceimage>data:image/png;base64,AAAA</referenceimage>
+<note>wait for the applause</note><fireat>21:30:00</fireat><playoutcommand>Stop</playoutcommand><color>rgba(50, 160, 50, 128)</color></item>
+<item><type>PLAYOUTCOMMAND</type><clonegroupid>clone-a</clonegroupid><simplemodeslot>0</simplemodeslot><simplemodewidth>1</simplemodewidth><simplemodeheight>0</simplemodeheight><simplemodelabelsize>0</simplemodelabelsize><disabled>false</disabled></item>
+</items>
+=== bad-values-fall-back
+<items>
+<item><type>MOVIE</type><channel>abc</channel><videolayer>1.5</videolayer><delay> 7 </delay><duration></duration><allowgpi>yes</allowgpi>
+<allowremotetriggering>1</allowremotetriggering><triggerbank>0x3</triggerbank><simplemodeslot>abc</simplemodeslot><seek>12x</seek><length>99999999999</length>
+<loop>True</loop><freezeonload>0</freezeonload><autoloopdelay>-3</autoloopdelay></item>
+<item><type>FILL</type><positionx>0.1</positionx><positiony>abc</positiony><scalex>1e39</scalex><scaley>-0</scaley><transitionDuration>12.5</transitionDuration><usemipmap>1</usemipmap></item>
+<item><type>GRID</type><grid>3.7</grid></item>
+<item><type>GRID</type><grid>-2.9</grid></item>
+<item><type>KEYER</type><defer>1</defer></item>
+<item><type>KEYER</type><defer>true</defer></item>
+<item><type>SHELLCOMMAND</type><timeout>0</timeout></item>
+<item><type>SHELLCOMMAND</type><timeout>1000</timeout></item>
+<item><type>SHELLCOMMAND</type><timeout>abc</timeout></item>
+</items>
+=== transtition-typo-fallback
+<items>
+<item><type>BRIGHTNESS</type><transtitionDuration>25</transtitionDuration></item>
+<item><type>BRIGHTNESS</type><transitionDuration>12</transitionDuration><transtitionDuration>25</transtitionDuration></item>
+<item><type>GRID</type><transtitionDuration>25</transtitionDuration></item>
+<item><type>MOVIE</type><transtitionDuration>25</transtitionDuration></item>
+<item><type>ANCHOR</type><transtitionDuration>25</transtitionDuration></item>
+</items>
+=== every-property
+<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <allowremotetriggering>false</allowremotetriggering>
+    <hardout>22:00:00</hardout>
+    <item><type>ANCHOR</type><devicename>A</devicename><label>Anchor</label><name></name><positionx>0.25</positionx><positiony>0.75</positiony><transitionDuration>10</transitionDuration><tween>EaseInSine</tween><triggeronnext>true</triggeronnext><defer>true</defer></item>
+    <item><type>AUDIO</type><devicename>A</devicename><label>Sting</label><name>STING</name><transition>MIX</transition><transitionDuration>20</transitionDuration><tween>EaseOutBounce</tween><direction>LEFT</direction><loop>true</loop><useauto>true</useauto><triggeronnext>true</triggeronnext><color>rgba(90, 105, 125, 120)</color></item>
+    <item><type>BLENDMODE</type><blendmode>Screen</blendmode></item>
+    <item><type>BRIGHTNESS</type><brightness>1.5</brightness><transitionDuration>5</transitionDuration><tween>Linear</tween><defer>true</defer></item>
+    <item><type>CHROMAKEY</type><key>Green</key><spread>0.123456789</spread><spill>0.5</spill><threshold>0.2</threshold></item>
+    <item><type>CLEAROUTPUT</type><clearchannel>false</clearchannel><triggeronnext>true</triggeronnext></item>
+    <item><type>CLIP</type><left>0.1</left><width>0.8</width><top>0.2</top><height>0.6</height><transitionDuration>3</transitionDuration><tween>Linear</tween><defer>false</defer></item>
+    <item><type>CONTRAST</type><contrast>0.9</contrast></item>
+    <item><type>CROP</type><left>0.05</left><top>0.1</top><right>0.95</right><bottom>0.9</bottom></item>
+    <item><type>CUSTOMCOMMAND</type><stopCommand>STOP 1-10</stopCommand><playCommand>PLAY 1-10 "AMB"</playCommand><loadCommand>LOADBG 1-10 AMB</loadCommand><pauseCommand>PAUSE 1-10</pauseCommand><nextCommand>CG 1-20 NEXT 1</nextCommand><updateCommand>CG 1-20 UPDATE 1 "&lt;templateData/&gt;"</updateCommand><invokeCommand>CG 1-20 INVOKE 1 "x"</invokeCommand><previewCommand>PLAY 2-10 AMB</previewCommand><clearCommand>CLEAR 1-10</clearCommand><clearVideolayerCommand>CLEAR 1-10</clearVideolayerCommand><clearChannelCommand>CLEAR 1</clearChannelCommand><triggeronnext>true</triggeronnext></item>
+    <item><type>DECKLINKINPUT</type><device>3</device><format>1080i5000</format><transition>MIX</transition><transitionDuration>25</transitionDuration><tween>Linear</tween><direction>LEFT</direction></item>
+    <item><type>FADETOBLACK</type><transition>MIX</transition><transitionDuration>12</transitionDuration><tween>Linear</tween><direction>RIGHT</direction><useauto>true</useauto><triggeronnext>true</triggeronnext></item>
+    <item><type>FILERECORDER</type><output>rec.mov</output><codec>h264</codec><preset>-codec:v libx264</preset><withalpha>true</withalpha></item>
+    <item><type>FILL</type><positionx>0.1</positionx><positiony>-0.2</positiony><scalex>0.5</scalex><scaley>0.5</scaley><transitionDuration>8</transitionDuration><tween>Linear</tween><triggeronnext>false</triggeronnext><defer>true</defer><usemipmap>true</usemipmap></item>
+    <item><type>AUTOPLAYGATEWAY</type><label>Gate</label><gatewayid>gw-1</gatewayid><isexit>false</isexit><exitlabel>Exit A</exitlabel><selectedexitlabel>Exit B</selectedexitlabel><conditionenabled>true</conditionenabled><conditionoperator>2</conditionoperator><conditionhour>25</conditionhour><conditionminute>30</conditionminute><conditionsecond>-4</conditionsecond><conditionexitlabel>Exit C</conditionexitlabel><color>red</color></item>
+    <item><type>FOCUSGATEWAY</type><gatewayid>gw-2</gatewayid><isexit>true</isexit></item>
+    <item><type>COMMANDGATEWAY</type><gatewayid>gw-3</gatewayid></item>
+    <item><type>GPIOUTPUT</type><gpoport>4</gpoport><triggeronnext>true</triggeronnext></item>
+    <item><type>GRID</type><grid>4</grid><transitionDuration>2</transitionDuration><tween>Linear</tween><defer>true</defer></item>
+    <item><type>GROUP</type><label>Opener</label><expanded>true</expanded><channel>2</channel><notes>Top of show</notes><autoplay>true</autoplay><loop>true</loop><autoloop>true</autoloop><autoloopdelay>7</autoloopdelay><treatasdropdown>true</treatasdropdown><dropdownindex>2</dropdownindex><color>rgba(50, 100, 200, 128)</color>
+        <items>
+            <item><type>MOVIE</type><devicename>A</devicename><label>Open</label><name>OPENER</name><transition>MIX</transition><transitionDuration>10</transitionDuration><tween>Linear</tween><direction>RIGHT</direction><seek>25</seek><length>500</length><loop>true</loop><freezeonload>true</freezeonload><triggeronnext>true</triggeronnext><autoplay>true</autoplay><autoloop>true</autoloop><autoloopdelay>3</autoloopdelay><color>rgba(70, 150, 210, 112)</color><timecode>00:00:20:00</timecode></item>
+            <item><type>GROUP</type><label>Inner</label><expanded>false</expanded><treatasshotbox>true</treatasshotbox><treatasdropdown>true</treatasdropdown><items>
+                <item><type>STILL</type><label>Bug</label><name>LOGO</name><useauto>true</useauto><autoplay>true</autoplay><autoloop>true</autoloop><autoloopdelay>9</autoloopdelay></item>
+                <item><type>GROUP</type><label>Too deep</label><expanded>true</expanded><items><item><type>MOVIE</type><label>lost</label></item></items></item>
+            </items></item>
+        </items>
+    </item>
+    <item><type>GROUP</type><label>Watch</label><watchenabled>true</watchenabled><watchserver>Server A</watchserver><watchfolder> \incoming\clips/ </watchfolder><watchchannel>2</watchchannel><watchlayer>20</watchlayer><watchseen>INCOMING/A
+incoming/b
+  INCOMING/A
+
+INCOMING/C  </watchseen><items/></item>
+    <item><type>GROUP</type><label>Seen only</label><watchenabled>false</watchenabled><watchseen>X</watchseen><items/></item>
+    <item><type>HTML</type><url>http://example.com/?a=1&amp;b=2</url><transition>PUSH</transition><transitionDuration>4</transitionDuration><tween>Linear</tween><direction>LEFT</direction><freezeonload>true</freezeonload><triggeronnext>true</triggeronnext><useauto>true</useauto></item>
+    <item><type>HTTPGET</type><url>http://host/api</url><triggeronnext>true</triggeronnext><httpdata><componentdata><key>a</key><value>1</value></componentdata><componentdata><key>b &amp; c</key><value></value></componentdata><other><key>odd</key></other></httpdata></item>
+    <item><type>HTTPPOST</type><url>http://host/post</url><httpdata><componentdata><key>k</key><value>v</value></componentdata></httpdata></item>
+    <item><type>IMAGESCROLLER</type><blur>2</blur><speed>-4</speed><premultiply>true</premultiply><progressive>true</progressive></item>
+    <item><type>KEYER</type><defer>true</defer></item>
+    <item><type>LEVELS</type><minin>0.1</minin><maxin>0.9</maxin><minout>0.05</minout><maxout>0.95</maxout><gamma>1.2</gamma></item>
+    <item><type>NDIINPUT</type><ndisource>HOST (Camera 1)</ndisource><lowbandwidth>true</lowbandwidth><transition>MIX</transition></item>
+    <item><type>OPACITY</type><opacity>0.5</opacity><triggeronnext>true</triggeronnext></item>
+    <item><type>OSCOUTPUT</type><output>Mixer</output><path>/a/b</path><message>1</message><osctype>Integer</osctype><triggeronnext>true</triggeronnext><usebundle>true</usebundle></item>
+    <item><type>PERSPECTIVE</type><upperleftx>0.1</upperleftx><upperlefty>0.1</upperlefty><upperrightx>0.9</upperrightx><upperrighty>0.1</upperrighty><lowerrightx>0.9</lowerrightx><lowerrighty>0.9</lowerrighty><lowerleftx>0.1</lowerleftx><lowerlefty>0.9</lowerlefty><usemipmap>true</usemipmap></item>
+    <item><type>PRINT</type><output>Shot</output></item>
+    <item><type>ROTATION</type><rotation>45.5</rotation><triggeronnext>true</triggeronnext></item>
+    <item><type>ROUTECHANNEL</type><fromchannel>2</fromchannel><outputdelay>3</outputdelay></item>
+    <item><type>ROUTEVIDEOLAYER</type><fromchannel>2</fromchannel><fromvideolayer>20</fromvideolayer><outputdelay>1</outputdelay></item>
+    <item><type>SATURATION</type><saturation>0</saturation></item>
+    <item><type>SEPARATOR</type><label>— Act two —</label></item>
+    <item><type>SHELLCOMMAND</type><commandline>"C:/Program Files/kit/router.exe" --take 3</commandline><workingdirectory>C:/shows</workingdirectory><triggeronnext>true</triggeronnext><waitforfinish>true</waitforfinish><timeout>25</timeout></item>
+    <item><type>SOLIDCOLOR</type><solidcolor>#80FF0000</solidcolor><useauto>true</useauto></item>
+    <item><type>STOPAUTOLOOPS</type></item>
+    <item><type>TEMPLATE</type><devicename>A</devicename><label>Lower third</label><name>LT/NAME</name><flashlayer>3</flashlayer><invokes><invoke>play</invoke><invoke>stop</invoke><invoke></invoke></invokes><invokehotkeyindex>1</invokehotkeyindex><invokelabels><invokelabel>In</invokelabel></invokelabels><usestoreddata>true</usestoreddata><useuppercasedata>true</useuppercasedata><triggeronnext>true</triggeronnext><autoplay>true</autoplay><sendasjson>true</sendasjson><newlinebehavior>1</newlinebehavior><autoloop>true</autoloop><autoloopdelay>2</autoloopdelay><templatedata><componentdata><id>f0</id><value>Jane &lt;Doe&gt;</value></componentdata><componentdata><id>f1</id><value>a,b</value><mode>1</mode><cyclevalues>a,b,c</cyclevalues></componentdata></templatedata></item>
+    <item><type>TEMPLATE</type><label>Old format</label><invoke>legacy</invoke><invokehotkeyindex>3</invokehotkeyindex></item>
+    <item><type>TEMPLATE</type><label>Hotkey out of range</label><invokes><invoke>a</invoke></invokes><invokehotkeyindex>5</invokehotkeyindex><invokelabels><invokelabel>x</invokelabel><invokelabel>y</invokelabel></invokelabels></item>
+    <item><type>TEMPLATE</type><label>Empty invokes</label><invokes></invokes></item>
+    <item><type>VOLUME</type><volume>0.75</volume><defer>true</defer></item>
+    <item><type>RESET</type></item>
+    <item><type>COMMIT</type></item>
+</items>
+=== transforms
+<items>
+<item><type>MOVIE</type><label>All</label><transform>
+<fill><x>0.1</x><y>0.2</y><scalex>0.5</scalex><scaley>0.6</scaley><mipmap>true</mipmap></fill>
+<clip><x>0.1</x><y>0.1</y><width>0.8</width><height>0.8</height></clip>
+<crop><left>0.1</left><top>0.2</top><right>0.9</right><bottom>0.8</bottom></crop>
+<anchor><x>0.5</x><y>0.25</y></anchor>
+<perspective><ulx>0</ulx><uly>0</uly><urx>1</urx><ury>0.1</ury><lrx>1</lrx><lry>1</lry><llx>0</llx><lly>0.9</lly><mipmap>true</mipmap></perspective>
+<opacity>0.5</opacity><rotation>90</rotation><brightness>1.1</brightness><contrast>0.9</contrast><saturation>1.2</saturation><volume>0.8</volume>
+<levels><minin>0.1</minin><maxin>0.9</maxin><gamma>1.1</gamma><minout>0</minout><maxout>1</maxout></levels>
+<blendmode>10</blendmode><keyer>true</keyer>
+<entrance><property>opacity</property><from>0</from><to>1</to><duration>25</duration><tween>EaseInQuad</tween></entrance>
+</transform></item>
+<item><type>STILL</type><label>Partial</label><transform><fill/><opacity>abc</opacity><keyer>false</keyer></transform></item>
+<item><type>TEMPLATE</type><label>Entrance only</label><transform><entrance/></transform></item>
+<item><type>HTML</type><label>Empty transform</label><transform></transform></item>
+<item><type>AUDIO</type><label>Volume</label><transform><volume>0.25</volume></transform></item>
+<item><type>IMAGESCROLLER</type><label>Rotation</label><transform><rotation>-0</rotation><blendmode>2.5</blendmode></transform></item>
+</items>
+=== precision
+<items>
+<item><type>FILL</type><positionx>0.123456789</positionx><positiony>1234567.8</positiony><scalex>0.0000123</scalex><scaley>100000</scaley></item>
+<item><type>FILL</type><positionx>1000000</positionx><positiony>1e-5</positiony><scalex>3.4e38</scalex><scaley>-1.5e-7</scaley></item>
+<item><type>CHROMAKEY</type></item>
+</items>
+=== escaping
+<items>
+<item><type>CUSTOMCOMMAND</type><label>tab	and "quotes" &amp; 'apos'</label><playCommand>a &gt; b</playCommand><stopCommand>line one
+line two</stopCommand><loadCommand>]]&gt;</loadCommand><note>  spaced  </note></item>
+<item><type>MOVIE</type><label>&#233;t&#xE9; 🎬</label><name>&#10;</name></item>
+</items>
+=== crlf-file escaped
+<?xml version="1.0" encoding="UTF-8"?>\r\n<items>\r\n    <allowremotetriggering>true</allowremotetriggering>\r\n    <item>\r\n        <type>MOVIE</type>\r\n        <label>Clip\r\nTwo</label>\r\n    </item>\r\n</items>\r\n
+=== group-without-items
+<items><item><type>MOVIE</type><label>before</label></item><item><type>GROUP</type><label>no items</label></item><item><type>MOVIE</type><label>after</label></item></items>
+=== inner-group-without-items
+<items><item><type>GROUP</type><label>outer</label><items><item><type>GROUP</type><label>inner</label></item><item><type>MOVIE</type><label>child</label></item></items></item></items>
+=== gateway-bad-required-value
+<items><item><type>MOVIE</type><label>before</label></item><item><type>AUTOPLAYGATEWAY</type><conditionhour>abc</conditionhour></item><item><type>MOVIE</type><label>after</label></item></items>
+=== allowremote-absent
+<items><item><type>MOVIE</type></item></items>
+=== allowremote-bad
+<items><allowremotetriggering>maybe</allowremotetriggering></items>
+=== hardout-variants
+<items><hardout> 21:05 </hardout></items>
+=== duplicate-keys-first-wins
+<items><item><type>MOVIE</type><type>STILL</type><label>first</label><label>second</label><channel>2</channel><channel>3</channel></item></items>

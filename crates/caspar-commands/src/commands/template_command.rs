@@ -1,0 +1,397 @@
+//! `Core/Commands/TemplateCommand.{h,cpp}`.
+
+#[allow(unused_imports)]
+use crate::prelude::*;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TemplateCommand {
+    pub(crate) base: CommandBase,
+    flashlayer: i32,
+    invokes: Vec<String>,
+    invoke_labels: Vec<String>,
+    invoke_hotkey_index: i32,
+    pending_invoke_override: String,
+    use_stored_data: bool,
+    use_uppercase_data: bool,
+    template_name: String,
+    models: Vec<KeyValueModel>,
+    trigger_on_next: bool,
+    auto_play: bool,
+    send_as_json: bool,
+    newline_behavior: i32,
+    auto_loop: bool,
+    auto_loop_delay: i32,
+    transform: TransformData,
+}
+
+impl Default for TemplateCommand {
+    fn default() -> Self {
+        TemplateCommand {
+            base: CommandBase::default(),
+            flashlayer: defaults::template::DEFAULT_FLASHLAYER,
+            invokes: vec![defaults::template::DEFAULT_INVOKE.to_string()],
+            invoke_labels: vec![String::new()],
+            invoke_hotkey_index: 0,
+            pending_invoke_override: String::new(),
+            use_stored_data: defaults::template::DEFAULT_USE_STORED_DATA,
+            use_uppercase_data: defaults::template::DEFAULT_USE_UPPERCASE_DATA,
+            template_name: defaults::template::DEFAULT_TEMPLATENAME.to_string(),
+            models: Vec::new(),
+            trigger_on_next: defaults::template::DEFAULT_TRIGGER_ON_NEXT,
+            auto_play: false,
+            send_as_json: defaults::template::DEFAULT_SEND_AS_JSON,
+            newline_behavior: defaults::template::DEFAULT_NEWLINE_BEHAVIOR,
+            auto_loop: defaults::template::DEFAULT_AUTO_LOOP,
+            auto_loop_delay: defaults::template::DEFAULT_AUTO_LOOP_DELAY,
+            transform: TransformData::default(),
+        }
+    }
+}
+
+impl TemplateCommand {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn flashlayer(&self) -> i32 {
+        self.flashlayer
+    }
+
+    pub fn invokes(&self) -> &[String] {
+        &self.invokes
+    }
+
+    pub fn invoke_labels(&self) -> &[String] {
+        &self.invoke_labels
+    }
+
+    pub fn invoke_hotkey_index(&self) -> i32 {
+        self.invoke_hotkey_index
+    }
+
+    pub fn use_stored_data(&self) -> bool {
+        self.use_stored_data
+    }
+
+    pub fn use_uppercase_data(&self) -> bool {
+        self.use_uppercase_data
+    }
+
+    pub fn template_name(&self) -> &str {
+        &self.template_name
+    }
+
+    pub fn template_data_models(&self) -> &[KeyValueModel] {
+        &self.models
+    }
+
+    pub fn trigger_on_next(&self) -> bool {
+        self.trigger_on_next
+    }
+
+    pub fn auto_play(&self) -> bool {
+        self.auto_play
+    }
+
+    pub fn send_as_json(&self) -> bool {
+        self.send_as_json
+    }
+
+    pub fn newline_behavior(&self) -> i32 {
+        self.newline_behavior
+    }
+
+    pub fn auto_loop(&self) -> bool {
+        self.auto_loop
+    }
+
+    pub fn auto_loop_delay(&self) -> i32 {
+        self.auto_loop_delay
+    }
+
+    pub fn set_flashlayer(&mut self, value: i32) {
+        self.flashlayer = value;
+        self.base.signals.emit("flashlayerChanged");
+        self.base.signals.emit("propertyChanged");
+    }
+
+    pub fn set_use_stored_data(&mut self, value: bool) {
+        self.use_stored_data = value;
+        self.base.signals.emit("useStoredDataChanged");
+        self.base.signals.emit("propertyChanged");
+    }
+
+    pub fn set_send_as_json(&mut self, value: bool) {
+        self.send_as_json = value;
+        self.base.signals.emit("sendAsJsonChanged");
+        self.base.signals.emit("propertyChanged");
+    }
+
+    pub fn set_use_uppercase_data(&mut self, value: bool) {
+        self.use_uppercase_data = value;
+        self.base.signals.emit("useUppercaseDataChanged");
+        self.base.signals.emit("propertyChanged");
+    }
+
+    pub fn set_template_name(&mut self, value: &str) {
+        self.template_name = value.to_string();
+        self.base.signals.emit("templateNameChanged");
+        self.base.signals.emit("propertyChanged");
+    }
+
+    pub fn set_template_data_models(&mut self, value: Vec<KeyValueModel>) {
+        self.models = value;
+        self.base.signals.emit("templateDataChanged");
+        self.base.signals.emit("propertyChanged");
+    }
+
+    pub fn set_trigger_on_next(&mut self, value: bool) {
+        self.trigger_on_next = value;
+        self.base.signals.emit("triggerOnNextChanged");
+        self.base.signals.emit("propertyChanged");
+    }
+
+    pub fn set_auto_play(&mut self, value: bool) {
+        self.auto_play = value;
+        self.base.signals.emit("autoPlayChanged");
+        self.base.signals.emit("propertyChanged");
+    }
+
+    pub fn set_auto_loop(&mut self, value: bool) {
+        self.auto_loop = value;
+        self.base.signals.emit("autoLoopChanged");
+        self.base.signals.emit("propertyChanged");
+    }
+
+    pub fn set_auto_loop_delay(&mut self, value: i32) {
+        self.auto_loop_delay = value;
+        self.base.signals.emit("autoLoopDelayChanged");
+        self.base.signals.emit("propertyChanged");
+    }
+
+    pub fn set_newline_behavior(&mut self, value: i32) {
+        self.newline_behavior = value;
+        self.base.signals.emit("newlineBehaviorChanged");
+        self.base.signals.emit("propertyChanged");
+    }
+
+    pub fn transform(&self) -> &TransformData {
+        &self.transform
+    }
+
+    pub fn transform_mut(&mut self) -> &mut TransformData {
+        &mut self.transform
+    }
+
+    /// `getInvoke`: the invoke the hotkey fires, or empty.
+    pub fn invoke(&self) -> &str {
+        usize::try_from(self.invoke_hotkey_index)
+            .ok()
+            .and_then(|i| self.invokes.get(i))
+            .map(String::as_str)
+            .unwrap_or("")
+    }
+
+    pub fn invoke_at(&self, index: i32) -> String {
+        usize::try_from(index)
+            .ok()
+            .and_then(|i| self.invokes.get(i))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub fn invoke_count(&self) -> i32 {
+        self.invokes.len() as i32
+    }
+
+    pub fn invoke_label_at(&self, index: i32) -> String {
+        usize::try_from(index)
+            .ok()
+            .and_then(|i| self.invoke_labels.get(i))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// `setInvoke`: replaces the first invoke and points the hotkey at it.
+    pub fn set_invoke(&mut self, invoke: &str) {
+        if self.invokes.is_empty() {
+            self.invokes.push(invoke.to_string());
+        } else {
+            self.invokes[0] = invoke.to_string();
+        }
+        self.invoke_hotkey_index = 0;
+        self.base.signals.emit("invokesChanged");
+        self.base.signals.emit("propertyChanged");
+    }
+
+    /// Never empty: no invokes is one empty invoke. Labels stay parallel.
+    pub fn set_invokes(&mut self, invokes: Vec<String>) {
+        self.invokes = invokes;
+        if self.invokes.is_empty() {
+            self.invokes.push(defaults::template::DEFAULT_INVOKE.to_string());
+        }
+        if self.invoke_hotkey_index >= self.invokes.len() as i32 {
+            self.invoke_hotkey_index = 0;
+        }
+        self.invoke_labels.resize(self.invokes.len(), String::new());
+        self.base.signals.emit("invokesChanged");
+        self.base.signals.emit("propertyChanged");
+    }
+
+    /// Ignored, though still announced, when out of range.
+    pub fn set_invoke_hotkey_index(&mut self, index: i32) {
+        if index >= 0 && index < self.invokes.len() as i32 {
+            self.invoke_hotkey_index = index;
+        }
+        self.base.signals.emit("propertyChanged");
+    }
+
+    /// Padded or cut to the number of invokes.
+    pub fn set_invoke_labels(&mut self, labels: Vec<String>) {
+        self.invoke_labels = labels;
+        self.invoke_labels.resize(self.invokes.len(), String::new());
+        self.base.signals.emit("invokeLabelsChanged");
+        self.base.signals.emit("propertyChanged");
+    }
+
+    /// An invoke to fire once instead of the hotkey's, consumed by the next take.
+    pub fn set_pending_invoke_override(&mut self, invoke: &str) {
+        self.pending_invoke_override = invoke.to_string();
+    }
+
+    pub fn take_pending_invoke_override(&mut self) -> String {
+        std::mem::take(&mut self.pending_invoke_override)
+    }
+
+    /// `getTemplateData`: what CG ADD and CG UPDATE send, already escaped for
+    /// the AMCP quotes it goes between.
+    pub fn template_data(&self) -> String {
+        if self.use_stored_data {
+            return self.models.first().map(|m| m.value().to_string()).unwrap_or_default();
+        }
+        if self.send_as_json {
+            let pairs: Vec<(String, String)> = self
+                .models
+                .iter()
+                .map(|m| {
+                    let value = if self.use_uppercase_data {
+                        qt::to_upper(m.value())
+                    } else {
+                        m.value().to_string()
+                    };
+                    (m.key().to_string(), value)
+                })
+                .collect();
+            return qt::json_object_compact(&pairs).replace('"', "\\\"");
+        }
+        let mut data = String::from("<templateData>");
+        for model in &self.models {
+            let component = defaults::template_data::DEFAULT_COMPONENT_DATA_XML.replace("#KEY", model.key());
+            let mut value = model.value().to_string();
+            match self.newline_behavior {
+                // Ignore: newlines dropped.
+                0 => value = value.replace("\r\n", "").replace('\n', "").replace('\r', ""),
+                // innerHTML: newlines become <br>.
+                2 => value = value.replace("\r\n", "<br>").replace('\n', "<br>").replace('\r', "<br>"),
+                // innerText: left for Xml::encode to write as &#10;.
+                _ => {}
+            }
+            let value = caspar_common::xml::encode(&value).replace('\\', "\\\\");
+            let value = if self.use_uppercase_data { qt::to_upper(&value) } else { value };
+            data.push_str(&component.replace("#VALUE", &value));
+        }
+        data.push_str("</templateData>");
+        data
+    }
+
+    pub(crate) fn read_own(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.set_flashlayer(pt.get_i32("flashlayer", defaults::template::DEFAULT_FLASHLAYER));
+
+        // The invokes list, or the single invoke rundowns had before it.
+        if let Some(invokes) = pt.child("invokes") {
+            self.set_invokes(invokes.children.iter().map(|(_, v)| v.data.clone()).collect());
+            self.set_invoke_hotkey_index(pt.get_i32("invokehotkeyindex", 0));
+        } else {
+            let single = pt.get_str("invoke", defaults::template::DEFAULT_INVOKE);
+            self.set_invokes(vec![single]);
+            self.set_invoke_hotkey_index(0);
+        }
+
+        // Optional per-invoke labels; older rundowns have none.
+        if let Some(labels) = pt.child("invokelabels") {
+            self.set_invoke_labels(labels.children.iter().map(|(_, v)| v.data.clone()).collect());
+        }
+
+        self.set_use_stored_data(pt.get_bool("usestoreddata", defaults::template::DEFAULT_USE_STORED_DATA));
+        self.set_use_uppercase_data(pt.get_bool("useuppercasedata", defaults::template::DEFAULT_USE_UPPERCASE_DATA));
+        self.set_trigger_on_next(pt.get_bool("triggeronnext", defaults::template::DEFAULT_TRIGGER_ON_NEXT));
+        // Straight into the field, without the setter's signals.
+        self.auto_play = pt.get_bool("autoplay", false);
+        self.set_send_as_json(pt.get_bool("sendasjson", defaults::template::DEFAULT_SEND_AS_JSON));
+        self.set_newline_behavior(pt.get_i32("newlinebehavior", defaults::template::DEFAULT_NEWLINE_BEHAVIOR));
+        self.set_auto_loop_delay(pt.get_i32("autoloopdelay", defaults::template::DEFAULT_AUTO_LOOP_DELAY));
+        self.set_auto_loop(pt.get_bool("autoloop", defaults::template::DEFAULT_AUTO_LOOP));
+
+        // Appended to the rows already there, as the original does.
+        if let Some(data) = pt.child("templatedata") {
+            for (_, value) in &data.children {
+                self.models.push(KeyValueModel::with_mode(
+                    &value.get_str("id", ""),
+                    &value.get_str("value", ""),
+                    value.get_i32("mode", 0),
+                    &value.get_str("cyclevalues", ""),
+                ));
+            }
+        }
+
+        if let Some(transform) = pt.child("transform") {
+            self.transform.read_properties(transform)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
+        writer.write_text_element("flashlayer", &qt::number_i32(self.flashlayer));
+
+        writer.write_start_element("invokes");
+        for invoke in &self.invokes {
+            writer.write_text_element("invoke", invoke);
+        }
+        writer.write_end_element();
+        writer.write_text_element("invokehotkeyindex", &qt::number_i32(self.invoke_hotkey_index));
+
+        writer.write_start_element("invokelabels");
+        for label in &self.invoke_labels {
+            writer.write_text_element("invokelabel", label);
+        }
+        writer.write_end_element();
+
+        writer.write_text_element("usestoreddata", qt::bool_text(self.use_stored_data));
+        writer.write_text_element("useuppercasedata", qt::bool_text(self.use_uppercase_data));
+        writer.write_text_element("triggeronnext", qt::bool_text(self.trigger_on_next));
+        writer.write_text_element("autoplay", qt::bool_text(self.auto_play));
+        writer.write_text_element("sendasjson", qt::bool_text(self.send_as_json));
+        writer.write_text_element("newlinebehavior", &qt::number_i32(self.newline_behavior));
+        writer.write_text_element("autoloop", qt::bool_text(self.auto_loop));
+        writer.write_text_element("autoloopdelay", &qt::number_i32(self.auto_loop_delay));
+
+        if !self.models.is_empty() {
+            writer.write_start_element("templatedata");
+            for model in &self.models {
+                writer.write_start_element("componentdata");
+                writer.write_text_element("id", model.key());
+                writer.write_text_element("value", model.value());
+                if model.mode() != 0 {
+                    writer.write_text_element("mode", &qt::number_i32(model.mode()));
+                }
+                if !model.cycle_values().is_empty() {
+                    writer.write_text_element("cyclevalues", model.cycle_values());
+                }
+                writer.write_end_element();
+            }
+            writer.write_end_element();
+        }
+
+        self.transform.write_properties(writer);
+    }
+}

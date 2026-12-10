@@ -1,0 +1,58 @@
+//! `Core/Commands/ClearOutputCommand.{h,cpp}`.
+
+#[allow(unused_imports)]
+use crate::prelude::*;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClearOutputCommand {
+    pub(crate) base: CommandBase,
+    clear_channel: bool,
+    trigger_on_next: bool,
+}
+
+impl Default for ClearOutputCommand {
+    fn default() -> Self {
+        ClearOutputCommand {
+            base: CommandBase::default(),
+            clear_channel: defaults::clear_output::DEFAULT_CLEAR_CHANNEL,
+            trigger_on_next: defaults::clear_output::DEFAULT_TRIGGER_ON_NEXT,
+        }
+    }
+}
+
+impl ClearOutputCommand {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn clear_channel(&self) -> bool {
+        self.clear_channel
+    }
+
+    pub fn trigger_on_next(&self) -> bool {
+        self.trigger_on_next
+    }
+
+    pub fn set_clear_channel(&mut self, value: bool) {
+        self.clear_channel = value;
+        self.base.signals.emit("clearChannelChanged");
+        self.base.signals.emit("propertyChanged");
+    }
+
+    pub fn set_trigger_on_next(&mut self, value: bool) {
+        self.trigger_on_next = value;
+        self.base.signals.emit("triggerOnNextChanged");
+        self.base.signals.emit("propertyChanged");
+    }
+
+    pub(crate) fn read_own(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.set_clear_channel(pt.get_bool("clearchannel", defaults::clear_output::DEFAULT_CLEAR_CHANNEL));
+        self.set_trigger_on_next(pt.get_bool("triggeronnext", defaults::clear_output::DEFAULT_TRIGGER_ON_NEXT));
+        Ok(())
+    }
+
+    pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
+        writer.write_text_element("clearchannel", qt::bool_text(self.clear_channel));
+        writer.write_text_element("triggeronnext", qt::bool_text(self.trigger_on_next));
+    }
+}
