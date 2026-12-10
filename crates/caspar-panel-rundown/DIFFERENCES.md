@@ -31,10 +31,6 @@ why.
 
 ## Layout
 
-- **Ctrl+Home and Ctrl+End select only the first or last row.** In the
-  original the shortcut's Ctrl is still held when `selectEdgeItem` sets the
-  current item, so Qt toggles that row and keeps the rest of the selection
-  (known issue 75). The port does what the go-to buttons do in both clients. <!-- difference: panel-rundown/go-to-edge-replaces-the-selection (no test: the C++ side is Qt reading the held Ctrl key; the port's select_edge_item has one selection mode) -->
 - **Tabs are dragged and dropped, not slid.** A tab dragged along its bar
   moves when it is let go on another tab (`tab_drop`), where `QTabBar` slid
   it live; dragged onto the other split pane it moves there, as in the

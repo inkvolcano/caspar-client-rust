@@ -149,11 +149,11 @@ What the first shots showed, and what the Rust panel does now:
   PR #281's (`PaneFrame`); the rundown's tab row should take them from there
   once it merges.
 - **Ctrl+Home and Ctrl+End.** The C++ client adds the first or last row to
-  the selection (toggling it, so a second Ctrl+Home unselects it): known
-  issue 75. The Rust client selects only that row
-  (`panel-rundown/go-to-edge-replaces-the-selection`); it is on the list for
-  nick to decide. It shows in **group-collapsed**, where the C++ group row
-  keeps only its green strip.
+  the selection (Qt toggles it, because Ctrl is still held when
+  `selectEdgeItem` sets the current row); in these shots the Rust client
+  selects only that row. It shows in **group-collapsed**, where the C++
+  group row keeps only its green strip. PR #416 (held keys in every
+  rundown's selection, item 425) makes the port toggle it as Qt does.
 - **FROZEN on rows that share a layer.** The C++ client marks every row on
   the frozen layer (both rows on channel 1, layer 10 in **frozen**); the Rust
   client marks only the row whose file the server names
