@@ -12,6 +12,7 @@
 //!                    [--render HISTORY.md] [--last 60]
 //!                    [--baseline nightly --baseline-out base.json]
 //! perf-gates osc-sender --port N --frames N
+//! perf-gates alloc-window [--sample N]
 //! ```
 //!
 //! `compare` exits with 1 when a gate fails, 2 on a usage or input error.
@@ -26,9 +27,24 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use caspar_perf_gates::gates::{compare, failed_workloads, report};
 use caspar_perf_gates::history;
 use caspar_perf_gates::results::Results;
-use caspar_perf_gates::work::{library, osc, rundown, window};
+use caspar_perf_gates::work::{alloc, library, osc, rundown, window};
 
-const WORKLOADS: &[&str] = &["rundown", "library", "osc", "startup", "idle", "coldstart"];
+/// Counts allocations per thread for the `alloc` workload
+/// (`caspar_perf::counting_alloc`); costs two thread-local adds per
+/// allocation in the other workloads.
+#[global_allocator]
+static ALLOCATOR: caspar_perf::counting_alloc::CountingAlloc =
+    caspar_perf::counting_alloc::CountingAlloc;
+
+const WORKLOADS: &[&str] = &[
+    "rundown",
+    "library",
+    "osc",
+    "startup",
+    "idle",
+    "coldstart",
+    "alloc",
+];
 
 /// `--name value` options; a name may repeat.
 struct Options(BTreeMap<String, Vec<String>>);
@@ -66,7 +82,7 @@ impl Options {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some((command, rest)) = args.split_first() else {
-        eprintln!("usage: perf-gates run|compare|history|osc-sender [options] (see docs/performance-gates.md)");
+        eprintln!("usage: perf-gates run|compare|history|osc-sender|alloc-window [options] (see docs/performance-gates.md)");
         return ExitCode::from(2);
     };
     let options = match Options::parse(rest) {
@@ -81,6 +97,10 @@ fn main() -> ExitCode {
         "compare" => compare_command(&options),
         "history" => history_command(&options).map(|()| true),
         "osc-sender" => osc_sender(&options).map(|()| true),
+        "alloc-window" => options
+            .number("sample", 0)
+            .and_then(alloc::child_main)
+            .map(|()| true),
         other => Err(format!("unknown command {other:?}")),
     };
     match outcome {
@@ -162,6 +182,21 @@ fn run(options: &Options) -> Result<(), String> {
             results.add("osc_50hz_dropped", [o.dropped as f64]);
             results.add("osc_50hz_cpu_ms_per_s", [o.cpu_ms_per_s]);
         }
+    }
+    if wanted("alloc") {
+        let program = std::env::current_exe().map_err(|e| e.to_string())?;
+        let alloc_rounds = options.number("alloc-rounds", 2)? as usize;
+        eprintln!("perf-gates: allocations per frame, idle/scroll/OSC x{alloc_rounds}");
+        let outcomes = alloc::run(&program, alloc_rounds)?;
+        for o in &outcomes {
+            eprintln!("perf-gates: {}", o.line());
+        }
+        results.add("frame_allocs_idle", outcomes.iter().map(|o| o.idle.allocs));
+        results.add(
+            "frame_allocs_scroll",
+            outcomes.iter().map(|o| o.scroll.allocs),
+        );
+        results.add("frame_allocs_osc", outcomes.iter().map(|o| o.osc.allocs));
     }
     let window = wanted("startup") || wanted("idle") || wanted("coldstart");
     if window && !window::display_available() {

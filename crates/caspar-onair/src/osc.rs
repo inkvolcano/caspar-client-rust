@@ -105,6 +105,11 @@ pub struct MovieOsc {
 /// without case. Every reader of a movie's OSC goes through this one rule.
 pub fn names_file(osc_name: &str, item_name: &str) -> bool {
     let stem = osc_name.rfind('.').map_or(osc_name, |dot| &osc_name[..dot]);
+    // Asked several times a frame per playing clip: ASCII names (nearly
+    // all) are compared without making lower-case copies.
+    if stem.is_ascii() && item_name.is_ascii() {
+        return stem.eq_ignore_ascii_case(item_name);
+    }
     stem.to_lowercase() == item_name.to_lowercase()
 }
 

@@ -1286,6 +1286,11 @@ struct MovieOsc {
     /// so the twice-a-second resync does not walk every row of a large
     /// rundown when none changed.
     rows: Option<(u64, Vec<ListeningRow>)>,
+    /// What the subscriptions were last made from: the rows' generation,
+    /// the Shotbox movies and each server's address. A resync that finds
+    /// the same leaves them as they are (making every address again cost
+    /// thousands of allocations twice a second with a large show).
+    made_from: Option<(u64, Vec<ShotMovie>, Addresses)>,
 }
 
 /// One message a row heard: on its layer (a movie's or an audio row's), or
@@ -1295,6 +1300,9 @@ enum Heard {
     Layer(MovieOscMessage),
     Recorder(caspar_onair::RecorderOscMessage),
 }
+
+/// Each server's name and address, as the subscriptions were made with.
+type Addresses = Vec<(String, Option<String>)>;
 
 /// A listening row's row, server, channel, layer and what it hears.
 type ListeningRow = (ItemId, String, i32, i32, Listens);
@@ -1372,6 +1380,7 @@ impl MovieOsc {
             subscriptions: BTreeMap::new(),
             queue: Arc::default(),
             rows: None,
+            made_from: None,
         }
     }
 
@@ -1424,6 +1433,30 @@ impl MovieOsc {
             // Without a generation the rows are walked again next time.
             self.rows = Some((generation.unwrap_or(u64::MAX), rows));
         }
+        // The servers the rows and Shotbox movies play on, and where each is.
+        let mut addresses: Addresses = Vec::new();
+        let devices = self
+            .rows
+            .iter()
+            .flat_map(|(_, rows)| rows.iter().map(|row| row.1.as_str()))
+            .chain(shots.iter().map(|shot| shot.device.as_str()));
+        for device in devices {
+            if !addresses.iter().any(|(name, _)| name == device) {
+                addresses.push((device.to_string(), outside.servers.address_of(device)));
+            }
+        }
+        let at = self.rows.as_ref().map_or(u64::MAX, |(at, _)| *at);
+        if at != u64::MAX
+            && self
+                .made_from
+                .as_ref()
+                .is_some_and(|(made_at, made_shots, made_addresses)| {
+                    *made_at == at && made_shots == shots && *made_addresses == addresses
+                })
+        {
+            return;
+        }
+        self.made_from = Some((at, shots.to_vec(), addresses));
         let mut wanted: BTreeMap<String, (Part, Vec<Owner>)> = BTreeMap::new();
         let mut ips: HashMap<String, Option<String>> = HashMap::new();
         // Many rows share a server, channel, layer and kind: their addresses

@@ -64,6 +64,17 @@ pub struct Options {
     pub no_system_emoji: bool,
 }
 
+/// What the window last told the rundowns about its connections: the server
+/// names the rows use (as of a rows generation), whether each was connected,
+/// and the GPI box.
+#[derive(Default)]
+struct ConnectionsSeen {
+    revision: Option<u64>,
+    names: Vec<String>,
+    flags: Vec<bool>,
+    gpi: Option<bool>,
+}
+
 /// The client's window: the shell, its panels and the running client, as an eframe app.
 pub struct CasparApp {
     /// Rows and Library entries dragged to and from other programs.
@@ -146,6 +157,8 @@ pub struct CasparApp {
     waker: crate::repaint::RepaintWaker,
     /// The packaged-build smoke test's quit hook, when its variable is set.
     smoke: Option<crate::smoke::Smoke>,
+    /// The rows' server names and which were connected, last frame.
+    connections_seen: ConnectionsSeen,
     /// The visual sweep harness's area hook, when its variable is set.
     visual_areas: Option<crate::visual_areas::VisualAreas>,
     /// Menu entries whose text changed since the menus were built
@@ -169,8 +182,6 @@ pub struct CasparApp {
     /// walking every row of every tab each frame cost a large show
     /// milliseconds a frame.
     remote_synced: Option<u64>,
-    /// The server names the rows use, as of a rows generation.
-    device_names: Option<(u64, std::collections::BTreeSet<String>)>,
     /// Save as Preset...: the name dialog.
     preset_dialog: caspar_panel_library::PresetDialog,
     dialogs: Box<dyn FileDialogs>,
@@ -396,7 +407,11 @@ impl CasparApp {
             chrome: crate::dock::Chrome::DEFAULT,
             dock_collapsed: Vec::new(),
             started: Instant::now(),
-            start_commands: options.start_commands,
+            start_commands: {
+                let mut commands = options.start_commands;
+                commands.extend(crate::smoke::start_commands_from_env());
+                commands
+            },
             hosted,
             recent_menu_open: false,
             recent_menu_seen: false,
@@ -433,9 +448,9 @@ impl CasparApp {
             tab_files: TabFiles::new(),
             rundown_bus: None,
             rundown_echo: std::collections::VecDeque::new(),
-            device_names: None,
             preset_dialog: caspar_panel_library::PresetDialog::new(),
             smoke: crate::smoke::Smoke::from_env(),
+            connections_seen: ConnectionsSeen::default(),
             visual_areas: crate::visual_areas::VisualAreas::from_env(),
             menu_labels: BTreeMap::new(),
             lit_title: None,
@@ -507,11 +522,27 @@ impl CasparApp {
             &mut dyn FileDialogs,
         ) -> R,
     ) -> R {
+        self.with_files_reading_fps(true, f)
+    }
+
+    /// [`with_files`](Self::with_files); `read_fps` false skips reading the
+    /// channel rates from the database, for the every-frame call (the
+    /// auto-save and recovery timers make no rows).
+    fn with_files_reading_fps<R>(
+        &mut self,
+        read_fps: bool,
+        f: impl FnOnce(
+            &mut RundownFiles<caspar_rundown_tabs::TabId>,
+            &mut WorkspaceTabs<'_>,
+            &dyn caspar_rundown_io::Store,
+            &mut dyn FileDialogs,
+        ) -> R,
+    ) -> R {
         let store: &dyn caspar_rundown_io::Store = match &self.services {
             Some(services) => &*services.core.database,
             None => &NoStore,
         };
-        if let Some(services) = &self.services {
+        if let Some(services) = self.services.as_ref().filter(|_| read_fps) {
             // The rows' frame rates, read when rundowns are opened, made or
             // reloaded.
             let table = channel_fps(&services.core.database);
@@ -714,8 +745,9 @@ impl CasparApp {
             }
         }
         self.restart_cancelled();
-        let next =
-            self.with_files(|files, tabs, store, _| files.frame(tabs, store, Instant::now()));
+        let next = self.with_files_reading_fps(false, |files, tabs, store, _| {
+            files.frame(tabs, store, Instant::now())
+        });
         if let Some(next) = next {
             ctx.request_repaint_after(next.saturating_duration_since(Instant::now()));
         }
@@ -724,8 +756,14 @@ impl CasparApp {
     /// The smoke test's quit file has appeared: say what is open and close
     /// the window the normal way ([`crate::smoke`]).
     fn smoke_test(&mut self, ctx: &egui::Context) {
-        if !self.smoke.as_mut().is_some_and(|s| s.due(ctx)) {
-            return;
+        match self.smoke.as_mut().and_then(|s| s.due(ctx)) {
+            None => return,
+            Some(crate::smoke::Step::Run(commands)) => {
+                // Run this frame, after the menu (see `ui`); closed next frame.
+                self.start_commands.extend(commands);
+                return;
+            }
+            Some(crate::smoke::Step::Close) => {}
         }
         let report = crate::smoke::Report {
             rundown: active_rundown_path(&mut self.hosted),
@@ -984,36 +1022,44 @@ impl CasparApp {
         );
         self.hosted.ops_playout(self.services.as_ref());
         if let Some(services) = self.services.as_mut() {
-            // The rows' server and GPI icons follow the connections.
-            // The rows' server names, walked again only when some tab's rows
-            // changed: every row of a large show each frame cost
-            // milliseconds.
-            let generation = self.hosted.rundown_vm_mut().rows_generation();
-            if self
-                .device_names
-                .as_ref()
-                .is_none_or(|(at, _)| *at != generation)
-            {
-                let names = self.hosted.rundown_vm_mut().device_names();
-                self.device_names = Some((generation, names));
+            // The rows' server and GPI icons follow the connections. The
+            // names the rows use are walked again only when some tab's rows
+            // changed (every row of a large show each frame cost
+            // milliseconds), and the set handed over only when a server or
+            // the box came or went: at rest this allocates nothing.
+            let vm = self.hosted.rundown_vm_mut();
+            let cache = &mut self.connections_seen;
+            if cache.revision != Some(vm.rows_generation()) {
+                cache.revision = Some(vm.rows_generation());
+                cache.names = vm.device_names().into_iter().collect();
+                cache.flags.clear();
+                // Told again after every rebuild, as before.
+                cache.gpi = None;
             }
-            let names = self.device_names.as_ref().map(|(_, names)| names);
-            let servers = names
-                .into_iter()
-                .flatten()
-                .filter(|name| {
-                    services
-                        .core
-                        .devices
-                        .device_by_name(name)
-                        .is_some_and(|d| d.is_connected())
-                })
-                .cloned()
-                .collect();
+            let mut changed = cache.flags.len() != cache.names.len();
+            cache.flags.resize(cache.names.len(), false);
+            for (name, flag) in cache.names.iter().zip(cache.flags.iter_mut()) {
+                let up = services
+                    .core
+                    .devices
+                    .device_by_name(name)
+                    .is_some_and(|d| d.is_connected());
+                changed |= *flag != up;
+                *flag = up;
+            }
             let gpi = services.gpi().is_some_and(|g| g.is_connected());
-            self.hosted
-                .rundown_vm_mut()
-                .set_connections(crate::rundown_vm::Connections { servers, gpi });
+            changed |= cache.gpi != Some(gpi);
+            if changed {
+                cache.gpi = Some(gpi);
+                let servers = cache
+                    .names
+                    .iter()
+                    .zip(&cache.flags)
+                    .filter(|(_, up)| **up)
+                    .map(|(name, _)| name.clone())
+                    .collect();
+                vm.set_connections(crate::rundown_vm::Connections { servers, gpi });
+            }
         }
         if let Some(tab) = self.hosted.rundown_vm_mut().take_focus() {
             caspar_panel_rundown::panel::focus_tree(ctx, caspar_panel_rundown::model::TabId(tab.0));

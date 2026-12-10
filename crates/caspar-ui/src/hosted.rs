@@ -842,8 +842,18 @@ impl HostedPanels {
             }
         }
         // A pass with nothing to report (the movie subscriptions being
-        // checked) changed nothing: the view stays as it is.
-        let quiet = for_tabs.is_empty() && self.onair_events.len() == before;
+        // checked) changed nothing: the view stays as it is. Nor does one
+        // that only moved playing clips' time displays: those go into the
+        // view row by row (`CoreRundownVm::movie_progress`), and building
+        // the whole view for them, at OSC's rate, was most of what a frame
+        // allocated.
+        let quiet = for_tabs.is_empty()
+            && self.onair_events[before..].iter().all(|(_, event)| {
+                matches!(
+                    event,
+                    caspar_onair::Event::Item(caspar_onair::Output::MovieProgress { .. })
+                )
+            });
         let crossing = for_tabs.iter().rev().find_map(|effect| match effect {
             E::CrossTabGateway { gateway_id, .. }
             | E::CrossTabGatewayRelay { gateway_id, .. }
