@@ -1165,17 +1165,27 @@ impl CasparApp {
 
     fn panic(&mut self) {
         let now = self.started.elapsed().as_millis() as u64;
-        let targets: Vec<PanicTarget> = self
-            .data
-            .servers
-            .iter()
-            .map(|s| PanicTarget {
-                name: s.name.to_string(),
-                connected: s.connected,
-                channels: s.channels,
+        // With a database the device manager holds the servers and the
+        // locks, and the CLEARs go to the servers.
+        let cleared = if let Some(services) = self.services.as_ref() {
+            crate::panic::panic_clear_all(&mut self.shell, now, &services.core)
+        } else {
+            let targets: Vec<PanicTarget> = self
+                .data
+                .servers
+                .iter()
+                .map(|s| PanicTarget {
+                    name: s.name.to_string(),
+                    connected: s.connected,
+                    channels: s.channels,
+                })
+                .collect();
+            let locked = self.shell.locked.clone();
+            self.shell.panic(now, &targets, &|server, channel| {
+                crate::shell::locked_in(&locked, server, channel)
             })
-            .collect();
-        for (server, channel) in self.shell.panic(now, &targets) {
+        };
+        for (server, channel) in cleared {
             self.data
                 .activity
                 .push(format!("CLEAR {channel} on {server}"));

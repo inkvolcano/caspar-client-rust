@@ -833,6 +833,7 @@ dependencies = [
  "caspar-db",
  "caspar-gpi",
  "caspar-onair",
+ "caspar-ops",
  "caspar-panel-ndi",
  "caspar-panel-rundown",
  "caspar-panel-settings",
