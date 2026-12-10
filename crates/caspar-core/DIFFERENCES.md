@@ -116,3 +116,13 @@ of each type starts with) and `rundown_types.golden`.
   `deps::osc_defaults` are caspar-common's (`global::rundown`, `global::osc`). The database, server, GPI and OSC traits in `deps` are
   implemented for the real crates (`caspar_db::Database`, `AmcpDevice`, `caspar_gpi::GpiDevice`,
   `osc::OscListeners`); `tests/end_to_end.rs` runs all of them together.
+
+## Method parity
+
+Checked by `tools/method-parity-audit.py` (report: `docs/method-parity.md`). Members with no
+Rust counterpart, and why:
+
+- `DeviceManager::getInstance`, `EventManager::getInstance`, `GpiManager::getInstance`,
+  `LibraryManager::getInstance`, `OscDeviceManager::getInstance`,
+  `OscWebSocketManager::getInstance`: no global instances (see *Shape*). `ClientCore` builds
+  each manager once and hands out references.

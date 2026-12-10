@@ -5,8 +5,20 @@ edition.workspace = true
 license.workspace = true
 description = "The client's window: egui + egui_dock shell, theme, layout and panels"
 
+[features]
+default = []
+# Render HTML templates and OGraf graphics in the Preview panel (system web
+# view; Linux needs libwebkit2gtk-4.1-dev and X11).
+webview = ["caspar-preview/webview", "dep:raw-window-handle"]
+# Play the Live stream's and a previewed clip's sound (Linux needs
+# libasound2-dev).
+audio-out = ["caspar-preview/audio-out"]
+
 [dependencies]
 caspar-common = { path = "../caspar-common" }
+caspar-amcp = { path = "../caspar-amcp" }
+caspar-panel-action = { path = "../caspar-panel-action" }
+caspar-sheets = { path = "../caspar-sheets" }
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
 egui_dock = "0.23"
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }
@@ -26,14 +38,18 @@ caspar-gpi = { path = "../caspar-gpi" }
 caspar-onair = { path = "../caspar-onair" }
 caspar-playout = { path = "../caspar-playout" }
 caspar-rundown = { path = "../caspar-rundown" }
+caspar-ops = { path = "../caspar-ops" }
 caspar-osc = { path = "../caspar-osc" }
 caspar-repository = { path = "../caspar-repository" }
 caspar-commands = { path = "../caspar-commands" }
 caspar-web = { path = "../caspar-web" }
 log = "0.4"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+caspar-preview = { path = "../caspar-preview" }
+raw-window-handle = { version = "0.6", optional = true }
 caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 
 [dev-dependencies]
+tempfile = "3.27.0"
 read-fonts = "0.46"
 tokio = { version = "1.54.1", features = ["rt", "sync"] }

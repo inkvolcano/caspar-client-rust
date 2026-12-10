@@ -145,3 +145,22 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - **Server start and stop are offered only for the real client's servers.**
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine.
+
+## Playout from the window (`onair_host.rs`)
+
+- **Item timers run on the window's thread**, as the original's `QTimer`s
+  ran on the GUI thread: `App::logic` runs them before each frame and, while
+  the window is minimized or hidden, whenever a repaint is due, so a Delay,
+  Duration or Auto-Loop does not stop when the window is minimized. A delay
+  of 0 runs on the next frame, as a 0 ms `QTimer` runs on the next pass of
+  the event loop.
+- **HTTP GET/POST and Shell Command items** report "waits for the part of the
+  client that does it" in the status bar; their requests are not sent yet.
+- **The Shotbox plays movies and stills only**: it keeps a copy of the row's
+  basic fields (`caspar_ops::deps::ItemData`), not the whole command, so other
+  types report that they wait. Transitions of a Shotbox copy are the defaults.
+- **Until the shell's rundown holds `caspar_commands::Command`**, its rows are
+  `BasicCommand`s, which play nothing (`PlayoutSource` returns `None`):
+  Play/Stop/... run the rundown's own rules (current playing row, autoplay
+  queue, activity) and no command is sent. Simple Mode's invoke override is
+  dropped for the same reason.

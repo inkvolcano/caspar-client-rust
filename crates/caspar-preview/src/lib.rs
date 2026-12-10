@@ -5,7 +5,6 @@
 
 pub mod audio_levels;
 pub mod audio_meter;
-pub mod deps;
 pub mod frozen_outputs;
 pub mod live;
 pub mod loudness_monitor;
@@ -16,4 +15,5 @@ pub mod ndi_source_query;
 pub mod presenter_output;
 pub mod preview;
 pub mod reference_capture;
+pub mod services;
 pub mod widgets;

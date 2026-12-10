@@ -12,21 +12,25 @@
 
 use std::collections::BTreeMap;
 
+use caspar_core::events::{
+    ChannelActivityEvent as ChannelActivity, DurationChangedEvent as DurationChanged,
+    StatusbarEvent as Statusbar,
+};
 use caspar_core::{DeviceManagerEvent, Event, Subscription};
 use caspar_panel_library::mock::MockViewModel;
 use caspar_panel_library::{DbViewModel, LibraryPanel};
 use caspar_panel_rundown::RundownPanel;
 use caspar_panel_status::activity::{ActivityHost, ActivityPanel, ActivitySettings};
 use caspar_panel_status::clock::{ClockHost, ClockPanel, ClockSettings};
-use caspar_panel_status::deps::events::{ChannelActivity, DurationChanged, Statusbar};
-use caspar_panel_status::deps::process_control::{ProcessControl, Running};
 use caspar_panel_status::duration::Duration;
 use caspar_panel_status::http_log::{HttpLog, HttpLogHost, HttpLogPanel};
 use caspar_panel_status::performance::{PerformanceHost, PerformancePanel, SheetsKeyUsage};
+use caspar_panel_status::server_status::ProcessControl;
 use caspar_panel_status::server_status::{
     CacheStatus, RelayStatus, ServerInfo, ServerStatusHost, ServerStatusPanel, ServerStatusSettings,
 };
 use caspar_panel_status::status_bar::StatusBar;
+use caspar_updater::process_control::Running;
 use eframe::egui::Color32;
 
 use crate::color;
@@ -110,6 +114,8 @@ pub struct HostedPanels {
     /// The NDI panel (`caspar-panel-ndi`); NDI starts the first time it is
     /// drawn.
     pub ndi: caspar_panel_ndi::NdiPanelView,
+    /// Preview, Live and Audio Levels (`caspar-preview`).
+    pub media: crate::host::preview::MediaPanels,
     /// View > Compact View as last handed to the rundown.
     pub shell_compact: bool,
     /// The rundown's items on air: timers, servers, GPO, movie OSC.
@@ -119,6 +125,14 @@ pub struct HostedPanels {
     pub preview_redirect: bool,
     /// What playout reported and the panels have not taken yet.
     onair_events: Vec<caspar_onair::Event>,
+    /// Shotbox, Trigger Banks, Simple Mode and the show-operation dialogs
+    /// (`caspar-ops`).
+    pub ops: crate::host::ops::OpsHost,
+    /// The Sheets panel, the data resolver and the sheet cache
+    /// (`caspar-sheets`).
+    pub sheets: crate::host::sheets::HostedSheets,
+    /// The Action panel under the rundown, hidden as in the original.
+    pub action: crate::host::action::HostedAction,
 }
 
 fn collapsed(config: &Config, id: &str) -> bool {
@@ -190,10 +204,16 @@ impl HostedPanels {
             performance: PerformancePanel::new(collapsed(config, "Performance")),
             server_status,
             ndi: crate::ndi::panel(config, safe_start),
+            media: crate::host::preview::MediaPanels::new(config, services, safe_start),
             shell_compact: false,
             onair: crate::onair_host::OnAirHost::new(),
             onair_events: Vec::new(),
             preview_redirect: false,
+            ops: crate::host::ops::OpsHost::new(config, services, safe_start),
+            sheets: crate::host::sheets::HostedSheets::new(services),
+            action: crate::host::action::HostedAction::new(crate::theme::Theme::from_config(
+                config.get("Theme"),
+            )),
         }
     }
 
@@ -259,6 +279,60 @@ impl HostedPanels {
         self.onair_events.extend(events);
     }
 
+    /// What Simple Mode, time triggers and the Shotbox fired since the last
+    /// call ([`crate::host::ops::OpsHost::take_playout`]), executed.
+    /// Returns status bar lines for what cannot be played yet.
+    pub fn ops_playout(&mut self, services: Option<&Services>) -> Vec<StatusMessage> {
+        use crate::host::ops::OpsPlayout;
+        use caspar_rundown::ActionSource;
+        let mut status = Vec::new();
+        for request in self.ops.take_playout() {
+            match request {
+                OpsPlayout::Item {
+                    item,
+                    kind,
+                    allow_preview_redirect,
+                } => {
+                    let preview = allow_preview_redirect && self.preview_redirect;
+                    self.execute_playout(
+                        services,
+                        kind,
+                        ActionSource::KeyPress,
+                        Some(item),
+                        preview,
+                    );
+                }
+                OpsPlayout::Invoke { item, function } => {
+                    // setPendingInvokeOverride is the template command's;
+                    // the rundown's stand-in command has none, so the
+                    // row's own invoke runs.
+                    log::debug!("Simple Mode invoke {function}: the row's own invoke runs");
+                    self.execute_playout(
+                        services,
+                        caspar_rundown::PlayoutType::Invoke,
+                        ActionSource::KeyPress,
+                        Some(item),
+                        false,
+                    );
+                }
+                OpsPlayout::Shot { data, kind } => {
+                    let mut outside = crate::onair_host::Outside::of(services);
+                    outside.preview_redirect = self.preview_redirect;
+                    if !self.onair.execute_shot(&data, kind, &outside) {
+                        status.push(StatusMessage::timed(
+                            format!(
+                                "Shotbox {}: playing this item type waits for the part of the client that does it",
+                                data.item_type
+                            ),
+                            3000,
+                        ));
+                    }
+                }
+            }
+        }
+        status
+    }
+
     /// Moves what the panels produced since the last frame to where it goes:
     /// the rundown's effects to the activity, log and status panels, and the
     /// Library's events back to the Library.
@@ -271,6 +345,7 @@ impl HostedPanels {
         let time = clock_text(now);
         let mut status = Vec::new();
         self.library.pump(services);
+        self.media.pump(&self.rundown.model);
         let messages = self.rundown.model.take_messages();
         self.play(services);
         let events = std::mem::take(&mut self.onair_events);
@@ -286,7 +361,7 @@ impl HostedPanels {
                 Event::Send { .. } => {}
                 Event::Item(Output::AutoLoopCountdown(countdown)) => {
                     self.activity.model.auto_loop_countdown(
-                        &caspar_panel_status::deps::events::AutoLoopCountdown {
+                        &caspar_core::events::AutoLoopCountdownEvent {
                             channel: countdown.channel,
                             videolayer: countdown.videolayer,
                             label: countdown.label,
@@ -311,7 +386,7 @@ impl HostedPanels {
                     });
                     if let Some((channel, videolayer, label, item_type)) = row {
                         self.activity.model.playback_progress(
-                            &caspar_panel_status::deps::events::PlaybackProgress {
+                            &caspar_core::events::PlaybackProgressEvent {
                                 channel,
                                 videolayer,
                                 label,
@@ -404,6 +479,8 @@ impl HostedPanels {
                 _ => {}
             }
         }
+        self.sheets
+            .pump(&mut self.activity, &mut self.http_log, &time, now_ms);
         status
     }
 
@@ -686,7 +763,10 @@ impl ServerStatusHost for ShellHost<'_> {
     }
     fn relay_check_now(&mut self) {}
     fn frozen_channels(&self) -> Vec<(String, i32)> {
-        Vec::new()
+        caspar_preview::frozen_outputs::FrozenOutputs::instance()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .frozen_channels()
     }
     fn latest_stable_release(&self) -> Option<String> {
         self.help?.latest_stable_release()
@@ -748,18 +828,19 @@ impl HttpLogHost for HttpLogHostOf<'_, '_> {
     }
 }
 
-/// The performance panel stores its collapsed state under its own id.
-pub struct PerformanceHostOf<'a, 'b>(pub &'a mut ShellHost<'b>);
+/// The performance panel stores its collapsed state under its own id, and
+/// shows the Sheets reads by key with their per-minute limit.
+pub struct PerformanceHostOf<'a, 'b>(pub &'a mut ShellHost<'b>, pub (Vec<SheetsKeyUsage>, i32));
 
 impl PerformanceHost for PerformanceHostOf<'_, '_> {
     fn now_ms(&self) -> i64 {
         self.0.now_ms()
     }
     fn sheets_usage(&self) -> Vec<SheetsKeyUsage> {
-        Vec::new()
+        self.1 .0.clone()
     }
     fn sheets_quota_limit(&self) -> i32 {
-        60
+        self.1 .1
     }
     fn save_collapsed(&mut self, collapsed: bool) {
         self.0.save_panel_collapsed("Performance", collapsed);
@@ -847,7 +928,7 @@ mod tests {
         ActivityHost::save_setting(&mut h, "BigBoldMode", "true");
         ClockHost::save_collapsed(&mut h, true);
         HttpLogHostOf(&mut h).save_collapsed(true);
-        PerformanceHostOf(&mut h).save_collapsed(false);
+        PerformanceHostOf(&mut h, (Vec::new(), 60)).save_collapsed(false);
         let h_writes = std::mem::take(&mut h.writes);
         assert_eq!(s.config.get("BigBoldMode"), "true");
         assert_eq!(s.config.get("PanelCollapsed_Clock"), "true");

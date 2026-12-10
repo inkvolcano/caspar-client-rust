@@ -186,6 +186,10 @@ pub struct OnAirHost {
     /// Added to the clock by [`advance`](OnAirHost::advance).
     offset_ms: u64,
     movies: MovieOsc,
+    /// The Shotbox's items: not rundown rows, so on an engine of their own,
+    /// keyed by server, channel, layer and name.
+    shots: caspar_onair::Engine<u64>,
+    shot_keys: BTreeMap<(String, i32, i32, String), u64>,
     /// When the movie subscriptions were last brought up to date.
     movies_synced: Option<Instant>,
 }
@@ -221,6 +225,8 @@ impl OnAirHost {
             started: Instant::now(),
             offset_ms: 0,
             movies: MovieOsc::new(registry),
+            shots: caspar_onair::Engine::new(),
+            shot_keys: BTreeMap::new(),
             movies_synced: None,
         }
     }
@@ -290,6 +296,7 @@ impl OnAirHost {
                     .movie_osc(rundown, host, env, now, item, message),
             );
         }
+        events.extend(self.shots.poll(env, now).into_iter().filter_map(shot_event));
         let events = self.finish(rundown, outside, events);
         let stale = self
             .movies_synced
@@ -304,9 +311,7 @@ impl OnAirHost {
     /// Whether [`frame`](Self::frame) has work now with no effects given:
     /// a timer due or a movie message waiting.
     pub fn due(&self) -> bool {
-        self.playout
-            .next_deadline()
-            .is_some_and(|due| due <= self.now_ms())
+        self.next_deadline().is_some_and(|due| due <= self.now_ms())
             || self.movies.waiting()
             || self
                 .movies_synced
@@ -315,8 +320,54 @@ impl OnAirHost {
 
     /// How long until the next timer of any item, to ask for a repaint then.
     pub fn next_due(&self) -> Option<Duration> {
-        let due = self.playout.next_deadline()?;
+        let due = self.next_deadline()?;
         Some(Duration::from_millis(due.saturating_sub(self.now_ms())))
+    }
+
+    fn next_deadline(&self) -> Option<u64> {
+        match (self.playout.next_deadline(), self.shots.next_deadline()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
+    /// A Shotbox row's copy of an item, played as its widget would
+    /// (`ShotItem`): Play, Stop or Next on the item, its commands written to
+    /// its server now and its timers run by [`frame`](Self::frame). Returns
+    /// false for an item type that cannot be played from the copy the
+    /// Shotbox keeps (only movies and stills can be).
+    pub fn execute_shot(
+        &mut self,
+        shot: &caspar_ops::deps::ItemData,
+        playout: PlayoutType,
+        outside: &Outside,
+    ) -> bool {
+        let Some(item) = shot_item(shot) else {
+            return false;
+        };
+        let identity = (
+            shot.device_name.clone(),
+            shot.base_channel,
+            shot.videolayer,
+            shot.name.clone(),
+        );
+        let next = self.shot_keys.len() as u64;
+        let key = *self.shot_keys.entry(identity).or_insert(next);
+        let now = self.now_ms();
+        let outputs = self.shots.execute(
+            key,
+            &shot.device_name,
+            item,
+            playout,
+            outside.servers.as_ref(),
+            now,
+        );
+        for event in outputs.into_iter().filter_map(shot_event) {
+            if let Event::Send { device, command } = &event {
+                outside.servers.send(device, command);
+            }
+        }
+        true
     }
 
     /// The addresses the movie rows listen on now.
@@ -441,6 +492,47 @@ impl OnAirHost {
     }
 }
 
+/// What a Shotbox item reports that the window acts on: only its
+/// commands; the Shotbox panel draws its own state.
+fn shot_event(output: Output<u64>) -> Option<Event> {
+    match output {
+        Output::Send { device, command } => Some(Event::Send { device, command }),
+        _ => None,
+    }
+}
+
+/// The item a Shotbox row's copy plays.
+fn shot_item(shot: &caspar_ops::deps::ItemData) -> Option<caspar_onair::PlayItem> {
+    use caspar_playout::media::movie::{Movie, MovieCommand};
+    use caspar_playout::media::still::{Still, StillCommand};
+    match shot.item_type.as_str() {
+        "MOVIE" => {
+            let mut movie = Movie::new(MovieCommand {
+                channel: shot.channel,
+                videolayer: shot.videolayer,
+                disabled: shot.disabled,
+                auto_play: shot.auto_play,
+                video_name: shot.name.clone(),
+                ..MovieCommand::default()
+            });
+            movie.label = shot.label.clone();
+            Some(movie.into())
+        }
+        "STILL" => {
+            let mut still = Still::new(StillCommand {
+                channel: shot.channel,
+                videolayer: shot.videolayer,
+                disabled: shot.disabled,
+                image_name: shot.name.clone(),
+                ..StillCommand::default()
+            });
+            still.label = shot.label.clone();
+            Some(still.into())
+        }
+        _ => None,
+    }
+}
+
 enum Control {
     /// Done here; these events follow in its place.
     Done(Vec<Event>),
@@ -456,9 +548,12 @@ enum Control {
 struct MovieOsc {
     registry: Arc<OscSubscriptionRegistry>,
     /// Address -> the subscription and the rows listening on it.
-    subscriptions: BTreeMap<String, (OscSubscription, Arc<Mutex<Vec<ItemId>>>)>,
+    subscriptions: BTreeMap<String, (OscSubscription, Listeners)>,
     queue: Arc<Mutex<Vec<(ItemId, MovieOscMessage)>>>,
 }
+
+/// The rows listening on one address.
+type Listeners = Arc<Mutex<Vec<ItemId>>>;
 
 /// Which of the four addresses: the order of `osc::filters`.
 #[derive(Clone, Copy)]

@@ -1,0 +1,66 @@
+autosave	autosave/copy-1.xml	Évening --_ news _ weather
+autosave	autosave/copy-2.xml	C__Users_Operator_Rundowns_Late show 100_
+autosave	autosave/copy-3.xml	Untitled
+edited	edited/bad-value-stops-reading.xml	edited/bad-value-stops-reading.saved.xml
+edited	edited/carriage-return-escapes.xml	edited/carriage-return-escapes.saved.xml
+edited	edited/clone-links.xml	edited/clone-links.saved.xml
+edited	edited/duplicate-trigger-banks.xml	edited/duplicate-trigger-banks.saved.xml
+edited	edited/empty-file.xml	edited/empty-file.saved.xml
+edited	edited/groups-three-deep.xml	edited/groups-three-deep.saved.xml
+edited	edited/hand-written.xml	edited/hand-written.saved.xml
+edited	edited/old-template-single-invoke.xml	edited/old-template-single-invoke.saved.xml
+edited	edited/top-group-without-items.xml	edited/top-group-without-items.saved.xml
+edited	edited/truncated.xml	edited/truncated.saved.xml
+edited	edited/windows-notepad.xml	edited/windows-notepad.saved.xml
+preset	presets/every-type.xml	presets/every-type.dropped.xml
+preset	presets/group.xml	presets/group.dropped.xml
+preset	presets/one-template.xml	presets/one-template.dropped.xml
+preset	presets/rows-inside-a-group.xml	presets/rows-inside-a-group.dropped.xml
+rundown	rundowns/defaults.xml
+rundown	rundowns/everything.xml
+rundown	rundowns/types/ANCHOR.xml
+rundown	rundowns/types/AUDIO.xml
+rundown	rundowns/types/AUTOPLAYGATEWAY.xml
+rundown	rundowns/types/BLENDMODE.xml
+rundown	rundowns/types/BRIGHTNESS.xml
+rundown	rundowns/types/CHROMAKEY.xml
+rundown	rundowns/types/CLEAROUTPUT.xml
+rundown	rundowns/types/CLIP.xml
+rundown	rundowns/types/COMMANDGATEWAY.xml
+rundown	rundowns/types/COMMIT.xml
+rundown	rundowns/types/CONTRAST.xml
+rundown	rundowns/types/CROP.xml
+rundown	rundowns/types/CUSTOMCOMMAND.xml
+rundown	rundowns/types/DECKLINKINPUT.xml
+rundown	rundowns/types/FADETOBLACK.xml
+rundown	rundowns/types/FILERECORDER.xml
+rundown	rundowns/types/FILL.xml
+rundown	rundowns/types/FOCUSGATEWAY.xml
+rundown	rundowns/types/GPIOUTPUT.xml
+rundown	rundowns/types/GRID.xml
+rundown	rundowns/types/GROUP.xml
+rundown	rundowns/types/HTML.xml
+rundown	rundowns/types/HTTPGET.xml
+rundown	rundowns/types/HTTPPOST.xml
+rundown	rundowns/types/IMAGESCROLLER.xml
+rundown	rundowns/types/KEYER.xml
+rundown	rundowns/types/LEVELS.xml
+rundown	rundowns/types/MOVIE.xml
+rundown	rundowns/types/NDIINPUT.xml
+rundown	rundowns/types/OPACITY.xml
+rundown	rundowns/types/OSCOUTPUT.xml
+rundown	rundowns/types/PERSPECTIVE.xml
+rundown	rundowns/types/PLAYOUTCOMMAND.xml
+rundown	rundowns/types/PRINT.xml
+rundown	rundowns/types/RESET.xml
+rundown	rundowns/types/ROTATION.xml
+rundown	rundowns/types/ROUTECHANNEL.xml
+rundown	rundowns/types/ROUTEVIDEOLAYER.xml
+rundown	rundowns/types/SATURATION.xml
+rundown	rundowns/types/SEPARATOR.xml
+rundown	rundowns/types/SHELLCOMMAND.xml
+rundown	rundowns/types/SOLIDCOLOR.xml
+rundown	rundowns/types/STILL.xml
+rundown	rundowns/types/STOPAUTOLOOPS.xml
+rundown	rundowns/types/TEMPLATE.xml
+rundown	rundowns/types/VOLUME.xml

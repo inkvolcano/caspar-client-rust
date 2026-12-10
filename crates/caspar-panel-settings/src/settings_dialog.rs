@@ -161,85 +161,6 @@ pub fn slider_stored(position: i32, divisor: f64) -> String {
     qt::number(position as f64 / divisor)
 }
 
-/// A key sequence in `QKeySequence::toString()` (portable) form, for the
-/// platform this runs on.
-pub fn key_sequence_text(modifiers: egui::Modifiers, key: egui::Key) -> String {
-    key_sequence_text_for(modifiers, key, cfg!(target_os = "macos"))
-}
-
-/// Stand-in for `caspar_ui::shortcuts::keys` (PR #38, checked against Qt
-/// byte for byte): swap to that once it sits in a crate panels may use.
-///
-/// Qt writes `Meta+Ctrl+Alt+Shift+Key`. On macOS Qt's `Ctrl` is the Command
-/// key and its `Meta` is the physical Control key, so the same keypress stores
-/// the same text in both clients.
-pub fn key_sequence_text_for(modifiers: egui::Modifiers, key: egui::Key, mac: bool) -> String {
-    let (ctrl, meta) = if mac {
-        (modifiers.mac_cmd, modifiers.ctrl)
-    } else {
-        (modifiers.ctrl, modifiers.mac_cmd)
-    };
-    let mut text = String::new();
-    if meta {
-        text.push_str("Meta+");
-    }
-    if ctrl {
-        text.push_str("Ctrl+");
-    }
-    if modifiers.alt {
-        text.push_str("Alt+");
-    }
-    if modifiers.shift {
-        text.push_str("Shift+");
-    }
-    text.push_str(&qt_key_name(key));
-    text
-}
-
-fn qt_key_name(key: egui::Key) -> String {
-    use egui::Key;
-    match key {
-        Key::Escape => "Esc".into(),
-        Key::Enter => "Return".into(),
-        Key::Backspace => "Backspace".into(),
-        Key::Delete => "Del".into(),
-        Key::Insert => "Ins".into(),
-        Key::PageUp => "PgUp".into(),
-        Key::PageDown => "PgDown".into(),
-        Key::ArrowUp => "Up".into(),
-        Key::ArrowDown => "Down".into(),
-        Key::ArrowLeft => "Left".into(),
-        Key::ArrowRight => "Right".into(),
-        Key::Space => "Space".into(),
-        Key::Tab => "Tab".into(),
-        Key::Home => "Home".into(),
-        Key::End => "End".into(),
-        Key::Num0 => "0".into(),
-        Key::Num1 => "1".into(),
-        Key::Num2 => "2".into(),
-        Key::Num3 => "3".into(),
-        Key::Num4 => "4".into(),
-        Key::Num5 => "5".into(),
-        Key::Num6 => "6".into(),
-        Key::Num7 => "7".into(),
-        Key::Num8 => "8".into(),
-        Key::Num9 => "9".into(),
-        Key::Minus => "-".into(),
-        Key::Plus => "+".into(),
-        Key::Equals => "=".into(),
-        Key::Comma => ",".into(),
-        Key::Period => ".".into(),
-        Key::Slash => "/".into(),
-        Key::Backslash => "\\".into(),
-        Key::Semicolon => ";".into(),
-        Key::OpenBracket => "[".into(),
-        Key::CloseBracket => "]".into(),
-        Key::Backtick => "`".into(),
-        Key::Quote => "'".into(),
-        other => other.name().to_string(),
-    }
-}
-
 /// What a setting drives besides the database, run after it is written
 /// (the slots and `applied` callbacks of the original).
 pub fn after_write(key: &str, backend: &dyn SettingsBackend, services: &mut dyn SettingsServices) {
@@ -1612,11 +1533,14 @@ impl SettingsDialog {
                 } else if k == egui::Key::Backspace && modifiers.is_none() {
                     String::new()
                 } else {
-                    key_sequence_text(modifiers, k)
+                    env.services.key_sequence_text(modifiers, k)
                 };
-                env.backend.set_config(&key, &text);
-                env.services.hotkeys_changed();
-                self.hotkey_capture = None;
+                // A key Qt has no code for is not taken: keep listening.
+                if !text.is_empty() || k == egui::Key::Backspace {
+                    env.backend.set_config(&key, &text);
+                    env.services.hotkeys_changed();
+                    self.hotkey_capture = None;
+                }
             }
         }
         egui::Grid::new("hotkeys")
@@ -1861,7 +1785,10 @@ impl SettingsDialog {
                 ui.label(format!("GPI Input {}:", i + 1));
                 let port = self.gpi[i];
                 let mut edge = if port.rising_edge { 0 } else { 1 };
-                let mut action = port.action.index();
+                let mut action = PlayoutType::ALL
+                    .iter()
+                    .position(|p| *p == port.action)
+                    .unwrap_or(0);
                 ComboBox::from_id_salt(("gpi edge", i))
                     .selected_text(EDGES[edge])
                     .show_ui(ui, |ui| {
@@ -2530,13 +2457,14 @@ pub fn strip_tags(html: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mock::{FixedPanels, MemoryBackend, RecordingServices, SimpleLayoutRules};
+    use crate::mock::{MemoryBackend, RecordingServices};
+    use crate::rules::{CommonLayoutRules, CommonPanels};
 
     struct Fixture {
         backend: MemoryBackend,
         services: RecordingServices,
-        rules: SimpleLayoutRules,
-        panels: FixedPanels,
+        rules: CommonLayoutRules,
+        panels: CommonPanels,
     }
 
     impl Fixture {
@@ -2544,8 +2472,8 @@ mod tests {
             Fixture {
                 backend: MemoryBackend::new(),
                 services: RecordingServices::default(),
-                rules: SimpleLayoutRules,
-                panels: FixedPanels,
+                rules: CommonLayoutRules,
+                panels: CommonPanels,
             }
         }
 
@@ -2598,55 +2526,6 @@ mod tests {
         assert_eq!(slider_text(120, 1.0), "120");
         assert_eq!(slider_stored(65, 100.0), "0.65");
         assert_eq!(slider_stored(1200, 10.0), "120");
-    }
-
-    #[test]
-    fn key_sequences_read_like_qt() {
-        use egui::{Key, Modifiers};
-        assert_eq!(key_sequence_text_for(Modifiers::NONE, Key::F1, false), "F1");
-        assert_eq!(
-            key_sequence_text_for(Modifiers::CTRL | Modifiers::SHIFT, Key::N, false),
-            "Ctrl+Shift+N"
-        );
-        assert_eq!(
-            key_sequence_text_for(Modifiers::CTRL, Key::Num1, false),
-            "Ctrl+1"
-        );
-        assert_eq!(
-            key_sequence_text_for(Modifiers::ALT, Key::Delete, false),
-            "Alt+Del"
-        );
-        // QKeySequence(Ctrl|Alt|Shift|Meta|Key_A).toString() == "Meta+Ctrl+Alt+Shift+A"
-        let all = Modifiers {
-            alt: true,
-            ctrl: true,
-            shift: true,
-            mac_cmd: true,
-            command: true,
-        };
-        assert_eq!(
-            key_sequence_text_for(all, Key::A, false),
-            "Meta+Ctrl+Alt+Shift+A"
-        );
-        assert_eq!(
-            key_sequence_text_for(all, Key::A, true),
-            "Meta+Ctrl+Alt+Shift+A"
-        );
-        // On a Mac, Command+S is Qt's Ctrl+S and Control+S is Qt's Meta+S.
-        let cmd = Modifiers {
-            mac_cmd: true,
-            command: true,
-            ..Modifiers::NONE
-        };
-        assert_eq!(key_sequence_text_for(cmd, Key::S, true), "Ctrl+S");
-        assert_eq!(
-            key_sequence_text_for(Modifiers::CTRL, Key::S, true),
-            "Meta+S"
-        );
-        assert_eq!(
-            key_sequence_text_for(Modifiers::CTRL, Key::F1, false),
-            "Ctrl+F1"
-        );
     }
 
     #[test]
@@ -2726,6 +2605,19 @@ mod tests {
         assert_eq!(f.backend.config("SimpleModeShowPreview"), "false");
         assert_eq!(f.backend.config("StreamParameters"), "-codec x");
         assert_eq!(f.backend.config("SheetsWarmStaleSeconds"), "30");
+        // SimpleModeShowPreview is one of LayoutPreset's simple-scope keys, so
+        // changing it rebuilds the window, as in the original.
+        assert!(f.services.calls.iter().any(|c| c == "rebuild layout"));
+
+        // An OK that changes no layout key rebuilds nothing.
+        f.services.calls.clear();
+        let mut env = f.env();
+        let mut dialog = SettingsDialog::open(&mut env, "");
+        dialog
+            .ok_fields
+            .check
+            .insert("SimpleModeShowPreview", false);
+        dialog.accept(&mut env);
         assert!(!f.services.calls.iter().any(|c| c == "rebuild layout"));
     }
 

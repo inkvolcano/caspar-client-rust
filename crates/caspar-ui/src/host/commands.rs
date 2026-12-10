@@ -9,7 +9,7 @@
 //!
 //! | Command | Original | Here |
 //! |---|---|---|
-//! | Refresh Library (Ctrl+R) | `RefreshLibraryEvent()` | `RefreshLibraryEvent::new(0)` on the bus; the mock Library reloads |
+//! | Refresh Library (Ctrl+R) | `RefreshLibraryEvent()`, which `LibraryManager` and `MediaInfoClient::forget` hear | `RefreshLibraryEvent::new(0)` on the bus (the ops host empties the media info cache when it sees it); without a database the mock Library reloads and the cache is emptied here |
 //! | Mark > As Used / As Unused | `RundownTreeWidget::setUsed` on the focused tab | `RundownCommand::MarkAsUsed`/`MarkAsUnused` |
 //! | Mark > All as Used / Unused | `setAllUsed` | `MarkAllAsUsed`/`MarkAllAsUnused` |
 //! | Go to Top / Bottom | `rundownGoTo(bottom)`; the active tab's `goToEdge` | `RundownAction::GoToEdge` on the focused tab |
@@ -98,9 +98,14 @@ pub fn run(
     let rundown = &mut hosted.rundown.model;
     match command {
         Command::RefreshLibrary => match (services, &mut hosted.library) {
+            // The media info cache hears the event on the bus.
             (Some(services), _) => services.core.events.fire(RefreshLibraryEvent::new(0)),
-            (None, Library::Mock(panel)) => panel.load_library(),
-            (None, Library::Db { .. }) => {}
+            (None, library) => {
+                if let Library::Mock(panel) = library {
+                    panel.load_library();
+                }
+                hosted.ops.forget_media_info();
+            }
         },
         Command::MarkAsUsed => rundown.apply(RundownAction::Rundown(RundownCommand::MarkAsUsed)),
         Command::MarkAsUnused => {
@@ -293,9 +298,9 @@ mod tests {
     #[test]
     fn other_commands_stay_queued() {
         let (mut shell, mut hosted) = setup();
-        shell.run(Command::Play);
-        assert!(!run(Command::Play, &mut shell, &mut hosted, None));
-        assert_eq!(shell.queued, [Command::Play]);
+        shell.run(Command::ViewHelp);
+        assert!(!run(Command::ViewHelp, &mut shell, &mut hosted, None));
+        assert_eq!(shell.queued, [Command::ViewHelp]);
     }
 
     #[test]
