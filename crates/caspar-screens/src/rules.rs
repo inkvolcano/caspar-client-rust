@@ -101,6 +101,11 @@ pub struct Opening {
     pub centred: bool,
 }
 
+/// `qRound`: halves go up (-2.5 is -2), unlike `f64::round`.
+fn q_round(d: f64) -> i32 {
+    (d + 0.5).floor() as i32
+}
+
 /// The screen Qt opens a new window on (`effectiveScreen` in
 /// qplatformwindow.cpp): the primary one, unless there are several and the
 /// mouse pointer is on another, which is then the one.
@@ -131,20 +136,17 @@ pub fn opening(size: Size, screens: &Screens, cursor: Option<Point>) -> Option<O
         Units::Logical => 1.0,
     };
     let origin = screen.geometry.top_left();
-    // QHighDpi: device-independent and native pixels share the screen's
-    // top-left corner; points round to the nearest (QPointF::toPoint).
-    let to_dip = |native: i32, origin: i32| {
-        (f64::from(native - origin) / factor + f64::from(origin)).round() as i32
-    };
-    let to_native = |dip: i32, origin: i32| {
-        (f64::from(dip - origin) * factor + f64::from(origin)).round() as i32
-    };
+    // QHighDpi::scale: device-independent and native pixels share the
+    // screen's top-left corner; the scaled offset from it is rounded with
+    // qRound (`QPoint * qreal`), then the corner added back.
+    let to_dip = |native: i32, origin: i32| q_round(f64::from(native - origin) / factor) + origin;
+    let to_native = |dip: i32, origin: i32| q_round(f64::from(dip - origin) * factor) + origin;
     let a = screen.available;
     let available = Rect::new(
         to_dip(a.x, origin.x),
         to_dip(a.y, origin.y),
-        (f64::from(a.width) / factor).round() as i32,
-        (f64::from(a.height) / factor).round() as i32,
+        q_round(f64::from(a.width) / factor),
+        q_round(f64::from(a.height) / factor),
     );
     let centred = size.height < available.height * 8 / 9 && size.width < available.width * 8 / 9;
     let (left, top) = if centred {
@@ -354,6 +356,14 @@ mod tests {
             units: Units::Physical,
         };
         assert_eq!(opening(size, &none, None), None);
+    }
+
+    #[test]
+    fn q_round_takes_halves_up() {
+        assert_eq!(
+            (q_round(2.5), q_round(-2.5), q_round(-2.6), q_round(0.49)),
+            (3, -2, -3, 0)
+        );
     }
 
     #[test]

@@ -88,9 +88,14 @@ void loadAppearance(QApplication& application)
     const QString theme = cfgVal("Theme");
 
     QString stylesheet;
+    // The client's CMake build leaves the Light style sheets out of its
+    // resources (known issue 54): STYLESHEETS=<client>/src/Widgets/Stylesheets
+    // reads all three themes from the source instead.
+    const QString sheets = qEnvironmentVariable("STYLESHEETS");
     for (const char* part : {"Default", "Extended", "Linux"})
     {
-        QFile file(QString(":/Appearances/Stylesheets/%1/%2.css").arg(theme, part));
+        QFile file(sheets.isEmpty() ? QString(":/Appearances/Stylesheets/%1/%2.css").arg(theme, part)
+                                    : QString("%1/%2/%3.css").arg(sheets, theme, part));
         if (file.open(QFile::ReadOnly))
             stylesheet += QTextStream(&file).readAll();
     }
@@ -244,6 +249,11 @@ int main(int argc, char* argv[])
     DatabaseManager::getInstance().initialize();
     for (const DeviceModel& device : DatabaseManager::getInstance().getDevice())
         DatabaseManager::getInstance().deleteDevice(device.getId());
+    // VISUAL_THEME (Flat, Curve or Light) is Settings > Appearance > Theme,
+    // for the sweep over the three themes.
+    if (!qEnvironmentVariable("VISUAL_THEME").isEmpty())
+        DatabaseManager::getInstance().updateConfiguration(
+            ConfigurationModel(0, "Theme", qEnvironmentVariable("VISUAL_THEME")));
     for (const Line& line : lines)
     {
         if (line.verb == "config")

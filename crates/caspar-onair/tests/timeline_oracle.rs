@@ -64,6 +64,10 @@ use caspar_rundown::{
     ActionSource, CommandRundown, Host, ItemId, PlayoutType, RundownCommand, TriggerBanks,
 };
 
+/// Wider random shows and the shrinker (work item 348).
+#[path = "timeline_oracle/shows.rs"]
+mod shows;
+
 const MAIN: &str = "Studio A";
 const BACKUP: &str = "Backup";
 /// Both servers' address, as the client resolves it.
@@ -406,6 +410,8 @@ fn random_case(name: String, rng: &mut Rng) -> Case {
     } else {
         0
     };
+    // The same row may be switched on twice: a loop already counting down
+    // restarts its countdown, as in the original.
     for _ in 0..loops {
         let at = generator.rng.range(0, end / 2);
         let row = generator.rng.pick(&generator.rows).clone();
@@ -703,6 +709,15 @@ impl Run {
 /// Plays `case` on the port with the oracle's steps and OSC, and returns
 /// what each server got.
 fn replay(case: &Case, transcript: &Transcript) -> BTreeMap<String, Vec<(u64, String)>> {
+    replay_with(case, transcript, true)
+}
+
+/// [`replay`], with the engine's earlier-run guard (issue #194) on or off.
+fn replay_with(
+    case: &Case,
+    transcript: &Transcript,
+    earlier_run_guard: bool,
+) -> BTreeMap<String, Vec<(u64, String)>> {
     let mut rundown = CommandRundown::new(TriggerBanks::default());
     rundown
         .open_xml(&case.xml)
@@ -722,6 +737,9 @@ fn replay(case: &Case, transcript: &Transcript) -> BTreeMap<String, Vec<(u64, St
         sent: BTreeMap::new(),
         edit: edits::EditState::default(),
     };
+    if !earlier_run_guard {
+        run.player.without_earlier_run_guard();
+    }
 
     // The oracle runs its event loop up to a moment once, then takes every
     // step of that moment back to back - an OSC batch is one slot, so the
@@ -808,80 +826,10 @@ fn replay(case: &Case, transcript: &Transcript) -> BTreeMap<String, Vec<(u64, St
 enum Parted {
     /// A difference: the report to print.
     Differs(String),
-    /// The original took a report of an earlier run of a file as the new
-    /// run's before the first difference (issue #194), which the port
-    /// deliberately does not.
+    /// The deliberate difference of issue #194 and nothing else: the port
+    /// differs, and with its earlier-run guard off it matches the original
+    /// exactly, on every server.
     EarlierRun,
-}
-
-/// Whether, by `until_ms`, the server reported a movie layer as further
-/// into its file than the time since the file's last LOADBG, LOAD or PLAY
-/// allows (`osc::from_this_run`): a report of an earlier run of the same
-/// file, which the original acts on and the port deliberately ignores
-/// (issue #194). The command's time stands for the run's start; with a
-/// delay the run started earlier, so this errs on the side of excusing.
-fn stale_run_report(transcript: &Transcript, until_ms: u64) -> bool {
-    let sent = transcript.amcp.get(MAIN).cloned().unwrap_or_default();
-    // Per layer: the file it names, and its last time with the file named
-    // when it came. A set completes on whichever message comes last, so a
-    // name can complete one with a time of the run before.
-    let mut names: BTreeMap<String, String> = BTreeMap::new();
-    let mut times: BTreeMap<String, (f32, Option<String>)> = BTreeMap::new();
-    let stale = |at: u64, layer: &str, name: &str, time: f32| {
-        let target = format!("1-{layer}");
-        let started = sent.iter().rev().find(|(sent_at, command)| {
-            let mut words = command.split_whitespace();
-            *sent_at <= at
-                && matches!(words.next(), Some("PLAY" | "LOADBG" | "LOAD"))
-                && words.next() == Some(target.as_str())
-                && words
-                    .next()
-                    .is_some_and(|file| file.trim_matches('"').eq_ignore_ascii_case(name))
-        });
-        started.is_some_and(|(started, _)| {
-            !caspar_onair::osc::from_this_run(f64::from(time), at - started)
-        })
-    };
-    for line in &transcript.lines {
-        let Line::Osc { at, path, args } = line else {
-            continue;
-        };
-        if *at > until_ms {
-            break;
-        }
-        let Some(rest) = path.split("/stage/layer/").nth(1) else {
-            continue;
-        };
-        let Some((layer, field)) = rest.split_once('/') else {
-            continue;
-        };
-        match (field, args.first()) {
-            ("foreground/file/name", Some(Arg::S(name))) => {
-                let stem = name
-                    .rsplit_once('.')
-                    .map_or(name.as_str(), |(stem, _)| stem);
-                names.insert(layer.to_string(), stem.to_string());
-                // A time of another file makes a mixed set, which the port
-                // takes as the original does.
-                if let Some((time, Some(of))) = times.get(layer) {
-                    if of.eq_ignore_ascii_case(stem) && stale(*at, layer, stem, *time) {
-                        return true;
-                    }
-                }
-            }
-            ("foreground/file/time", Some(Arg::F(time))) => {
-                let name = names.get(layer).cloned();
-                if let Some(name) = &name {
-                    if stale(*at, layer, name, *time) {
-                        return true;
-                    }
-                }
-                times.insert(layer.to_string(), (*time, name));
-            }
-            _ => {}
-        }
-    }
-    false
 }
 
 fn compare(case: &Case, transcript: &Transcript) -> Option<Parted> {
@@ -915,17 +863,6 @@ fn compare_with(
             .zip(&actual)
             .position(|(a, b)| a != b)
             .unwrap_or(expected.len().min(actual.len()));
-        let first_ms = [expected.get(first), actual.get(first)]
-            .into_iter()
-            .flatten()
-            .map(|(at, _)| *at)
-            .min()
-            .unwrap_or(u64::MAX);
-        if report.is_empty() && stale_run_report(transcript, first_ms) {
-            // The deliberate difference of issue #194: past this point the
-            // two are expected to part.
-            return Some(Parted::EarlierRun);
-        }
         let _ = writeln!(report, "{server}: first difference at command {first}");
         let from = first.saturating_sub(3);
         let show = |list: &[(u64, String)]| {
@@ -938,6 +875,23 @@ fn compare_with(
         };
         let _ = writeln!(report, "  original:\n{}", show(&expected));
         let _ = writeln!(report, "  port:\n{}", show(&actual));
+    }
+    // The original acts on a report of an earlier run of the same file
+    // (issue #194) and the port deliberately does not. Such a case is
+    // excused only when that guard is the whole difference: with it off,
+    // the port must send exactly what the original sent.
+    if !report.is_empty() && transcript.pre.is_empty() {
+        let unguarded = replay_with(case, transcript, false);
+        let same = [MAIN, BACKUP].iter().all(|server| {
+            original.get(*server).map(Vec::as_slice).unwrap_or_default()
+                == unguarded
+                    .get(*server)
+                    .map(Vec::as_slice)
+                    .unwrap_or_default()
+        });
+        if same {
+            return Some(Parted::EarlierRun);
+        }
     }
     if report.is_empty() {
         None
@@ -1002,7 +956,7 @@ fn check_all(cases: &[Case], transcripts: &BTreeMap<String, Transcript>, seed: O
     }
     eprintln!(
         "{} cases, {commands} commands from the original, {} differ; \
-         {} part where the original takes a report of an earlier run (issue #194): {earlier_run:?}",
+         {} part only by the earlier-run guard (issue #194; exact match with it off): {earlier_run:?}",
         cases.len(),
         failures.len(),
         earlier_run.len()
@@ -1051,33 +1005,157 @@ fn oracle() -> Option<PathBuf> {
     }
 }
 
+/// How long one case may take the oracle (its clock is virtual, so a case
+/// takes well under a second unless the original never goes idle).
+const ORACLE_CASE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Runs the oracle on one case and collects what it wrote; `None` when it
+/// was still running after [`ORACLE_CASE_TIMEOUT`] (it is killed).
+fn oracle_output(command: &mut std::process::Command) -> Option<std::process::Output> {
+    use std::io::Read as _;
+    let mut child = command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("the oracle runs");
+    // Drained on threads so a full pipe never stalls the oracle.
+    let mut stdout = child.stdout.take().unwrap();
+    let mut stderr = child.stderr.take().unwrap();
+    let out = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = stdout.read_to_end(&mut bytes);
+        bytes
+    });
+    let err = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = stderr.read_to_end(&mut bytes);
+        bytes
+    });
+    let started = std::time::Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("the oracle can be waited for") {
+            break status;
+        }
+        if started.elapsed() > ORACLE_CASE_TIMEOUT {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    Some(std::process::Output {
+        status,
+        stdout: out.join().unwrap(),
+        stderr: err.join().unwrap(),
+    })
+}
+
 /// Runs each case in its own oracle process (four at a time), so nothing
 /// one case left running reaches the next, and joins the transcripts.
+/// The oracle's output with each run of consecutive same-millisecond
+/// `amcp` lines put in a fixed server order: Studio A, then Backup. Which
+/// server's socket the oracle reads first when both get a command in the
+/// same millisecond is loopback timing, different from run to run; each
+/// server's own sequence (all the test compares) is left as it was, and
+/// regenerated goldens come out byte-identical.
+fn fixed_server_order(text: &str) -> String {
+    fn amcp_ms(line: &str) -> Option<&str> {
+        line.strip_prefix("amcp ")?.split(' ').next()
+    }
+    let lines: Vec<&str> = text.lines().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < lines.len() {
+        let Some(ms) = amcp_ms(lines[i]) else {
+            out.push_str(lines[i]);
+            out.push('\n');
+            i += 1;
+            continue;
+        };
+        let mut end = i + 1;
+        while end < lines.len() && amcp_ms(lines[end]) == Some(ms) {
+            end += 1;
+        }
+        let mut run = lines[i..end].to_vec();
+        let studio = format!("amcp {ms} Studio A ");
+        run.sort_by_key(|line| !line.starts_with(&studio));
+        for line in run {
+            out.push_str(line);
+            out.push('\n');
+        }
+        i = end;
+    }
+    out
+}
+
+#[test]
+fn same_millisecond_reads_come_in_a_fixed_server_order() {
+    let text = "do 0 play 0\n\
+        amcp 0 Backup PLAY 1-10 \"A\"\n\
+        amcp 0 Studio A PLAY 1-10 \"A\"\n\
+        amcp 0 Backup LOADBG 1-10 \"B\"\n\
+        amcp 0 Studio A LOADBG 1-10 \"B\"\n\
+        amcp 40 Backup STOP 1-10\n\
+        osc 200 x\n";
+    assert_eq!(
+        fixed_server_order(text),
+        "do 0 play 0\n\
+        amcp 0 Studio A PLAY 1-10 \"A\"\n\
+        amcp 0 Studio A LOADBG 1-10 \"B\"\n\
+        amcp 0 Backup PLAY 1-10 \"A\"\n\
+        amcp 0 Backup LOADBG 1-10 \"B\"\n\
+        amcp 40 Backup STOP 1-10\n\
+        osc 200 x\n"
+    );
+}
+
 fn run_oracle(oracle: &Path, cases: &[Case]) -> String {
+    try_run_oracle(oracle, cases)
+        .into_iter()
+        .zip(cases)
+        .map(|(transcript, case)| {
+            transcript.unwrap_or_else(|error| {
+                let mut text = String::new();
+                case.write(&mut text);
+                panic!("{error}:\n{text}")
+            })
+        })
+        .collect()
+}
+
+/// [`run_oracle`] without panicking: each case's transcript, or why the
+/// oracle gave none (it hung or failed). For the shrinker, whose tries may
+/// make a show the original cannot finish.
+fn try_run_oracle(oracle: &Path, cases: &[Case]) -> Vec<Result<String, String>> {
     let folder = tempfile::tempdir().unwrap();
-    let run_one = |case: &Case| -> String {
+    let run_one = |case: &Case| -> Result<String, String> {
         let mut text = String::new();
         case.write(&mut text);
         let home = folder.path().join(&case.name);
         std::fs::create_dir_all(&home).unwrap();
         let file = home.join("timeline.cases");
         std::fs::write(&file, &text).unwrap();
-        let output = std::process::Command::new(oracle)
-            .arg(&file)
-            .env("QT_QPA_PLATFORM", "offscreen")
-            .env("HOME", &home)
-            .env("XDG_RUNTIME_DIR", &home)
-            .output()
-            .expect("the oracle runs");
-        assert!(
-            output.status.success(),
-            "the oracle failed on case {}: {}",
-            case.name,
-            String::from_utf8_lossy(&output.stderr)
-        );
-        String::from_utf8(output.stdout).unwrap()
+        let output = oracle_output(
+            std::process::Command::new(oracle)
+                .arg(&file)
+                .env("QT_QPA_PLATFORM", "offscreen")
+                .env("HOME", &home)
+                .env("XDG_RUNTIME_DIR", &home),
+        )
+        .ok_or_else(|| format!("the oracle hung on case {}", case.name))?;
+        if !output.status.success() {
+            return Err(format!(
+                "the oracle failed on case {}: {}",
+                case.name,
+                String::from_utf8_lossy(&output.stderr)
+            ));
+        }
+        Ok(fixed_server_order(
+            &String::from_utf8(output.stdout).unwrap(),
+        ))
     };
-    let mut transcripts = vec![String::new(); cases.len()];
+    let mut transcripts = vec![Ok(String::new()); cases.len()];
     for (chunk, slots) in cases.chunks(4).zip(transcripts.chunks_mut(4)) {
         std::thread::scope(|scope| {
             let handles: Vec<_> = chunk
@@ -1092,7 +1170,7 @@ fn run_oracle(oracle: &Path, cases: &[Case]) -> String {
             }
         });
     }
-    transcripts.concat()
+    transcripts
 }
 
 fn random_cases(seed: u64, count: usize) -> Vec<Case> {
@@ -1407,6 +1485,68 @@ fn opening_a_rundown_with_auto_loop_rows() {
         played.iter().any(|command| command.contains("CLIPS/M1_50")),
         "the original no longer plays Auto-Loop rows on open; the difference can go: {played:?}"
     );
+}
+
+/// Two Auto-Loop rows switched on in the same millisecond, one every second
+/// and one every two: from the second round on, both are due at once. The
+/// row that played (and so restarted its countdown) in the round before
+/// goes first, because Qt places a timer by when it was started and the
+/// other row's repeating timer is re-armed after that slot returns. (The
+/// oracle used to make coarse timers precise only after the pass, which put
+/// the restarted one last: a random restart case found it, seed 7.)
+#[test]
+fn auto_loop_rows_due_together_keep_qt_s_start_order() {
+    let movie = |label: &str, layer: u32, delay: u32| {
+        format!(
+            "<item><type>MOVIE</type><devicename>Studio A</devicename><label>{label}</label>\
+            <name>CLIPS/{label}_50</name><channel>1</channel><videolayer>{layer}</videolayer><delay>0</delay>\
+            <duration>0</duration>{COMMON}<transition>CUT</transition><transitionDuration>0</transitionDuration>\
+            <tween>Linear</tween><direction>RIGHT</direction><seek>0</seek><length>0</length><loop>false</loop>\
+            <freezeonload>false</freezeonload><triggeronnext>false</triggeronnext><autoplay>false</autoplay>\
+            <autoloop>false</autoloop><autoloopdelay>{delay}</autoloopdelay><color>Transparent</color><timecode></timecode></item>"
+        )
+    };
+    let case = Case {
+        name: "autoloop-same-ms".into(),
+        delay_type: "Frames".into(),
+        duration_unit: "Frames".into(),
+        xml: format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><items><allowremotetriggering>false</allowremotetriggering>{}{}</items>",
+            movie("One", 10, 1),
+            movie("Two", 20, 2)
+        ),
+        steps: vec![
+            (1000, "autoloop".into(), "0".into()),
+            (1000, "autoloop".into(), "1".into()),
+        ],
+        end: 5500,
+    };
+    // The steps alone: the rows play no movie long enough to need OSC.
+    let steps = Transcript {
+        lines: case
+            .steps
+            .iter()
+            .map(|(at, action, row)| Line::Do {
+                at: *at,
+                action: action.clone(),
+                row: row.clone(),
+            })
+            .collect(),
+        ..Transcript::default()
+    };
+    let sent = replay(&case, &steps);
+    let at_3000: Vec<&str> = sent["Studio A"]
+        .iter()
+        .filter(|(ms, _)| *ms == 3000)
+        .map(|(_, command)| command.as_str())
+        .collect();
+    assert_eq!(at_3000.len(), 2, "{sent:?}");
+    assert!(at_3000[0].contains("CLIPS/One_50"), "{at_3000:?}");
+    assert!(at_3000[1].contains("CLIPS/Two_50"), "{at_3000:?}");
+    // The original does the same, at every round (needs the oracle).
+    let Some(oracle) = oracle() else { return };
+    let transcripts = parse_transcripts(&run_oracle(&oracle, std::slice::from_ref(&case)));
+    check_all(std::slice::from_ref(&case), &transcripts, None);
 }
 
 /// Writes the golden cases and the oracle's transcript of them.

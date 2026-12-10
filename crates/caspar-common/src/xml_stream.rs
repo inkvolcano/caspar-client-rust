@@ -20,10 +20,18 @@
 //! - element, end-tag, attribute and processing-instruction names run to the
 //!   next of Qt's name delimiters (`fastScanName`); only element names are
 //!   then checked ("Invalid XML name.");
-//! - a processing-instruction target also ends at a colon; an element,
-//!   end-tag or attribute name holds at most one, and not as its last
-//!   character: a second colon, or one before a delimiter, ends the name and
-//!   is the unexpected character in Qt's message;
+//! - a qualified name holds at most one colon and never ends in one: a
+//!   second colon, or one right before a delimiter, is left for the next
+//!   token (`<a:/>`, `xmlns:="u"`); a processing-instruction target, an
+//!   entity name or a reference ends at its first colon; a name past 4,096
+//!   UTF-16 units is refused;
+//! - element names are checked per UTF-16 unit against XML 1.0's character
+//!   tables (`qtcompat::xml_utils`), so NEL, a no-break space, `×` or an
+//!   emoji in one is "Invalid XML name.";
+//! - the XML declaration is only taken at the very first character; any
+//!   other `<?xml ...?>` (after a blank line, a comment or the root) is "XML
+//!   declaration not at start of document.", and a processing instruction
+//!   with data needs an NCName target;
 //! - a `<!DOCTYPE` is taken anywhere, also inside or after the root element.
 //!
 //! Errors carry Qt's message and the line the reader had reached. The common
@@ -73,9 +81,12 @@ pub(crate) struct Reader {
     pos: usize,
     line: usize,
     stage: Stage,
-    /// Open elements: qualified name and the namespace prefixes they declared.
-    open: Vec<(String, Vec<String>)>,
-    prefixes: HashMap<String, usize>,
+    /// Open elements: qualified name and how many namespace declarations
+    /// were in scope before its tag.
+    open: Vec<(String, usize)>,
+    /// Namespace declarations in scope, prefix (empty for `xmlns`) and URI;
+    /// the latest one for a prefix counts.
+    namespaces: Vec<(String, String)>,
     entities: HashMap<String, String>,
     pending: Vec<Token>,
 }
@@ -83,6 +94,17 @@ pub(crate) struct Reader {
 fn is_xml_space(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\n' | '\r')
 }
+
+const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
+const XMLNS_NAMESPACE: &str = "http://www.w3.org/2000/xmlns/";
+
+/// `xmlns` or `xmlns:p`: Qt keeps these out of `attributes()`.
+fn is_namespace_declaration(name: &str) -> bool {
+    name == "xmlns" || name.starts_with("xmlns:")
+}
+
+/// The longest name Qt's `fastScanName` takes, in UTF-16 units.
+const NAME_LIMIT: usize = 4096;
 
 fn is_name_start(c: char) -> bool {
     c.is_alphabetic() || c == '_' || c == ':' || (c as u32) >= 0x80
@@ -137,13 +159,9 @@ fn starts_scanned_name(c: Option<char>) -> bool {
 
 /// `QXmlUtils::isNCName` for each part of a qualified name.
 fn is_valid_qualified_name(name: &str) -> bool {
-    let valid = |part: &str| {
-        let mut chars = part.chars();
-        chars
-            .next()
-            .is_some_and(|c| c != ':' && !is_invalid_char(c) && is_name_start(c))
-            && chars.all(|c| c != ':' && !is_invalid_char(c) && is_name_char(c))
-    };
+    // Per UTF-16 unit against XML 1.0's tables, as Qt checks: no NEL,
+    // no-break space, `×` or emoji.
+    let valid = qtcompat::xml_utils::is_nc_name;
     match name.split_once(':') {
         Some((prefix, local)) => valid(prefix) && valid(local),
         None => valid(name),
@@ -188,7 +206,8 @@ impl Reader {
             line: 1,
             stage: Stage::Prolog,
             open: Vec::new(),
-            prefixes: HashMap::new(),
+            // Qt declares the `xml` prefix up front.
+            namespaces: vec![("xml".into(), XML_NAMESPACE.into())],
             entities: HashMap::new(),
             pending: Vec::new(),
         }
@@ -267,12 +286,14 @@ impl Reader {
         }
     }
 
-    fn read_name(&mut self) -> Result<String, XmlError> {
+    /// A name; anything else is Qt's "Expected `wanted`, but got ..." (the
+    /// tokens its grammar allowed there).
+    fn read_name(&mut self, wanted: &str) -> Result<String, XmlError> {
         match self.peek() {
             Some(c) if is_name_start(c) => {}
             None => return self.premature(),
-            other => {
-                return self.error(format!("Unexpected '{}'.", describe_char(other)));
+            Some(_) => {
+                return self.unexpected(|got| format!("Expected {wanted}, but got '{got}'."));
             }
         }
         let mut name = String::new();
@@ -283,41 +304,48 @@ impl Reader {
         Ok(name)
     }
 
-    /// A plain name (a processing-instruction target) as Qt's `fastScanName`
-    /// without a prefix takes it: every character up to one that ends a name
-    /// or a colon.
-    fn scan_name(&mut self) -> String {
-        let mut name = String::new();
-        while let Some(c) = self.peek().filter(|&c| !ends_name(c) && c != ':') {
-            name.push(c);
-            self.bump();
-        }
-        name
+    /// A name as Qt's `fastScanName` takes it without a prefix (a
+    /// processing-instruction target): every character up to one that ends
+    /// a name or a colon.
+    fn scan_name(&mut self) -> Result<String, XmlError> {
+        self.scan_fast_name(false)
     }
 
-    /// A qualified name (element, end tag, attribute) as Qt's `fastScanName`
-    /// with a prefix takes it: every character up to one that ends a name,
-    /// with at most one colon. A second colon ends the name, and a colon
-    /// right before the end is left unread, so the name never has an empty
-    /// prefix or local part and the colon is what the caller trips over
-    /// ("Expected '=', but got ':'."). Checked (if at all) by the caller.
-    fn scan_qualified_name(&mut self) -> String {
+    /// A qualified name (element, end tag, attribute) as Qt's
+    /// `fastScanName(&prefix)` takes it: up to one that ends a name, with at
+    /// most one colon. A second colon ends the name, and so does a colon
+    /// right before a delimiter: it is left for the caller, so `<a:/>` is
+    /// "Expected '>' or '/', but got ':'." and `xmlns:=` "Expected '=', but
+    /// got ':'.". A name never ends in a colon, so the written file reads
+    /// again (fuzz finding).
+    fn scan_qualified_name(&mut self) -> Result<String, XmlError> {
+        self.scan_fast_name(true)
+    }
+
+    fn scan_fast_name(&mut self, prefixed: bool) -> Result<String, XmlError> {
         let mut name = String::new();
+        let mut length = 0;
         let mut colon = false;
         while let Some(c) = self.peek().filter(|&c| !ends_name(c)) {
             if c == ':' {
-                if colon {
-                    break;
-                }
-                if self.peek_at(1).is_none_or(ends_name) {
+                let before_delimiter = self.peek_at(1).is_none_or(ends_name);
+                if !prefixed || colon || before_delimiter {
                     break;
                 }
                 colon = true;
             }
             name.push(c);
             self.bump();
+            // Qt (as Debian/Ubuntu patch 6.4.2) refuses a name past 4,096
+            // UTF-16 units, with its own spelling.
+            length += c.len_utf16();
+            if length > NAME_LIMIT {
+                return self.error(
+                    "Length of XML attribute name exceeds implemnetation limits (4KiB characters).",
+                );
+            }
         }
-        name
+        Ok(name)
     }
 
     fn expect(&mut self, wanted: char) -> Result<(), XmlError> {
@@ -356,7 +384,11 @@ impl Reader {
                 _ => self.error("Invalid character reference."),
             };
         }
-        let name = self.read_name()?;
+        // Qt scans the name like a processing-instruction target.
+        if !starts_scanned_name(self.peek()) {
+            return self.unexpected(|got| format!("Expected '#' or '[a-zA-Z]', but got '{got}'."));
+        }
+        let name = self.scan_name()?;
         self.expect(';')?;
         match name.as_str() {
             "amp" => Ok("&".into()),
@@ -412,8 +444,9 @@ impl Reader {
         if !starts_scanned_name(self.peek()) {
             return self.unexpected(|got| format!("Expected '[a-zA-Z]', but got '{got}'."));
         }
-        self.scan_name();
-        if !self.peek().is_some_and(|c| is_xml_space(c) || c == '?') {
+        let target = self.scan_name()?;
+        let with_data = self.peek().is_some_and(is_xml_space);
+        if !with_data && self.peek() != Some('?') {
             return self.unexpected(|got| format!("Expected ' ' or '?', but got '{got}'."));
         }
         let start = self.line;
@@ -425,7 +458,22 @@ impl Reader {
             }
         }
         self.advance(2);
-        Ok(())
+        // Qt checks the target once the instruction is read: `xml` in any
+        // case is a declaration out of place (the real one is only taken
+        // at the very first character), and with data after it the target
+        // must be an NCName.
+        let xml = target.eq_ignore_ascii_case("xml");
+        if with_data && xml {
+            self.error("XML declaration not at start of document.")
+        } else if with_data && !qtcompat::xml_utils::is_nc_name(&target) {
+            self.error(format!(
+                "{target} is an invalid processing instruction name."
+            ))
+        } else if xml {
+            self.error("Invalid processing instruction name.")
+        } else {
+            Ok(())
+        }
     }
 
     fn read_quoted(&mut self) -> Result<String, XmlError> {
@@ -473,7 +521,21 @@ impl Reader {
                                 self.bump();
                                 self.skip_space();
                             }
-                            let name = self.read_name()?;
+                            if !starts_scanned_name(self.peek()) {
+                                let wanted = if parameter {
+                                    "'[a-zA-Z]'"
+                                } else {
+                                    "'%' or '[a-zA-Z]'"
+                                };
+                                return self.unexpected(|got| {
+                                    format!("Expected {wanted}, but got '{got}'.")
+                                });
+                            }
+                            let name = self.scan_name()?;
+                            if !self.peek().is_some_and(is_xml_space) {
+                                return self
+                                    .unexpected(|got| format!("Expected ' ', but got '{got}'."));
+                            }
                             self.skip_space();
                             if matches!(self.peek(), Some('"' | '\'')) {
                                 let value = self.read_quoted()?;
@@ -517,23 +579,44 @@ impl Reader {
         }
     }
 
-    fn resolve_prefix(&self, qualified: &str) -> Result<(), XmlError> {
-        if let Some((prefix, _)) = qualified.split_once(':') {
-            if prefix != "xml" && prefix != "xmlns" && !self.prefixes.contains_key(prefix) {
-                return self.error(format!("Namespace prefix '{prefix}' not declared"));
-            }
+    /// The URI a prefix stands for here (`namespaceForPrefix`).
+    fn namespace_for(&self, prefix: &str) -> Option<&str> {
+        self.namespaces
+            .iter()
+            .rev()
+            .find(|(p, _)| p == prefix)
+            .map(|(_, uri)| uri.as_str())
+    }
+
+    /// Takes `xmlns="..."` or `xmlns:p="..."` into scope as Qt does (other
+    /// attributes are left alone). False for a declaration Qt calls illegal.
+    fn declare_namespace(&mut self, name: &str, value: &str) -> bool {
+        let (prefix, legal) = if name == "xmlns" {
+            ("", value != XMLNS_NAMESPACE && value != XML_NAMESPACE)
+        } else if let Some(prefix) = name.strip_prefix("xmlns:") {
+            let legal = (prefix == "xml") == (value == XML_NAMESPACE)
+                && value != XMLNS_NAMESPACE
+                && !value.is_empty()
+                && prefix != "xmlns";
+            (prefix, legal)
+        } else {
+            return true;
+        };
+        if legal {
+            self.namespaces.push((prefix.into(), value.into()));
         }
-        Ok(())
+        legal
     }
 
     fn read_start_tag(&mut self) -> Result<(), XmlError> {
         self.bump(); // <
                      // The caller has seen a "letter" next (starts_scanned_name).
-        let qualified_name = self.scan_qualified_name();
+        let qualified_name = self.scan_qualified_name()?;
         if !is_valid_qualified_name(&qualified_name) {
             return self.error("Invalid XML name.");
         }
 
+        let in_scope = self.namespaces.len();
         let mut raw: Vec<(String, String)> = Vec::new();
         let empty;
         loop {
@@ -554,11 +637,16 @@ impl Reader {
                 }
                 c if starts_scanned_name(c) && had_space => {
                     // Qt does not check an attribute's name.
-                    let name = self.scan_qualified_name();
+                    let name = self.scan_qualified_name()?;
                     self.skip_space();
                     self.expect('=')?;
                     self.skip_space();
                     let value = self.read_attribute_value()?;
+                    // Qt takes a namespace declaration as soon as its value
+                    // is read, and refuses an illegal one right there.
+                    if !self.declare_namespace(&name, &value) {
+                        return self.error("Illegal namespace declaration.");
+                    }
                     raw.push((name, value));
                 }
                 _ => {
@@ -567,31 +655,42 @@ impl Reader {
             }
         }
 
-        // Qt checks for a repeated attribute once the whole tag is read.
-        for (i, (name, _)) in raw.iter().enumerate() {
-            if raw[..i].iter().any(|(n, _)| n == name) {
-                return self.error(format!("Attribute '{name}' redefined."));
-            }
-        }
-
-        // Namespace declarations scope over this element and its content.
-        let mut declared = Vec::new();
-        let mut attributes = Vec::new();
+        // Qt's `resolveTag`, once the whole tag is read: the element's
+        // prefix, then each attribute's prefix and whether an earlier one has
+        // the same local name and namespace (so `p:x` and `q:x` clash when
+        // both prefixes name one URI). A later error replaces an earlier one;
+        // a repeated attribute ends the check.
         let all_attributes = raw.clone();
-        for (name, value) in raw {
-            if name == "xmlns" {
-                continue;
+        let attributes: Vec<(String, String)> = raw
+            .into_iter()
+            .filter(|(name, _)| !is_namespace_declaration(name))
+            .collect();
+        let mut error = None;
+        if let Some((prefix, _)) = qualified_name.split_once(':') {
+            if self.namespace_for(prefix).is_none() {
+                error = Some(format!("Namespace prefix '{prefix}' not declared"));
             }
-            if let Some(prefix) = name.strip_prefix("xmlns:") {
-                *self.prefixes.entry(prefix.to_string()).or_insert(0) += 1;
-                declared.push(prefix.to_string());
-                continue;
-            }
-            attributes.push((name, value));
         }
-        self.resolve_prefix(&qualified_name)?;
+        let mut resolved: Vec<(&str, &str)> = Vec::new();
         for (name, _) in &attributes {
-            self.resolve_prefix(name)?;
+            let (uri, local) = match name.split_once(':') {
+                Some((prefix, local)) => match self.namespace_for(prefix) {
+                    Some(uri) => (uri, local),
+                    None => {
+                        error = Some(format!("Namespace prefix '{prefix}' not declared"));
+                        ("", local)
+                    }
+                },
+                None => ("", name.as_str()),
+            };
+            if resolved.contains(&(local, uri)) {
+                error = Some(format!("Attribute '{name}' redefined."));
+                break;
+            }
+            resolved.push((local, uri));
+        }
+        if let Some(error) = error {
+            return self.error(error);
         }
 
         let name = match qualified_name.split_once(':') {
@@ -604,7 +703,7 @@ impl Reader {
             attributes,
             all_attributes,
         });
-        self.open.push((qualified_name, declared));
+        self.open.push((qualified_name, in_scope));
         self.stage = Stage::Content;
         if empty {
             self.close_element();
@@ -654,15 +753,8 @@ impl Reader {
     }
 
     fn close_element(&mut self) {
-        if let Some((_, declared)) = self.open.pop() {
-            for prefix in declared {
-                if let Some(count) = self.prefixes.get_mut(&prefix) {
-                    *count -= 1;
-                    if *count == 0 {
-                        self.prefixes.remove(&prefix);
-                    }
-                }
-            }
+        if let Some((_, in_scope)) = self.open.pop() {
+            self.namespaces.truncate(in_scope);
         }
         self.pending.push(Token::EndElement);
         if self.open.is_empty() {
@@ -675,7 +767,7 @@ impl Reader {
         if !starts_scanned_name(self.peek()) {
             return self.unexpected(|got| format!("Expected '[a-zA-Z]', but got '{got}'."));
         }
-        let name = self.scan_qualified_name();
+        let name = self.scan_qualified_name()?;
         self.skip_space();
         self.expect('>')?;
         match self.open.last() {
@@ -715,6 +807,11 @@ impl Reader {
                     text.push(c);
                 }
             }
+        }
+        // Qt hands out text only once a '<' ends it: text running into the
+        // end of the input is never reported, only the premature end.
+        if self.peek().is_none() {
+            return self.premature();
         }
         if !text.is_empty() {
             let whitespace = text.chars().all(is_xml_space);
@@ -777,7 +874,7 @@ impl Reader {
                     break;
                 }
                 Some(c) if is_name_start(c) && had_space => {
-                    let name = self.read_name()?;
+                    let name = self.read_name("'[a-zA-Z]'")?;
                     self.skip_space();
                     self.expect('=')?;
                     self.skip_space();
@@ -874,7 +971,8 @@ impl Reader {
                     Ok(())
                 } else if self.starts_with("<!-") {
                     self.read_broken_comment_start()
-                } else if self.starts_with("<!DOCTYPE") {
+                } else if self.starts_with("<!DOCTYPE") && self.peek_at(9).is_none_or(is_xml_space)
+                {
                     // Qt takes a DOCTYPE after the root element too.
                     self.read_doctype()
                 } else if self.starts_with("<!") {
@@ -908,7 +1006,8 @@ impl Reader {
                     self.read_broken_comment_start()
                 } else if self.starts_with("<![CDATA[") {
                     self.read_cdata()
-                } else if self.starts_with("<!DOCTYPE") {
+                } else if self.starts_with("<!DOCTYPE") && self.peek_at(9).is_none_or(is_xml_space)
+                {
                     // Qt takes a DOCTYPE inside an element too.
                     self.read_doctype()
                 } else if self.starts_with("<!") {
@@ -940,5 +1039,98 @@ impl Reader {
             }
             self.step()?;
         }
+    }
+}
+
+#[cfg(test)]
+mod mutants_tests {
+    //! Added by mutation testing (item 363, oracle/common_mutants/xml_probe.cpp);
+    //! QXmlStreamReader 6.4 reads the
+    //! same document as StartElement(_a)[_b=1] StartElement(_c) EndElement
+    //! EndElement, and refuses ':' at the start of an element name.
+    use super::*;
+
+    fn tokens(text: &str) -> Result<Vec<Token>, XmlError> {
+        let mut reader = Reader::new(text);
+        let mut out = Vec::new();
+        while let Some(token) = reader.next_token()? {
+            out.push(token);
+        }
+        Ok(out)
+    }
+
+    #[test]
+    fn names_may_start_with_an_underscore() {
+        let read = tokens("<_a _b='1'><_c/></_a>").unwrap();
+        match &read[0] {
+            Token::StartElement {
+                name, attributes, ..
+            } => {
+                assert_eq!(name, "_a");
+                assert_eq!(attributes, &[("_b".to_string(), "1".to_string())]);
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(matches!(&read[1], Token::StartElement { name, .. } if name == "_c"));
+        assert_eq!(read.len(), 4);
+        assert_eq!(
+            tokens("<:a/>").unwrap_err().message,
+            "Expected '?', '!', or '[a-zA-Z]', but got ':'."
+        );
+    }
+
+    fn hex(s: &str) -> String {
+        s.bytes().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// Edge cases read by QXmlStreamReader 6.4 (oracle/common_mutants/
+    /// xml_edge_probe.cpp): tokens, error text and error line must match.
+    #[test]
+    fn edge_cases_read_like_qt() {
+        let golden = include_str!("../tests/golden/xml_edge/golden.txt");
+        let mut diffs = Vec::new();
+        for line in golden.lines() {
+            let f: Vec<&str> = line.split('\t').collect();
+            let bytes: Vec<u8> = (0..f[0].len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&f[0][i..i + 2], 16).unwrap())
+                .collect();
+            let input = String::from_utf8(bytes).unwrap();
+            let mut reader = Reader::new(&input);
+            let mut out = Vec::new();
+            let error = loop {
+                match reader.next_token() {
+                    Ok(None) => break None,
+                    Ok(Some(token)) => out.push(match token {
+                        Token::StartElement {
+                            qualified_name,
+                            attributes,
+                            ..
+                        } => {
+                            let mut t = format!("S({})", hex(&qualified_name));
+                            for (k, v) in attributes {
+                                t += &format!("[{}={}]", hex(&k), hex(&v));
+                            }
+                            t
+                        }
+                        Token::EndElement => "E".to_string(),
+                        Token::Characters { text, .. } => format!("C({})", hex(&text)),
+                        Token::Comment(text) => format!("M({})", hex(&text)),
+                    }),
+                    Err(e) => break Some(e),
+                }
+            };
+            let got = format!(
+                "{}\t{}\t{}\t{}",
+                f[0],
+                out.join(" "),
+                error.as_ref().map(|e| hex(&e.message)).unwrap_or_default(),
+                error.as_ref().map_or(0, |e| e.line)
+            );
+            if got != line {
+                diffs.push(format!("{input:?}\n  qt:   {line}\n  port: {got}"));
+            }
+        }
+        assert!(diffs.is_empty(), "{}", diffs.join("\n"));
     }
 }

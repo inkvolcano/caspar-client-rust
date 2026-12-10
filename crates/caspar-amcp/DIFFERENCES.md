@@ -7,6 +7,14 @@ caspar-repository's.
 
 ## Deliberate
 
+- **The reply parser resets after every reply, failed ones included.** The
+  original returns early for codes 400 and up and skips `resetDevice()`
+  (`CasparDevice.cpp:681-692`; C++ known issues 1 and 2). After a `400` it
+  hears nothing more from that server until restarted, so the Server Status
+  line keeps the `400 ERROR` and the Library stops refreshing; after any
+  one-line failure every later reply is logged, and every later refusal is
+  shown, with the first failure's line, until a listing comes in. Here each
+  reply is logged and shown as itself (docs/parity/server-errors.md). <!-- difference: amcp/parser-resets-after-failed-reply -->
 - **Disconnect cancels a pending reconnect.** The original's five-second
   timer kept running after `disconnectDevice()`, so a device disconnected
   within five seconds of a Connect (or while retrying) connected again by
@@ -26,13 +34,26 @@ caspar-repository's.
   server that never read them, the socket stayed in its closing state and,
   because `connectDevice` only connects an idle socket, never connected
   again. Here Disconnect closes at once and the next Connect works. <!-- difference: amcp/disconnect-drops-what-stalled-server-has -->
-- **One attempt is given up after five seconds** (`CONNECT_TIMEOUT`). The
-  original had no limit, so a server whose packets vanish (powered off,
-  unplugged, a firewall that drops) or a DNS server that stopped answering
-  held each attempt for the system's connect timeout (up to two minutes on
-  Linux) before the five-second retry could try again. Attempts still start
-  five seconds apart, counted from the start of the last one, as the
-  original's timer is. <!-- difference: amcp/one-attempt-given-up-after-five -->
+- **Each try of an address is given up after five seconds**
+  (`CONNECT_TIMEOUT`, which also bounds the name lookup). Qt gives each try
+  30 s (`QT_CONNECT_TIMEOUT`), so a server whose packets vanish (powered off,
+  unplugged, a firewall that drops) held each attempt for a minute (one
+  address, tried twice) before the five-second retry could try again. Here a
+  one-address server holds an attempt for 10 s (two tries of 5 s), a
+  two-address name for 20 s. The next attempt starts five seconds after the
+  start of the last one, as the original's timer does, or at once when the
+  last one took longer. <!-- difference: amcp/one-attempt-given-up-after-five -->
+- **Each address of a name gets the attempt limit, then the next is tried**
+  (item 297). Qt tries the addresses a name resolves to in order and gives
+  one up after `QT_CONNECT_TIMEOUT` (30 s); the port gives each five seconds.
+  Before item 297 the five seconds covered the whole attempt, so a name whose
+  first address never answers (an AAAA record for a server that only listens
+  on IPv4, an unplugged second network card) never reached the second. <!-- difference: amcp/each-address-given-up-after-five -->
+- **Server connections never go through a proxy** (item 298). Qt 6 asks the
+  system for a proxy for every `QTcpSocket`; on Linux with `http_proxy` set the
+  original tunnelled AMCP through it as `CONNECT host:5250`, which most proxies
+  refuse, so servers never connected (known issue 78). The port always
+  connects directly. <!-- difference: amcp/server-connections-never-go-through (no test: the connection has no proxy path to exercise; Qt's choice is pinned in crates/qtcompat/tests/golden/proxy.txt) -->
 - **TCP keepalive is on** (`Keepalive`: first probe after 10 s of silence,
   then every 2 s, dropped after 5 unanswered; on Linux also after 20 s of
   unacknowledged writes). The original left it off, so a server that

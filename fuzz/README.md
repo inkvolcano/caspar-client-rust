@@ -22,6 +22,9 @@ cargo +nightly fuzz run -O amcp_reply -- -max_total_time=60 -max_len=4096
 | `rrup` | repository socket bytes, cut into reads of any size -> `RrupParser` -> `notification` | for valid UTF-8, the messages do not depend on how the stream was cut (invalid UTF-8 may, as with Qt's streaming decoder) |
 | `http_response` | a web device's response, cut into reads of any size -> `http::ResponseParser`, `decompress`, `body_text` | head and body do not depend on how the stream was cut |
 | `qurl` | a URL (and a relative one after a newline) -> qtcompat's `QUrl` (parse, IDNA, IP hosts, recoding, `resolved`) and the request it makes | a valid URL's string form parses to itself; the URL cannot break the request line or the Host header |
+| `sheet_cache_request` | bytes a client sends the sheet cache server, cut into reads of 1-64 bytes -> `RequestReader` -> `handle` (cache reads/writes, `/strain`, `/bypass`, `/templates`, CORS preflight; from loopback, the LAN or a v4-mapped address) | the reader answers what `parse_request` answers on the first prefix that is not incomplete; every answer is one HTTP response whose Content-Length is its body |
+| `osc_listeners` | UDP datagrams (length-prefixed in the input, cut to the receive buffer) -> both OSC listeners, with batches taken in between | control events are `/control...` from the sender; a monitor batch stays under its path limit, in `QMap` order, without `/control` |
+| `osc_websocket_stream` | what a WebSocket client sends (optionally after a valid upgrade), in writes of any size -> `websocket::serve` on an in-memory stream | the connection ends once the client stops (no stall); events have a path and arguments |
 | `qt_json` | bytes -> `caspar_common::qt_json::parse` (Qt 6.4's JSON parser: OGraf, template data, sheets, scanner JSON), compact and indented writers | what both writers produce parses to the same value, and writes the same text again |
 | `xml_stream` | text -> the `QXmlStreamReader` port (`caspar_common::fuzzing::xml_stream_tokens`), token by token | a document read without error closes every element and has a root; an error's line lies in the text |
 | `ptree_xml` | text -> caspar-commands `ptree::read_xml` (RapidXML as Boost uses it), every typed getter | an error's line is in range (Boost counts the newlines of character references it expanded in place, so the bound allows for those) |
@@ -56,11 +59,21 @@ and `websocket.txt`, web `http_scenarios.txt` and `url_golden.txt`, repository
 `tests/golden/batch_c.jsonl.gz` for the config). Put the decoded bytes, one
 file each, in `fuzz/corpus/<target>/`.
 
+The slow-client side of the listening servers (slowloris, too many
+connections, huge bodies or messages) is not something libFuzzer can find;
+it is tested over real sockets in `crates/caspar-sheets/tests/slow_clients.rs`
+and `crates/caspar-osc/tests/slow_clients.rs` (item 371).
+
 Bugs these targets found (2026-12-10), each with a regression test:
 
 - `server_config_xml`: whitespace written as `&#9;`/`&#10;`/`&#13;` in a value
   changed on save, and a config using a namespace prefix was saved unreadable
   (both also in the C++ client: docs/known-issues-in-cpp-client.md #31, #32).
+- `server_config_xml` (again): a name with an empty prefix (`<:a`,
+  `xmlns:=`) was read, then written back without the colon, unreadable (port
+  only). The reader now scans names as Qt's `fastScanName` does (one colon,
+  never last), refuses names past 4 KiB, and resolves namespaces as Qt's
+  `resolveTag` (illegal declarations, clashes by namespace URI).
 - `http_response`: a head ended by LF LF before a CRLF CRLF was split
   differently depending on how the response arrived (port only).
 - `qurl`: an IPv6 zone id could carry a line break into the Host header (port

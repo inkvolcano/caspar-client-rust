@@ -247,9 +247,9 @@ impl PreviewContent {
         if self.zoomed {
             if response.dragged_by(egui::PointerButton::Primary) {
                 self.pan += response.drag_delta();
-                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                caspar_common::cursor::QtCursor::ClosedHand.set(ui.ctx());
             } else if response.hovered() {
-                ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                caspar_common::cursor::QtCursor::OpenHand.set(ui.ctx());
             }
         }
         if !ui.is_rect_visible(rect) {

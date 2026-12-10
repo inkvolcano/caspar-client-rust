@@ -115,6 +115,10 @@ impl Rundown<Command> {
         place: Place,
         mut options: PasteOptions,
     ) -> Result<(), String> {
+        // Every rundown that is opened, pasted, dropped or restored is built
+        // here; a slow build is logged with its item count, as
+        // `RundownTreeBaseWidget::pasteXml` logs it (build 269).
+        let build_clock = std::time::Instant::now();
         let document = read(xml);
         if document.items.is_empty() {
             if let Some(error) = document.error {
@@ -130,6 +134,13 @@ impl Rundown<Command> {
             }
             None => {
                 self.paste(&document.items, place, options);
+                let built = build_clock.elapsed().as_millis();
+                if built >= 150 {
+                    log::debug!(
+                        "Building {} rundown items took {built} ms",
+                        self.last_paste_count
+                    );
+                }
                 Ok(())
             }
         }
@@ -156,6 +167,19 @@ impl Rundown<Command> {
             allow_remote_triggering,
             hard_out,
         )
+    }
+
+    /// [`Rundown::save_xml`] in two halves: the rows are copied now, and the
+    /// returned function writes them out, on any thread (auto-save, so ten
+    /// 2,000-item rundowns are not serialised on the window's thread).
+    pub fn save_xml_later(
+        &self,
+        allow_remote_triggering: bool,
+        hard_out: &str,
+    ) -> impl FnOnce() -> Vec<u8> + Send + 'static {
+        let rows = self.tree().snapshot();
+        let hard_out = hard_out.to_string();
+        move || rundown_xml::serialise_rundown(&file_rows(rows), allow_remote_triggering, &hard_out)
     }
 
     /// `serializeTree`: the whole rundown as the unformatted text the

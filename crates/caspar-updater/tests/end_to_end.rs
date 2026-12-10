@@ -879,6 +879,12 @@ mod windows_case {
         // The scripts start the client they put in place; it inherits this.
         std::env::set_var(ROLE, "client");
         std::env::set_var(LOG, &log);
+        // A test step under PowerShell 7 (pwsh) hands down its PSModulePath;
+        // the Windows PowerShell 5.1 that apply-update.cmd starts then loads
+        // PowerShell 7's Archive module, Expand-Archive fails ("Cannot find an
+        // overload for ExtractToDirectory") and the script waits at `pause`.
+        // A client started from the Start menu or Explorer has no such path.
+        std::env::remove_var("PSModulePath");
 
         // The C++ client is open.
         let quit = dir.path().join("quit");

@@ -13,10 +13,16 @@
 //! Settings again on that section. [`restart_question`] is the question asked
 //! at the end.
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
+use caspar_common::mnemonic;
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-use caspar_common::page_keys;
+use caspar_common::item_view;
+use caspar_common::os_window::OsWindow;
 use egui::{Color32, ComboBox, DragValue, RichText, ScrollArea, Ui};
 
 use crate::appearance::ChannelColor;
@@ -560,6 +566,9 @@ pub struct SettingsDialog {
     pub search: String,
     /// Search hits.
     pub hits: Vec<SearchHit>,
+    /// The search results or relay pack list were refilled since they were
+    /// last drawn: their keyboard views start again (`clear()` in C++).
+    lists_refilled: (bool, bool),
     /// The row a search result jumped to, drawn highlighted.
     pub found: Option<String>,
     /// Values written on OK.
@@ -588,6 +597,8 @@ pub struct SettingsDialog {
     prompt: Option<(Prompt, Pending)>,
     /// Where Import looks first (`./CasparCG.xml`); the host may change it.
     pub import_text: Option<String>,
+    /// Import CasparCG Servers was pressed and its file dialog is up.
+    importing: bool,
 }
 
 impl SettingsDialog {
@@ -621,7 +632,15 @@ impl SettingsDialog {
             Kind::Int { min, max, read, .. } => {
                 int_value(&backend.config("FontSize"), min, max, read)
             }
-            _ => 12,
+            Kind::Check { .. }
+            | Kind::Double { .. }
+            | Kind::Text { .. }
+            | Kind::Combo(_)
+            | Kind::Color { .. }
+            | Kind::Slider { .. }
+            | Kind::Group
+            | Kind::Label
+            | Kind::Custom => 12,
         };
         let mut layout_editor = LayoutEditor::new("");
         layout_editor.load(backend, env.panels);
@@ -637,6 +656,7 @@ impl SettingsDialog {
             part: 0,
             search: String::new(),
             hits: Vec::new(),
+            lists_refilled: (true, true),
             found: None,
             ok_fields,
             texts,
@@ -660,6 +680,7 @@ impl SettingsDialog {
             planned_files: Vec::new(),
             prompt: None,
             import_text: None,
+            importing: false,
         };
         dialog.rescan_sheet_projects(env);
         dialog
@@ -698,6 +719,7 @@ impl SettingsDialog {
         } else {
             session::search(text, customize)
         };
+        self.lists_refilled.0 = true;
     }
 
     fn rescan_sheet_projects(&mut self, env: &mut Env) {
@@ -842,6 +864,7 @@ impl SettingsDialog {
                     );
                     self.ok_fields.relay_packs = items;
                     self.ok_fields.relay_packs_line = line;
+                    self.lists_refilled.1 = true;
                 }
                 ServiceEvent::CheckInTested { line, .. } => self.check_in_status = line,
                 ServiceEvent::PublishProgress(line) => self.push_status = line,
@@ -921,19 +944,29 @@ impl SettingsDialog {
         self.child_ui(ui, env);
 
         let mut outcome = Outcome::Open;
+        // SettingsDialog's top bar: Reset Section to Defaults... on the left,
+        // a stretch, then Cancel and OK (Qt's 6 px apart).
         ui.horizontal(|ui| {
-            ui.label(RichText::new(self.section_name()).heading());
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // "&OK" in the .ui: Qt::NoFocus, so Enter does nothing, and
-                // its mnemonic Alt+O presses it.
-                let alt_o = self.prompt.is_none()
-                    && self.child.is_none()
-                    && self.hotkey_capture.is_none()
-                    && ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::O));
-                if ui.button("OK").clicked() || alt_o {
-                    outcome = self.accept(env);
+            ui.spacing_mut().item_spacing.x = caspar_common::dialog::QT_LAYOUT_SPACING;
+            let question = self.session.reset_question(self.section_name());
+            let reset_button =
+                caspar_common::dialog::push_button(ui, "Reset Section to Defaults...");
+            let reset = ui
+                .add_enabled(question.is_some(), reset_button)
+                .on_hover_text("Puts the settings in the section on screen back to how a new installation has them.")
+                .on_disabled_hover_text("Puts the settings in the section on screen back to how a new installation has them.");
+            if reset.clicked() {
+                if let Some(q) = question {
+                    self.prompt = Some((
+                        Prompt::question("Reset Section to Defaults", q),
+                        Pending::Reset(self.section_name().to_string()),
+                    ));
                 }
-                if ui.button("Cancel").clicked()
+            }
+            caspar_common::dialog::trailing(ui, |ui| {
+                if ui
+                    .add(caspar_common::dialog::push_button(ui, "Cancel"))
+                    .clicked()
                     || ui.input(|i| i.key_pressed(egui::Key::Escape))
                         && self.hotkey_capture.is_none()
                         && self.prompt.is_none()
@@ -941,120 +974,181 @@ impl SettingsDialog {
                 {
                     outcome = self.cancel(env);
                 }
-                let question = self.session.reset_question(self.section_name());
-                let reset = ui.add_enabled(
-                    question.is_some(),
-                    egui::Button::new("Reset Section to Defaults..."),
-                )
-                .on_hover_text("Puts the settings in the section on screen back to how a new installation has them.")
-                .on_disabled_hover_text("Puts the settings in the section on screen back to how a new installation has them.");
-                if reset.clicked() {
-                    if let Some(q) = question {
-                        self.prompt = Some((
-                            Prompt::question("Reset Section to Defaults", q),
-                            Pending::Reset(self.section_name().to_string()),
-                        ));
-                    }
+                // "&OK" in the .ui: Qt::NoFocus, so Enter does nothing, and
+                // its mnemonic Alt+O presses it (not on macOS, where Qt has
+                // no mnemonics), drawn with the O underlined as Qt does.
+                let answers = self.prompt.is_none()
+                    && self.child.is_none()
+                    && self.hotkey_capture.is_none();
+                let size = caspar_common::dialog::push_button_size(ui, "OK", egui::Vec2::ZERO, false);
+                let ok = mnemonic::text(ui, "&OK", egui::TextStyle::Button, mnemonic::Place::Widget);
+                let response = ui.add(egui::Button::new(ok).min_size(size).sense(egui::Sense::CLICK));
+                let alt_o = answers
+                    && mnemonic::register(
+                        ui,
+                        response.id,
+                        "&OK",
+                        mnemonic::Kind::Button { focusable: false },
+                    )
+                    .is_some();
+                if response.clicked() || alt_o {
+                    outcome = self.accept(env);
                 }
             });
         });
         if outcome != Outcome::Open {
             return outcome;
         }
-        ui.separator();
+        let qt_spacing = caspar_common::dialog::QT_LAYOUT_SPACING;
+        ui.add_space(qt_spacing - ui.spacing().item_spacing.y);
 
-        // What follows the page: a separator and the info line. Reserving
-        // less than they take made the window a few pixels taller every frame.
-        let bottom = ui.spacing().item_spacing.y * 2.0
-            + 6.0
-            + ui.text_style_height(&egui::TextStyle::Small)
-            + 1.0;
+        // What follows the page: the info line, 6 px under it. Reserving
+        // less than it takes made the window a few pixels taller every frame.
+        let bottom = qt_spacing + ui.text_style_height(&egui::TextStyle::Small);
         let height = (ui.available_height() - bottom).max(100.0);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
+                // The left column: setFixedWidth(190), the search box, 6 px,
+                // the section list (a framed QListWidget) to the bottom.
                 ui.set_width(190.0);
-                // The section list scrolls too: eleven sections and the search
-                // box are taller than a short window.
-                ScrollArea::vertical()
-                    .id_salt("sections")
-                    .max_height(height)
+                let mut text = self.search.clone();
+                if ui
+                    .add_sized(
+                        [190.0, 22.0],
+                        // settingsSearch->setClearButtonEnabled(true)
+                        caspar_common::text_field::TextField::singleline(&mut text)
+                            .hint_text("Search settings")
+                            .clear_button(true),
+                    )
+                    .accessible_name("Search settings")
+                    .changed()
+                {
+                    self.set_search(&text, env.backend);
+                }
+                ui.add_space(qt_spacing - ui.spacing().item_spacing.y);
+                let list_height = (height - 22.0 - qt_spacing).max(40.0);
+                egui::Frame::new()
+                    .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
                     .show(ui, |ui| {
-                        let mut text = self.search.clone();
-                        if ui
-                            .add(egui::TextEdit::singleline(&mut text).hint_text("Search settings"))
-                            .accessible_name("Search settings")
-                            .changed()
-                        {
-                            self.set_search(&text, env.backend);
-                        }
-                        if !self.hits.is_empty() {
-                            let mut chosen = None;
-                            ScrollArea::vertical()
-                                .id_salt("hits")
-                                .max_height(height / 2.0)
-                                .show(ui, |ui| {
-                                    let mut rows = Vec::with_capacity(self.hits.len());
-                                    for hit in &self.hits {
-                                        let row = ui
-                                            .selectable_label(false, &hit.line)
-                                            .on_hover_text(&hit.line);
-                                        if row.clicked() {
-                                            chosen = Some(hit.clone());
-                                        }
-                                        rows.push(row);
+                        ui.set_min_size(egui::vec2(188.0, list_height - 2.0));
+                        ui.set_max_width(188.0);
+                        // The section list scrolls too: eleven sections and the search
+                        // results are taller than a short window.
+                        // Item 282: `QListWidget` scrolls whole rows, three a notch.
+                        ScrollArea::vertical()
+                            .id_salt("sections")
+                            .max_height(list_height - 2.0)
+                            .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
+                                ui.ctx(),
+                                caspar_common::wheel::per_item_factor(17.0),
+                            ))
+                            .show(ui, |ui| {
+                                if !self.hits.is_empty() {
+                                    let mut chosen = None;
+                                    // Another `QListWidget`: three hits a notch.
+                                    let hit_row =
+                                        ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
+                                    ScrollArea::vertical()
+                                        .id_salt("hits")
+                                        .max_height(height / 2.0)
+                                        .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
+                                            ui.ctx(),
+                                            caspar_common::wheel::per_item_factor(hit_row),
+                                        ))
+                                        .show(ui, |ui| {
+                                            let list_id =
+                                                egui::Id::unique("settings-search-results");
+                                            if std::mem::take(&mut self.lists_refilled.0) {
+                                                item_view::forget(ui.ctx(), list_id);
+                                            }
+                                            let view = item_view::stored(ui.ctx(), list_id);
+                                            let mut rows = Vec::with_capacity(self.hits.len());
+                                            for (i, hit) in self.hits.iter().enumerate() {
+                                                let row = ui
+                                                    .selectable_label(
+                                                        view.is_selected(&i),
+                                                        &hit.line,
+                                                    )
+                                                    .on_hover_text(&hit.line);
+                                                if row.clicked() {
+                                                    chosen = Some(hit.clone());
+                                                }
+                                                rows.push(row);
+                                            }
+                                            // A QListWidget: the keys move the current
+                                            // row (and type ahead); the jump is on a
+                                            // click or Enter (`itemClicked`,
+                                            // `itemActivated`).
+                                            let mut model = item_view::Rows::list(
+                                                self.hits
+                                                    .iter()
+                                                    .enumerate()
+                                                    .map(|(i, h)| (i, h.line.clone())),
+                                            );
+                                            if let Some((_, out)) = item_view::focused_rows(
+                                                ui, list_id, &rows, &mut model, &LIST,
+                                            ) {
+                                                if let Some(i) = out.activated {
+                                                    chosen = self.hits.get(i).cloned();
+                                                }
+                                            }
+                                        });
+                                    if let Some(hit) = chosen {
+                                        self.go_to(&hit);
                                     }
-                                    // A QListWidget: Page Up/Down move the
-                                    // current row (the jump is on a click or
-                                    // Enter, `itemClicked`/`itemActivated`).
-                                    let viewport = ui.clip_rect().height();
-                                    page_keys::focused_rows(
-                                        ui,
-                                        page_keys::View::List,
-                                        &rows,
-                                        viewport,
-                                    );
-                                });
-                            if let Some(hit) = chosen {
-                                self.go_to(&hit);
-                            }
-                            ui.separator();
-                        } else if !self.search.trim().is_empty() {
-                            // A list item with no flags: shown, greyed, not selectable.
-                            ui.add_enabled(false, egui::Label::new("Nothing matches"));
-                            ui.separator();
-                        }
-                        // A QListWidget's rows: full width, no gap between them.
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        let mut rows = Vec::with_capacity(SECTIONS.len());
-                        for (i, (name, _)) in SECTIONS.iter().enumerate() {
-                            let item = egui::Button::selectable(self.section == i, *name)
-                                .min_size(egui::vec2(ui.available_width(), 17.0));
-                            let row = ui.add(item);
-                            if row.clicked() {
-                                self.section = i;
-                                self.part = 0;
-                                self.found = None;
-                            }
-                            rows.push(row);
-                        }
-                        // `QListView::moveCursor(MovePageUp/Down)`; the new
-                        // current row shows its page (`currentRowChanged`).
-                        let viewport = ui.clip_rect().height();
-                        if let Some((i, _)) =
-                            page_keys::focused_rows(ui, page_keys::View::List, &rows, viewport)
-                        {
-                            self.section = i;
-                            self.part = 0;
-                            self.found = None;
-                        }
+                                    ui.separator();
+                                } else if !self.search.trim().is_empty() {
+                                    // A list item with no flags: shown, greyed, not selectable.
+                                    ui.add_enabled(false, egui::Label::new("Nothing matches"));
+                                    ui.separator();
+                                }
+                                // A QListWidget's rows: full width, 17 px high
+                                // (the font's line), no gap between them.
+                                ui.spacing_mut().item_spacing.y = 0.0;
+                                ui.spacing_mut().interact_size.y = 17.0;
+                                ui.spacing_mut().button_padding.y = 0.0;
+                                let list_id = egui::Id::unique("settings-section-list");
+                                let mut rows = Vec::with_capacity(SECTIONS.len());
+                                for (i, (name, _)) in SECTIONS.iter().enumerate() {
+                                    let item = egui::Button::selectable(self.section == i, *name)
+                                        .min_size(egui::vec2(ui.available_width(), 17.0));
+                                    let row = ui.add(item);
+                                    if row.clicked() {
+                                        self.section = i;
+                                        self.part = 0;
+                                        self.found = None;
+                                    }
+                                    rows.push(row);
+                                }
+                                // A QListWidget: the keys move the current row (and
+                                // type ahead); the new current row shows its page
+                                // (`currentRowChanged`).
+                                let mut model = item_view::Rows::list(
+                                    SECTIONS
+                                        .iter()
+                                        .enumerate()
+                                        .map(|(i, (name, _))| (i, name.to_string())),
+                                );
+                                // `setCurrentRow`: the view follows the page shown.
+                                let mut view = item_view::stored(ui.ctx(), list_id);
+                                if view.current() != Some(&self.section) {
+                                    view.set_current(&model, &LIST, &self.section);
+                                    ui.data_mut(|d| d.insert_temp(list_id, view));
+                                }
+                                if let Some((Some(i), out)) =
+                                    item_view::focused_rows(ui, list_id, &rows, &mut model, &LIST)
+                                {
+                                    if out.current_changed && i != self.section {
+                                        self.section = i;
+                                        self.part = 0;
+                                        self.found = None;
+                                    }
+                                }
+                            });
                     });
             });
-            // Sized to the page: a bare separator in a row takes the whole
-            // available height, so the row would never be shorter than the window.
-            ui.add_sized(
-                [ui.spacing().item_spacing.x, height],
-                egui::Separator::default().vertical(),
-            );
+            // The body's QHBoxLayout spacing: 10 px between the list and the page.
+            ui.add_space(10.0 - ui.spacing().item_spacing.x);
             ui.vertical(|ui| {
                 let top = ui.cursor().top();
                 let parts = SECTIONS[self.section].1;
@@ -1074,11 +1168,14 @@ impl SettingsDialog {
                     .id_salt(("page", self.section, self.part))
                     .max_height((height - used).max(50.0))
                     .show(ui, |ui| {
-                        self.page_ui(ui, env);
+                        // Each page's grid: setContentsMargins(10, 10, 10, 10).
+                        egui::Frame::new().inner_margin(10).show(ui, |ui| {
+                            self.page_ui(ui, env);
+                        });
                     });
             });
         });
-        ui.separator();
+        ui.add_space(qt_spacing - ui.spacing().item_spacing.y);
         ui.label(RichText::new(INFO_LINE).small().color(HELP_COLOR));
         outcome
     }
@@ -1091,12 +1188,13 @@ impl SettingsDialog {
             Child::Device(dialog, id) => {
                 let mut open = true;
                 let mut closed = None;
-                egui::Window::new(dialog.form.title())
-                    .collapsible(false)
-                    .open(&mut open)
+                // DeviceDialog.ui: fixed 472x370, `exec()`ed.
+                let r = OsWindow::new(dialog.form.title())
+                    .behaviour(&caspar_common::dialog_behaviour::DEVICE)
                     .show(ui.ctx(), |ui| {
                         closed = dialog.ui(ui, env.backend, env.services);
                     });
+                open &= !r.close_requested;
                 if closed == Some(Closed::Accepted) {
                     match id {
                         None => {
@@ -1129,12 +1227,13 @@ impl SettingsDialog {
             Child::Osc(dialog, id) => {
                 let mut open = true;
                 let mut closed = None;
-                egui::Window::new(dialog.form.title())
-                    .collapsible(false)
-                    .open(&mut open)
+                // OscOutputDialog.ui: fixed 450x147, `exec()`ed.
+                let r = OsWindow::new(dialog.form.title())
+                    .behaviour(&caspar_common::dialog_behaviour::OSC_OUTPUT)
                     .show(ui.ctx(), |ui| {
                         closed = dialog.ui(ui, env.backend);
                     });
+                open &= !r.close_requested;
                 if closed == Some(Closed::Accepted) {
                     match id {
                         None => env.backend.insert_osc_output(&dialog.form.model(0)),
@@ -1147,12 +1246,13 @@ impl SettingsDialog {
             Child::Import(dialog) => {
                 let mut open = true;
                 let mut closed = None;
-                egui::Window::new("Import CasparCG Servers")
-                    .collapsible(false)
-                    .open(&mut open)
+                // ImportDeviceDialog.ui: 680x520, `exec()`ed.
+                let r = OsWindow::new("Import CasparCG Servers")
+                    .behaviour(&caspar_common::dialog_behaviour::IMPORT_DEVICE)
                     .show(ui.ctx(), |ui| {
                         closed = dialog.ui(ui);
                     });
+                open &= !r.close_requested;
                 if closed == Some(Closed::Accepted) {
                     for model in dialog.chosen() {
                         env.backend
@@ -1192,13 +1292,19 @@ impl SettingsDialog {
             .filter(|r| r.part == part && !matches!(r.id, "o.add" | "o.remove"))
             .collect();
         let legacy = env.backend.config("PreviewLegacyMode") != "false";
+        // makePage's QGridLayout: 8 px between rows and columns, the label
+        // column at least 170 px, the editor columns sharing the rest (188 px
+        // each in the 1000 px dialog).
         egui::Grid::new(("rows", part))
             .num_columns(2)
-            .spacing([12.0, 6.0])
+            .spacing([8.0, 8.0])
+            .min_col_width(170.0)
+            // Rows as high as what is in them (the section line is 1 px).
+            .min_row_height(1.0)
             .show(ui, |ui| {
-                // The original's combo boxes are 135 px or wider; egui's
+                // The original's combo boxes fill their 188 px column; egui's
                 // shrink to their text.
-                ui.spacing_mut().combo_width = 135.0;
+                ui.spacing_mut().combo_width = 188.0;
                 let mut first = true;
                 for row in rows {
                     let disabled = part == "Preview"
@@ -1218,16 +1324,28 @@ impl SettingsDialog {
                         // first, the title in bold, and a blue line under it
                         // across the page.
                         if !first {
-                            ui.allocate_exact_size(egui::vec2(0.0, 6.0), egui::Sense::hover());
+                            // setRowMinimumHeight(row, 12).
+                            ui.allocate_exact_size(egui::vec2(0.0, 12.0), egui::Sense::hover());
                             ui.end_row();
                         }
-                        ui.label(
-                            RichText::new(row.label)
-                                .font(bold_font(ui))
-                                .color(group_title_color(ui)),
+                        // The title's style sheet adds 2 px of padding under
+                        // it; it is aligned to the bottom of its row.
+                        let line = caspar_common::dialog::qt_line_height(ui) + 2.0;
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(170.0, line),
+                            egui::Layout::left_to_right(egui::Align::Max),
+                            |ui| {
+                                ui.set_min_height(line);
+                                ui.add_space(0.0);
+                                ui.label(
+                                    RichText::new(row.label)
+                                        .font(bold_font(ui))
+                                        .color(group_title_color(ui)),
+                                );
+                            },
                         );
-                        ui.label("");
                         ui.end_row();
+                        // The 1 px QFrame line, a row of its own.
                         let (rect, _) =
                             ui.allocate_exact_size(egui::vec2(0.0, 1.0), egui::Sense::hover());
                         ui.painter().hline(
@@ -1235,7 +1353,6 @@ impl SettingsDialog {
                             rect.center().y,
                             egui::Stroke::new(1.0, SECTION_LINE_COLOR),
                         );
-                        ui.label("");
                         ui.end_row();
                         first = false;
                         continue;
@@ -1292,7 +1409,13 @@ impl SettingsDialog {
             {
                 ui.label("");
             }
-            _ => {
+            Kind::Int { .. }
+            | Kind::Double { .. }
+            | Kind::Text { .. }
+            | Kind::Combo(_)
+            | Kind::Color { .. }
+            | Kind::Slider { .. }
+            | Kind::Custom => {
                 let (text, mut tip) = self.styled(env, row, Self::label_text(row));
                 if let Some(own) = catalog::label_tip(row.id) {
                     tip = tip.replacen(&catalog::tip(row), own, 1);
@@ -1411,7 +1534,7 @@ impl SettingsDialog {
                 let placeholder = text_placeholder(env.services, row.id, placeholder);
                 let mut text = self.texts.get(row.id).cloned().unwrap_or_default();
                 let response = ui.add(
-                    egui::TextEdit::singleline(&mut text)
+                    caspar_common::text_field::TextField::singleline(&mut text)
                         .hint_text(placeholder)
                         .desired_width(320.0),
                 );
@@ -1423,7 +1546,9 @@ impl SettingsDialog {
                         self.ok_fields.text.insert("StreamParameters", text.clone());
                     }
                 }
-                if response.lost_focus() && row.id != "StreamParameters" {
+                if caspar_common::text_field::editing_finished(&response)
+                    && row.id != "StreamParameters"
+                {
                     let value = if matches!(
                         row.id,
                         "OscMonitorPort"
@@ -1509,8 +1634,10 @@ impl SettingsDialog {
     fn custom_row(&mut self, ui: &mut Ui, env: &mut Env, row: &'static Row) {
         match row.id {
             "DeleteThumbnails" => {
-                // "&Delete Now!": egui draws no mnemonics.
-                if ui.button("Delete Now!").clicked() {
+                // "&Delete Now!": Alt+D presses it while the Database
+                // section is shown (Qt: a hidden button has no shortcut).
+                let (_, pressed) = mnemonic::button(ui, egui::Button::new, "&Delete Now!", true);
+                if pressed {
                     env.services
                         .status("Deleting thumbnails...", DEFAULT_STATUS_TIMEOUT_MS, false);
                     env.backend.delete_thumbnails();
@@ -1749,14 +1876,18 @@ impl SettingsDialog {
     fn hotkeys_ui(&mut self, ui: &mut Ui, env: &mut Env) {
         if let Some(key) = self.hotkey_capture.clone() {
             let pressed = ui.input(|i| {
-                i.events.iter().find_map(|e| match e {
-                    egui::Event::Key {
+                i.events.iter().find_map(|e| {
+                    if let egui::Event::Key {
                         key,
                         pressed: true,
                         modifiers,
                         ..
-                    } => Some((*key, *modifiers)),
-                    _ => None,
+                    } = e
+                    {
+                        Some((*key, *modifiers))
+                    } else {
+                        None
+                    }
                 })
             });
             if let Some((k, modifiers)) = pressed {
@@ -1924,11 +2055,9 @@ impl SettingsDialog {
                     }
                 });
         });
-        // A QTreeWidget: Page Up/Down move the selection by its height.
-        let viewport = ui.clip_rect().height();
-        if let Some((i, _)) =
-            page_keys::focused_rows(ui, page_keys::View::Tree, &device_rows, viewport)
-        {
+        // A QTreeWidget: the keys move the current row (and type ahead).
+        let names: Vec<&str> = devices.iter().map(|d| d.name.as_str()).collect();
+        if let Some((Some(i), _)) = table_keys(ui, "settings-devices", &device_rows, &names) {
             self.device_selected = Some(devices[i].id);
         }
         if let Some(model) = open {
@@ -1957,15 +2086,21 @@ impl SettingsDialog {
                 })
                 .inner;
             if import {
-                if let Some(text) = self
-                    .import_text
-                    .clone()
-                    .or_else(|| import_file_text(env.services))
-                {
+                self.importing = true;
+            }
+        });
+        if self.importing {
+            let text = match self.import_text.clone() {
+                Some(text) => std::task::Poll::Ready(Some(text)),
+                None => import_file_text(env.services),
+            };
+            if let std::task::Poll::Ready(text) = text {
+                self.importing = false;
+                if let Some(text) = text {
                     self.child = Some(Child::Import(ImportDeviceDialog::new(&text)));
                 }
             }
-        });
+        }
     }
 
     fn osc_ui(&mut self, ui: &mut Ui, env: &mut Env) {
@@ -1999,10 +2134,8 @@ impl SettingsDialog {
                     ui.end_row();
                 }
             });
-        let viewport = ui.clip_rect().height();
-        if let Some((i, _)) =
-            page_keys::focused_rows(ui, page_keys::View::Tree, &output_rows, viewport)
-        {
+        let names: Vec<&str> = outputs.iter().map(|o| o.name.as_str()).collect();
+        if let Some((Some(i), _)) = table_keys(ui, "settings-osc-outputs", &output_rows, &names) {
             self.osc_selected = Some(outputs[i].id);
         }
         if let Some(model) = open {
@@ -2199,7 +2332,7 @@ impl SettingsDialog {
         let row = catalog::ROWS.iter().find(|r| r.id == key);
         let text = self.ok_fields.text.entry(key).or_default();
         let mut response = ui.add(
-            egui::TextEdit::singleline(text)
+            caspar_common::text_field::TextField::singleline(text)
                 .hint_text(placeholder)
                 .desired_width(340.0),
         );
@@ -2337,7 +2470,7 @@ impl SettingsDialog {
                         "The API key in {}/project.js. Written as you type, so a half-typed key is a half-typed key on disk. Templates pick it up the next time they load.",
                         project.folder
                     );
-                    if ui.add(egui::TextEdit::singleline(key).hint_text("Google API key")).on_hover_text(key_tip).changed() {
+                    if ui.add(caspar_common::text_field::TextField::singleline(key).hint_text("Google API key")).on_hover_text(key_tip).changed() {
                         writes.push((i, Some(key.trim().to_string()), None));
                     }
                     let tip = if *found {
@@ -2478,10 +2611,21 @@ impl SettingsDialog {
                                 .iter_mut()
                                 .map(|item| ui.checkbox(&mut item.ticked, &item.text))
                                 .collect();
-                            // A QListWidget: Page Up/Down move the current
-                            // row; no tick changes.
-                            let viewport = ui.clip_rect().height();
-                            page_keys::focused_rows(ui, page_keys::View::List, &rows, viewport);
+                            // A QListWidget of checkable rows: the keys move
+                            // the current row (and type ahead); Space ticks,
+                            // which the focused check box does itself.
+                            let mut model = item_view::Rows::list(
+                                self.ok_fields
+                                    .relay_packs
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(i, p)| (i, p.text.clone())),
+                            );
+                            let list_id = egui::Id::unique("settings-relay-packs");
+                            if std::mem::take(&mut self.lists_refilled.1) {
+                                item_view::forget(ui.ctx(), list_id);
+                            }
+                            item_view::focused_rows(ui, list_id, &rows, &mut model, &LIST);
                         });
                     get_packs = ui
                         .button("Get packs")
@@ -2704,18 +2848,23 @@ fn list_button(ui: &mut Ui, enabled: bool, name: &str, tip: &str) -> bool {
 }
 
 /// `showImportDeviceDialog`: `./CasparCG.xml` when it is there, else the file
-/// the user picks; `None` when the picker is cancelled.
-pub fn import_file_text(services: &mut dyn SettingsServices) -> Option<String> {
+/// the user picks; `None` when the picker is cancelled, pending while it is
+/// up.
+pub fn import_file_text(services: &mut dyn SettingsServices) -> std::task::Poll<Option<String>> {
     let mut path = "./CasparCG.xml".to_string();
     if !std::path::Path::new(&path).exists() {
-        path = services.choose_file("Import CasparCG Servers", "", "CasparCG (*.xml)")?;
+        match services.choose_file("Import CasparCG Servers", "", "CasparCG (*.xml)") {
+            std::task::Poll::Pending => return std::task::Poll::Pending,
+            std::task::Poll::Ready(None) => return std::task::Poll::Ready(None),
+            std::task::Poll::Ready(Some(chosen)) => path = chosen,
+        }
     }
     if path.is_empty() {
-        return None;
+        return std::task::Poll::Ready(None);
     }
-    Some(crate::device_dialog::read_import_file(
+    std::task::Poll::Ready(Some(crate::device_dialog::read_import_file(
         &std::fs::read(&path).unwrap_or_default(),
-    ))
+    )))
 }
 
 /// A colour swatch that opens a picker; `Some` when a colour was chosen.
@@ -2788,7 +2937,46 @@ fn bold_runs_job(ui: &Ui, html: &str, colour: egui::Color32) -> egui::text::Layo
     job
 }
 
+/// A `QListWidget`, single selection.
+const LIST: item_view::Config = item_view::Config::list(item_view::Mode::Single);
+
+/// The server and OSC output tables' keys (`QTreeWidget`, single
+/// selection). Column 0 (the id) is hidden and column 1 holds only the
+/// icon, so from the keyboard alone the current column is the icon's and
+/// type-ahead finds nothing; once a click on a name made the name column
+/// current, typing searches the names (as Qt does with the C++ dialog).
+fn table_keys(
+    ui: &Ui,
+    salt: &str,
+    rows: &[egui::Response],
+    names: &[&str],
+) -> Option<(Option<usize>, item_view::Outcome<usize>)> {
+    let id = egui::Id::unique(salt);
+    let clicked_id = id.with("name-column");
+    let mut on_names: bool = ui.data(|d| d.get_temp(clicked_id).unwrap_or(false));
+    if rows.iter().any(|r| r.clicked()) {
+        on_names = true;
+        ui.data_mut(|d| d.insert_temp(clicked_id, true));
+    }
+    let mut model = item_view::Rows::list(names.iter().enumerate().map(|(i, n)| {
+        (
+            i,
+            if on_names {
+                n.to_string()
+            } else {
+                String::new()
+            },
+        )
+    }));
+    let tree = item_view::Config::tree(item_view::Mode::Single);
+    item_view::focused_rows(ui, id, rows, &mut model, &tree)
+}
+
 #[cfg(test)]
+#[allow(
+    clippy::wildcard_enum_match_arm,
+    reason = "tests walk egui's painted shapes, picking the few kinds they check"
+)]
 mod tests {
     use super::*;
     use crate::mock::{MemoryBackend, RecordingServices};
@@ -2994,7 +3182,7 @@ mod tests {
         dialog.write(&mut env, "Theme", "Light");
         match dialog.accept(&mut env) {
             Outcome::Accepted { restart, .. } => assert_eq!(restart, vec!["Theme".to_string()]),
-            other => panic!("{other:?}"),
+            other @ Outcome::Open | other @ Outcome::Cancelled => panic!("{other:?}"),
         }
         assert!(restart_question(&["Theme".into()]).starts_with("These changes take effect"));
     }
@@ -3108,10 +3296,44 @@ mod tests {
         assert_eq!(dialog.found.as_deref(), Some("NdiBandwidth"));
     }
 
+    /// A new search clears the results list (`searchResults->clear()`):
+    /// the row the old results had current is not current among the new.
+    #[test]
+    fn a_new_search_starts_the_results_list_again() {
+        let mut f = Fixture::new();
+        let mut env = f.env();
+        let mut dialog = SettingsDialog::open(&mut env, "");
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("settings-search-results");
+        let frame = |dialog: &mut SettingsDialog, env: &mut Env| {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = dialog.ui(ui, env);
+            });
+            output.textures_delta.clear();
+        };
+        dialog.set_search("o", env.backend);
+        assert!(dialog.hits.len() > 3);
+        frame(&mut dialog, &mut env);
+        let rows = item_view::Rows::list((0..dialog.hits.len()).map(|i| (i, String::new())));
+        let mut view = item_view::stored(&ctx, id);
+        view.set_current(&rows, &LIST, &3);
+        ctx.data_mut(|d| d.insert_temp(id, view));
+        frame(&mut dialog, &mut env);
+        assert_eq!(item_view::stored(&ctx, id).current(), Some(&3));
+        dialog.set_search("os", env.backend);
+        frame(&mut dialog, &mut env);
+        let view = item_view::stored(&ctx, id);
+        assert_eq!(view.current(), None);
+        assert!(view.selected().is_empty());
+    }
+
     #[test]
     fn import_asks_for_a_file_when_there_is_none_here() {
         let mut services = RecordingServices::default();
-        assert_eq!(import_file_text(&mut services), None);
+        assert_eq!(
+            import_file_text(&mut services),
+            std::task::Poll::Ready(None)
+        );
         assert_eq!(
             services.calls,
             vec!["choose file Import CasparCG Servers  CasparCG (*.xml)"]
@@ -3135,6 +3357,33 @@ mod tests {
             services.calls[0],
             "choose directory Select Media Folder /old"
         );
+    }
+
+    #[test]
+    fn browse_waits_while_the_picker_is_up() {
+        let mut services = RecordingServices {
+            picker_up: true,
+            ..RecordingServices::default()
+        };
+        let mut dialog = DeviceDialog::new(DeviceForm::default());
+        dialog.browse = Some(crate::device_dialog::Browse::TemplatePath);
+        dialog.run_browse(&mut services);
+        dialog.run_browse(&mut services);
+        assert!(dialog.browse.is_some());
+        services.picker_up = false;
+        services.chosen_path = Some("/srv/templates".into());
+        dialog.run_browse(&mut services);
+        assert_eq!(dialog.form.template_path, "/srv/templates");
+        assert!(dialog.browse.is_none());
+    }
+
+    #[test]
+    fn import_waits_while_the_picker_is_up() {
+        let mut services = RecordingServices {
+            picker_up: true,
+            ..RecordingServices::default()
+        };
+        assert_eq!(import_file_text(&mut services), std::task::Poll::Pending);
     }
 
     #[test]
@@ -3475,5 +3724,86 @@ mod tests {
         // every section and so goes to the last.
         assert!(after_one_page[0] < after_one_page[1], "{after_one_page:?}");
         assert_eq!(after_one_page[1], SECTIONS.len() - 1);
+    }
+
+    /// The section list takes a QListWidget's keys (work item 395): arrows,
+    /// Home/End, and type-ahead, where a repeated letter searches the whole
+    /// input (`QAbstractItemView::keyboardSearch`; only trees step through
+    /// rows by a repeated letter).
+    #[test]
+    fn the_section_list_takes_arrows_and_type_ahead() {
+        fn texts(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+            match shape {
+                egui::Shape::Vec(v) => v.iter().for_each(|s| texts(s, out)),
+                egui::Shape::Text(t) => out.push((
+                    t.galley.text().to_string(),
+                    t.galley.rect.translate(t.pos.to_vec2()),
+                )),
+                _ => {}
+            }
+        }
+        let key = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let mut f = Fixture::new();
+        let mut dialog = SettingsDialog::open(&mut f.env(), "");
+        let mut env = f.env();
+        let ctx = egui::Context::default();
+        let mut time = 0.0;
+        let mut frame = |dialog: &mut SettingsDialog, events: Vec<egui::Event>| {
+            time += 1.0;
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1000.0, 700.0),
+                )),
+                time: Some(time),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let _ = dialog.ui(ui, &mut env);
+            });
+            output.textures_delta.clear();
+            let mut out = Vec::new();
+            for clipped in &output.shapes {
+                texts(&clipped.shape, &mut out);
+            }
+            out
+        };
+        let drawn = frame(&mut dialog, Vec::new());
+        let (_, rect) = drawn
+            .iter()
+            .filter(|(t, r)| t == SECTIONS[0].0 && r.left() < 190.0)
+            .max_by(|a, b| a.1.top().total_cmp(&b.1.top()))
+            .expect("the first section is drawn")
+            .clone();
+        let at = rect.center();
+        frame(&mut dialog, vec![egui::Event::PointerMoved(at)]);
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&mut dialog, vec![press(true), press(false)]);
+        frame(&mut dialog, Vec::new());
+        frame(&mut dialog, vec![key(egui::Key::ArrowDown)]);
+        assert_eq!(dialog.section, 1, "Down");
+        frame(&mut dialog, vec![key(egui::Key::End)]);
+        assert_eq!(dialog.section, SECTIONS.len() - 1, "End");
+        frame(&mut dialog, vec![key(egui::Key::Home)]);
+        assert_eq!(dialog.section, 0, "Home");
+        frame(&mut dialog, vec![egui::Event::Text("s".into())]);
+        assert_eq!(SECTIONS[dialog.section].0, "Servers");
+        // A pause, then "s" again: the next row starting with it.
+        frame(&mut dialog, vec![egui::Event::Text("s".into())]);
+        assert_eq!(SECTIONS[dialog.section].0, "Sharing");
+        frame(&mut dialog, vec![egui::Event::Text("s".into())]);
+        assert_eq!(SECTIONS[dialog.section].0, "Simple Mode");
     }
 }
