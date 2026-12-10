@@ -16,6 +16,7 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
+use caspar_common::page_keys;
 use egui::{Color32, ComboBox, DragValue, RichText, ScrollArea, Ui};
 
 use crate::appearance::ChannelColor;
@@ -992,15 +993,26 @@ impl SettingsDialog {
                                 .id_salt("hits")
                                 .max_height(height / 2.0)
                                 .show(ui, |ui| {
+                                    let mut rows = Vec::with_capacity(self.hits.len());
                                     for hit in &self.hits {
-                                        if ui
+                                        let row = ui
                                             .selectable_label(false, &hit.line)
-                                            .on_hover_text(&hit.line)
-                                            .clicked()
-                                        {
+                                            .on_hover_text(&hit.line);
+                                        if row.clicked() {
                                             chosen = Some(hit.clone());
                                         }
+                                        rows.push(row);
                                     }
+                                    // A QListWidget: Page Up/Down move the
+                                    // current row (the jump is on a click or
+                                    // Enter, `itemClicked`/`itemActivated`).
+                                    let viewport = ui.clip_rect().height();
+                                    page_keys::focused_rows(
+                                        ui,
+                                        page_keys::View::List,
+                                        &rows,
+                                        viewport,
+                                    );
                                 });
                             if let Some(hit) = chosen {
                                 self.go_to(&hit);
@@ -1013,14 +1025,27 @@ impl SettingsDialog {
                         }
                         // A QListWidget's rows: full width, no gap between them.
                         ui.spacing_mut().item_spacing.y = 0.0;
+                        let mut rows = Vec::with_capacity(SECTIONS.len());
                         for (i, (name, _)) in SECTIONS.iter().enumerate() {
                             let item = egui::Button::selectable(self.section == i, *name)
                                 .min_size(egui::vec2(ui.available_width(), 17.0));
-                            if ui.add(item).clicked() {
+                            let row = ui.add(item);
+                            if row.clicked() {
                                 self.section = i;
                                 self.part = 0;
                                 self.found = None;
                             }
+                            rows.push(row);
+                        }
+                        // `QListView::moveCursor(MovePageUp/Down)`; the new
+                        // current row shows its page (`currentRowChanged`).
+                        let viewport = ui.clip_rect().height();
+                        if let Some((i, _)) =
+                            page_keys::focused_rows(ui, page_keys::View::List, &rows, viewport)
+                        {
+                            self.section = i;
+                            self.part = 0;
+                            self.found = None;
                         }
                     });
             });
@@ -1848,6 +1873,7 @@ impl SettingsDialog {
         ui.label(RichText::new("CasparCG").strong());
         let devices = env.backend.devices();
         let mut open = None;
+        let mut device_rows = Vec::with_capacity(devices.len());
         ScrollArea::horizontal().id_salt("devices").show(ui, |ui| {
             egui::Grid::new("device list")
                 .striped(true)
@@ -1867,6 +1893,7 @@ impl SettingsDialog {
                         if response.clicked() {
                             self.device_selected = Some(d.id);
                         }
+                        device_rows.push(response.clone());
                         if response.double_clicked() {
                             open = Some(d.clone());
                         }
@@ -1897,6 +1924,13 @@ impl SettingsDialog {
                     }
                 });
         });
+        // A QTreeWidget: Page Up/Down move the selection by its height.
+        let viewport = ui.clip_rect().height();
+        if let Some((i, _)) =
+            page_keys::focused_rows(ui, page_keys::View::Tree, &device_rows, viewport)
+        {
+            self.device_selected = Some(devices[i].id);
+        }
         if let Some(model) = open {
             self.child = Some(Child::Device(
                 DeviceDialog::new(DeviceForm::edit(&model)),
@@ -1938,6 +1972,7 @@ impl SettingsDialog {
         self.rows_ui(ui, env, "OSC");
         let outputs = env.backend.osc_outputs();
         let mut open = None;
+        let mut output_rows = Vec::with_capacity(outputs.len());
         egui::Grid::new("osc outputs")
             .striped(true)
             .num_columns(5)
@@ -1954,6 +1989,7 @@ impl SettingsDialog {
                     if response.clicked() {
                         self.osc_selected = Some(o.id);
                     }
+                    output_rows.push(response.clone());
                     if response.double_clicked() {
                         open = Some(o.clone());
                     }
@@ -1963,6 +1999,12 @@ impl SettingsDialog {
                     ui.end_row();
                 }
             });
+        let viewport = ui.clip_rect().height();
+        if let Some((i, _)) =
+            page_keys::focused_rows(ui, page_keys::View::Tree, &output_rows, viewport)
+        {
+            self.osc_selected = Some(outputs[i].id);
+        }
         if let Some(model) = open {
             // The original looks the row up again by address.
             let model = env
@@ -2430,9 +2472,16 @@ impl SettingsDialog {
                         .id_salt("packs")
                         .max_height(120.0)
                         .show(ui, |ui| {
-                            for item in self.ok_fields.relay_packs.iter_mut() {
-                                ui.checkbox(&mut item.ticked, &item.text);
-                            }
+                            let rows: Vec<egui::Response> = self
+                                .ok_fields
+                                .relay_packs
+                                .iter_mut()
+                                .map(|item| ui.checkbox(&mut item.ticked, &item.text))
+                                .collect();
+                            // A QListWidget: Page Up/Down move the current
+                            // row; no tick changes.
+                            let viewport = ui.clip_rect().height();
+                            page_keys::focused_rows(ui, page_keys::View::List, &rows, viewport);
                         });
                     get_packs = ui
                         .button("Get packs")
@@ -3341,5 +3390,90 @@ mod tests {
             overflowing.len() >= 5,
             "only {overflowing:?} are taller than the test window: make it shorter"
         );
+    }
+
+    /// The section list (a QListWidget) takes Page Up/Down like
+    /// `QListView::moveCursor`: by its visible height, here at two window
+    /// heights, and the new current row's page shows.
+    #[test]
+    fn page_keys_move_the_section_list_by_its_height() {
+        fn texts(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+            match shape {
+                egui::Shape::Vec(v) => v.iter().for_each(|s| texts(s, out)),
+                egui::Shape::Text(t) => out.push((
+                    t.galley.text().to_string(),
+                    t.galley.rect.translate(t.pos.to_vec2()),
+                )),
+                _ => {}
+            }
+        }
+        let key = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let mut after_one_page = Vec::new();
+        for height in [150.0, 700.0] {
+            let mut f = Fixture::new();
+            let mut dialog = SettingsDialog::open(&mut f.env(), "");
+            let mut env = f.env();
+            let ctx = egui::Context::default();
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, height));
+            let mut frame = |dialog: &mut SettingsDialog, events: Vec<egui::Event>| {
+                let input = egui::RawInput {
+                    screen_rect: Some(screen),
+                    events,
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    let _ = dialog.ui(ui, &mut env);
+                });
+                output.textures_delta.clear();
+                let mut out = Vec::new();
+                for clipped in &output.shapes {
+                    texts(&clipped.shape, &mut out);
+                }
+                out
+            };
+            let drawn = frame(&mut dialog, Vec::new());
+            let first = SECTIONS[0].0;
+            let (_, rect) = drawn
+                .iter()
+                // The list's row, not the page's title of the same name.
+                .filter(|(t, r)| t == first && r.left() < 190.0)
+                .max_by(|a, b| a.1.top().total_cmp(&b.1.top()))
+                .expect("the first section is drawn")
+                .clone();
+            let at = rect.center();
+            frame(&mut dialog, vec![egui::Event::PointerMoved(at)]);
+            let press = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            frame(&mut dialog, vec![press(true), press(false)]);
+            frame(&mut dialog, Vec::new());
+            assert_eq!(dialog.section, 0);
+            frame(&mut dialog, vec![key(egui::Key::PageDown)]);
+            let one = dialog.section;
+            frame(&mut dialog, Vec::new());
+            frame(&mut dialog, vec![key(egui::Key::PageDown)]);
+            let two = dialog.section;
+            assert!(
+                one > 0 && (two > one || two == SECTIONS.len() - 1),
+                "{height}: {one} {two}"
+            );
+            frame(&mut dialog, Vec::new());
+            frame(&mut dialog, vec![key(egui::Key::PageUp)]);
+            assert!(dialog.section < two || two == 0, "{height}");
+            after_one_page.push(one);
+        }
+        // The short list moves fewer rows than the tall one, which shows
+        // every section and so goes to the last.
+        assert!(after_one_page[0] < after_one_page[1], "{after_one_page:?}");
+        assert_eq!(after_one_page[1], SECTIONS.len() - 1);
     }
 }

@@ -236,6 +236,12 @@ pub struct LibraryPanel<V: LibraryViewModel> {
     /// original's `QTabWidget` corner widget is.
     pub(crate) own_header: bool,
     loaded: bool,
+    /// Each tree's visible height and scroll offset when last drawn: what
+    /// Page Up/Down move by, and where a row is out of view.
+    pub(crate) tree_views: [(f32, f32); 7],
+    /// A row (page, index among the visible rows) the tree must scroll into
+    /// view on its next frame (`scrollTo` after a keyboard move).
+    pub(crate) reveal: Option<(Page, usize)>,
 }
 
 impl<V: LibraryViewModel> LibraryPanel<V> {
@@ -273,6 +279,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             style: crate::style::LibraryStyle::default(),
             own_header: true,
             loaded: false,
+            tree_views: [(0.0, 0.0); 7],
+            reveal: None,
         }
     }
 
@@ -660,6 +668,52 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         if tree.set_current(next) {
             self.current_item_changed(page);
         }
+    }
+
+    /// Page Up (`down` false) or Page Down on `page`'s tree
+    /// (`QTreeView::moveCursor`): the row one visible height away, rows
+    /// `row_height` high, becomes current; with Shift on a tree with
+    /// extended selection the selection reaches it from the anchor, otherwise
+    /// it is the only row selected.
+    pub fn page_step(&mut self, page: Page, down: bool, shift: bool, row_height: f32) {
+        if self.lock {
+            return;
+        }
+        let tree = &self.trees[page.index()];
+        let visible = tree.visible();
+        let at = tree
+            .current
+            .and_then(|c| visible.iter().position(|&r| r == c));
+        let heights = vec![row_height; visible.len()];
+        let viewport = self.tree_views[page.index()].0;
+        let Some(to) = caspar_common::page_keys::target(
+            caspar_common::page_keys::View::Tree,
+            &heights,
+            at,
+            viewport,
+            down,
+        ) else {
+            return;
+        };
+        let next = visible[to];
+        let tree = &mut self.trees[page.index()];
+        let changed = if shift && page.extended_selection() {
+            tree.click(
+                next,
+                Modifiers {
+                    command: false,
+                    shift: true,
+                },
+                true,
+            )
+        } else {
+            tree.select_only(next);
+            tree.set_current(next)
+        };
+        if changed {
+            self.current_item_changed(page);
+        }
+        self.reveal = Some((page, to));
     }
 
     /// `toggleExpandItem`: a click on a category opens or closes it and
