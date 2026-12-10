@@ -653,7 +653,7 @@ Severity:
 - **Rust:** `INSERT OR IGNORE` (caspar-db `DIFFERENCES.md`): same list, no
   log line.
 
-## 39. Repository: a byte order mark after a reconnect hides a message
+## 48. Repository: a byte order mark after a reconnect hides a message
 
 - **Where:** `RrupDevice` creates its UTF-8 `QTextDecoder` once and keeps it
   across reconnects; the decoder drops a byte order mark only as the very
