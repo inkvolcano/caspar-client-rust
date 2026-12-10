@@ -101,10 +101,6 @@ element, checks repeated attributes after the whole tag, and words the `<`,
   from its generated LALR grammar, which the hand-written reader only
   follows for the common cases. 47 of the 2,000 random documents; the test
   fails if that number grows. <!-- difference: common/server-config-error-wording -->
-- **An infinite length** (`rundown_timing::format_length`). `qRound64(inf)`
-  is undefined behaviour in C++; x86 builds of the original show `0:00`,
-  the port shows the saturated number of hours. No length the client reads
-  is infinite. <!-- difference: common/format-length-infinite -->
 - **The as-run line after a refused command** is not compared: the client
   writes one only after `AsRun::fromCommand` accepted the command
   (AsRunLogWriter.cpp:69); the oracle also calls `csvLine` with the

@@ -1245,6 +1245,7 @@ dependencies = [
  "caspar-common",
  "core-foundation 0.10.1",
  "core-foundation-sys",
+ "dirs",
  "plist",
  "qtcompat",
  "serde_json",
