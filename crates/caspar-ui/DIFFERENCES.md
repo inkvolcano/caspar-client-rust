@@ -192,6 +192,19 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine.
 
+## Drag and drop (`src/host/drag_drop.rs`)
+
+- **Several Library rows dropped on the upper half of a row keep their
+  order.** `insertRundownItem` placed each one at the anchor's row with paste
+  offset 0 after making the previous one current, so they landed reversed.
+  Every other place already kept the order.
+- **A linked clone moved by dragging stays linked.** `dropMimeData` pasted
+  the moved rows without `preserveCloneLinks`, which cleared their clone
+  group ids; a move is not a copy, so the port keeps them.
+- **A drop and the rows it takes from the same rundown are one undo step**
+  ("Drag & Drop"), as in the original. A drop from another rundown is one step
+  in each of the two rundowns, since each has its own history.
+
 ## Menu enabling, Export As-Run Log, sheet cache and relay (`src/host/main_menu.rs`, `src/host/as_run_export.rs`, `src/host/sheets.rs`)
 
 - **Save as Preset follows the hosted rundown's state, not its signals**, until the shell hosts

@@ -85,6 +85,14 @@ impl Library {
         }
     }
 
+    /// The channel and layer selectors a dropped row takes.
+    pub fn drop_target(&self) -> (i32, i32) {
+        match self {
+            Library::Mock(panel) => (panel.drop_channel(), panel.drop_videolayer()),
+            Library::Db { panel, .. } => (panel.drop_channel(), panel.drop_videolayer()),
+        }
+    }
+
     /// One frame's events: the bus with a database, the mock's queue without.
     pub fn pump(&mut self, services: Option<&Services>) {
         match (self, services) {
@@ -372,6 +380,8 @@ impl HostedPanels {
         let time = clock_text(now);
         let mut status = Vec::new();
         self.library.pump(services);
+        let (channel, videolayer) = self.library.drop_target();
+        self.rundown.model.set_library_drop(channel, videolayer);
         self.media.pump(&self.rundown.model);
         let messages = self.rundown.model.take_messages();
         self.play(services);
