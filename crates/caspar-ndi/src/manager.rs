@@ -15,10 +15,12 @@ use crate::sdk::FindCreate;
 /// display name, for example `MACHINE (Channel 1)`, and is all a receiver needs.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct NdiSourceInfo {
+    /// The source's display name, `MACHINE (Channel 1)`.
     pub name: String,
 }
 
 impl NdiSourceInfo {
+    /// A source by its display name.
     pub fn new(name: impl Into<String>) -> Self {
         Self { name: name.into() }
     }
@@ -62,6 +64,8 @@ pub struct NdiManager {
 }
 
 impl NdiManager {
+    /// A manager of its own, with NDI not loaded yet. The client uses
+    /// [`NdiManager::instance`]; this is for tests.
     pub fn new() -> Self {
         Self::default()
     }

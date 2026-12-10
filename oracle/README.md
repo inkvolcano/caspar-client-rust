@@ -18,12 +18,14 @@ behaviour and needs reading.
 | Program | Drives | Golden files |
 |---|---|---|
 | `amcp_oracle` | `Caspar/AmcpDevice`, `Caspar/CasparDevice` (commands, replies, and `readMessage` framing through Qt's UTF-8 decoder) | `crates/caspar-amcp/tests/golden/` |
+| `shortcuts/` (`shortcuts_oracle`, `map_oracle`) | Qt's `QKeySequence` text, `QLineEdit`/`QTextEdit` shortcut overrides and `QShortcutMap` (offscreen), and `Common/HotkeyRelease.h` on a scripted trace; also runs `tools/test-hotkeyrelease` | `crates/caspar-ui/tests/golden/shortcuts/` |
 | `settings/settings_oracle` (`oracle/settings/build.sh`) | Qt's `QSettings` INI format, `QJsonDocument` compact output, `Common/LayoutPreset.h`, `PushWindow::loadSettings` | `crates/caspar-settings/tests/golden/` |
 | `playout-control/control_oracle` | `Caspar/CasparDevice` as the mixer rundown widgets call it, `QProcess::splitCommand`, the OSC item's `QString` conversions | `crates/caspar-playout/tests/golden/control.*` |
 | `ndi_layout_oracle` | NDI SDK headers in `lib/ndi/include`: struct, field and function-table layout | `crates/caspar-ndi/tests/golden/` |
 | `common_media/common_media_oracle` | Batch B of `src/Common`: media info, loudness/meters, NDI and presenter commands, reference capture/image strings, watch folders, OGraf, template preview/root/scan, and Qt's JSON reader/writer through them (`common_media/build.sh`) | `crates/caspar-common/tests/golden/common_media.txt` |
 | `theme/theme_oracle` | `Common/Global.h` colours and `ChannelColor`, `Common/ChannelBadge.h`, `QColor::fromHslF`, and the three themes' stylesheets rendered offscreen (pixels sampled per palette field, plus a gallery PNG) | `crates/caspar-ui/tests/golden/theme/` |
 | `open_from_url/open_from_url_oracle` (`oracle/open_from_url/build.sh`) | `Widgets/Rundown/OpenRundownFromUrlDialog` itself (DatabaseManager stubbed) against a local HTTP server, plus `RundownTreeWidget`'s URL download, MD5 and repository subscription split; needs `qt6-base-dev-tools` for `uic` | `crates/caspar-panel-rundown/tests/open_from_url/golden.txt` |
+| `perf/perf_oracle`, `perf/perf_db_oracle` (`oracle/perf/build.sh`) | the original timed on the bench workloads: AMCP framing and parsing, MediaListing, applySort, UndoSnapshot, RundownTiming, `QImage::scaled`, DatabaseManager | `oracle/perf/build/cpp.txt` (not committed; compared in `docs/performance.md`) |
 
 The only liberty taken is `#define private public` around the original's
 headers, so the reply parser can be fed lines without a socket.

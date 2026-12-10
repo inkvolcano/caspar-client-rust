@@ -13,7 +13,9 @@
 /// `Qt::TransformationMode`, with Qt's values (the viewer stores it as an int).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum TransformationMode {
+    /// `Qt::FastTransformation`: nearest pixel.
     Fast = 0,
+    /// `Qt::SmoothTransformation`: filtered (the viewer's default).
     #[default]
     Smooth = 1,
 }
@@ -88,41 +90,45 @@ pub fn scale_pixels(
     }
     match mode {
         TransformationMode::Fast => nearest(src, width, height, new_width, new_height),
-        TransformationMode::Smooth => {
-            let xs = weights(width, new_width);
-            let ys = weights(height, new_height);
-            // Rows first, into a float buffer new_width x height, then columns.
-            let mut horizontal = vec![0f32; new_width * height * 4];
-            for y in 0..height {
-                let row = &src[y * width * 4..(y + 1) * width * 4];
-                for (x, taps) in xs.iter().enumerate() {
-                    let mut acc = [0f32; 4];
-                    for &(i, w) in taps {
-                        for c in 0..4 {
-                            acc[c] += w * f32::from(row[i * 4 + c]);
-                        }
-                    }
-                    horizontal[(y * new_width + x) * 4..][..4].copy_from_slice(&acc);
+        TransformationMode::Smooth => smooth(src, width, height, new_width, new_height),
+    }
+}
+
+/// The separable triangle filter, columns first: each output row is a
+/// weighted sum of whole source rows (contiguous, so the compiler vectorises
+/// it), then that one row is filtered horizontally. Filtering rows first did
+/// the wide pass on every source row and took about five times as long as
+/// Qt's smooth scaler on a 1080p frame (docs/performance.md); this order does
+/// the wide pass on output rows only.
+fn smooth(src: &[u8], width: usize, height: usize, new_width: usize, new_height: usize) -> Vec<u8> {
+    let xs = weights(width, new_width);
+    let ys = weights(height, new_height);
+    let stride = width * 4;
+    let mut column = vec![0f32; stride];
+    let mut out = vec![0u8; new_width * new_height * 4];
+    for (y, taps) in ys.iter().enumerate() {
+        column.fill(0.0);
+        for &(i, w) in taps {
+            let row = &src[i * stride..(i + 1) * stride];
+            for (acc, &v) in column.iter_mut().zip(row) {
+                *acc += w * f32::from(v);
+            }
+        }
+        let out_row = &mut out[y * new_width * 4..(y + 1) * new_width * 4];
+        for (px, taps) in out_row.as_chunks_mut::<4>().0.iter_mut().zip(&xs) {
+            let mut acc = [0f32; 4];
+            for &(i, w) in taps {
+                let p = &column[i * 4..i * 4 + 4];
+                for c in 0..4 {
+                    acc[c] += w * p[c];
                 }
             }
-            let mut out = vec![0u8; new_width * new_height * 4];
-            for (y, taps) in ys.iter().enumerate() {
-                for x in 0..new_width {
-                    let mut acc = [0f32; 4];
-                    for &(i, w) in taps {
-                        let p = &horizontal[(i * new_width + x) * 4..][..4];
-                        for c in 0..4 {
-                            acc[c] += w * p[c];
-                        }
-                    }
-                    for c in 0..4 {
-                        out[(y * new_width + x) * 4 + c] = acc[c].round().clamp(0.0, 255.0) as u8;
-                    }
-                }
+            for c in 0..4 {
+                px[c] = acc[c].round().clamp(0.0, 255.0) as u8;
             }
-            out
         }
     }
+    out
 }
 
 fn nearest(
