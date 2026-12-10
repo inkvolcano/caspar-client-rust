@@ -40,6 +40,7 @@ pub mod readiness_rules;
 pub mod reference_capture_rules;
 pub mod reference_image;
 pub mod run_sheet_rules;
+pub mod rundown_helper;
 pub mod rundown_timing;
 pub mod rundown_versions;
 pub mod server_config_schema;

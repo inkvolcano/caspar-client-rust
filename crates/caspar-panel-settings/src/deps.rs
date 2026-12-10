@@ -363,6 +363,9 @@ pub trait SettingsServices {
 
     // CasparDevice for the Device dialog's Test Connection.
     fn test_connection(&mut self, address: &str, port: Option<i32>);
+    /// The Device dialog closed: drop its test device, as the original's
+    /// dies with the dialog.
+    fn cancel_test(&mut self);
 
     // ServerReleases defaults shown as placeholders.
     fn server_releases_api(&self) -> String;

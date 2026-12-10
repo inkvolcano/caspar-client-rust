@@ -18,6 +18,7 @@ behaviour and needs reading.
 | Program | Drives | Golden files |
 |---|---|---|
 | `amcp_oracle` | `Caspar/AmcpDevice`, `Caspar/CasparDevice` (commands, replies, and `readMessage` framing through Qt's UTF-8 decoder) | `crates/caspar-amcp/tests/golden/` |
+| `shortcuts/` (`shortcuts_oracle`, `map_oracle`) | Qt's `QKeySequence` text, `QLineEdit`/`QTextEdit` shortcut overrides and `QShortcutMap` (offscreen), and `Common/HotkeyRelease.h` on a scripted trace; also runs `tools/test-hotkeyrelease` | `crates/caspar-ui/tests/golden/shortcuts/` |
 | `settings/settings_oracle` (`oracle/settings/build.sh`) | Qt's `QSettings` INI format, `QJsonDocument` compact output, `Common/LayoutPreset.h`, `PushWindow::loadSettings` | `crates/caspar-settings/tests/golden/` |
 | `playout-control/control_oracle` | `Caspar/CasparDevice` as the mixer rundown widgets call it, `QProcess::splitCommand`, the OSC item's `QString` conversions | `crates/caspar-playout/tests/golden/control.*` |
 | `ndi_layout_oracle` | NDI SDK headers in `lib/ndi/include`: struct, field and function-table layout | `crates/caspar-ndi/tests/golden/` |
