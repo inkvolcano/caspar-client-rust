@@ -9,12 +9,19 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 #[derive(Debug)]
+/// What the mock file player has been told.
 pub struct MockFileState {
+    /// The file.
     pub path: PathBuf,
+    /// Events waiting to be polled.
     pub events: Vec<PlayerEvent>,
+    /// Its state.
     pub state: PlaybackState,
+    /// Its position in milliseconds.
     pub position: i64,
+    /// Its length in milliseconds.
     pub duration: i64,
+    /// Whether it has audio.
     pub has_audio: bool,
     /// False once the player was dropped.
     pub open: bool,
@@ -35,40 +42,58 @@ impl Default for MockFileState {
 }
 
 #[derive(Debug, Default)]
+/// What the mock audio decode has been told.
 pub struct MockAudioState {
+    /// The file.
     pub path: PathBuf,
+    /// Events waiting to be polled.
     pub events: Vec<AudioDecodeEvent>,
+    /// Whether it was stopped.
     pub stopped: bool,
     /// How many decodes were started in all.
     pub started: usize,
 }
 
 #[derive(Debug, Default)]
+/// What the mock stream player has been told.
 pub struct MockStreamState {
+    /// The options it was opened with.
     pub options: Option<StreamOptions>,
+    /// The picture to hand out next.
     pub frame: Option<Arc<Frame>>,
+    /// Whether pictures are arriving.
     pub playing: bool,
+    /// Its audio tracks.
     pub tracks: Vec<AudioTrack>,
+    /// The audio track chosen.
     pub track: i32,
+    /// Whether it is muted.
     pub muted: bool,
+    /// Its error, if any.
     pub error: Option<String>,
     /// Streams opened and not yet stopped or dropped.
     pub open: usize,
+    /// Streams opened in all.
     pub opened: usize,
 }
 
 #[derive(Default, Clone)]
+/// A [`MediaBackend`] that records what it is told.
 pub struct MockMedia {
     /// The file opened last.
     pub file: Arc<Mutex<MockFileState>>,
+    /// The audio decode opened last.
     pub audio: Arc<Mutex<MockAudioState>>,
+    /// The stream opened last.
     pub stream: Arc<Mutex<MockStreamState>>,
     /// What every file opened from now on says about itself.
     pub next_file_has_audio: Arc<Mutex<bool>>,
+    /// The length every file opened from now on reports.
     pub next_file_duration: Arc<Mutex<i64>>,
 }
 
 impl MockMedia {
+    /// A backend with nothing open.
     pub fn new() -> Self {
         Self::default()
     }
@@ -78,6 +103,7 @@ impl MockMedia {
         self.file.lock().unwrap().events.push(event);
     }
 
+    /// Queues an event for the audio decode.
     pub fn audio_event(&self, event: AudioDecodeEvent) {
         self.audio.lock().unwrap().events.push(event);
     }

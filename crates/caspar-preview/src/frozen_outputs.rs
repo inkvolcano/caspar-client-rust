@@ -12,6 +12,7 @@ use std::sync::{Mutex, OnceLock};
 pub type SourceId = u64;
 
 #[derive(Debug, Default)]
+/// Which channels have a row reporting a frozen output (`FrozenOutputs`).
 pub struct FrozenOutputs {
     // In the order first reported. The original's QHash has no order to keep.
     frozen: Vec<(SourceId, (String, i32))>,
@@ -19,6 +20,7 @@ pub struct FrozenOutputs {
 }
 
 impl FrozenOutputs {
+    /// Nothing frozen.
     pub fn new() -> Self {
         Self::default()
     }
@@ -63,6 +65,7 @@ impl FrozenOutputs {
         self.report(source, "", 0, false)
     }
 
+    /// Whether `channel` on `device_name` is frozen.
     pub fn is_frozen(&self, device_name: &str, channel: i32) -> bool {
         self.frozen
             .iter()

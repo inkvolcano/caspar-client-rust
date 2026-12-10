@@ -50,6 +50,7 @@ impl<T> fmt::Debug for Bus<T> {
 }
 
 impl<T: Clone> Bus<T> {
+    /// Creates a `Bus` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -159,6 +160,7 @@ impl<T> Subscription<T> {
         self.receiver.len()
     }
 
+    /// Whether it is empty.
     pub fn is_empty(&self) -> bool {
         self.receiver.is_empty()
     }

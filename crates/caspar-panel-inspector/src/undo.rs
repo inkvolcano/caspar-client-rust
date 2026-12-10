@@ -47,12 +47,23 @@ pub trait UndoTarget {
 pub enum FieldEvent {
     /// A mouse press on a field. `popup_open` is true when a menu or a combo
     /// box's list was open, whose presses belong to the field that opened it.
-    Press { field: egui::Id, popup_open: bool },
+    Press {
+        /// The field.
+        field: egui::Id,
+        /// A menu or combo list was open.
+        popup_open: bool,
+    },
     /// A key pressed while a field had the focus.
-    Key { field: egui::Id, key: Key },
+    Key {
+        /// The field.
+        field: egui::Id,
+        /// The key.
+        key: Key,
+    },
 }
 
 #[derive(Debug, Default)]
+/// The Inspector's undo: one rundown snapshot step per field edit.
 pub struct InspectorUndo {
     tree: Option<TreeId>,
     field: Option<egui::Id>,
@@ -60,14 +71,17 @@ pub struct InspectorUndo {
 }
 
 impl InspectorUndo {
+    /// Nothing pending.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Whether an edit step is waiting to be recorded.
     pub fn is_pending(&self) -> bool {
         self.pending
     }
 
+    /// The field being edited.
     pub fn field(&self) -> Option<egui::Id> {
         self.field
     }

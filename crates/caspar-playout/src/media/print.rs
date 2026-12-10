@@ -6,11 +6,16 @@ use crate::effect::{Effect, Scheduler};
 use crate::PlayoutType;
 use caspar_amcp::commands as amcp;
 
+/// The fields of `PrintCommand` this item plays with.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PrintCommand {
+    /// Channel on the server.
     pub channel: i32,
+    /// Delay before the item fires.
     pub delay: i32,
+    /// Whether the item is skipped when the rundown plays.
     pub disabled: bool,
+    /// Output.
     pub output: String,
 }
 
@@ -25,12 +30,15 @@ impl Default for PrintCommand {
     }
 }
 
+/// A print (channel snapshot) item as it plays out: its command and play state.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Print {
+    /// The item's command: the settings it plays with.
     pub command: PrintCommand,
 }
 
 impl Print {
+    /// Creates a `Print` from the given parts.
     pub fn new(command: PrintCommand) -> Self {
         Print { command }
     }
@@ -55,10 +63,12 @@ impl Print {
         }
     }
 
+    /// Runs the item's stop action and returns the effects to carry out.
     pub fn execute_stop(&mut self) -> Vec<Effect> {
         vec![Effect::Cancel(Scheduler::Main)]
     }
 
+    /// Runs the item's play action and returns the effects to carry out.
     pub fn execute_play(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = ctx.send_each(vec![amcp::print(
             self.command.channel,

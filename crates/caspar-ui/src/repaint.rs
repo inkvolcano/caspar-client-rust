@@ -52,6 +52,7 @@ struct Inner {
 }
 
 impl RepaintWaker {
+    /// A waker that asks `ctx` for frames.
     pub fn new(ctx: egui::Context) -> Self {
         Self {
             inner: Arc::new(Inner {

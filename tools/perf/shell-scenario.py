@@ -191,12 +191,13 @@ def startup_line(home: str):
     logs = os.path.join(home, ".CasparCG", "Client", "Logs")
     if not os.path.isdir(logs):
         return None
+    found = None  # the last start's: the database was made by an earlier one
     for name in sorted(os.listdir(logs)):
         with open(os.path.join(logs, name), errors="replace") as f:
             for line in f:
                 if "Starting the client took" in line:
-                    return line.split("] ", 3)[-1].strip()
-    return None
+                    found = line.split("] ", 3)[-1].strip()
+    return found
 
 
 def percentile(values, p):

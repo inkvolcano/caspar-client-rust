@@ -6,6 +6,7 @@ mod imp;
 
 #[cfg(windows)]
 #[path = "platform/windows.rs"]
+#[allow(unsafe_code)] // EnumDisplayMonitors and its callback: see docs/unsafe.md
 mod imp;
 
 #[cfg(all(unix, not(target_os = "macos")))]

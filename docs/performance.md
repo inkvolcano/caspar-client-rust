@@ -195,12 +195,13 @@ An idle window drew as fast as the display let it, nearly three cores' worth.
 
 | Scenario | CPU | Frames/s | Window ms/frame (med / p95) | Frame CPU ms (med / p95) | RSS MB | First frame |
 |---|---:|---:|---:|---:|---:|---:|
-| empty | 14.4 % | 3.9 | 1.11 / 1.56 | 3.40 / 5.85 | 136 | 131 ms |
-| loaded | 24.4 % | 4.0 | 15.16 / 25.29 | 21.10 / 32.36 | 177 | 240 ms |
-| osc | 142.0 % | 24.3 | 12.86 / 17.29 | 18.35 / 24.38 | 177 | 255 ms |
+| empty | 14.6 % | 4.1 | 1.24 / 1.75 | 3.63 / 5.15 | 137 | 133 ms |
+| loaded | 25.4 % | 3.9 | 15.34 / 27.84 | 22.66 / 36.84 | 186 | 235 ms |
+| osc | 135.8 % | 24.4 | 11.39 / 17.50 | 16.48 / 24.34 | 186 | 254 ms |
 
-Startup, from `main` to the first frame, is 130-270 ms, of which building
-the window (every panel, the database, the managers) is 50-155 ms. The
+Startup, from `main` to the first frame, is 130 ms empty and 235-255 ms
+with the 2,000-item rundown named on the command line, of which building the
+window (every panel, the database, the managers) is 55-60 ms. The
 original logs the same line but `PERFORMANCE.md` has no figure for it.
 
 ### What was fixed
@@ -229,6 +230,12 @@ original logs the same line but `PERFORMANCE.md` has no figure for it.
   built caspar-ops' view of the whole rundown (every row's data cloned into
   a map) on every frame, also with none of its windows open: 2.7 ms a frame
   at 2,000 rows. It returns at once now when no window is up.
+
+* **Opening a 2,000-item rundown took 2.5 s.** The shell's one rundown tab
+  remembered each row's colour with `CoreRundownVm::set_color`, which
+  rebuilds the view of every row each time: 2,000 rebuilds of 2,000 rows.
+  The colours now go in with one rebuild (`set_colors`): 2.5 s to first
+  frame became 0.24 s.
 
 ### Still to do
 

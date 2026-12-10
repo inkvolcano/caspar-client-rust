@@ -70,7 +70,9 @@ pub enum Argument<'a> {
 /// arguments in type tag order, array markers included.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReceivedMessage<'a> {
+    /// The OSC address pattern, such as `/channel/1/stage/layer/10`.
     pub address_pattern: &'a [u8],
+    /// Arguments.
     pub arguments: Vec<Argument<'a>>,
 }
 

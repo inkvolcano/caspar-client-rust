@@ -13,6 +13,7 @@ use crate::value::Value;
 
 /// `QSettings` organisation and application of the Push tool.
 pub const ORGANIZATION: &str = "CasparCG";
+/// Application.
 pub const APPLICATION: &str = "TemplatePush";
 
 /// One saved target, as stored.
@@ -20,11 +21,13 @@ pub const APPLICATION: &str = "TemplatePush";
 pub struct StoredTarget {
     /// The "use" checkbox. Missing or not a boolean reads as checked.
     pub send: bool,
+    /// Name.
     pub name: String,
     /// The host of a client, or the whole address of a relay or GitHub target.
     pub host: String,
     /// Missing, or not a whole number, reads as 3000.
     pub port: i32,
+    /// Token sent with each push.
     pub token: String,
 }
 
@@ -48,7 +51,9 @@ impl StoredTarget {
 /// What the Push tool saves.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PushSettings {
+    /// Source.
     pub source: String,
+    /// The saved targets.
     pub targets: Vec<StoredTarget>,
 }
 

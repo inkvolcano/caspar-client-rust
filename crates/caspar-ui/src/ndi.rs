@@ -27,6 +27,7 @@ pub struct ConfigWrites<'a> {
 }
 
 impl<'a> ConfigWrites<'a> {
+    /// Reads through `base`, with no writes yet.
     pub fn new(base: &'a Config) -> Self {
         Self {
             base,

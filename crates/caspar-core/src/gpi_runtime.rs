@@ -31,15 +31,26 @@ pub enum GpiCommand {
     /// `GpiManager::reinitialize` (Settings: serial port or baud rate).
     Reinitialize,
     /// `getGpiDevice()->setupGpiPort`.
-    SetupGpiPort { gpi: i32, rising_edge: bool },
+    SetupGpiPort {
+        /// GPI port.
+        gpi: i32,
+        /// Whether it fires on the rising edge (otherwise the falling edge).
+        rising_edge: bool,
+    },
     /// `getGpiDevice()->setupGpoPort`.
     SetupGpoPort {
+        /// GPO port.
         gpo: i32,
+        /// Pulse length, in milliseconds.
         pulse_length_millis: i32,
+        /// Whether the trigger fires on the rising edge (otherwise the falling edge).
         rising_edge: bool,
     },
     /// `getGpiDevice()->trigger` (a GPI Output item fired).
-    Trigger { gpo: i32 },
+    Trigger {
+        /// GPO port.
+        gpo: i32,
+    },
 }
 
 /// A cheap, cloneable way to ask the worker for something. It also answers
@@ -175,7 +186,12 @@ pub enum GpiUpdate {
     /// open rundown is to run
     /// `executeCommand(playout, Action::ActionType::GpiPulse, nullptr, true)`
     /// on its current item. Items without "Allow GPI" ignore it.
-    Pulse { port: i32, playout: PlayoutType },
+    Pulse {
+        /// GPI port that pulsed.
+        port: i32,
+        /// Playout action to run.
+        playout: PlayoutType,
+    },
 }
 
 /// The UI thread's side of the GPI box.
@@ -253,10 +269,12 @@ impl GpiRuntime {
         self.handle.clone()
     }
 
+    /// Whether it is connected.
     pub fn is_connected(&self) -> bool {
         self.handle.is_connected()
     }
 
+    /// The bindings.
     pub fn bindings(&self) -> &GpiBindings {
         &self.bindings
     }

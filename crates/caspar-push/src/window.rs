@@ -32,22 +32,33 @@ pub const MAXIMUM_ATTEMPTS: u32 = 2;
 /// The log keeps this many lines, as `setMaximumBlockCount(4000)`.
 pub const LOG_LINES: usize = 4000;
 
+/// The em dash used in log lines.
 pub const EM_DASH: &str = "\u{2014}";
+/// The arrow used in log lines.
 pub const ARROW: &str = "\u{2192}";
 
 /// The colours the original paints rows with.
 pub mod colour {
+    /// A colour as (red, green, blue).
     pub type Rgb = (u8, u8, u8);
+    /// Rows that will not be sent.
     pub const DIM: Rgb = (140, 140, 140);
+    /// A file the far end does not have.
     pub const NEW: Rgb = (110, 170, 110);
+    /// A file the far end has a different copy of.
     pub const CHANGED: Rgb = (215, 175, 90);
+    /// A file only the far end has.
     pub const EXTRA: Rgb = (130, 160, 210);
+    /// A file that failed to send.
     pub const FAILED: Rgb = (215, 110, 110);
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// One pack in the packs list.
 pub struct PackItem {
+    /// The pack's folder name.
     pub name: String,
+    /// Whether it is ticked to compare and push.
     pub ticked: bool,
 }
 
@@ -55,6 +66,7 @@ pub struct PackItem {
 /// twice, so a row's index is its job.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileRow {
+    /// Whether the file is ticked to send.
     pub send: bool,
     /// Columns 1 to 5 greyed: a row that will not be sent.
     pub dimmed: bool,
@@ -65,34 +77,67 @@ pub struct FileRow {
 /// What a worker reports back.
 #[derive(Debug)]
 pub enum Event {
+    /// A line for the log.
     Log(String),
+    /// Comparing finished with these jobs.
     Compared(Vec<PushJob>),
-    Attempt { index: usize, attempts: u32 },
-    Sent { index: usize, ok: bool },
-    Cleared { index: usize, ok: bool },
+    /// A job is being sent again.
+    Attempt {
+        /// The job's index.
+        index: usize,
+        /// Its attempt count now.
+        attempts: u32,
+    },
+    /// A job finished sending.
+    Sent {
+        /// The job's index.
+        index: usize,
+        /// Whether it arrived.
+        ok: bool,
+    },
+    /// A file at the far end was deleted, or could not be.
+    Cleared {
+        /// The job's index.
+        index: usize,
+        /// Whether it was deleted.
+        ok: bool,
+    },
+    /// The worker finished.
     Idle,
 }
 
 /// The question Clear asks before it destroys anything.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemovalQuestion {
+    /// The rows (indexes into the results) to delete.
     pub rows: Vec<usize>,
+    /// The dialog title.
     pub title: String,
+    /// The question.
     pub text: String,
 }
 
+/// The Template Push window (`PushWindow`): its state and actions, without the widgets.
 pub struct PushWindow {
+    /// The templates folder.
     pub source: String,
     /// The packs found, or why there are none.
     pub packs: Vec<PackItem>,
+    /// Why [`packs`](Self::packs) is empty, when the folder cannot be used.
     pub pack_problem: Option<String>,
+    /// The clients table.
     pub targets: Vec<TargetRow>,
+    /// The selected row of the clients table.
     pub current_target: Option<usize>,
 
+    /// What the last Compare found, then what pushing did, one job per file.
     pub results: Vec<PushJob>,
+    /// The file list, one row per job.
     pub rows: Vec<FileRow>,
+    /// The log, at most [`LOG_LINES`] lines.
     pub log: VecDeque<String>,
 
+    /// A compare, push or clear is running.
     pub busy: bool,
     /// Whether the last Compare found anything that exists only at the far end.
     pub has_extras: bool,
@@ -115,6 +160,7 @@ pub struct PushWindow {
 }
 
 impl PushWindow {
+    /// A window reading and writing its state in `store` and talking over `http`.
     pub fn new(store: Box<dyn Store>, http: Arc<dyn Http>) -> Self {
         let (events_in, events) = channel();
         let mut window = Self {
@@ -143,6 +189,7 @@ impl PushWindow {
         window
     }
 
+    /// The HTTP client the workers use.
     pub fn http(&self) -> Arc<dyn Http> {
         self.http.clone()
     }
@@ -158,6 +205,7 @@ impl PushWindow {
         }
     }
 
+    /// Saves the templates folder and the clients table.
     pub fn save_settings(&self) {
         self.store.save(&Saved {
             source: self.source.trim().to_string(),
@@ -165,10 +213,12 @@ impl PushWindow {
         });
     }
 
+    /// Adds an empty row to the clients table.
     pub fn add_target(&mut self) {
         self.targets.push(TargetRow::fresh());
     }
 
+    /// Removes the selected row of the clients table.
     pub fn remove_target(&mut self) {
         if let Some(row) = self.current_target {
             if row < self.targets.len() {
@@ -197,6 +247,7 @@ impl PushWindow {
 
     // ---- what is here ----
 
+    /// Lists the packs in the templates folder again, keeping the ticks of the ones still there.
     pub fn refresh_packs(&mut self) {
         let ticked = self.checked_packs();
         self.packs.clear();
@@ -218,6 +269,7 @@ impl PushWindow {
             .collect();
     }
 
+    /// The names of the ticked packs.
     pub fn checked_packs(&self) -> Vec<String> {
         self.packs
             .iter()
@@ -231,6 +283,7 @@ impl PushWindow {
         self.packs.iter().map(|p| p.name.clone()).collect()
     }
 
+    /// The ticked clients that parse as targets.
     pub fn checked_targets(&self) -> Vec<PushTarget> {
         self.targets
             .iter()
@@ -249,6 +302,7 @@ impl PushWindow {
 
     // ---- the log ----
 
+    /// Adds a line to the log, dropping the oldest past [`LOG_LINES`].
     pub fn log_line(&mut self, line: impl Into<String>) {
         let line = line.into();
         // appendPlainText: one block per line of the text.
@@ -260,10 +314,12 @@ impl PushWindow {
         }
     }
 
+    /// Empties the log.
     pub fn clear_log(&mut self) {
         self.log.clear();
     }
 
+    /// The log as one text, a line per entry.
     pub fn log_text(&self) -> String {
         self.log.iter().cloned().collect::<Vec<_>>().join("\n")
     }
@@ -363,6 +419,7 @@ impl PushWindow {
 
     // ---- compare ----
 
+    /// Compares the ticked packs with each ticked target on a worker thread.
     pub fn start_compare(&mut self) {
         if self.busy {
             return;
@@ -476,12 +533,14 @@ impl PushWindow {
         }
     }
 
+    /// Ticks every file.
     pub fn tick_all(&mut self) {
         for row in &mut self.rows {
             row.send = true;
         }
     }
 
+    /// Unticks every file.
     pub fn tick_none(&mut self) {
         for row in &mut self.rows {
             row.send = false;
@@ -490,6 +549,7 @@ impl PushWindow {
 
     // ---- push ----
 
+    /// Sends the ticked files that differ, on a worker thread.
     pub fn start_push(&mut self) {
         if self.busy {
             return;
@@ -622,6 +682,7 @@ impl PushWindow {
         });
     }
 
+    /// The answer to the removal question: yes deletes the files at the far end.
     pub fn answer_removal(&mut self, yes: bool) {
         let Some(question) = self.removal_question.take() else {
             return;

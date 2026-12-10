@@ -55,6 +55,7 @@ pub struct PanelTimer {
 }
 
 impl PanelTimer {
+    /// Starts timing `panel`; the time is put down when this is dropped.
     pub fn start(panel: &str) -> Self {
         Self {
             started: recording().then(|| (panel.to_string(), Instant::now())),

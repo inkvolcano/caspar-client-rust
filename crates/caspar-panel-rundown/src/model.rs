@@ -19,6 +19,7 @@ pub struct TabId(pub u64);
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Highlight {
     #[default]
+    /// Nothing.
     None,
     /// The next item an autoplay queue will play: a faint blue fill.
     AutoPlay,
@@ -33,6 +34,7 @@ pub struct ClipTiming {
     pub timecode: String,
     /// Seek and Length, in frames; zero when not set.
     pub seek_frames: i32,
+    /// Length in frames; zero when not set.
     pub length_frames: i32,
 }
 
@@ -44,7 +46,9 @@ pub struct Playback {
     pub time_text: String,
     /// 0 to 1 through the clip.
     pub progress: f32,
+    /// Whether it is paused.
     pub paused: bool,
+    /// Whether it loops.
     pub looping: bool,
     /// The length that plays, which replaces the Library's in the label.
     pub length_seconds: f64,
@@ -53,7 +57,9 @@ pub struct Playback {
 /// A gateway or its exit: the badge shows arrows instead of a channel.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Gateway {
+    /// Whether this is an exit.
     pub is_exit: bool,
+    /// The badge's colour.
     pub badge_color: String,
     /// For an exit, the label of the gateway it belongs to; the row reads
     /// "exit: label".
@@ -70,58 +76,92 @@ pub struct Gateway {
 /// A group's own parts.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Group {
+    /// Whether the group is open.
     pub expanded: bool,
+    /// The group's notes.
     pub notes: String,
+    /// The items in it.
     pub children: Vec<RundownItem>,
 }
 
 /// One row of the rundown: what its widget showed.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RundownItem {
+    /// The item's id.
     pub id: ItemId,
     /// The `Rundown::` type constant: "MOVIE", "STILL", "GROUP", ...
     pub item_type: String,
+    /// The label.
     pub label: String,
     /// The media, template or file name the item points at.
     pub name: String,
+    /// The server's name.
     pub device: String,
+    /// The channel.
     pub channel: i32,
+    /// The video layer.
     pub videolayer: i32,
     /// Delay and Duration, in the units the DelayType and DurationUnit
     /// settings name.
     pub delay: i32,
+    /// See `delay`.
     pub duration: i32,
     /// The channel's frame rate, 0 when not known.
     pub fps: f64,
     /// The row colour as saved: "rgba(...)" or "Transparent".
     pub color: String,
+    /// Disabled: skipped by playout.
     pub disabled: bool,
+    /// Marked as used.
     pub used: bool,
+    /// Playing now: the active strip shows.
     pub active: bool,
+    /// Plays the next item when it ends.
     pub auto_play: bool,
+    /// Loops.
     pub looping: bool,
+    /// Can be triggered by GPI.
     pub allow_gpi: bool,
+    /// The GPI box is connected.
     pub gpi_connected: bool,
+    /// Its server is connected.
     pub device_connected: bool,
+    /// Can be triggered remotely (OSC).
     pub allow_remote_triggering: bool,
+    /// The remote trigger's id.
     pub remote_trigger_id: String,
+    /// The trigger bank.
     pub trigger_bank: i32,
+    /// The linked-clone group, empty for none.
     pub clone_group_id: String,
+    /// Shown in simple mode.
     pub show_in_simple_mode: bool,
+    /// The reference picture, as a `data:` URI or empty.
     pub reference_image: String,
+    /// The note, empty for none.
     pub note: String,
     /// GPI output rows: the port index, shown in the first free column.
     pub gpi_output_port: Option<i32>,
+    /// The clip's timing, for media items.
     pub clip: Option<ClipTiming>,
+    /// What is playing, while it plays.
     pub playback: Option<Playback>,
+    /// For a gateway or its exit.
     pub gateway: Option<Gateway>,
+    /// For a group.
     pub group: Option<Group>,
+    /// Extra highlight.
     pub highlight: Highlight,
     /// Set by the missing-media scan: what the warning says.
     pub missing_media: Option<String>,
     /// A playing movie whose OSC time has not moved for a while
     /// (`caspar_common::frozen_rules`): the row shows a red FROZEN badge.
     pub frozen: bool,
+    /// The on-air engine dropped this item after an error in its timers:
+    /// what the row's STOPPED badge says on hover. It stays until the item
+    /// is played again, so a looping or auto-stepping item that stopped by
+    /// itself is noticed.
+    pub stopped_after_error: Option<String>,
     /// The server's preview channel (0: none). While the preview redirect is
     /// on ([`DisplaySettings::preview_redirect`]) a selected row's badge
     /// shows it instead of the row's own channel.
@@ -135,6 +175,7 @@ pub struct RundownItem {
 }
 
 impl RundownItem {
+    /// An item `id` of `item_type` labelled `label`, everything else default.
     pub fn new(id: u64, item_type: &str, label: &str) -> Self {
         Self {
             id: ItemId(id),
@@ -171,20 +212,24 @@ impl RundownItem {
             highlight: Highlight::None,
             missing_media: None,
             frozen: false,
+            stopped_after_error: None,
             preview_channel: 0,
             command_line: String::new(),
             play_count: 0,
         }
     }
 
+    /// Whether it is a group.
     pub fn is_group(&self) -> bool {
         self.group.is_some()
     }
 
+    /// A group's items; empty otherwise.
     pub fn children(&self) -> &[RundownItem] {
         self.group.as_ref().map_or(&[], |g| g.children.as_slice())
     }
 
+    /// Whether it is an open group.
     pub fn is_expanded(&self) -> bool {
         self.group.as_ref().is_some_and(|g| g.expanded)
     }
@@ -193,24 +238,32 @@ impl RundownItem {
 /// One open rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RundownTab {
+    /// The tab's id.
     pub id: TabId,
     /// The file or URL, or "New Rundown" for one never saved.
     pub path: String,
+    /// Locked against edits.
     pub locked: bool,
     /// Opened from the repository: most edits are off.
     pub repository: bool,
+    /// Compact view.
     pub compact_view: bool,
+    /// Remote triggering allowed.
     pub allow_remote_triggering: bool,
     /// "HH:MM:SS" or empty, saved with the rundown.
     pub hard_out: String,
+    /// The top-level items.
     pub items: Vec<RundownItem>,
+    /// The current (focused) item.
     pub current: Option<ItemId>,
+    /// The selected items.
     pub selected: Vec<ItemId>,
     /// Repository changes are waiting: Insert Repository Changes is enabled.
     pub repository_changes_pending: bool,
 }
 
 impl RundownTab {
+    /// An empty, unlocked rundown `id` at `path`.
     pub fn new(id: u64, path: &str) -> Self {
         Self {
             id: TabId(id),
@@ -240,6 +293,7 @@ impl RundownTab {
         out
     }
 
+    /// The item `id` and its depth.
     pub fn find(&self, id: ItemId) -> Option<(&RundownItem, usize)> {
         self.walk().into_iter().find(|(item, _)| item.id == id)
     }
@@ -268,11 +322,14 @@ impl RundownTab {
 /// A side of the split view.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pane {
+    /// The open rundowns.
     pub tabs: Vec<RundownTab>,
+    /// The tab shown.
     pub current: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How the split view is divided.
 pub enum SplitOrientation {
     /// Side by side.
     Horizontal,
@@ -286,11 +343,15 @@ pub enum SplitOrientation {
 pub struct DisplaySettings {
     /// "Milliseconds" or "Frames".
     pub delay_unit: String,
+    /// "Milliseconds" or "Frames".
     pub duration_unit: String,
     /// "Timecode" or anything else for readable.
     pub duration_format: String,
+    /// Used items are marked.
     pub mark_used_items: bool,
+    /// Timecodes use drop-frame notation.
     pub use_drop_frame_notation: bool,
+    /// Channel badge colours.
     pub channel_colors: ChannelColorSettings,
     /// Settings > Active indicator; empty for the channel's own colour.
     pub active_indicator: String,
@@ -325,8 +386,11 @@ impl Default for DisplaySettings {
 pub struct RundownView {
     /// One pane, or two in split view.
     pub panes: Vec<Pane>,
+    /// How the panes are split, if they are.
     pub split: Option<SplitOrientation>,
+    /// The pane with focus.
     pub focused_pane: usize,
+    /// The display settings.
     pub settings: DisplaySettings,
     /// Paths for Open Recent, newest first.
     pub recent: Vec<String>,
@@ -338,8 +402,11 @@ pub enum DragPayload {
     /// Rows from a rundown (this one or another), `application/rundown-item`.
     /// `linked_clone` is Ctrl held at the start of the drag.
     RundownItems {
+        /// The tab dragged from.
         source: TabId,
+        /// The items dragged.
         items: Vec<ItemId>,
+        /// Ctrl was held: drop linked clones.
         linked_clone: bool,
     },
     /// A Library entry, `application/library-item`; the Library panel defines
@@ -394,72 +461,115 @@ pub type NewItemType = &'static str;
 #[derive(Debug, Clone, PartialEq)]
 pub enum RundownAction {
     // Selection and playout.
+    /// Click a row.
     Select {
+        /// In this tab.
         tab: TabId,
+        /// This item.
         item: ItemId,
         /// Ctrl: toggle. Shift: extend from the current item.
         toggle: bool,
+        /// Shift was held.
         extend: bool,
     },
+    /// Open or close a group.
     SetExpanded {
+        /// In this tab.
         tab: TabId,
+        /// This group.
         item: ItemId,
+        /// Open (true) or closed.
         expanded: bool,
     },
+    /// A key the tree handles.
     Key {
+        /// In this tab.
         tab: TabId,
+        /// What it asks for.
         command: crate::keys::KeyCommand,
     },
+    /// Go to the first or last row.
     GoToEdge {
+        /// In this tab.
         tab: TabId,
+        /// The last row (true) or the first.
         bottom: bool,
     },
 
     // Drag and drop.
+    /// Something was dropped on the tab.
     Drop {
+        /// On this tab.
         tab: TabId,
+        /// What was dropped.
         payload: DragPayload,
         /// The row the drop anchors on and which side of it; `None` with
         /// [`Place::End`] past the last row.
         anchor: Option<ItemId>,
+        /// Before, after or into the anchor.
         place: Place,
     },
+    /// A picture was dropped on a row.
     SetReferenceImage {
+        /// In this tab.
         tab: TabId,
+        /// On this item.
         item: ItemId,
+        /// The picture file.
         path: String,
     },
 
     // The row's context menu.
+    /// A context menu command.
     ContextMenu {
+        /// In this tab.
         tab: TabId,
+        /// What was chosen.
         command: crate::menus::ContextCommand,
     },
 
     // The rundown dropdown menu and the tab bar.
+    /// A dropdown menu command.
     Rundown(crate::menus::RundownCommand),
+    /// Show a tab.
     SelectTab {
+        /// In this pane.
         pane: usize,
+        /// This tab.
         index: usize,
     },
+    /// Close a tab.
     CloseTab {
+        /// In this pane.
         pane: usize,
+        /// This tab.
         index: usize,
     },
+    /// Move a tab along the bar.
     MoveTab {
+        /// In this pane.
         pane: usize,
+        /// From this index.
         from: usize,
+        /// To this index.
         to: usize,
     },
+    /// Move a tab to the other pane.
     MoveTabToOtherPane {
+        /// From this pane.
         pane: usize,
+        /// This tab.
         index: usize,
     },
+    /// Give a pane focus.
     FocusPane(usize),
 
     // The timing bar.
+    /// Set the hard out.
     SetHardOut {
+        /// Of this tab.
         tab: TabId,
+        /// "HH:MM:SS", or empty for none.
         hard_out: String,
     },
 
@@ -467,14 +577,19 @@ pub enum RundownAction {
     /// An exit button on a gateway entrance: the entrance takes that exit
     /// from now on (`Rundown::select_gateway_exit`).
     SelectGatewayExit {
+        /// The tab.
         tab: TabId,
+        /// The gateway entrance.
         item: ItemId,
+        /// The exit's label.
         label: String,
     },
     /// "\u{2190} Return" on a gateway exit: select its entrance
     /// (`Rundown::focus_jump_to_entrance`).
     ReturnToEntrance {
+        /// The tab.
         tab: TabId,
+        /// The gateway's id.
         gateway_id: String,
     },
 
@@ -482,21 +597,29 @@ pub enum RundownAction {
     /// add it to the Inspector's template data (`AddTemplateDataEvent`, with
     /// stored data on).
     AddTemplateData {
+        /// The tab.
         tab: TabId,
+        /// The stored data.
         value: String,
     },
 
     // Search lands on a row in some tab.
+    /// Show a row: switch to its tab and scroll to it.
     Reveal {
+        /// In this pane.
         pane: usize,
+        /// This tab.
         tab_index: usize,
+        /// This item.
         item: ItemId,
     },
 }
 
 /// The model behind the panel.
 pub trait RundownViewModel {
+    /// What to draw.
     fn view(&self) -> &RundownView;
+    /// Does what the view asked.
     fn apply(&mut self, action: RundownAction);
     /// Seconds since local midnight, for the hard-out clock.
     fn now_seconds(&self) -> i32;

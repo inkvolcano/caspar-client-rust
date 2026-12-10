@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `RouteVideolayerCommand`: the settings of a video layer route item in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RouteVideolayerCommand {
     pub(crate) base: CommandBase,
@@ -23,34 +24,41 @@ impl Default for RouteVideolayerCommand {
 }
 
 impl RouteVideolayerCommand {
+    /// Creates a `RouteVideolayerCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Builds it from channel.
     pub fn from_channel(&self) -> i32 {
         self.from_channel
     }
 
+    /// Builds it from videolayer.
     pub fn from_videolayer(&self) -> i32 {
         self.from_videolayer
     }
 
+    /// The delay before the output fires.
     pub fn output_delay(&self) -> i32 {
         self.output_delay
     }
 
+    /// Sets the channel the route takes its picture from.
     pub fn set_from_channel(&mut self, value: i32) {
         self.from_channel = value;
         self.base.signals.emit("fromChannelChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the video layer the route takes its picture from.
     pub fn set_from_videolayer(&mut self, value: i32) {
         self.from_videolayer = value;
         self.base.signals.emit("fromVideolayerChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the delay before the output fires.
     pub fn set_output_delay(&mut self, value: i32) {
         self.output_delay = value;
         self.base.signals.emit("outputDelayChanged");

@@ -7,14 +7,23 @@ use caspar_amcp::commands as c;
 /// The fields `LevelsCommand` gives the widget.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LevelsItem {
+    /// State every command or item shares.
     pub base: ItemBase,
+    /// Minimum input level.
     pub min_in: f32,
+    /// Maximum input level.
     pub max_in: f32,
+    /// Gamma.
     pub gamma: f32,
+    /// Minimum output level.
     pub min_out: f32,
+    /// Maximum output level.
     pub max_out: f32,
+    /// Transition duration, in frames.
     pub transition_duration: i32,
+    /// Tween (easing curve) of the transition.
     pub tween: String,
+    /// Whether the MIXER change waits for a `MIXER COMMIT`.
     pub defer: bool,
 }
 

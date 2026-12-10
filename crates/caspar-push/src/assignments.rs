@@ -21,17 +21,25 @@ use std::sync::Arc;
 /// The row that answers for every machine the file does not name.
 pub const ANY: &str = "*";
 
+/// Text colour of a machine row that only the relay has seen.
 pub const GREY: (u8, u8, u8) = (160, 160, 160);
+/// Text colour of the [`ANY`] row.
 pub const ANY_COLOUR: (u8, u8, u8) = (150, 170, 210);
+/// Status-line colour for bad news.
 pub const BAD: (u8, u8, u8) = (215, 110, 110);
+/// Status-line colour for ordinary news.
 pub const QUIET: (u8, u8, u8) = (170, 170, 170);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// One machine's row in the grid.
 pub struct MachineRow {
+    /// The machine's name, or [`ANY`].
     pub machine: String,
     /// What the first column shows.
     pub text: String,
+    /// The first column's text colour, when it is not the default.
     pub colour: Option<(u8, u8, u8)>,
+    /// The first column's tooltip.
     pub tooltip: String,
     /// One per pack column.
     pub ticks: Vec<bool>,
@@ -40,9 +48,13 @@ pub struct MachineRow {
 /// Everything a load gathered, before it is a grid.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Loaded {
+    /// The assignments file: machine name to the packs it takes.
     pub assignments: JsonObject,
+    /// The pack columns: every pack named in the file or found locally.
     pub packs: Vec<String>,
+    /// Machines the far end has heard from, whether or not the file names them.
     pub seen_machines: Vec<String>,
+    /// For GitHub, the blob SHA of the file read, needed to replace it.
     pub github_blob_sha: String,
 }
 
@@ -58,28 +70,46 @@ enum Event {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// A yes/no question shown before saving.
 pub struct SaveQuestion {
+    /// The dialog's title.
     pub title: String,
+    /// The question.
     pub text: String,
 }
 
+/// The Assignments dialog (`AssignmentsDialog`): which machine pulls which packs from a relay or GitHub target, without the widgets.
 pub struct AssignmentsDialog {
+    /// The relay or GitHub target whose assignments are edited.
     pub target: PushTarget,
+    /// The window title.
     pub title: String,
+    /// The packs in the local templates folder.
     pub local_packs: Vec<String>,
 
+    /// The assignments as last loaded or saved.
     pub assignments: JsonObject,
+    /// The machines with a row, in row order.
     pub machines: Vec<String>,
+    /// The pack columns, in column order.
     pub packs: Vec<String>,
+    /// Machines the far end has heard from.
     pub seen_machines: Vec<String>,
+    /// For GitHub, the blob SHA of the file last read or written.
     pub github_blob_sha: String,
 
+    /// The grid, one row per machine in [`machines`](Self::machines).
     pub rows: Vec<MachineRow>,
+    /// The selected row.
     pub current_row: Option<usize>,
 
+    /// The status line.
     pub status: String,
+    /// Whether the status line reports bad news.
     pub status_bad: bool,
+    /// A load or save is running.
     pub busy: bool,
+    /// A load has finished, so Save has something to write over.
     pub loaded: bool,
 
     /// Set while Save waits for an answer about rows with nothing ticked.
@@ -132,6 +162,7 @@ impl AssignmentsDialog {
 
     // ---- reading what is there ----
 
+    /// Clears the grid and reads the assignments from the target on a worker thread.
     pub fn load(&mut self) {
         if self.busy {
             return;
@@ -163,6 +194,7 @@ impl AssignmentsDialog {
         });
     }
 
+    /// Takes what the worker threads reported. Returns whether anything changed; the UI calls it once a frame.
     pub fn pump(&mut self) -> bool {
         let mut changed = false;
         while let Ok(event) = self.events.try_recv() {
@@ -371,6 +403,7 @@ impl AssignmentsDialog {
         self.write();
     }
 
+    /// The answer to [`save_question`](Self::save_question): yes saves anyway, no leaves the far end alone.
     pub fn answer_save(&mut self, yes: bool) {
         if self.save_question.take().is_none() {
             return;
@@ -434,6 +467,7 @@ impl AssignmentsDialog {
         );
     }
 
+    /// Removes the selected machine's row.
     pub fn remove_machine(&mut self) {
         let Some(row) = self.current_row.filter(|row| *row < self.rows.len()) else {
             self.say("Select a machine first.", true);
@@ -463,6 +497,7 @@ impl AssignmentsDialog {
 
 // ---- the conversations ----
 
+/// Reads the assignments, packs and seen machines from a relay.
 pub fn load_from_relay(http: &dyn Http, target: &PushTarget) -> Result<Loaded, String> {
     // The manifest carries the assignments and the packs together.
     let reply =
@@ -504,6 +539,7 @@ pub fn load_from_relay(http: &dyn Http, target: &PushTarget) -> Result<Loaded, S
     Ok(loaded)
 }
 
+/// Reads the assignments and packs from a GitHub repository.
 pub fn load_from_github(http: &dyn Http, target: &PushTarget) -> Result<Loaded, String> {
     let reply = http.send(Request::new("GET", target.manifest_url("")).authorised(target));
     if reply.status != 200 {

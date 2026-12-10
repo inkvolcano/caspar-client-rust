@@ -18,6 +18,7 @@ pub struct NdiSystem {
 }
 
 impl NdiSystem {
+    /// The process-wide NDI manager.
     pub fn new() -> Self {
         Self {
             manager: NdiManager::instance(),

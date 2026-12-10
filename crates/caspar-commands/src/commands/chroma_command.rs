@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `ChromaCommand`: the settings of a MIXER CHROMA (chroma key) item in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChromaCommand {
     pub(crate) base: CommandBase,
@@ -25,44 +26,53 @@ impl Default for ChromaCommand {
 }
 
 impl ChromaCommand {
+    /// Creates a `ChromaCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The key.
     pub fn key(&self) -> &str {
         &self.key
     }
 
+    /// The chroma key spread.
     pub fn spread(&self) -> f32 {
         self.spread
     }
 
+    /// The chroma key spill suppression.
     pub fn spill(&self) -> f32 {
         self.spill
     }
 
+    /// The threshold.
     pub fn threshold(&self) -> f32 {
         self.threshold
     }
 
+    /// Sets the key.
     pub fn set_key(&mut self, value: &str) {
         self.key = value.to_string();
         self.base.signals.emit("keyChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the chroma key spread.
     pub fn set_spread(&mut self, value: f32) {
         self.spread = value;
         self.base.signals.emit("spreadChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the chroma key spill suppression.
     pub fn set_spill(&mut self, value: f32) {
         self.spill = value;
         self.base.signals.emit("spillChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the threshold.
     pub fn set_threshold(&mut self, value: f32) {
         self.threshold = value;
         self.base.signals.emit("thresholdChanged");
