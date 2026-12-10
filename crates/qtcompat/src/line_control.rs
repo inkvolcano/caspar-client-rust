@@ -631,6 +631,18 @@ impl LineControl {
         self.finish_change(prior);
     }
 
+    /// An input method starting a composition over a selection
+    /// (`processInputMethodEvent`): the selection goes without a separator,
+    /// so the committed text and the removal undo as one step.
+    pub fn remove_selection_for_input(&mut self) {
+        if !self.has_selected_text() {
+            return;
+        }
+        let prior = self.undo_state;
+        self.remove_selected_text();
+        self.finish_change(prior);
+    }
+
     /// `copy`: the selected text, unless it is a password.
     pub fn copy(&self) -> Option<String> {
         let t = self.selected_text();

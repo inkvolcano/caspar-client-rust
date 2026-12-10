@@ -544,10 +544,14 @@ fn the_right_click_menu_is_qts_and_its_entries_work() {
 // ── Deep review batch 12 ──────────────────────────────────────────
 
 fn line_window(text: &str) -> Window {
+    window(text, false)
+}
+
+fn window(text: &str, multiline: bool) -> Window {
     let mut w = Window {
         ctx: egui::Context::default(),
         text: text.to_string(),
-        multiline: false,
+        multiline,
         read_only: false,
         password: false,
         tab_focus: false,
@@ -667,4 +671,76 @@ fn redo_after_two_pastes_keeps_the_cursor_in_the_text() {
         Modifiers::default(),
     );
     assert_eq!(w.text, "abx ");
+}
+
+#[test]
+fn the_composition_is_drawn_at_the_cursor_and_replaces_the_selection() {
+    let mut w = focused_line_window("ab");
+    let ctrl = Modifiers {
+        ctrl: true,
+        command: true,
+        ..Default::default()
+    };
+    // Select "b", then compose: Qt removes the selection first.
+    w.frame(
+        vec![key_event(
+            Key::ArrowLeft,
+            Modifiers {
+                shift: true,
+                ..Default::default()
+            },
+        )],
+        Modifiers::default(),
+    );
+    w.frame(
+        vec![Event::Ime(egui::ImeEvent::Preedit {
+            text: "ni".into(),
+            active_range_chars: None,
+        })],
+        Modifiers::default(),
+    );
+    assert_eq!(w.text, "a");
+    // egui shows "a" + "ni", caret after the composition.
+    assert_eq!(w.state(), (3, 3));
+    w.frame(
+        vec![Event::Ime(egui::ImeEvent::Commit("你".into()))],
+        Modifiers::default(),
+    );
+    assert_eq!(w.text, "a你");
+    assert_eq!(w.state(), (2, 2));
+    // A line edit undoes the removed selection and the commit as one step
+    // (Qt 6.4.2, probed with QInputMethodEvent).
+    w.frame(vec![key_event(Key::Z, ctrl)], ctrl);
+    assert_eq!(w.text, "ab");
+}
+
+#[test]
+fn a_plain_text_edit_undoes_a_composition_over_a_selection_in_two_steps() {
+    let mut w = window("ab", true);
+    w.ctx.memory_mut(|m| m.request_focus(w.field_id));
+    w.frame(vec![], Modifiers::default());
+    let ctrl = Modifiers {
+        ctrl: true,
+        command: true,
+        ..Default::default()
+    };
+    w.frame(vec![key_event(Key::A, ctrl)], ctrl);
+    w.frame(
+        vec![Event::Ime(egui::ImeEvent::Preedit {
+            text: "ni".into(),
+            active_range_chars: None,
+        })],
+        Modifiers::default(),
+    );
+    assert_eq!(w.text, "");
+    w.frame(
+        vec![Event::Ime(egui::ImeEvent::Commit("你".into()))],
+        Modifiers::default(),
+    );
+    assert_eq!(w.text, "你");
+    // QPlainTextEdit (Qt 6.4.2): the insert, then the removed selection.
+    w.frame(vec![key_event(Key::Z, ctrl)], ctrl);
+    assert_eq!(w.text, "");
+    w.frame(vec![key_event(Key::Z, ctrl)], ctrl);
+    assert_eq!(w.text, "ab");
 }

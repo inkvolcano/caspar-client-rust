@@ -136,6 +136,14 @@ impl Engine {
         }
     }
 
+    /// Removes the selected text, if any.
+    fn remove_selection(&mut self) {
+        match self {
+            Engine::Line(c) => c.remove_selection_for_input(),
+            Engine::Text(c) => c.remove_selected_text(),
+        }
+    }
+
     /// An input method's committed text, inserted as one edit.
     fn commit(&mut self, text: &str) {
         match self {
@@ -200,6 +208,32 @@ struct FieldState {
     validator: Option<ValidatorFn>,
     /// The field had the focus at the end of its last draw.
     focused: bool,
+    /// The input method's composition in progress, drawn at the cursor
+    /// (Qt's preedit area), and the caret's place inside it.
+    preedit: String,
+    preedit_caret: usize,
+}
+
+impl FieldState {
+    /// The text and the selection egui shows: the engine's, with the
+    /// composition in progress inserted at the cursor.
+    fn shown(&self) -> (Option<String>, usize, usize) {
+        let (anchor, cursor) = self.engine.range();
+        if self.preedit.is_empty() {
+            return (None, anchor, cursor);
+        }
+        let text = self.engine.text();
+        let at = text
+            .char_indices()
+            .nth(cursor)
+            .map_or(text.len(), |(i, _)| i);
+        let mut shown = String::with_capacity(text.len() + self.preedit.len());
+        shown.push_str(&text[..at]);
+        shown.push_str(&self.preedit);
+        shown.push_str(&text[at..]);
+        let caret = cursor + self.preedit_caret;
+        (Some(shown), caret, caret)
+    }
 }
 
 type Shared = Arc<Mutex<FieldState>>;
@@ -513,6 +547,8 @@ impl<'t> TextField<'t> {
                     max_length: None,
                     validator: None,
                     focused: false,
+                    preedit: String::new(),
+                    preedit_caret: 0,
                 }));
                 (state, pass)
             });
@@ -622,12 +658,31 @@ impl<'t> TextField<'t> {
                     // `commitString`); the composition in progress is the
                     // input method's own, never the field's text.
                     Event::Ime(egui::ImeEvent::Commit(t)) => {
+                        st.preedit.clear();
                         if editable {
                             st.engine.commit(t);
                         }
                         continue;
                     }
-                    Event::Ime(egui::ImeEvent::Preedit { .. }) => continue,
+                    // The composition is drawn at the cursor but is not the
+                    // field's text. Starting one removes the selection
+                    // (QWidgetLineControl::processInputMethodEvent).
+                    Event::Ime(egui::ImeEvent::Preedit {
+                        text,
+                        active_range_chars,
+                    }) => {
+                        if editable && !self.password {
+                            if !text.is_empty() && st.preedit.is_empty() {
+                                st.engine.remove_selection();
+                            }
+                            st.preedit_caret = active_range_chars
+                                .as_ref()
+                                .map_or(text.chars().count(), |r| r.end)
+                                .min(text.chars().count());
+                            st.preedit = text.clone();
+                        }
+                        continue;
+                    }
                     Event::Ime(_) => {
                         for_egui.push(event);
                         continue;
@@ -700,19 +755,26 @@ impl<'t> TextField<'t> {
             self.text.set(st.engine.text());
             st.known = self.text.as_str().to_string();
         }
-        let (anchor, cursor) = st.engine.range();
+        let (composed, anchor, cursor) = st.shown();
         let mut egui_state = TextEdit::load_state(&ctx, id).unwrap_or_default();
         egui_state.cursor.set_char_range(Some(CCursorRange::two(
             CCursor::new(anchor),
             CCursor::new(cursor),
         )));
         egui_state.store(&ctx, id);
+        let preedit_span = composed.as_ref().map(|_| {
+            let start = cursor - st.preedit_caret;
+            (start, start + st.preedit.chars().count())
+        });
 
         let margin = ui.spacing().button_padding;
         let tab_inserts = multiline && editable && !self.tab_changes_focus;
         // A read-only field gets an immutable buffer, so egui cannot change
         // it either (IME, a screen reader).
         let (mut owned, mut borrowed): (Option<&mut String>, &str) = match &mut self.text {
+            // While composing, egui shows the text with the composition in
+            // it and must not change it.
+            _ if composed.is_some() => (None, composed.as_deref().unwrap_or_default()),
             Buffer::Owned(s) if editable => (Some(&mut **s), ""),
             Buffer::Owned(s) => (None, s.as_str()),
             Buffer::Borrowed(s) => (None, *s),
@@ -770,6 +832,26 @@ impl<'t> TextField<'t> {
         let mut response = output.response.response;
         let galley = output.galley;
         let galley_pos = output.galley_pos;
+        // Qt underlines the composition (the preedit's
+        // QTextCharFormat::SingleUnderline).
+        if let Some((start, end)) = preedit_span {
+            let color = ui.visuals().text_color();
+            let painter = ui.painter_at(response.rect);
+            for i in start..end {
+                let a = galley.pos_from_cursor(CCursor::new(i));
+                let b = galley.pos_from_cursor(CCursor::new(i + 1));
+                if (a.top() - b.top()).abs() < 0.5 {
+                    let y = galley_pos.y + a.bottom() - 1.0;
+                    painter.line_segment(
+                        [
+                            egui::pos2(galley_pos.x + a.left(), y),
+                            egui::pos2(galley_pos.x + b.left(), y),
+                        ],
+                        egui::Stroke::new(1.0, color),
+                    );
+                }
+            }
+        }
 
         // egui changed the text itself (IME, a screen reader): through the engine.
         if editable && self.text.as_str() != st.known {
@@ -816,7 +898,7 @@ impl<'t> TextField<'t> {
             .state
             .cursor
             .char_range()
-            .filter(|_| !other_button_press && response.has_focus())
+            .filter(|_| !other_button_press && response.has_focus() && preedit_span.is_none())
         {
             let (a, c) = (range.secondary.index.0, range.primary.index.0);
             if (a, c) != st.engine.range() && !edited {
@@ -951,7 +1033,11 @@ impl<'t> TextField<'t> {
             st.known = self.text.as_str().to_string();
             response.mark_changed();
         }
-        let (anchor, cursor) = st.engine.range();
+        if !response.has_focus() {
+            // Focus gone: the input method's composition goes with it.
+            st.preedit.clear();
+        }
+        let (_, anchor, cursor) = st.shown();
         let mut egui_state = TextEdit::load_state(&ctx, id).unwrap_or_default();
         egui_state.cursor.set_char_range(Some(CCursorRange::two(
             CCursor::new(anchor),
