@@ -526,7 +526,12 @@ impl Window {
                 .iter()
                 .filter(inside)
                 .filter(|s| is_input(s.role))
-                .filter(|s| s.rect.center().y >= y0 && s.rect.center().y <= y1)
+                // On the row: centred on the label, or a taller box (Notes) beside it.
+                .filter(|s| {
+                    (s.rect.center().y >= y0 && s.rect.center().y <= y1)
+                        || (s.rect.min.y <= anchor.rect.center().y
+                            && s.rect.max.y >= anchor.rect.center().y)
+                })
                 .filter(|s| {
                     s.rect.min.x >= anchor.rect.max.x - 1.0
                         || (anchor.role == Role::CheckBox && s.rect == anchor.rect)
@@ -662,7 +667,7 @@ impl Window {
             .seen
             .iter()
             .filter(|s| (is_input(s.role) || s.role == Role::Button) && s.rect.max.x > WIDTH - 7.0)
-            .map(|s| format!("{:?} \"{}\"", s.role, s.text))
+            .map(|s| format!("{:?} \"{}\" to x={:.0}", s.role, s.text, s.rect.max.x))
             .collect();
         if !outside.is_empty() {
             out.push(format!("error: outside the panel: {}", outside.join(", ")));

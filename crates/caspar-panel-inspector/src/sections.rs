@@ -1412,7 +1412,8 @@ impl Section for GroupSection {
                 if section::check(ui, &mut self.auto_loop, "", true) {
                     cx.set(item, "autoLoop", Value::Bool(self.auto_loop));
                 }
-                let rest = layout.field_w - ui.spacing().icon_width - ui.spacing().item_spacing.x;
+                // What the tick box really took (it is at least the field's height).
+                let rest = ui.available_width();
                 if section::field_of_width(ui, rest, |ui| section::spin(ui, &mut self.auto_loop_delay, 1, 3600, " sec", true)) {
                     cx.set(item, "autoLoopDelay", Value::Int(self.auto_loop_delay));
                 }
