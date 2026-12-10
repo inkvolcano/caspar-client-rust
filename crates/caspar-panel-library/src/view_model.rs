@@ -99,4 +99,33 @@ pub trait LibraryViewModel {
     /// panel through [`crate::LibraryPanel::handle`], as they did through
     /// `EventManager` in the original.
     fn fire(&mut self, event: LibraryEvent);
+
+    /// Where the media lists (Audio, Images, Videos) can be read on another
+    /// thread, when the library is big enough for a read to cost the window
+    /// frames. `None` (the default) reads them in [`crate::LibraryPanel`]
+    /// as the original did.
+    fn media_reader(&self) -> Option<std::sync::Arc<dyn MediaReader>> {
+        None
+    }
+}
+
+/// Reads the media lists away from the window's thread (work item 287:
+/// 50,000 clips took 100 ms of the first frame, and every Enter in the
+/// filter box took as long).
+pub trait MediaReader: Send + Sync {
+    /// Roughly how many rows the library holds: reads below
+    /// [`MediaReader::BACKGROUND_FROM`] stay on the window's thread, so a
+    /// small library fills in the same frame, as before.
+    fn size(&self) -> usize;
+    /// `getLibraryMedia()`, or `getLibraryMediaByFilter(filter, devices)`
+    /// when either is set: what [`LibraryViewModel::library_media`] and
+    /// [`LibraryViewModel::library_media_by_filter`] answer.
+    fn media(&self, filter: &str, devices: &[String]) -> Vec<LibraryModel>;
+    /// Wakes the window when a read is done.
+    fn wake(&self);
+}
+
+impl dyn MediaReader {
+    /// The library size from which media reads leave the window's thread.
+    pub const BACKGROUND_FROM: usize = 5_000;
 }

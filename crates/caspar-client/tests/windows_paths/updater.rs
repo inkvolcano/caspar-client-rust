@@ -167,6 +167,12 @@ mod run {
         std::fs::write(script, encode(&text)).unwrap();
         let mut child = Command::new("cmd.exe")
             .args(["/c", &native(script)])
+            // A test run from PowerShell 7 (pwsh, CI's default shell) hands
+            // down its PSModulePath, and the script's Windows PowerShell 5.1
+            // then loads PowerShell 7's Archive module: Expand-Archive fails
+            // ("Cannot find an overload for ExtractToDirectory"). A client
+            // started from Explorer or the Start menu has no such path.
+            .env_remove("PSModulePath")
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .spawn()

@@ -241,6 +241,7 @@ dependencies = [
  "caspar-commands",
  "caspar-common",
  "caspar-db",
+ "caspar-settings",
  "caspar-web",
  "chrono",
  "gethostname",

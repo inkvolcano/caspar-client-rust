@@ -143,7 +143,7 @@ Gate each behind `mock` once caspar-ui stops using it.
 
 Dependabot (`.github/dependabot.yml`) opens grouped PRs on Mondays: one for
 minor and patch updates of all crates, one for the egui family (egui,
-eframe, egui_extras, egui_dock and egui's support crates, any update type),
+eframe, egui_extras and egui's support crates, any update type),
 one for the fuzz crate's own lockfile, and one for GitHub Actions. Major
 updates outside egui come one PR per crate. The digest family (`sha1`,
 `sha2`, `md-5`, `digest`) and tungstenite form a third group, because
@@ -153,8 +153,8 @@ tungstenite picks the `sha1` line and a split leaves two digest stacks. An egui 
 The workspace declares its minimum supported Rust in the root `Cargo.toml`
 (`rust-version`, inherited by every crate with `rust-version.workspace =
 true`). It is 1.96 because parlance 0.1 (fontique, which eframe's system
-fonts bring in for CJK labels) needs it; egui 0.38, egui_dock 0.23 and
-sysinfo 0.40 need 1.95. Our own code builds on it too. The `msrv` job in `ci.yml` runs `cargo
+fonts bring in for CJK labels) needs it; egui 0.38 and sysinfo
+0.40 need 1.95. Our own code builds on it too. The `msrv` job in `ci.yml` runs `cargo
 check --workspace --all-targets --locked` on exactly that toolchain, so:
 
 - a dependency update that needs a newer Rust fails `msrv`. Either hold the
