@@ -26,6 +26,8 @@ pub mod frozen_rules;
 pub mod git_blob_sha;
 pub mod global;
 pub mod hotkey_release;
+#[cfg(feature = "egui")]
+pub mod images;
 pub mod inspector_undo_rules;
 pub mod join_later;
 pub mod layout_preset;

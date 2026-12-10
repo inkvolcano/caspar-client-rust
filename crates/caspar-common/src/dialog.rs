@@ -488,12 +488,25 @@ pub fn message_box(ctx: &Context, id: Id, spec: impl FnOnce() -> MessageSpec) ->
     answer
 }
 
-/// Paints a message box icon: a filled disc with its sign, in the colours
-/// Qt's standard icons use (blue information, amber warning, red critical,
-/// blue question).
+/// Paints a message box icon: the client's own picture for the
+/// `setIconPixmap` icons, otherwise a filled disc with its sign, in the
+/// colours Qt's standard icons use (blue information, amber warning, red
+/// critical, blue question).
 pub fn draw_icon(ui: &mut Ui, icon: Icon) {
+    let picture = match icon {
+        Icon::Attention => Some("Attention.png"),
+        Icon::InformationPicture => Some("Information.png"),
+        _ => None,
+    };
+    if let Some(name) = picture {
+        // Both pictures are 32x32, the size of the standard icons' cell.
+        if let Some(image) = crate::images::image(ui.ctx(), name) {
+            ui.add(image);
+        }
+        return;
+    }
     let (fill, sign) = match icon {
-        Icon::None => return,
+        Icon::None | Icon::Attention | Icon::InformationPicture => return,
         Icon::Information => (Color32::from_rgb(0x2b, 0x6c, 0xc4), "i"),
         Icon::Question => (Color32::from_rgb(0x2b, 0x6c, 0xc4), "?"),
         Icon::Warning => (Color32::from_rgb(0xe8, 0xa3, 0x17), "!"),

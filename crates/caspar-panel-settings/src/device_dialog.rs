@@ -650,7 +650,8 @@ impl DeviceDialog {
                 Ok(()) => closed = Some(Closed::Accepted),
                 Err(Refused::Silent) => {}
                 Err(Refused::Message(title, text)) => {
-                    self.prompt = Some(Prompt::warning(&title, text))
+                    // `setIconPixmap(Attention.png)`.
+                    self.prompt = Some(Prompt::attention(&title, text))
                 }
             },
             Some(false) => closed = Some(Closed::Rejected),
@@ -697,7 +698,8 @@ impl DeviceDialog {
     /// success says anything.
     pub fn connection_tested(&mut self, address: &str, port: i32, connected: bool) {
         if connected {
-            self.prompt = Some(Prompt::info(
+            // `setIconPixmap(Information.png)`.
+            self.prompt = Some(Prompt::information_picture(
                 "Test Connection",
                 format!("Successfully connected to CasparCG server: {address}:{port}"),
             ));
@@ -777,7 +779,8 @@ impl OscOutputDialog {
                 Ok(()) => closed = Some(Closed::Accepted),
                 Err(Refused::Silent) => {}
                 Err(Refused::Message(title, text)) => {
-                    self.prompt = Some(Prompt::warning(&title, text))
+                    // `setIconPixmap(Attention.png)`.
+                    self.prompt = Some(Prompt::attention(&title, text))
                 }
             },
             Some(false) => closed = Some(Closed::Rejected),
@@ -821,12 +824,14 @@ impl ImportDeviceDialog {
             .show(ui, |ui| {
                 egui::Grid::new("import grid")
                     .striped(true)
-                    .num_columns(2)
+                    .num_columns(3)
                     .show(ui, |ui| {
+                        ui.label("");
                         ui.strong("Name");
                         ui.strong("Description");
                         ui.end_row();
                         for (i, model) in self.models.iter().enumerate() {
+                            server_icon(ui);
                             let response = ui.selectable_label(self.selected[i], &model.name);
                             if response.clicked() {
                                 let extend = ui.input(|input| {
@@ -853,6 +858,22 @@ impl ImportDeviceDialog {
         closed
     }
 }
+
+/// The icon column of the server, OSC output and import lists:
+/// `ServerSmall.png` (`treeItem->setIcon(...)`) in a 25 px column.
+pub fn server_icon(ui: &mut Ui) {
+    ui.allocate_ui(egui::vec2(25.0, 16.0), |ui| {
+        ui.set_min_width(25.0);
+        if let Some(image) =
+            caspar_common::images::image_sized(ui.ctx(), SERVER_ICON, egui::vec2(16.0, 16.0))
+        {
+            ui.add(image);
+        }
+    });
+}
+
+/// The server and OSC output rows' icon.
+pub const SERVER_ICON: &str = "ServerSmall.png";
 
 /// The `.ui` dialogs' OK row: `Some(true)` for OK (click or Alt+O),
 /// `Some(false)` for Esc (`QDialog::reject`), when `keys` is set.

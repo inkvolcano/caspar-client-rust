@@ -1485,7 +1485,7 @@ impl SettingsDialog {
                     env.backend.delete_thumbnails();
                     env.services.status("", DEFAULT_STATUS_TIMEOUT_MS, false);
                     self.prompt = Some((
-                        Prompt::info(
+                        Prompt::information_picture(
                             "Database",
                             "Successfully deleted all thumbnails from the database.",
                         ),
@@ -1845,13 +1845,17 @@ impl SettingsDialog {
         ScrollArea::horizontal().id_salt("devices").show(ui, |ui| {
             egui::Grid::new("device list")
                 .striped(true)
-                .num_columns(DEVICE_COLUMNS.len())
+                .num_columns(DEVICE_COLUMNS.len() + 1)
                 .show(ui, |ui| {
+                    // Column 1 of the original's tree: no header text, 25 px,
+                    // `ServerSmall.png` on every row.
+                    ui.label("");
                     for column in DEVICE_COLUMNS {
                         ui.label(RichText::new(*column).strong());
                     }
                     ui.end_row();
                     for d in &devices {
+                        crate::device_dialog::server_icon(ui);
                         let selected = self.device_selected == Some(d.id);
                         let response = ui.selectable_label(selected, &d.name);
                         if response.clicked() {
@@ -1927,13 +1931,16 @@ impl SettingsDialog {
         let mut open = None;
         egui::Grid::new("osc outputs")
             .striped(true)
-            .num_columns(4)
+            .num_columns(5)
             .show(ui, |ui| {
+                // As for the servers: an icon column first.
+                ui.label("");
                 for column in OSC_OUTPUT_COLUMNS {
                     ui.label(RichText::new(*column).strong());
                 }
                 ui.end_row();
                 for o in &outputs {
+                    crate::device_dialog::server_icon(ui);
                     let response = ui.selectable_label(self.osc_selected == Some(o.id), &o.name);
                     if response.clicked() {
                         self.osc_selected = Some(o.id);
