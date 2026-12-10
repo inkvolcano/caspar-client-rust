@@ -23,6 +23,7 @@ use caspar_panel_rundown::model::{
     RundownAction, RundownItem, RundownTab, RundownView, SplitOrientation, TabId as ViewTab,
 };
 use caspar_panel_rundown::RundownViewModel;
+use caspar_panel_status::osc_time::OscTime;
 use caspar_rundown::{
     ActionSource, Effect, Host, Item, ItemId, PasteOptions, Place, PlayoutType, Rundown,
     RundownCommand, TriggerBanks,
@@ -181,6 +182,13 @@ pub struct CoreRundownVm {
     /// Movie rows whose clip is frozen on air, by tab
     /// (`RundownMovieWidget::frozen`).
     frozen: HashMap<TabId, std::collections::HashSet<ItemId>>,
+    /// Playing clips' time displays (`RundownMovieWidget::widgetOscTime`),
+    /// by tab and row, fed from the on-air engine's movie progress.
+    osc_times: HashMap<TabId, HashMap<ItemId, OscTime>>,
+    /// The exit each gateway entrance highlights and when that was worked
+    /// out: a time condition is checked again only every
+    /// `GatewayRecheckSeconds` (`conditionTimer`).
+    gateway_shown: std::cell::RefCell<HashMap<(TabId, ItemId), GatewayShown>>,
     /// The missing-media scan's warning per row (`MissingMediaScanner::mark`),
     /// by tab and row id, until the next scan of that tab.
     missing: HashMap<TabId, HashMap<u64, String>>,
@@ -239,6 +247,11 @@ struct RowEnv<'a> {
     missing: Option<&'a HashMap<u64, String>>,
     channel_fps: &'a HashMap<String, Vec<f64>>,
     connections: &'a Connections,
+    tab: TabId,
+    osc: Option<&'a HashMap<ItemId, OscTime>>,
+    gateways: &'a std::cell::RefCell<HashMap<(TabId, ItemId), GatewayShown>>,
+    now: std::time::Instant,
+    recheck: std::time::Duration,
 }
 
 impl RowEnv<'_> {
@@ -286,6 +299,8 @@ impl CoreRundownVm {
             },
             messages: Vec::new(),
             frozen: HashMap::new(),
+            osc_times: HashMap::new(),
+            gateway_shown: Default::default(),
             missing: HashMap::new(),
             missing_checks: Vec::new(),
             shell_commands: Vec::new(),
@@ -581,6 +596,84 @@ impl CoreRundownVm {
         if changed {
             self.rebuild();
         }
+    }
+
+    /// A playing movie row's OSC set (`RundownMovieWidget::updateOscWidget`):
+    /// the time, in and out points and progress the row shows. Settings >
+    /// Count video progress down picks the time left over the time played;
+    /// Settings > Disable in and out points hides the two points.
+    pub fn movie_progress(
+        &mut self,
+        tab: TabId,
+        id: ItemId,
+        update: &caspar_onair::MovieOscUpdate,
+        now_ms: i64,
+    ) {
+        if !self.rundown_of(tab).is_some_and(|r| r.tree().contains(id)) {
+            return;
+        }
+        let settings = &self.settings;
+        let osc = self
+            .osc_times
+            .entry(tab)
+            .or_default()
+            .entry(id)
+            .or_insert_with(|| {
+                OscTime::new(
+                    settings.use_drop_frame_notation,
+                    settings.disable_in_and_out_points,
+                )
+            });
+        let window = caspar_common::clip_window::from(
+            update.time,
+            update.total_time,
+            update.clip,
+            update.total_clip,
+        );
+        osc.set_frames_per_second(update.frames_per_second);
+        osc.set_in_out_time(window.r#in, window.out);
+        osc.set_progress(update.time);
+        let shown = if settings.reverse_osc_time {
+            window.remaining
+        } else {
+            window.elapsed
+        };
+        osc.set_time(shown, now_ms);
+        self.rebuild();
+    }
+
+    /// `OscTimeWidget::checkState`: a display whose updates stopped half a
+    /// second ago goes away. Once a frame.
+    pub fn tick_osc_times(&mut self, now_ms: i64) {
+        if self.osc_times.is_empty() {
+            return;
+        }
+        let rows = self.workspace.tab_order();
+        let mut changed = false;
+        for (tab, times) in self.osc_times.iter_mut() {
+            let rundown = rows
+                .contains(tab)
+                .then(|| self.workspace.tab(*tab).map(|t| &t.rundown))
+                .flatten();
+            times.retain(|id, osc| {
+                osc.tick(now_ms);
+                let keep = osc.visible
+                    && osc.progress_visible
+                    && rundown.is_some_and(|r| r.tree().contains(*id));
+                changed |= !keep;
+                keep
+            });
+        }
+        self.osc_times.retain(|_, times| !times.is_empty());
+        if changed {
+            self.rebuild();
+        }
+    }
+
+    /// Whether a playing clip's time display is up (so the window keeps
+    /// ticking it).
+    pub fn has_osc_times(&self) -> bool {
+        !self.osc_times.is_empty()
     }
 
     /// `checkMissingMedia()`: scan `tab` on the next frame. A tab already
@@ -1155,6 +1248,7 @@ impl CoreRundownVm {
         row.reference_image = c.base().reference_image().to_string();
         row.frozen = env.frozen.is_some_and(|f| f.contains(&id));
         row.missing_media = env.missing.and_then(|m| m.get(&id.raw())).cloned();
+        row.playback = env.osc.and_then(|o| o.get(&id)).and_then(playback_of);
         if !item.color.is_empty() {
             row.color = item.color.clone();
         }
@@ -1164,6 +1258,27 @@ impl CoreRundownVm {
             let now_ms = now.num_seconds_from_midnight() * 1000 + now.nanosecond() / 1_000_000;
             let (exits, selected_exit) =
                 rundown.gateway_exit_buttons(id, now_ms).unwrap_or_default();
+            // `rebuildExitButtons` runs again when the exits, the chosen
+            // exit or the condition switch change; a time condition alone
+            // is looked at again only when the re-check timer fires.
+            let selected_exit = if g.is_exit {
+                selected_exit
+            } else {
+                let signature = format!(
+                    "{}\u{1e}{}\u{1e}{}",
+                    exits.join("\u{1f}"),
+                    g.selected_exit_label,
+                    g.condition_enabled
+                );
+                shown_exit(
+                    &mut env.gateways.borrow_mut(),
+                    (env.tab, id),
+                    signature,
+                    selected_exit,
+                    env.now,
+                    env.recheck,
+                )
+            };
             // `setupGatewayBadge`'s colour per gateway type.
             let badge_color = match item.type_name.as_str() {
                 "AUTOPLAYGATEWAY" => "rgba(0, 150, 136, 220)",
@@ -1203,6 +1318,9 @@ impl CoreRundownVm {
         tab.compact_view = entry.compact_view();
         tab.allow_remote_triggering = rundown.allow_remote_triggering();
         tab.hard_out = self.hard_out_of(id).to_string();
+        let now = std::time::Instant::now();
+        let recheck =
+            std::time::Duration::from_secs(u64::from(self.settings.gateway_recheck_seconds));
         tab.items = rundown
             .tree()
             .top_level()
@@ -1214,6 +1332,11 @@ impl CoreRundownVm {
                     missing: self.missing.get(&id),
                     channel_fps: &self.channel_fps,
                     connections: &self.connections,
+                    tab: id,
+                    osc: self.osc_times.get(&id),
+                    gateways: &self.gateway_shown,
+                    now,
+                    recheck,
                 };
                 Self::row(rundown, row, &env)
             })
@@ -1751,6 +1874,72 @@ impl RundownViewModel for CoreRundownVm {
         }
         self.settle();
     }
+}
+
+/// The exit a gateway entrance last highlighted.
+#[derive(Debug, Clone)]
+struct GatewayShown {
+    signature: String,
+    exit: String,
+    at: std::time::Instant,
+}
+
+/// The exit an entrance highlights now: `fresh` (worked out with the time
+/// of day) when what the buttons are built from changed or `recheck` has
+/// passed since the last look, else the one shown before
+/// (`RundownCommandGatewayWidget::rebuildExitButtons` and its
+/// `conditionTimer`).
+fn shown_exit(
+    shown: &mut HashMap<(TabId, ItemId), GatewayShown>,
+    key: (TabId, ItemId),
+    signature: String,
+    fresh: String,
+    now: std::time::Instant,
+    recheck: std::time::Duration,
+) -> String {
+    match shown.get_mut(&key) {
+        Some(last) if last.signature == signature && now.duration_since(last.at) < recheck => {
+            last.exit.clone()
+        }
+        _ => {
+            shown.insert(
+                key,
+                GatewayShown {
+                    signature,
+                    exit: fresh.clone(),
+                    at: now,
+                },
+            );
+            fresh
+        }
+    }
+}
+
+/// The row's time display, while the clip plays.
+fn playback_of(osc: &OscTime) -> Option<caspar_panel_rundown::model::Playback> {
+    // `reset` hides the whole widget (no start time is set here).
+    if !osc.visible || !osc.progress_visible {
+        return None;
+    }
+    let (in_text, out_text) = if osc.in_out_visible {
+        (osc.in_text.clone(), osc.out_text.clone())
+    } else {
+        (String::new(), String::new())
+    };
+    let range = f64::from(osc.progress.maximum - osc.progress.minimum);
+    Some(caspar_panel_rundown::model::Playback {
+        time_text: osc.time_text.clone(),
+        progress: osc.progress.fraction(),
+        paused: false,
+        looping: false,
+        length_seconds: if osc.fps() > 0.0 {
+            range / osc.fps()
+        } else {
+            0.0
+        },
+        in_text,
+        out_text,
+    })
 }
 
 #[cfg(test)]
@@ -2809,5 +2998,105 @@ mod tests {
         vm.request_playout((tab, None, PlayoutType::Play, ActionSource::KeyPress));
         assert_eq!(vm.take_playout().len(), 1);
         assert!(vm.take_playout().is_empty());
+    }
+
+    fn progress(time: f64) -> caspar_onair::MovieOscUpdate {
+        // In point 2 s, 20 s play (out at 22 s), 25 fps.
+        let window = caspar_common::clip_window::from(time, 60.0, 2.0, 20.0);
+        caspar_onair::MovieOscUpdate {
+            time,
+            total_time: 60.0,
+            clip: 2.0,
+            total_clip: 20.0,
+            frames_per_second: 25.0,
+            elapsed: window.elapsed,
+            remaining: window.remaining,
+            length: window.length,
+        }
+    }
+
+    fn playback(vm: &CoreRundownVm) -> Vec<Option<caspar_panel_rundown::model::Playback>> {
+        vm.view().panes[0].tabs[0]
+            .items
+            .iter()
+            .map(|row| row.playback.clone())
+            .collect()
+    }
+
+    #[test]
+    fn a_playing_clip_counts_down_unless_settings_say_up() {
+        let mut vm = vm_with(&["A", "B"]);
+        let tab = vm.active_tab().unwrap();
+        let ids = vm.rundown().tree().all();
+        // Settings > Count video progress down is on in a new database.
+        vm.movie_progress(tab, ids[1], &progress(7.0), 1_000);
+        let shown = playback(&vm);
+        assert_eq!(shown[0], None);
+        let b = shown[1].clone().expect("B plays");
+        assert_eq!(b.time_text, "00:00:15:00", "time left");
+        assert!((b.progress - 0.25).abs() < 0.01, "{}", b.progress);
+        assert_eq!(b.length_seconds, 20.0);
+        // ... and so is Disable in and out points.
+        assert_eq!((b.in_text.as_str(), b.out_text.as_str()), ("", ""));
+
+        let mut settings = vm.view().settings.clone();
+        settings.reverse_osc_time = false;
+        settings.disable_in_and_out_points = false;
+        vm.set_settings(settings);
+        // A display made before the change keeps its points setting, as
+        // the original's row reads it once; a new one takes the new value.
+        vm.movie_progress(tab, ids[0], &progress(7.0), 1_000);
+        let a = playback(&vm)[0].clone().expect("A plays");
+        assert_eq!(a.time_text, "00:00:05:00", "time played");
+        assert_eq!(a.in_text, "00:00:02:00");
+        assert_eq!(a.out_text, "00:00:22:00");
+    }
+
+    #[test]
+    fn a_clip_whose_updates_stop_loses_its_time_display() {
+        let mut vm = vm_with(&["A"]);
+        let tab = vm.active_tab().unwrap();
+        let id = vm.rundown().tree().all()[0];
+        vm.movie_progress(tab, id, &progress(3.0), 1_000);
+        vm.tick_osc_times(1_400);
+        assert!(playback(&vm)[0].is_some());
+        assert!(vm.has_osc_times());
+        // checkState, half a second after the first update, sees nothing new.
+        vm.tick_osc_times(1_500);
+        assert_eq!(playback(&vm)[0], None);
+        assert!(!vm.has_osc_times());
+    }
+
+    #[test]
+    fn a_gateway_condition_is_looked_at_again_only_after_the_recheck() {
+        use std::time::{Duration, Instant};
+        let mut shown = HashMap::new();
+        let vm = vm_with(&["Gateway"]);
+        let key = (vm.active_tab().unwrap(), vm.rundown().tree().all()[0]);
+        let t0 = Instant::now();
+        let recheck = Duration::from_secs(30);
+        let sig = || "Exit A\u{1f}Exit B\u{1e}Exit A\u{1e}true".to_string();
+        assert_eq!(
+            shown_exit(&mut shown, key, sig(), "Exit A".into(), t0, recheck),
+            "Exit A"
+        );
+        // The time condition now picks B, but the timer has not fired.
+        let later = t0 + Duration::from_secs(29);
+        assert_eq!(
+            shown_exit(&mut shown, key, sig(), "Exit B".into(), later, recheck),
+            "Exit A"
+        );
+        let due = t0 + Duration::from_secs(30);
+        assert_eq!(
+            shown_exit(&mut shown, key, sig(), "Exit B".into(), due, recheck),
+            "Exit B"
+        );
+        // A click on another exit rebuilds the buttons at once.
+        let clicked = "Exit A\u{1f}Exit B\u{1e}Exit B\u{1e}true".to_string();
+        let soon = due + Duration::from_secs(1);
+        assert_eq!(
+            shown_exit(&mut shown, key, clicked, "Exit A".into(), soon, recheck),
+            "Exit A"
+        );
     }
 }
