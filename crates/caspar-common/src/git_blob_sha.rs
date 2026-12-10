@@ -9,10 +9,10 @@
 
 /// `gitBlobShaOf`: forty lowercase hex digits, as `git hash-object` prints.
 pub fn git_blob_sha_of(content: &[u8]) -> String {
-    let mut hash = Sha1::new();
+    let mut hash = sha1_smol::Sha1::new();
     hash.update(format!("blob {}\0", content.len()).as_bytes());
     hash.update(content);
-    hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    hash.digest().to_string()
 }
 
 #[cfg(test)]
