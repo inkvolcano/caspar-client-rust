@@ -661,6 +661,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-core"
+version = "0.1.0"
+dependencies = [
+ "caspar-amcp",
+ "caspar-db",
+ "caspar-gpi",
+ "qtcompat",
+ "rusqlite",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "caspar-db"
 version = "0.1.0"
 dependencies = [
