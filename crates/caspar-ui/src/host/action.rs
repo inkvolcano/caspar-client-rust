@@ -9,7 +9,8 @@
 //! ([`caspar_panel_action::SHOWN_BY_DEFAULT`]) and adds a tile for each
 //! [`AddActionItemEvent`] handed to [`HostedAction::handle`].
 
-use caspar_panel_action::{ActionList, ActionPanel, AddActionItemEvent, Theme as ActionTheme};
+use caspar_core::events::AddActionItemEvent;
+use caspar_panel_action::{ActionList, ActionPanel, Theme as ActionTheme};
 use eframe::egui::{self, Ui};
 
 use crate::theme::Theme;
@@ -49,7 +50,7 @@ impl HostedAction {
 
     /// `AddActionItemEvent`: one more tile.
     pub fn handle(&mut self, event: &AddActionItemEvent) {
-        self.panel.model.handle(event);
+        self.panel.model.add_item(&event.action);
     }
 
     /// Draws the panel at the bottom of the rundown's area when it is shown;

@@ -54,7 +54,7 @@ jobs:
             libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
             libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
             libgl1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri \
-            xvfb
+            xvfb fonts-dejavu-core fonts-noto-color-emoji
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -232,6 +232,16 @@ jobs:
       - run: python3 -I tools/ci/exhaustive-matches.py --list
       - run: python3 -I tools/ci/ui-thread-calls.py
 
+  # No new stand-in (a "stand-in" / "move it at merge" / "until ... lands"
+  # note, or a crate-local qt.rs, qjson.rs or deps.rs) without an entry in
+  # tools/ci/stand-ins-allow.json naming why and which item removes it, and
+  # no entry for one that is gone (item 315).
+  stand-ins:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I tools/ci/stand-ins.py --check
+
   # docs/strings.md and docs/log-messages.md against the pinned original
   # (docs/text-audits.ORIGINAL_COMMIT): fails when a user-visible string or a
   # log line that was ported goes missing again (item 255).
@@ -250,6 +260,9 @@ jobs:
           path: target/text-audits/casparcg-client
           token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
       - run: python3 -I tools/ci/text-audits.py target/text-audits/casparcg-client --summary "$GITHUB_STEP_SUMMARY"
+      # docs/user/MANUAL.html, CHANGES.html and CHANGES.md say what the C++
+      # copies say, apart from the marked Rust notes (item 416).
+      - run: python3 -I tools/ci/manual-parity.py target/text-audits/casparcg-client
 
   # THIRD-PARTY-NOTICES.txt still generates (packaging/notices): every crate
   # built into the client has an accepted licence and a licence text, and

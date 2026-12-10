@@ -190,6 +190,26 @@ mod tests {
     }
 
     #[test]
+    fn every_item_type_takes_its_rows_command_and_label() {
+        let mut same = Vec::new();
+        for item_type in item_types::ALL {
+            let mut item = new_item(item_type).unwrap();
+            let plain = Command::play_item(&item);
+            item.command.base_mut().set_channel(4);
+            let moved = Command::play_item(&item);
+            item.label = "Renamed".into();
+            let renamed = Command::play_item(&item);
+            if plain == moved {
+                same.push(format!("{item_type}: channel"));
+            }
+            if ["MOVIE", "STILL", "TEMPLATE", "GROUP"].contains(&item_type) && moved == renamed {
+                same.push(format!("{item_type}: label"));
+            }
+        }
+        assert_eq!(same, Vec::<String>::new());
+    }
+
+    #[test]
     fn a_movie_row_plays_its_library_name_on_its_effective_channel() {
         let mut item = new_item("MOVIE").unwrap();
         item.label = "Opener".into();

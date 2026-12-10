@@ -123,7 +123,8 @@ pub fn apply(model: &mut ServerStatusModel, server: &str, event: &DeviceEvent, n
         | DeviceEvent::InfoSystemChanged(_)
         | DeviceEvent::VersionChanged(_)
         | DeviceEvent::ResponseChanged(_)
-        | DeviceEvent::ThumbnailRetrieveChanged(_) => {}
+        | DeviceEvent::ThumbnailRetrieveChanged(_)
+        | DeviceEvent::Received(_) => {}
     }
 }
 
