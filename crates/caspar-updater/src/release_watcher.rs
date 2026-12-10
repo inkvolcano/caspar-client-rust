@@ -11,9 +11,9 @@ use std::time::Duration;
 
 use tokio::sync::watch;
 
-use crate::deps::server_releases;
 use crate::deps::Settings;
 use crate::http::{self, Http, Request};
+use caspar_common::server_releases;
 
 pub const FIRST_CHECK: Duration = Duration::from_secs(60);
 pub const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);

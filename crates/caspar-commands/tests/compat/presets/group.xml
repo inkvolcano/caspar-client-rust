@@ -1,0 +1,2981 @@
+<?xml version="1.0"?>
+<items>
+    <item>
+        <type>GROUP</type>
+        <label>Lower third for group &amp; &quot;guests&quot; &lt;live&gt; 🎬</label>
+        <expanded>true</expanded>
+        <channel>7</channel>
+        <videolayer>7</videolayer>
+        <delay>7</delay>
+        <duration>7</duration>
+        <allowgpi>true</allowgpi>
+        <allowremotetriggering>true</allowremotetriggering>
+        <remotetriggerid>Ünï &amp; &lt;ok&gt; &quot;q&quot; 'a' 🎬</remotetriggerid>
+        <storyid>Ünï &amp; &lt;ok&gt; &quot;q&quot; 'a' 🎬</storyid>
+        <triggerbank>0</triggerbank>
+        <clonegroupid>clone-group</clonegroupid>
+        <disabled>true</disabled>
+        <showinsimplemode>true</showinsimplemode>
+        <simplemodeslot>4</simplemodeslot>
+        <simplemodenextbutton>true</simplemodenextbutton>
+        <simplemodegroupinvokes>true</simplemodegroupinvokes>
+        <simplemodewidth>2</simplemodewidth>
+        <simplemodeheight>3</simplemodeheight>
+        <simplemodelabelsize>14</simplemodelabelsize>
+        <simplemodeicon>star</simplemodeicon>
+        <referenceimage>refs/group frame 0001.png</referenceimage>
+        <note>Cue on the presenter's &quot;go&quot; &amp; not before</note>
+        <fireat>18:59:30</fireat>
+        <notes>Opening block — check the &quot;intro&quot; graphics</notes>
+        <autoplay>true</autoplay>
+        <loop>true</loop>
+        <autoloop>true</autoloop>
+        <autoloopdelay>8</autoloopdelay>
+        <treatasshotbox>true</treatasshotbox>
+        <watchenabled>true</watchenabled>
+        <watchserver>Studio A</watchserver>
+        <watchfolder>INCOMING/CLIPS</watchfolder>
+        <watchchannel>2</watchchannel>
+        <watchlayer>20</watchlayer>
+        <watchseen>A.MOV|B.MOV|ÜMLAUT.MOV</watchseen>
+        <color>rgba(12, 34, 56, 200)</color>
+        <items>
+            <item>
+                <type>BLENDMODE</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <blendmode>  spaced  </blendmode>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>BRIGHTNESS</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <brightness>1234.57</brightness>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <defer>true</defer>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>CONTRAST</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <contrast>1234.57</contrast>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <defer>true</defer>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>CLIP</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <left>1234.57</left>
+                <width>1234.57</width>
+                <top>1234.57</top>
+                <height>1234.57</height>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <defer>true</defer>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>CHROMAKEY</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <key>  spaced  </key>
+                <spread>1234.57</spread>
+                <spill>1234.57</spill>
+                <threshold>1234.57</threshold>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>DECKLINKINPUT</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <device>-3</device>
+                <format>  spaced  </format>
+                <transition>  spaced  </transition>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <direction>  spaced  </direction>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>NDIINPUT</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <ndisource>  spaced  </ndisource>
+                <lowbandwidth>true</lowbandwidth>
+                <transition>  spaced  </transition>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <direction>  spaced  </direction>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>FILERECORDER</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <output>  spaced  </output>
+                <codec>  spaced  </codec>
+                <preset>  spaced  </preset>
+                <withalpha>true</withalpha>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>FILL</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <positionx>1234.57</positionx>
+                <positiony>1234.57</positiony>
+                <scalex>1234.57</scalex>
+                <scaley>1234.57</scaley>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <triggeronnext>true</triggeronnext>
+                <defer>true</defer>
+                <usemipmap>true</usemipmap>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>GRID</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <grid>1234</grid>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <defer>true</defer>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>GPIOUTPUT</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <gpoport>-3</gpoport>
+                <triggeronnext>true</triggeronnext>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>KEYER</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <defer>1</defer>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>LEVELS</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <minin>1234.57</minin>
+                <maxin>1234.57</maxin>
+                <minout>1234.57</minout>
+                <maxout>1234.57</maxout>
+                <gamma>1234.57</gamma>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <defer>true</defer>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>AUDIO</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <transition>  spaced  </transition>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <direction>  spaced  </direction>
+                <loop>true</loop>
+                <useauto>true</useauto>
+                <triggeronnext>true</triggeronnext>
+                <transform>
+                    <fill>
+                        <x>1234.57</x>
+                        <y>1234.57</y>
+                        <scalex>1234.57</scalex>
+                        <scaley>1234.57</scaley>
+                        <mipmap>true</mipmap>
+                    </fill>
+                    <clip>
+                        <x>1234.57</x>
+                        <y>1234.57</y>
+                        <width>1234.57</width>
+                        <height>1234.57</height>
+                    </clip>
+                    <crop>
+                        <left>1234.57</left>
+                        <top>1234.57</top>
+                        <right>1234.57</right>
+                        <bottom>1234.57</bottom>
+                    </crop>
+                    <anchor>
+                        <x>1234.57</x>
+                        <y>1234.57</y>
+                    </anchor>
+                    <perspective>
+                        <ulx>1234.57</ulx>
+                        <uly>1234.57</uly>
+                        <urx>1234.57</urx>
+                        <ury>1234.57</ury>
+                        <lrx>1234.57</lrx>
+                        <lry>1234.57</lry>
+                        <llx>1234.57</llx>
+                        <lly>1234.57</lly>
+                        <mipmap>true</mipmap>
+                    </perspective>
+                    <opacity>1234.57</opacity>
+                    <rotation>1234.57</rotation>
+                    <brightness>1234.57</brightness>
+                    <contrast>1234.57</contrast>
+                    <saturation>1234.57</saturation>
+                    <volume>1234.57</volume>
+                    <levels>
+                        <minin>1234.57</minin>
+                        <maxin>1234.57</maxin>
+                        <gamma>1234.57</gamma>
+                        <minout>1234.57</minout>
+                        <maxout>1234.57</maxout>
+                    </levels>
+                    <blendmode>0</blendmode>
+                    <keyer>true</keyer>
+                    <entrance>
+                        <property>  spaced  </property>
+                        <from>1234.57</from>
+                        <to>1234.57</to>
+                        <duration>0</duration>
+                        <tween>  spaced  </tween>
+                    </entrance>
+                </transform>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>MOVIE</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <transition>  spaced  </transition>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <direction>  spaced  </direction>
+                <seek>-3</seek>
+                <length>-3</length>
+                <loop>true</loop>
+                <freezeonload>true</freezeonload>
+                <triggeronnext>true</triggeronnext>
+                <autoplay>true</autoplay>
+                <autoloop>true</autoloop>
+                <autoloopdelay>-3</autoloopdelay>
+                <transform>
+                    <fill>
+                        <x>1234.57</x>
+                        <y>1234.57</y>
+                        <scalex>1234.57</scalex>
+                        <scaley>1234.57</scaley>
+                        <mipmap>true</mipmap>
+                    </fill>
+                    <clip>
+                        <x>1234.57</x>
+                        <y>1234.57</y>
+                        <width>1234.57</width>
+                        <height>1234.57</height>
+                    </clip>
+                    <crop>
+                        <left>1234.57</left>
+                        <top>1234.57</top>
+                        <right>1234.57</right>
+                        <bottom>1234.57</bottom>
+                    </crop>
+                    <anchor>
+                        <x>1234.57</x>
+                        <y>1234.57</y>
+                    </anchor>
+                    <perspective>
+                        <ulx>1234.57</ulx>
+                        <uly>1234.57</uly>
+                        <urx>1234.57</urx>
+                        <ury>1234.57</ury>
+                        <lrx>1234.57</lrx>
+                        <lry>1234.57</lry>
+                        <llx>1234.57</llx>
+                        <lly>1234.57</lly>
+                        <mipmap>true</mipmap>
+                    </perspective>
+                    <opacity>1234.57</opacity>
+                    <rotation>1234.57</rotation>
+                    <brightness>1234.57</brightness>
+                    <contrast>1234.57</contrast>
+                    <saturation>1234.57</saturation>
+                    <volume>1234.57</volume>
+                    <levels>
+                        <minin>1234.57</minin>
+                        <maxin>1234.57</maxin>
+                        <gamma>1234.57</gamma>
+                        <minout>1234.57</minout>
+                        <maxout>1234.57</maxout>
+                    </levels>
+                    <blendmode>0</blendmode>
+                    <keyer>true</keyer>
+                    <entrance>
+                        <property>  spaced  </property>
+                        <from>1234.57</from>
+                        <to>1234.57</to>
+                        <duration>0</duration>
+                        <tween>  spaced  </tween>
+                    </entrance>
+                </transform>
+                <color>  spaced  </color>
+                <timecode>  spaced  </timecode>
+            </item>
+            <item>
+                <type>STILL</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <transition>  spaced  </transition>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <direction>  spaced  </direction>
+                <useauto>true</useauto>
+                <triggeronnext>true</triggeronnext>
+                <autoplay>true</autoplay>
+                <autoloop>true</autoloop>
+                <autoloopdelay>-3</autoloopdelay>
+                <transform>
+                    <fill>
+                        <x>1234.57</x>
+                        <y>1234.57</y>
+                        <scalex>1234.57</scalex>
+                        <scaley>1234.57</scaley>
+                        <mipmap>true</mipmap>
+                    </fill>
+                    <clip>
+                        <x>1234.57</x>
+                        <y>1234.57</y>
+                        <width>1234.57</width>
+                        <height>1234.57</height>
+                    </clip>
+                    <crop>
+                        <left>1234.57</left>
+                        <top>1234.57</top>
+                        <right>1234.57</right>
+                        <bottom>1234.57</bottom>
+                    </crop>
+                    <anchor>
+                        <x>1234.57</x>
+                        <y>1234.57</y>
+                    </anchor>
+                    <perspective>
+                        <ulx>1234.57</ulx>
+                        <uly>1234.57</uly>
+                        <urx>1234.57</urx>
+                        <ury>1234.57</ury>
+                        <lrx>1234.57</lrx>
+                        <lry>1234.57</lry>
+                        <llx>1234.57</llx>
+                        <lly>1234.57</lly>
+                        <mipmap>true</mipmap>
+                    </perspective>
+                    <opacity>1234.57</opacity>
+                    <rotation>1234.57</rotation>
+                    <brightness>1234.57</brightness>
+                    <contrast>1234.57</contrast>
+                    <saturation>1234.57</saturation>
+                    <volume>1234.57</volume>
+                    <levels>
+                        <minin>1234.57</minin>
+                        <maxin>1234.57</maxin>
+                        <gamma>1234.57</gamma>
+                        <minout>1234.57</minout>
+                        <maxout>1234.57</maxout>
+                    </levels>
+                    <blendmode>0</blendmode>
+                    <keyer>true</keyer>
+                    <entrance>
+                        <property>  spaced  </property>
+                        <from>1234.57</from>
+                        <to>1234.57</to>
+                        <duration>0</duration>
+                        <tween>  spaced  </tween>
+                    </entrance>
+                </transform>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>OPACITY</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <opacity>1234.57</opacity>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <triggeronnext>true</triggeronnext>
+                <defer>true</defer>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>SATURATION</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <saturation>1234.57</saturation>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <defer>true</defer>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>TEMPLATE</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <flashlayer>-3</flashlayer>
+                <invokes>
+                    <invoke>  spaced  </invoke>
+                    <invoke>  spaced  </invoke>
+                    <invoke>  spaced  </invoke>
+                </invokes>
+                <invokehotkeyindex>2</invokehotkeyindex>
+                <invokelabels>
+                    <invokelabel>  spaced  </invokelabel>
+                    <invokelabel>  spaced  </invokelabel>
+                    <invokelabel>  spaced  </invokelabel>
+                </invokelabels>
+                <usestoreddata>true</usestoreddata>
+                <useuppercasedata>true</useuppercasedata>
+                <triggeronnext>true</triggeronnext>
+                <autoplay>true</autoplay>
+                <sendasjson>true</sendasjson>
+                <newlinebehavior>-3</newlinebehavior>
+                <autoloop>true</autoloop>
+                <autoloopdelay>-3</autoloopdelay>
+                <templatedata>
+                    <componentdata>
+                        <id>  spaced  </id>
+                        <value>  spaced  </value>
+                    </componentdata>
+                    <componentdata>
+                        <id>  spaced  </id>
+                        <value>  spaced  </value>
+                        <mode>-3</mode>
+                        <cyclevalues>  spaced  </cyclevalues>
+                    </componentdata>
+                    <componentdata>
+                        <id>  spaced  </id>
+                        <value>  spaced  </value>
+                        <mode>-3</mode>
+                    </componentdata>
+                </templatedata>
+                <transform>
+                    <fill>
+                        <x>1234.57</x>
+                        <y>1234.57</y>
+                        <scalex>1234.57</scalex>
+                        <scaley>1234.57</scaley>
+                        <mipmap>true</mipmap>
+                    </fill>
+                    <clip>
+                        <x>1234.57</x>
+                        <y>1234.57</y>
+                        <width>1234.57</width>
+                        <height>1234.57</height>
+                    </clip>
+                    <crop>
+                        <left>1234.57</left>
+                        <top>1234.57</top>
+                        <right>1234.57</right>
+                        <bottom>1234.57</bottom>
+                    </crop>
+                    <anchor>
+                        <x>1234.57</x>
+                        <y>1234.57</y>
+                    </anchor>
+                    <perspective>
+                        <ulx>1234.57</ulx>
+                        <uly>1234.57</uly>
+                        <urx>1234.57</urx>
+                        <ury>1234.57</ury>
+                        <lrx>1234.57</lrx>
+                        <lry>1234.57</lry>
+                        <llx>1234.57</llx>
+                        <lly>1234.57</lly>
+                        <mipmap>true</mipmap>
+                    </perspective>
+                    <opacity>1234.57</opacity>
+                    <rotation>1234.57</rotation>
+                    <brightness>1234.57</brightness>
+                    <contrast>1234.57</contrast>
+                    <saturation>1234.57</saturation>
+                    <volume>1234.57</volume>
+                    <levels>
+                        <minin>1234.57</minin>
+                        <maxin>1234.57</maxin>
+                        <gamma>1234.57</gamma>
+                        <minout>1234.57</minout>
+                        <maxout>1234.57</maxout>
+                    </levels>
+                    <blendmode>0</blendmode>
+                    <keyer>true</keyer>
+                    <entrance>
+                        <property>  spaced  </property>
+                        <from>1234.57</from>
+                        <to>1234.57</to>
+                        <duration>0</duration>
+                        <tween>  spaced  </tween>
+                    </entrance>
+                </transform>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>VOLUME</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <volume>1234.57</volume>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <defer>true</defer>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>COMMIT</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>IMAGESCROLLER</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <blur>-3</blur>
+                <speed>-3</speed>
+                <premultiply>true</premultiply>
+                <progressive>true</progressive>
+                <transform>
+                    <fill>
+                        <x>1234.57</x>
+                        <y>1234.57</y>
+                        <scalex>1234.57</scalex>
+                        <scaley>1234.57</scaley>
+                        <mipmap>true</mipmap>
+                    </fill>
+                    <clip>
+                        <x>1234.57</x>
+                        <y>1234.57</y>
+                        <width>1234.57</width>
+                        <height>1234.57</height>
+                    </clip>
+                    <crop>
+                        <left>1234.57</left>
+                        <top>1234.57</top>
+                        <right>1234.57</right>
+                        <bottom>1234.57</bottom>
+                    </crop>
+                    <anchor>
+                        <x>1234.57</x>
+                        <y>1234.57</y>
+                    </anchor>
+                    <perspective>
+                        <ulx>1234.57</ulx>
+                        <uly>1234.57</uly>
+                        <urx>1234.57</urx>
+                        <ury>1234.57</ury>
+                        <lrx>1234.57</lrx>
+                        <lry>1234.57</lry>
+                        <llx>1234.57</llx>
+                        <lly>1234.57</lly>
+                        <mipmap>true</mipmap>
+                    </perspective>
+                    <opacity>1234.57</opacity>
+                    <rotation>1234.57</rotation>
+                    <brightness>1234.57</brightness>
+                    <contrast>1234.57</contrast>
+                    <saturation>1234.57</saturation>
+                    <volume>1234.57</volume>
+                    <levels>
+                        <minin>1234.57</minin>
+                        <maxin>1234.57</maxin>
+                        <gamma>1234.57</gamma>
+                        <minout>1234.57</minout>
+                        <maxout>1234.57</maxout>
+                    </levels>
+                    <blendmode>0</blendmode>
+                    <keyer>true</keyer>
+                    <entrance>
+                        <property>  spaced  </property>
+                        <from>1234.57</from>
+                        <to>1234.57</to>
+                        <duration>0</duration>
+                        <tween>  spaced  </tween>
+                    </entrance>
+                </transform>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>SEPARATOR</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>PRINT</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <output>  spaced  </output>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>CLEAROUTPUT</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <clearchannel>false</clearchannel>
+                <triggeronnext>true</triggeronnext>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>SOLIDCOLOR</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <transition>  spaced  </transition>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <direction>  spaced  </direction>
+                <solidcolor>  spaced  </solidcolor>
+                <useauto>true</useauto>
+                <triggeronnext>true</triggeronnext>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>CUSTOMCOMMAND</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <stopCommand>  spaced  </stopCommand>
+                <playCommand>  spaced  </playCommand>
+                <loadCommand>  spaced  </loadCommand>
+                <pauseCommand>  spaced  </pauseCommand>
+                <nextCommand>  spaced  </nextCommand>
+                <updateCommand>  spaced  </updateCommand>
+                <invokeCommand>  spaced  </invokeCommand>
+                <previewCommand>  spaced  </previewCommand>
+                <clearCommand>  spaced  </clearCommand>
+                <clearVideolayerCommand>  spaced  </clearVideolayerCommand>
+                <clearChannelCommand>  spaced  </clearChannelCommand>
+                <triggeronnext>true</triggeronnext>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>OSCOUTPUT</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <output>  spaced  </output>
+                <path>  spaced  </path>
+                <message>  spaced  </message>
+                <osctype>  spaced  </osctype>
+                <triggeronnext>true</triggeronnext>
+                <usebundle>true</usebundle>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>PLAYOUTCOMMAND</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <playoutcommand>  spaced  </playoutcommand>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>FADETOBLACK</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <transition>  spaced  </transition>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <direction>  spaced  </direction>
+                <useauto>true</useauto>
+                <triggeronnext>true</triggeronnext>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>PERSPECTIVE</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <upperleftx>1234.57</upperleftx>
+                <upperlefty>1234.57</upperlefty>
+                <upperrightx>1234.57</upperrightx>
+                <upperrighty>1234.57</upperrighty>
+                <lowerrightx>1234.57</lowerrightx>
+                <lowerrighty>1234.57</lowerrighty>
+                <lowerleftx>1234.57</lowerleftx>
+                <lowerlefty>1234.57</lowerlefty>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <triggeronnext>true</triggeronnext>
+                <defer>true</defer>
+                <usemipmap>true</usemipmap>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>ROTATION</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <rotation>1234.57</rotation>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <defer>true</defer>
+                <triggeronnext>true</triggeronnext>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>ANCHOR</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <positionx>1234.57</positionx>
+                <positiony>1234.57</positiony>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <triggeronnext>true</triggeronnext>
+                <defer>true</defer>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>CROP</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <left>1234.57</left>
+                <top>1234.57</top>
+                <right>1234.57</right>
+                <bottom>1234.57</bottom>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <defer>true</defer>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>HTTPGET</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <url>  spaced  </url>
+                <triggeronnext>true</triggeronnext>
+                <httpdata>
+                    <componentdata>
+                        <key>  spaced  </key>
+                        <value>  spaced  </value>
+                    </componentdata>
+                    <componentdata>
+                        <key>  spaced  </key>
+                        <value>  spaced  </value>
+                    </componentdata>
+                </httpdata>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>HTTPPOST</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <url>  spaced  </url>
+                <triggeronnext>true</triggeronnext>
+                <httpdata>
+                    <componentdata>
+                        <key>  spaced  </key>
+                        <value>  spaced  </value>
+                    </componentdata>
+                    <componentdata>
+                        <key>  spaced  </key>
+                        <value>  spaced  </value>
+                    </componentdata>
+                </httpdata>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>RESET</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>HTML</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <url>  spaced  </url>
+                <transition>  spaced  </transition>
+                <transitionDuration>-3</transitionDuration>
+                <tween>  spaced  </tween>
+                <direction>  spaced  </direction>
+                <freezeonload>true</freezeonload>
+                <triggeronnext>true</triggeronnext>
+                <useauto>true</useauto>
+                <transform>
+                    <fill>
+                        <x>1234.57</x>
+                        <y>1234.57</y>
+                        <scalex>1234.57</scalex>
+                        <scaley>1234.57</scaley>
+                        <mipmap>true</mipmap>
+                    </fill>
+                    <clip>
+                        <x>1234.57</x>
+                        <y>1234.57</y>
+                        <width>1234.57</width>
+                        <height>1234.57</height>
+                    </clip>
+                    <crop>
+                        <left>1234.57</left>
+                        <top>1234.57</top>
+                        <right>1234.57</right>
+                        <bottom>1234.57</bottom>
+                    </crop>
+                    <anchor>
+                        <x>1234.57</x>
+                        <y>1234.57</y>
+                    </anchor>
+                    <perspective>
+                        <ulx>1234.57</ulx>
+                        <uly>1234.57</uly>
+                        <urx>1234.57</urx>
+                        <ury>1234.57</ury>
+                        <lrx>1234.57</lrx>
+                        <lry>1234.57</lry>
+                        <llx>1234.57</llx>
+                        <lly>1234.57</lly>
+                        <mipmap>true</mipmap>
+                    </perspective>
+                    <opacity>1234.57</opacity>
+                    <rotation>1234.57</rotation>
+                    <brightness>1234.57</brightness>
+                    <contrast>1234.57</contrast>
+                    <saturation>1234.57</saturation>
+                    <volume>1234.57</volume>
+                    <levels>
+                        <minin>1234.57</minin>
+                        <maxin>1234.57</maxin>
+                        <gamma>1234.57</gamma>
+                        <minout>1234.57</minout>
+                        <maxout>1234.57</maxout>
+                    </levels>
+                    <blendmode>0</blendmode>
+                    <keyer>true</keyer>
+                    <entrance>
+                        <property>  spaced  </property>
+                        <from>1234.57</from>
+                        <to>1234.57</to>
+                        <duration>0</duration>
+                        <tween>  spaced  </tween>
+                    </entrance>
+                </transform>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>ROUTECHANNEL</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <fromchannel>-3</fromchannel>
+                <outputdelay>-3</outputdelay>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>ROUTEVIDEOLAYER</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <fromchannel>-3</fromchannel>
+                <fromvideolayer>-3</fromvideolayer>
+                <outputdelay>-3</outputdelay>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>AUTOPLAYGATEWAY</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <gatewayid>  spaced  </gatewayid>
+                <isexit>true</isexit>
+                <exitlabel>  spaced  </exitlabel>
+                <selectedexitlabel>  spaced  </selectedexitlabel>
+                <conditionenabled>true</conditionenabled>
+                <conditionoperator>-3</conditionoperator>
+                <conditionhour>5</conditionhour>
+                <conditionminute>5</conditionminute>
+                <conditionsecond>5</conditionsecond>
+                <conditionexitlabel>  spaced  </conditionexitlabel>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>FOCUSGATEWAY</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <gatewayid>  spaced  </gatewayid>
+                <isexit>true</isexit>
+                <exitlabel>  spaced  </exitlabel>
+                <selectedexitlabel>  spaced  </selectedexitlabel>
+                <conditionenabled>true</conditionenabled>
+                <conditionoperator>-3</conditionoperator>
+                <conditionhour>5</conditionhour>
+                <conditionminute>5</conditionminute>
+                <conditionsecond>5</conditionsecond>
+                <conditionexitlabel>  spaced  </conditionexitlabel>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>COMMANDGATEWAY</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <gatewayid>  spaced  </gatewayid>
+                <isexit>true</isexit>
+                <exitlabel>  spaced  </exitlabel>
+                <selectedexitlabel>  spaced  </selectedexitlabel>
+                <conditionenabled>true</conditionenabled>
+                <conditionoperator>-3</conditionoperator>
+                <conditionhour>5</conditionhour>
+                <conditionminute>5</conditionminute>
+                <conditionsecond>5</conditionsecond>
+                <conditionexitlabel>  spaced  </conditionexitlabel>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>STOPAUTOLOOPS</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>SHELLCOMMAND</type>
+                <devicename>  spaced  </devicename>
+                <label>  spaced  </label>
+                <name>  spaced  </name>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <commandline>  spaced  </commandline>
+                <workingdirectory>  spaced  </workingdirectory>
+                <triggeronnext>true</triggeronnext>
+                <waitforfinish>true</waitforfinish>
+                <timeout>1</timeout>
+                <color>  spaced  </color>
+            </item>
+            <item>
+                <type>GROUP</type>
+                <label>  spaced  </label>
+                <expanded>true</expanded>
+                <channel>-3</channel>
+                <videolayer>-3</videolayer>
+                <delay>-3</delay>
+                <duration>-3</duration>
+                <allowgpi>true</allowgpi>
+                <allowremotetriggering>true</allowremotetriggering>
+                <remotetriggerid>  spaced  </remotetriggerid>
+                <storyid>  spaced  </storyid>
+                <triggerbank>-3</triggerbank>
+                <clonegroupid>  spaced  </clonegroupid>
+                <disabled>true</disabled>
+                <showinsimplemode>true</showinsimplemode>
+                <simplemodeslot>5</simplemodeslot>
+                <simplemodenextbutton>true</simplemodenextbutton>
+                <simplemodegroupinvokes>true</simplemodegroupinvokes>
+                <simplemodewidth>5</simplemodewidth>
+                <simplemodeheight>5</simplemodeheight>
+                <simplemodelabelsize>5</simplemodelabelsize>
+                <simplemodeicon>  spaced  </simplemodeicon>
+                <referenceimage>  spaced  </referenceimage>
+                <note>  spaced  </note>
+                <fireat>  spaced  </fireat>
+                <notes>  spaced  </notes>
+                <autoplay>true</autoplay>
+                <loop>true</loop>
+                <autoloop>true</autoloop>
+                <autoloopdelay>-3</autoloopdelay>
+                <treatasshotbox>true</treatasshotbox>
+                <watchenabled>true</watchenabled>
+                <watchserver>  spaced  </watchserver>
+                <watchfolder>SPACED</watchfolder>
+                <watchchannel>1</watchchannel>
+                <watchlayer>10</watchlayer>
+                <watchseen>SPACED</watchseen>
+                <color>  spaced  </color>
+                <items>
+                    <item>
+                        <type>BLENDMODE</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <blendmode>Normal</blendmode>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>BRIGHTNESS</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <brightness>1</brightness>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <defer>false</defer>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>CONTRAST</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <contrast>1</contrast>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <defer>false</defer>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>CLIP</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <left>0</left>
+                        <width>1</width>
+                        <top>0</top>
+                        <height>1</height>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <defer>false</defer>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>CHROMAKEY</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <key>None</key>
+                        <spread>0.44</spread>
+                        <spill>1</spill>
+                        <threshold>0.34</threshold>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>DECKLINKINPUT</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <device>2</device>
+                        <format>PAL</format>
+                        <transition>CUT</transition>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <direction>RIGHT</direction>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>NDIINPUT</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <ndisource></ndisource>
+                        <lowbandwidth>false</lowbandwidth>
+                        <transition>CUT</transition>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <direction>RIGHT</direction>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>FILERECORDER</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <output>Output.mxf</output>
+                        <codec>dnxhd</codec>
+                        <preset>-codec:v dnxhd -b:v 120M -flags:v +ilme+ildct -threads:v 4 -filter:v format=yuv422p,interlace</preset>
+                        <withalpha>false</withalpha>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>FILL</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <positionx>0</positionx>
+                        <positiony>0</positiony>
+                        <scalex>1</scalex>
+                        <scaley>1</scaley>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <triggeronnext>false</triggeronnext>
+                        <defer>false</defer>
+                        <usemipmap>false</usemipmap>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>GRID</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <grid>2</grid>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <defer>false</defer>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>GPIOUTPUT</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <gpoport>0</gpoport>
+                        <triggeronnext>false</triggeronnext>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>KEYER</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <defer>0</defer>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>LEVELS</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <minin>0</minin>
+                        <maxin>1</maxin>
+                        <minout>0</minout>
+                        <maxout>1</maxout>
+                        <gamma>1</gamma>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <defer>false</defer>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>AUDIO</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <transition>CUT</transition>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <direction>RIGHT</direction>
+                        <loop>false</loop>
+                        <useauto>false</useauto>
+                        <triggeronnext>false</triggeronnext>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>MOVIE</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <transition>CUT</transition>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <direction>RIGHT</direction>
+                        <seek>0</seek>
+                        <length>0</length>
+                        <loop>false</loop>
+                        <freezeonload>false</freezeonload>
+                        <triggeronnext>false</triggeronnext>
+                        <autoplay>false</autoplay>
+                        <autoloop>false</autoloop>
+                        <autoloopdelay>5</autoloopdelay>
+                        <color>Transparent</color>
+                        <timecode></timecode>
+                    </item>
+                    <item>
+                        <type>STILL</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <transition>CUT</transition>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <direction>RIGHT</direction>
+                        <useauto>false</useauto>
+                        <triggeronnext>false</triggeronnext>
+                        <autoplay>false</autoplay>
+                        <autoloop>false</autoloop>
+                        <autoloopdelay>5</autoloopdelay>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>OPACITY</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <opacity>1</opacity>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <triggeronnext>false</triggeronnext>
+                        <defer>false</defer>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>SATURATION</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <saturation>1</saturation>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <defer>false</defer>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>TEMPLATE</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <flashlayer>1</flashlayer>
+                        <invokes>
+                            <invoke></invoke>
+                        </invokes>
+                        <invokehotkeyindex>0</invokehotkeyindex>
+                        <invokelabels>
+                            <invokelabel></invokelabel>
+                        </invokelabels>
+                        <usestoreddata>false</usestoreddata>
+                        <useuppercasedata>false</useuppercasedata>
+                        <triggeronnext>false</triggeronnext>
+                        <autoplay>false</autoplay>
+                        <sendasjson>false</sendasjson>
+                        <newlinebehavior>2</newlinebehavior>
+                        <autoloop>false</autoloop>
+                        <autoloopdelay>5</autoloopdelay>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>VOLUME</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <volume>1</volume>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <defer>false</defer>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>COMMIT</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>IMAGESCROLLER</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <blur>0</blur>
+                        <speed>8</speed>
+                        <premultiply>false</premultiply>
+                        <progressive>false</progressive>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>SEPARATOR</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <color>rgba(150, 25, 25, 160)</color>
+                    </item>
+                    <item>
+                        <type>PRINT</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <output>Snapshot</output>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>CLEAROUTPUT</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <clearchannel>true</clearchannel>
+                        <triggeronnext>false</triggeronnext>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>SOLIDCOLOR</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <transition>CUT</transition>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <direction>RIGHT</direction>
+                        <solidcolor>#FF000000</solidcolor>
+                        <useauto>false</useauto>
+                        <triggeronnext>false</triggeronnext>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>CUSTOMCOMMAND</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <stopCommand></stopCommand>
+                        <playCommand></playCommand>
+                        <loadCommand></loadCommand>
+                        <pauseCommand></pauseCommand>
+                        <nextCommand></nextCommand>
+                        <updateCommand></updateCommand>
+                        <invokeCommand></invokeCommand>
+                        <previewCommand></previewCommand>
+                        <clearCommand></clearCommand>
+                        <clearVideolayerCommand></clearVideolayerCommand>
+                        <clearChannelCommand></clearChannelCommand>
+                        <triggeronnext>false</triggeronnext>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>OSCOUTPUT</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <output></output>
+                        <path></path>
+                        <message></message>
+                        <osctype>String</osctype>
+                        <triggeronnext>false</triggeronnext>
+                        <usebundle>false</usebundle>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>PLAYOUTCOMMAND</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <playoutcommand>Play</playoutcommand>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>FADETOBLACK</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <transition>CUT</transition>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <direction>RIGHT</direction>
+                        <useauto>false</useauto>
+                        <triggeronnext>false</triggeronnext>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>PERSPECTIVE</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <upperleftx>0</upperleftx>
+                        <upperlefty>0</upperlefty>
+                        <upperrightx>1</upperrightx>
+                        <upperrighty>0</upperrighty>
+                        <lowerrightx>1</lowerrightx>
+                        <lowerrighty>1</lowerrighty>
+                        <lowerleftx>0</lowerleftx>
+                        <lowerlefty>1</lowerlefty>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <triggeronnext>false</triggeronnext>
+                        <defer>false</defer>
+                        <usemipmap>false</usemipmap>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>ROTATION</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <rotation>0</rotation>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <defer>false</defer>
+                        <triggeronnext>false</triggeronnext>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>ANCHOR</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <positionx>0</positionx>
+                        <positiony>0</positiony>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <triggeronnext>false</triggeronnext>
+                        <defer>false</defer>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>CROP</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <left>0</left>
+                        <top>0</top>
+                        <right>1</right>
+                        <bottom>1</bottom>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <defer>false</defer>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>HTTPGET</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <url></url>
+                        <triggeronnext>false</triggeronnext>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>HTTPPOST</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <url></url>
+                        <triggeronnext>false</triggeronnext>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>RESET</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>HTML</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <url></url>
+                        <transition>CUT</transition>
+                        <transitionDuration>0</transitionDuration>
+                        <tween>Linear</tween>
+                        <direction>RIGHT</direction>
+                        <freezeonload>false</freezeonload>
+                        <triggeronnext>false</triggeronnext>
+                        <useauto>false</useauto>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>ROUTECHANNEL</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <fromchannel>1</fromchannel>
+                        <outputdelay>0</outputdelay>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>ROUTEVIDEOLAYER</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <fromchannel>1</fromchannel>
+                        <fromvideolayer>1</fromvideolayer>
+                        <outputdelay>0</outputdelay>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>AUTOPLAYGATEWAY</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <gatewayid></gatewayid>
+                        <isexit>false</isexit>
+                        <exitlabel>Exit A</exitlabel>
+                        <selectedexitlabel>Exit A</selectedexitlabel>
+                        <conditionenabled>false</conditionenabled>
+                        <conditionoperator>0</conditionoperator>
+                        <conditionhour>0</conditionhour>
+                        <conditionminute>0</conditionminute>
+                        <conditionsecond>0</conditionsecond>
+                        <conditionexitlabel></conditionexitlabel>
+                        <color>rgba(0, 150, 136, 128)</color>
+                    </item>
+                    <item>
+                        <type>FOCUSGATEWAY</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <gatewayid></gatewayid>
+                        <isexit>false</isexit>
+                        <exitlabel>Exit A</exitlabel>
+                        <selectedexitlabel>Exit A</selectedexitlabel>
+                        <conditionenabled>false</conditionenabled>
+                        <conditionoperator>0</conditionoperator>
+                        <conditionhour>0</conditionhour>
+                        <conditionminute>0</conditionminute>
+                        <conditionsecond>0</conditionsecond>
+                        <conditionexitlabel></conditionexitlabel>
+                        <color>rgba(100, 80, 180, 128)</color>
+                    </item>
+                    <item>
+                        <type>COMMANDGATEWAY</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <gatewayid></gatewayid>
+                        <isexit>false</isexit>
+                        <exitlabel>Exit A</exitlabel>
+                        <selectedexitlabel>Exit A</selectedexitlabel>
+                        <conditionenabled>false</conditionenabled>
+                        <conditionoperator>0</conditionoperator>
+                        <conditionhour>0</conditionhour>
+                        <conditionminute>0</conditionminute>
+                        <conditionsecond>0</conditionsecond>
+                        <conditionexitlabel></conditionexitlabel>
+                        <color>rgba(180, 100, 40, 128)</color>
+                    </item>
+                    <item>
+                        <type>STOPAUTOLOOPS</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <color>Transparent</color>
+                    </item>
+                    <item>
+                        <type>SHELLCOMMAND</type>
+                        <devicename></devicename>
+                        <label></label>
+                        <name></name>
+                        <channel>1</channel>
+                        <videolayer>10</videolayer>
+                        <delay>0</delay>
+                        <duration>0</duration>
+                        <allowgpi>false</allowgpi>
+                        <allowremotetriggering>false</allowremotetriggering>
+                        <remotetriggerid></remotetriggerid>
+                        <storyid></storyid>
+                        <triggerbank>0</triggerbank>
+                        <commandline></commandline>
+                        <workingdirectory></workingdirectory>
+                        <triggeronnext>false</triggeronnext>
+                        <waitforfinish>false</waitforfinish>
+                        <timeout>10</timeout>
+                        <color>Transparent</color>
+                    </item>
+                </items>
+            </item>
+        </items>
+    </item>
+</items>

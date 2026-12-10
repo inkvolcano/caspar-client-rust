@@ -132,7 +132,7 @@ mod wry_view {
         let text = path.to_string_lossy().replace('\\', "/");
         let encoded = text
             .split('/')
-            .map(|segment| crate::qt::percent_encode(segment).replace("%3A", ":"))
+            .map(|segment| qtcompat::percent::to_percent_encoding_str(segment).replace("%3A", ":"))
             .collect::<Vec<_>>()
             .join("/");
         if encoded.starts_with('/') {

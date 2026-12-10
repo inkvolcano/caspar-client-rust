@@ -138,9 +138,9 @@ pub fn fit_script(f: &Fit, design_width: i32, design_height: i32) -> String {
         ),
         design_width,
         design_height,
-        crate::qt_extra::fmt_f(f.x, 2),
-        crate::qt_extra::fmt_f(f.y, 2),
-        crate::qt_extra::fmt_f(f.scale, 5)
+        qtcompat::fmt_f(f.x, 2),
+        qtcompat::fmt_f(f.y, 2),
+        qtcompat::fmt_f(f.scale, 5)
     )
 }
 

@@ -1,0 +1,11 @@
+<items>
+<item><type>GROUP</type><label>outer</label><expanded>true</expanded><items>
+  <item><type>GROUP</type><label>inner</label><items>
+    <item><type>GROUP</type><label>too deep: read without its rows</label><items>
+      <item><type>MOVIE</type><label>lost</label></item>
+    </items></item>
+    <item><type>STILL</type><label>grandchild</label></item>
+  </items></item>
+  <item><type>GROUP</type><label>inner without items</label></item>
+</items></item>
+</items>
