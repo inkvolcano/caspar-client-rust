@@ -354,6 +354,13 @@ pub trait SettingsServices {
     fn update_token(&self) -> String;
     fn open_update_dialog(&mut self);
 
+    /// `QFileDialog::getExistingDirectory`: `None` when cancelled. Answered
+    /// synchronously, as the Qt dialog is.
+    fn choose_directory(&mut self, title: &str, start: &str) -> Option<String>;
+    /// `QFileDialog::getOpenFileName`, with a Qt filter string
+    /// (`"CasparCG (*.xml)"`): `None` when cancelled.
+    fn choose_file(&mut self, title: &str, start: &str, filter: &str) -> Option<String>;
+
     // CasparDevice for the Device dialog's Test Connection.
     fn test_connection(&mut self, address: &str, port: Option<i32>);
 

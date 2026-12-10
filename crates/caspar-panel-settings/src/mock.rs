@@ -177,6 +177,8 @@ impl SettingsBackend for MemoryBackend {
 /// Services that do nothing but say what they were asked.
 #[derive(Clone, Debug, Default)]
 pub struct RecordingServices {
+    /// What the file and folder pickers answer.
+    pub chosen_path: Option<String>,
     pub calls: Vec<String>,
     pub events: Vec<ServiceEvent>,
     pub keep_awake: bool,
@@ -426,6 +428,14 @@ impl SettingsServices for RecordingServices {
     }
     fn open_update_dialog(&mut self) {
         self.note("update dialog");
+    }
+    fn choose_directory(&mut self, title: &str, start: &str) -> Option<String> {
+        self.note(format!("choose directory {title} {start}"));
+        self.chosen_path.clone()
+    }
+    fn choose_file(&mut self, title: &str, start: &str, filter: &str) -> Option<String> {
+        self.note(format!("choose file {title} {start} {filter}"));
+        self.chosen_path.clone()
     }
     fn test_connection(&mut self, address: &str, port: Option<i32>) {
         self.note(format!("test connection {address} {port:?}"));
