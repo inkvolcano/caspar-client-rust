@@ -6,6 +6,7 @@ pub mod action;
 pub mod as_run_export;
 pub mod commands;
 pub mod help;
+pub mod inspector;
 pub mod main_menu;
 pub mod ops;
 pub mod preview;
