@@ -4,6 +4,7 @@ description = "The Inspector panel: the per-item property editor, ported from sr
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 
 [features]
 # In-memory stand-ins (the `mock` module) for examples and tests; kept out

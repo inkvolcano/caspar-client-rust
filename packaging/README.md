@@ -33,7 +33,8 @@ older build is offered again to every venue that installs it.
 set RUSTFLAGS=-C target-feature=+crt-static
 set CARGO_PROFILE_RELEASE_DEBUG=full
 cargo build --release -p caspar-client
-pwsh packaging/windows/package.ps1 -Version v2.3.1-321 -Exe target/release/caspar-client.exe -Pdb target/release/caspar_client.pdb -OutDir dist
+packaging/notices/generate.sh v2.3.1-321 dist/THIRD-PARTY-NOTICES.txt
+pwsh packaging/windows/package.ps1 -Version v2.3.1-321 -Exe target/release/caspar-client.exe -Notices dist/THIRD-PARTY-NOTICES.txt -Pdb target/release/caspar_client.pdb -OutDir dist
 ```
 
 The zip holds one folder, `casparcg-client-<tag>`, with `casparcg-client.exe`
@@ -73,6 +74,10 @@ Differences from the C++ build:
 - The release notes carry the install instructions but not "What's new since
   build N", which `publish-build.ps1` took from the C++ repository's CHANGES.md.
 - The resource drops the second, duplicate `VarFileInfo` block of `Windows.rc`.
+- The zip also holds `LICENSE.txt` (the GPL) and `THIRD-PARTY-NOTICES.txt`
+  (see Third-party notices below), and the NDI runtime's own
+  `Processing.NDI.Lib.Licenses.txt` when the runtime has one. The C++ zip had
+  no licence text at all.
 
 ## macOS
 
@@ -141,3 +146,40 @@ the port of `Mac/AppNap.mm`), not by a plist key, as in C++. The AppImage adds
 `Categories=` to its copy of the desktop file because `appimagetool` requires
 one; the deb's copy is unchanged. Settings, the database and logs stay behind
 on uninstall on every platform, as they did with the C++ client.
+## Third-party notices
+
+Every package carries `THIRD-PARTY-NOTICES.txt`: the licence of every Rust
+crate built into the client, with its full text and the crates it covers, then
+the fonts the executable embeds and the NDI trademark and runtime notice. The
+FFmpeg programs have their own `FFMPEG-NOTICE.txt`, which it points to.
+
+| Package | Where |
+|---|---|
+| Windows zip | `THIRD-PARTY-NOTICES.txt` and `LICENSE.txt` beside the exe |
+| macOS dmg | `Contents/Resources/THIRD-PARTY-NOTICES.txt`, and beside the app in the dmg |
+| deb | `/usr/share/doc/casparcg-client/THIRD-PARTY-NOTICES.txt`, named in `copyright` |
+| AppImage | `usr/share/doc/casparcg-client/` inside the image, with `LICENSE` |
+
+`packaging/notices/generate.sh <version> <out-file>` writes it with
+[cargo-about](https://github.com/EmbarkStudios/cargo-about) 0.9.3
+(`cargo install cargo-about --locked --features cli --version 0.9.3`), from
+`about.toml` at the repository root, the template `packaging/notices/notices.hbs`
+and the hand-written sections in `packaging/notices/extra/`. It covers every
+feature of `caspar-client` and every platform a package is built for, so all
+packages carry the same text; build scripts and dev-dependencies are left out,
+since they are not shipped. It fails, and so does the release, when:
+
+- a crate's licence is not in `about.toml`'s `accepted` list (all GPLv3-compatible),
+- a crate's licence text can't be found,
+- `about.toml`'s `accepted` and `deny.toml`'s `[licenses] allow` differ: a new
+  licence goes into both, after checking it is compatible with the GPL version 3.
+
+The release workflows generate it once per job and pass it to the scripts in
+`THIRD_PARTY_NOTICES` (`-Notices` for `package.ps1`). Run by hand without it,
+the shell scripts generate their own. The scripts refuse a notices file
+generated for another version. The `notices` job in `ci.yml` generates it on
+every pull request, so a dependency that can't be shipped fails there.
+
+A new embedded font or other bundled non-Rust component gets a section in
+`packaging/notices/extra/` (files are appended in name order) and a line in
+the summary in `generate.sh`.

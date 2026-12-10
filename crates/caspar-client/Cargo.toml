@@ -3,6 +3,7 @@ name = "caspar-client"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 description = "CasparCG Client, the application entry (src/Shell)"
 
 [[bin]]
