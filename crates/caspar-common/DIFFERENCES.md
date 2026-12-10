@@ -127,3 +127,28 @@ element, checks repeated attributes after the whole tag, and words the `<`,
   `TrackedChild` kills it, waits `DROP_WAIT` (20 ms), and leaves the rest of
   the wait to a `child-reaper` thread; the program stays tracked, so the
   quit sequence still waits for it. <!-- difference: common/tracked-child-drop-waits-briefly -->
+
+## Release notes Markdown (`markdown`, item 328)
+
+Checked by `oracle/markdown/build.sh`, which runs Qt's own
+`QTextEdit::setMarkdown` (as `UpdateDialog` and `ServerDownloadDialog` call it)
+over the real release bodies from casparcg-builds and the build 322 notes;
+`tests/markdown.rs` holds every block and fragment to it, and
+`tests/visual/release-notes/run.sh` puts the pictures side by side
+([docs/visual/release-notes.md](../../docs/visual/release-notes.md)). The
+oracle runs Qt 6.4.2; the Windows client ships Qt 6.5.3.
+
+- **Raw HTML in the notes is dropped.** Qt 6.4's importer loses the rest of the
+  paragraph, and every block after it, once an inline tag such as `<br>`
+  appears; the port keeps the text and drops only the tags. Release notes hold
+  no HTML. <!-- difference: common/markdown-raw-html-dropped -->
+- **Two Qt 6.4 importer slips are not copied.** A task list item's tick mark
+  stays on every block after it (it shows nowhere, as only list items draw
+  one), and a table straight after a horizontal rule gets an empty first cell
+  with its header text in a block of its own. The port marks only task items
+  and reads that table like any other. <!-- difference: common/markdown-qt-6-4-slips-not-copied -->
+- **Links in release notes open in the browser.** The original's notes box is
+  a read-only `QTextEdit`, whose only interaction is selecting text, so a link
+  there is blue but does nothing on a click (checked by the oracle). The port
+  opens it in a new browser tab and shows a hand pointer over it. nick's
+  decision (2026-12-10). <!-- difference: common/markdown-links-open -->

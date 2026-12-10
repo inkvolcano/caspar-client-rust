@@ -288,6 +288,59 @@ pub fn drop_between<C: RundownCommand>(
     outcome
 }
 
+/// Rows dropped from another program: the C++ client or a second Rust
+/// window (`dropMimeData`, `application/rundown-item` with no drag source in
+/// this program). `items` are the rows the other program put in the drag
+/// (`copySelectedItems`'s XML, read by the caller). They land as a copy where
+/// the drop was aimed, as one undo step, and the selection moves to the row
+/// below, as a paste does. The other program keeps its rows.
+///
+/// The original lands there too, by a different road: with no source widget
+/// of its own it takes the drop for a move inside its own tree, pastes the
+/// clipboard and then deletes the rows selected in the rundown dropped on,
+/// and a Ctrl drop clones its own selection instead of the dragged rows
+/// (C++ known issues). Here nothing of the target's is removed and a Ctrl
+/// drop is a copy: rows cannot stay linked to rows in another program.
+pub fn drop_from_other_program<C: RundownCommand>(
+    target: &mut Rundown<C>,
+    items: &[ItemData<C>],
+    allow_remote_triggering: Option<bool>,
+    anchor: Option<ItemId>,
+    place: DropPlace,
+) -> DropOutcome {
+    if !drop_rules::accepts(target.is_locked(), false, true) {
+        return DropOutcome {
+            notice: drop_rules::refusal_reason(target.is_locked(), false, true),
+            landed: false,
+        };
+    }
+    target.begin_undo("Drag & Drop");
+    let at = aim(target, anchor, place);
+    target.paste(
+        items,
+        at,
+        PasteOptions {
+            allow_remote_triggering,
+            ..PasteOptions::default()
+        },
+    );
+    let outcome = if target.last_paste_count() == 0 {
+        DropOutcome {
+            notice: drop_rules::nothing_landed_notice(),
+            landed: false,
+        }
+    } else {
+        target.select_item_below();
+        open_drop_group(target, at);
+        DropOutcome {
+            notice: "",
+            landed: true,
+        }
+    };
+    target.end_undo();
+    outcome
+}
+
 /// A moved row keeps its clone link (see the module's differences).
 fn move_options() -> PasteOptions {
     PasteOptions {
