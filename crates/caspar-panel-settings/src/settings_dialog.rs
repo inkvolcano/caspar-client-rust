@@ -22,7 +22,8 @@ use crate::appearance::ChannelColor;
 use crate::catalog::{self, IntRead, Kind, Read, Row, SECTIONS};
 use crate::deps::{
     GpiPortModel, GpoPortModel, LayoutRules, PanelCatalog, PlayoutType, ServiceEvent,
-    SettingsBackend, SettingsServices, SheetsProject, SCOPE_PANEL, SCOPE_SIMPLE,
+    SettingsBackend, SettingsServices, SheetsProject, DEFAULT_STATUS_TIMEOUT_MS, SCOPE_PANEL,
+    SCOPE_SIMPLE,
 };
 use crate::device_dialog::{
     Closed, DeviceDialog, DeviceForm, ImportDeviceDialog, OscOutputDialog, OscOutputForm,
@@ -50,7 +51,7 @@ fn group_heading(ui: &mut Ui, title: &str, space: bool) {
     ui.label(
         RichText::new(title)
             .font(bold_font(ui))
-            .color(Color32::from_rgb(200, 200, 200)),
+            .color(group_title_color(ui)),
     );
     let (rect, _) = ui.allocate_exact_size(egui::vec2(0.0, 7.0), egui::Sense::hover());
     ui.painter().hline(
@@ -58,6 +59,17 @@ fn group_heading(ui: &mut Ui, title: &str, space: bool) {
         rect.center().y,
         egui::Stroke::new(1.0, SECTION_LINE_COLOR),
     );
+}
+
+/// `addSection`'s title colour, `rgb(200, 200, 200)`, on the dark themes.
+/// On Light that grey is unreadable (the original has the same fault), so the
+/// theme's strong text colour is used there.
+fn group_title_color(ui: &Ui) -> Color32 {
+    if ui.visuals().dark_mode {
+        Color32::from_rgb(200, 200, 200)
+    } else {
+        ui.visuals().strong_text_color()
+    }
 }
 
 /// Bold body text: Open Sans Bold where the shell's fonts are loaded, else
@@ -848,7 +860,7 @@ impl SettingsDialog {
             (Pending::ClearSheetCache, Answer::Yes) => match env.services.clear_sheet_cache() {
                 Ok(removed) => env.services.status(
                     &format!("Cleared {removed} cached sheet file(s)"),
-                    0,
+                    DEFAULT_STATUS_TIMEOUT_MS,
                     false,
                 ),
                 Err(error) => env.services.status(&error, 8000, true),
@@ -940,6 +952,7 @@ impl SettingsDialog {
                         let mut text = self.search.clone();
                         if ui
                             .add(egui::TextEdit::singleline(&mut text).hint_text("Search settings"))
+                            .accessible_name("Search settings")
                             .changed()
                         {
                             self.set_search(&text, env.backend);
@@ -1152,7 +1165,7 @@ impl SettingsDialog {
                         ui.label(
                             RichText::new(row.label)
                                 .font(bold_font(ui))
-                                .color(Color32::from_rgb(200, 200, 200)),
+                                .color(group_title_color(ui)),
                         );
                         ui.label("");
                         ui.end_row();
@@ -1434,9 +1447,10 @@ impl SettingsDialog {
             "DeleteThumbnails" => {
                 // "&Delete Now!": egui draws no mnemonics.
                 if ui.button("Delete Now!").clicked() {
-                    env.services.status("Deleting thumbnails...", 0, false);
+                    env.services
+                        .status("Deleting thumbnails...", DEFAULT_STATUS_TIMEOUT_MS, false);
                     env.backend.delete_thumbnails();
-                    env.services.status("", 0, false);
+                    env.services.status("", DEFAULT_STATUS_TIMEOUT_MS, false);
                     self.prompt = Some((
                         Prompt::info(
                             "Database",
@@ -1672,12 +1686,21 @@ impl SettingsDialog {
                 ui.end_row();
                 for (shown, suffix, _) in catalog::HOTKEYS {
                     ui.label(*shown);
-                    for key in [format!("Hotkey{suffix}"), format!("Hotkey{suffix}Alt")] {
+                    for (key, which) in [
+                        (format!("Hotkey{suffix}"), "Primary Hotkey"),
+                        (format!("Hotkey{suffix}Alt"), "Alternative Hotkey"),
+                    ] {
                         let capturing = self.hotkey_capture.as_deref() == Some(key.as_str());
                         let text = if capturing {
                             "Press a key...".to_string()
                         } else {
                             env.backend.config(&key)
+                        };
+                        // The button shows only the key: say whose key it is.
+                        let name = if text.is_empty() {
+                            format!("{shown} {which}: none")
+                        } else {
+                            format!("{shown} {which}: {text}")
                         };
                         if ui
                             .add(
@@ -1685,6 +1708,7 @@ impl SettingsDialog {
                                     .min_size(egui::vec2(140.0, 0.0))
                                     .selected(capturing),
                             )
+                            .accessible_name(name)
                             .clicked()
                         {
                             self.hotkey_capture = Some(key.clone());
@@ -1924,14 +1948,18 @@ impl SettingsDialog {
                         for (n, a) in GPI_ACTIONS.iter().enumerate() {
                             ui.selectable_value(&mut action, n, *a);
                         }
-                    });
+                    })
+                    .response
+                    .accessible_name(format!("GPI Input {} Action", i + 1));
                 ComboBox::from_id_salt(("gpi edge", i))
                     .selected_text(EDGES[edge])
                     .show_ui(ui, |ui| {
                         for (n, e) in EDGES.iter().enumerate() {
                             ui.selectable_value(&mut edge, n, *e);
                         }
-                    });
+                    })
+                    .response
+                    .accessible_name(format!("GPI Input {} Edge", i + 1));
                 self.set_gpi(env, i, edge == 0, PlayoutType::ALL[action]);
                 ui.end_row();
             }
@@ -2158,8 +2186,11 @@ impl SettingsDialog {
         if clear {
             let (count, _) = env.services.cached_sheet_count();
             if count == 0 {
-                env.services
-                    .status("The sheet cache is already empty", 0, false);
+                env.services.status(
+                    "The sheet cache is already empty",
+                    DEFAULT_STATUS_TIMEOUT_MS,
+                    false,
+                );
             } else {
                 // setText, then setInformativeText under it.
                 let informative = format!(
@@ -2231,7 +2262,7 @@ impl SettingsDialog {
                             project.name,
                             if on { "true" } else { "false" }
                         );
-                        env.services.status(&line, 0, false);
+                        env.services.status(&line, DEFAULT_STATUS_TIMEOUT_MS, false);
                     }
                     Err(error) => env.services.status(&error, 6000, true),
                 }
@@ -2913,6 +2944,49 @@ mod tests {
     /// page, the dialog still ends inside the window. (It found two: the
     /// section list did not scroll, and a page with part tabs overran by the
     /// height of the tabs, pushing the info line out of the window.)
+    /// Item 120: every control on every Settings page has a name a screen
+    /// reader can read out.
+    #[test]
+    fn every_settings_page_names_its_controls() {
+        let mut f = Fixture::new();
+        let mut found = Vec::new();
+        for (s, (section, parts)) in SECTIONS.iter().enumerate() {
+            for (p, part) in parts.iter().enumerate() {
+                let mut dialog = SettingsDialog::open(&mut f.env(), section);
+                dialog.section = s;
+                dialog.part = p;
+                let mut env = f.env();
+                let ctx = egui::Context::default();
+                ctx.enable_accesskit();
+                let screen =
+                    egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 4000.0));
+                let mut tree = None;
+                for _ in 0..2 {
+                    let input = egui::RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    };
+                    let mut output = ctx.run_ui(input, |ui| {
+                        let _ = dialog.ui(ui, &mut env);
+                        // As the window does at the end of every frame.
+                        caspar_common::accessible::name_from_neighbours(ui.ctx());
+                    });
+                    output.textures_delta.clear();
+                    tree = output.platform_output.accesskit_update;
+                }
+                for unnamed in caspar_common::accessible::audit(&tree.expect("AccessKit is on")) {
+                    found.push(format!("{section} > {part}: {unnamed:?}"));
+                }
+            }
+        }
+        assert!(
+            found.is_empty(),
+            "{} unnamed controls:\n{}",
+            found.len(),
+            found.join("\n")
+        );
+    }
+
     #[test]
     fn every_settings_page_scrolls_in_a_short_window() {
         const HEIGHT: f32 = 320.0;

@@ -450,12 +450,15 @@ pub fn unzip(zip_path: &str, target: &str) -> Result<(), String> {
 }
 
 /// Free bytes on the volume holding a folder; None when it cannot be told.
+#[allow(unsafe_code)] // GetDiskFreeSpaceExW: see docs/unsafe.md
 pub fn bytes_available(folder: &str) -> Option<u64> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
         let wide = crate::platform::windows::wide(&platform::to_native_separators(folder));
         let mut free: u64 = 0;
+        // SAFETY: `wide` is NUL-terminated and outlives the call; `free` is a
+        // u64 the call may write; the two totals it may skip are null.
         let ok = unsafe {
             GetDiskFreeSpaceExW(
                 wide.as_ptr(),

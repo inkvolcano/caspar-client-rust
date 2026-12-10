@@ -228,6 +228,9 @@ impl<C: PlayoutSource> Player<C> {
 #[derive(Debug, Clone, Default)]
 pub struct Playout {
     engine: Engine<ItemId>,
+    /// Every `Execute` / `ExecutePlay` acted on since the last
+    /// [`Playout::take_executed`] (`LiveRunSheet::noteExecuted`'s feed).
+    executed: Vec<(ItemId, caspar_rundown::PlayoutType)>,
 }
 
 impl Playout {
@@ -237,6 +240,13 @@ impl Playout {
 
     pub fn engine(&self) -> &Engine<ItemId> {
         &self.engine
+    }
+
+    /// The playout actions items ran since the last call, in order:
+    /// `Execute` with its type, `ExecutePlay` as `Play`. What the original's
+    /// `executeCommand` told `LiveRunSheet::noteExecuted`.
+    pub fn take_executed(&mut self) -> Vec<(ItemId, caspar_rundown::PlayoutType)> {
+        std::mem::take(&mut self.executed)
     }
 
     /// `RundownTreeWidget::executeCommand`: a playout action on `item`, or
@@ -418,6 +428,9 @@ impl Playout {
         for effect in effects {
             match effect {
                 Effect::Execute { item, playout } => {
+                    // Noted even when the row sends nothing, as
+                    // `executeCommand` noted it for every row.
+                    self.executed.push((item, playout));
                     let Some((device, fresh)) = current(rundown, item) else {
                         continue;
                     };
@@ -437,6 +450,8 @@ impl Playout {
                 // The mixer preview: `executePlay()` straight on the
                 // row, past the playout switch.
                 Effect::ExecutePlay { item } => {
+                    self.executed
+                        .push((item, caspar_rundown::PlayoutType::Play));
                     let Some((device, fresh)) = current(rundown, item) else {
                         continue;
                     };
@@ -461,6 +476,22 @@ impl Playout {
                     events.extend(outputs.into_iter().map(Event::Item));
                     // Passed on: the other rundowns hear the event too.
                     events.push(Event::Rundown(effect));
+                }
+                // The row's widget hears its command's `autoLoopChanged`
+                // (the context menu's Enable Auto-Loop).
+                Effect::AutoLoopChanged { item, auto_loop } => {
+                    if let Some((device, fresh)) = current(rundown, item) {
+                        self.engine.set_item(item, &device, fresh);
+                    }
+                    let outputs = self.engine.set_auto_loop(item, auto_loop, env, now_ms);
+                    self.handle(rundown, outputs, host, env, now_ms, events);
+                }
+                // `autoLoopDelayChanged` (Every N seconds, Custom Delay...).
+                Effect::AutoLoopDelayChanged { item, seconds } => {
+                    if let Some((device, fresh)) = current(rundown, item) {
+                        self.engine.set_item(item, &device, fresh);
+                    }
+                    self.engine.set_auto_loop_delay(item, seconds);
                 }
                 Effect::StructureChanged => {
                     self.engine.retain(|id| rundown.tree().contains(id));

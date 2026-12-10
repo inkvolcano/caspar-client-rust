@@ -101,9 +101,9 @@ after they merge.
 | View | C++ | Rust | Pixels that differ |
 |---|---|---|---|
 | [device-edit](settings/device-edit.png) | 472x370 | 416x415 | 15% |
-| [device-new](settings/device-new.png) | 472x370 | 416x415 | 15% |
+| [device-new](settings/device-new.png) | 472x370 | 416x415 | 16% |
 | [osc-output-edit](settings/osc-output-edit.png) | 450x147 | 340x190 | 15% |
-| [osc-output-new](settings/osc-output-new.png) | 450x147 | 340x190 | 17% |
+| [osc-output-new](settings/osc-output-new.png) | 450x147 | 340x190 | 16% |
 | [server-config](settings/server-config.png) | 1000x760 | 1000x668 | 7% |
 | [settings-audio](settings/settings-audio.png) | 1000x740 | 1000x739 | 5% |
 | [settings-control-gpi](settings/settings-control-gpi.png) | 1000x740 | 1000x739 | 10% |

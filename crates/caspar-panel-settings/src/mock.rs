@@ -213,6 +213,8 @@ pub struct RecordingServices {
     pub api_keys: BTreeMap<String, String>,
     /// Relay pack filter.
     pub pack_filter: Vec<String>,
+    /// The timeout of each status bar message, in order.
+    pub status_timeouts: Vec<i32>,
 }
 
 impl RecordingServices {
@@ -225,7 +227,8 @@ impl SettingsServices for RecordingServices {
     fn poll(&mut self) -> Vec<ServiceEvent> {
         std::mem::take(&mut self.events)
     }
-    fn status(&mut self, text: &str, _timeout_ms: i32, error: bool) {
+    fn status(&mut self, text: &str, timeout_ms: i32, error: bool) {
+        self.status_timeouts.push(timeout_ms);
         self.note(format!(
             "status {}{text}",
             if error { "error " } else { "" }

@@ -30,6 +30,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
+use caspar_commands::Command as RowCommand;
 use caspar_core::events::ChannelActivityEvent as ChannelActivity;
 use caspar_core::events::Event;
 use caspar_core::{DeviceManagerEvent, Subscription};
@@ -48,7 +49,7 @@ use caspar_ops::ui::shotbox::{ShotboxContext, ShotboxPanel};
 use caspar_ops::ui::simple_mode::{SimpleModeContext, SimpleModePanel};
 use caspar_ops::ui::trigger_banks::TriggerBanksPanel;
 use caspar_ops::{as_run_writer::AsRunWriter, keep_awake, safe_start};
-use caspar_rundown::{BasicCommand, Item, ItemId, RundownCommand};
+use caspar_rundown::{ItemId, RundownCommand};
 use chrono::{DateTime, Local};
 use eframe::egui;
 
@@ -232,17 +233,17 @@ pub fn item_data(vm: &CoreRundownVm, extras: &Extras, id: ItemId) -> ItemData {
     data.label = item.label.clone();
     data.name = item.name.clone();
     data.device_name = item.device_name.clone();
-    data.channel = command.channel();
-    data.base_channel = command.channel;
-    data.videolayer = command.videolayer;
-    data.disabled = command.disabled;
-    data.note = command.note.clone();
-    data.auto_play = command.auto_play;
-    data.color = vm.color(id).unwrap_or_default().to_string();
+    data.channel = RundownCommand::channel(command);
+    data.base_channel = command.base().base_channel();
+    data.videolayer = command.base().videolayer();
+    data.disabled = command.base().disabled();
+    data.note = command.base().note().to_string();
+    data.auto_play = RundownCommand::auto_play(command);
+    data.color = item.color.clone();
     if item.is_group() {
         let group = data.group.get_or_insert_with(GroupData::default);
-        group.treat_as_dropdown = command.treat_as_dropdown;
-        group.dropdown_index = command.dropdown_index;
+        group.treat_as_dropdown = RundownCommand::treat_as_dropdown(command);
+        group.dropdown_index = RundownCommand::dropdown_index(command);
     } else {
         data.group = None;
     }
@@ -317,27 +318,40 @@ impl<'a> ShellRundown<'a> {
                 item.label = data.label.clone();
                 item.name = data.name.clone();
                 item.device_name = data.device_name.clone();
+                item.color = data.color.clone();
                 let command = &mut item.command;
-                command.channel = data.base_channel;
-                command.channel_override = if data.channel != data.base_channel {
-                    data.channel
+                let base = command.base_mut();
+                if base.base_channel() != data.base_channel {
+                    base.set_channel(data.base_channel);
+                }
+                if data.channel != data.base_channel {
+                    base.set_channel_override(data.channel);
                 } else {
-                    0
-                };
-                command.videolayer = data.videolayer;
-                command.disabled = data.disabled;
-                command.note = data.note.clone();
-                command.auto_play = data.auto_play;
-                if let Some(group) = &data.group {
-                    command.treat_as_dropdown = group.treat_as_dropdown;
-                    command.dropdown_index = group.dropdown_index;
+                    base.clear_channel_override();
+                }
+                if base.videolayer() != data.videolayer {
+                    base.set_videolayer(data.videolayer);
+                }
+                if base.disabled() != data.disabled {
+                    base.set_disabled(data.disabled);
+                }
+                if base.note() != data.note {
+                    base.set_note(&data.note);
+                }
+                if RundownCommand::auto_play(command) != data.auto_play {
+                    command.set_auto_play(data.auto_play);
+                }
+                if let (Some(group), RowCommand::Group(g)) = (&data.group, &mut *command) {
+                    if g.treat_as_dropdown() != group.treat_as_dropdown {
+                        g.set_treat_as_dropdown(group.treat_as_dropdown);
+                    }
+                    if g.dropdown_index() != group.dropdown_index {
+                        g.set_dropdown_index(group.dropdown_index);
+                    }
                 }
             }
         });
         for (id, data) in changes {
-            if self.vm.color(id).unwrap_or_default() != data.color {
-                self.vm.set_color(id, &data.color);
-            }
             self.extras.insert(id.raw(), data);
         }
     }
@@ -358,6 +372,12 @@ impl Drop for ShellRundown<'_> {
 impl OpsRundown for ShellRundown<'_> {
     fn path(&self) -> String {
         self.vm.path().to_string()
+    }
+    /// `reloadRundown()` (Rundown Versions' Put Back): Rundown > Reload
+    /// Rundown, run by the shell.
+    fn reload(&mut self) {
+        self.vm
+            .push_shell_command(crate::menu::Command::ReloadRundown);
     }
     fn is_locked(&self) -> bool {
         self.vm.rundown().is_locked()
@@ -425,17 +445,16 @@ impl OpsRundown for ShellRundown<'_> {
         let Some(group) = self.id(group) else {
             return false;
         };
-        let item = Item::new(
+        let Some(mut item) = crate::rundown_vm::new_item(
             &entry.item_type,
             &entry.label,
             &entry.name,
             &entry.device_name,
-            BasicCommand {
-                channel,
-                videolayer: layer,
-                ..BasicCommand::default()
-            },
-        );
+        ) else {
+            return false;
+        };
+        item.command.base_mut().set_channel(channel);
+        item.command.base_mut().set_videolayer(layer);
         self.commit();
         let Some(id) = self.vm.edit(|r| r.append_to_group(group, item)) else {
             return false;
@@ -585,6 +604,21 @@ impl OpsHost {
         if let Ok(mut client) = self.media_info.lock() {
             client.forget();
         }
+    }
+
+    /// `fireOpenRundownEvent(path)` from the windows (Rundown Versions' Open
+    /// in a New Tab), oldest first, for the shell to open as Open Recent
+    /// does. The other events stay for [`OpsHost::pump`].
+    pub fn take_open_requests(&mut self) -> Vec<String> {
+        let mut paths = Vec::new();
+        self.events.retain(|event| match event {
+            OpsEvent::OpenRundown { path } => {
+                paths.push(path.clone());
+                false
+            }
+            _ => true,
+        });
+        paths
     }
 
     /// What the operations fired since the last call, for the playout wiring.
@@ -838,10 +872,9 @@ impl OpsHost {
                     }
                     shell.status.push(message);
                 }
-                OpsEvent::OpenRundown { path } => shell.status.push(StatusMessage::timed(
-                    format!("Opening {path} needs the rundown file port; not opened."),
-                    8000,
-                )),
+                // Taken by `take_open_requests` before the pump; one that
+                // is still here has nowhere to open.
+                OpsEvent::OpenRundown { .. } => {}
                 OpsEvent::ExecuteItem { kind, item } => {
                     if let Some(id) = find_id(&hosted.rundown.model, item) {
                         hosted.ops.playout.push(OpsPlayout::Item {
@@ -933,6 +966,36 @@ mod tests {
     }
 
     #[test]
+    fn put_back_reloads_and_open_in_a_new_tab_goes_to_the_shell() {
+        let (_, mut hosted) = setup();
+        let mut playout = Vec::new();
+        let mut extras = Extras::new();
+        let vm = &mut hosted.rundown.model;
+        vm.take_shell_commands();
+        {
+            let mut rundown = ShellRundown::new(vm, &mut extras, &mut playout);
+            OpsRundown::reload(&mut rundown);
+        }
+        assert_eq!(vm.take_shell_commands(), vec![Command::ReloadRundown]);
+
+        hosted.ops.events.push(OpsEvent::OpenRundown {
+            path: "/shows/Show 2026-11-16 143205.xml".into(),
+        });
+        hosted
+            .ops
+            .events
+            .push(caspar_ops::deps::status("Version put back", 4000));
+        assert_eq!(
+            hosted.ops.take_open_requests(),
+            vec!["/shows/Show 2026-11-16 143205.xml".to_string()]
+        );
+        assert_eq!(
+            hosted.ops.events,
+            vec![caspar_ops::deps::status("Version put back", 4000)]
+        );
+    }
+
+    #[test]
     fn the_rundown_reads_through_to_caspar_ops() {
         let (_, mut hosted) = setup();
         let mut playout = Vec::new();
@@ -973,7 +1036,7 @@ mod tests {
         assert!(extras.get(&first.raw()).unwrap().simple.show);
         let item = &vm.rundown().tree().node(first).item;
         assert_eq!(item.label, "Titles");
-        assert_eq!(item.command.note, "check");
+        assert_eq!(item.command.base().note(), "check");
         assert_eq!(vm.rundown().undo_stack().count(), steps + 1);
     }
 
