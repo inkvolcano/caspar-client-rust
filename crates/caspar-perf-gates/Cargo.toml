@@ -19,6 +19,9 @@ caspar-db = { path = "../caspar-db" }
 caspar-osc = { path = "../caspar-osc" }
 caspar-perf = { path = "../caspar-perf" }
 caspar-rundown = { path = "../caspar-rundown" }
+# The per-frame allocation gates draw the real window headless.
+caspar-ui = { path = "../caspar-ui" }
+eframe = { workspace = true }
 serde_json = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "net", "macros"] }

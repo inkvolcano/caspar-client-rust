@@ -350,6 +350,69 @@ fn settings_come_from_the_database() {
     let world = World::new();
     assert!(autosave::enabled(&world.database));
     assert_eq!(autosave::minutes(&world.database), 3);
+    world
+        .database
+        .update_configuration(&caspar_db::ConfigurationModel {
+            id: 0,
+            name: "AutoSaveMinutes".into(),
+            value: "7".into(),
+        });
+    assert_eq!(autosave::minutes(&world.database), 7);
+}
+
+#[test]
+fn reload_reads_the_file_again_and_only_a_file() {
+    let mut world = World::new();
+    let path = format!("{}/shows/Show.xml", world.home);
+    let mut rows = Rows::default();
+
+    // Nothing to read for a new rundown or a repository rundown.
+    let mut file = RundownFile::new();
+    assert_eq!(file.reload(&mut rows, &mut world.env()), None);
+    let mut repository = RundownFile::new();
+    repository.opened_from_url("http://repo/rundowns/profile/Show", "<items/>");
+    assert_eq!(repository.reload(&mut rows, &mut world.env()), None);
+
+    fs::write(&path, b"<items><item>one</item></items>").unwrap();
+    file.open(&path, &mut rows, &mut world.env());
+    fs::write(&path, b"<items><item>two</item></items>").unwrap();
+    rows.0.clear();
+    assert_eq!(
+        file.reload(&mut rows, &mut world.env()),
+        Some(Opened::Read { loaded: true })
+    );
+    assert_eq!(rows.0, b"<items><item>two</item></items>");
+}
+
+#[test]
+fn saves_keep_ten_versions_unless_set() {
+    let mut world = World::new();
+    let path = format!("{}/shows/Show.xml", world.home);
+    let versions = format!("{path} versions");
+    let mut file = RundownFile::new();
+    let save = |world: &mut World, file: &mut RundownFile, minute: u32| {
+        let rows = Rows(format!("<items><item>{minute}</item></items>").into_bytes());
+        let mut env = world.env();
+        env.now = chrono::NaiveDate::from_ymd_opt(2026, 11, 16)
+            .unwrap()
+            .and_hms_opt(14, minute, 0)
+            .unwrap();
+        file.save_to(&path, &rows, &mut env);
+    };
+    for minute in 0..4 {
+        save(&mut world, &mut file, minute);
+    }
+    assert_eq!(fs::read_dir(&versions).unwrap().count(), 3);
+
+    world
+        .database
+        .update_configuration(&caspar_db::ConfigurationModel {
+            id: 0,
+            name: "RundownVersionsKept".into(),
+            value: "2".into(),
+        });
+    save(&mut world, &mut file, 4);
+    assert_eq!(fs::read_dir(&versions).unwrap().count(), 2);
 }
 
 // difference: rundown-io/save-removes-file-before-writing-new

@@ -498,7 +498,7 @@ pub fn row_height(item: &RundownItem, compact_view: bool) -> f32 {
         for child in &group.children {
             counts.add(&child.item_type);
         }
-        return format::group_row_height(counts.lines().len(), compact_view);
+        return format::group_row_height(counts.line_count(), compact_view);
     }
     if compact_view {
         COMPACT_ITEM_HEIGHT

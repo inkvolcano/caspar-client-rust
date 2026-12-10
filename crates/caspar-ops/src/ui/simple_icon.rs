@@ -66,6 +66,33 @@ pub struct SimpleIconDialog {
     pub custom: String,
 }
 
+/// An edit of `before` into `after` under `QLineEdit::setMaxLength(max)`:
+/// when the result is too long, only the inserted text is cut, so what was
+/// there stays (Qt truncates the insertion, not the existing text).
+pub fn limit_insert(before: &str, after: &str, max: usize) -> String {
+    let units = |s: &str| s.chars().map(char::len_utf16).sum::<usize>();
+    if units(after) <= max {
+        return after.to_string();
+    }
+    let b: Vec<char> = before.chars().collect();
+    let a: Vec<char> = after.chars().collect();
+    let prefix = b.iter().zip(&a).take_while(|(x, y)| x == y).count();
+    let suffix = b[prefix..]
+        .iter()
+        .rev()
+        .zip(a[prefix..].iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
+    let head: String = a[..prefix].iter().collect();
+    let tail: String = a[a.len() - suffix..].iter().collect();
+    let inserted: String = a[prefix..a.len() - suffix].iter().collect();
+    let room = max.saturating_sub(units(&head) + units(&tail));
+    let kept = limit_utf16(&inserted, room);
+    let out = format!("{head}{kept}{tail}");
+    // Text that was already too long (set from outside) is cut from the end.
+    limit_utf16(&out, max)
+}
+
 /// `QLineEdit::setMaxLength`: anything past the limit, in UTF-16 units, is cut.
 pub fn limit_utf16(text: &str, max: usize) -> String {
     let mut out = String::new();
@@ -126,12 +153,12 @@ impl SimpleIconDialog {
             });
         ui.horizontal(|ui| {
             ui.label("Custom:");
-            if ui
-                .add(egui::TextEdit::singleline(&mut self.custom).hint_text("text or emoji"))
-                .changed()
-            {
-                self.custom = limit_utf16(&self.custom, CUSTOM_MAX_LENGTH);
-            }
+            // setMaxLength(4): typing past it is refused, a paste is cut.
+            ui.add(
+                caspar_common::text_field::TextField::singleline(&mut self.custom)
+                    .hint_text("text or emoji")
+                    .max_length(CUSTOM_MAX_LENGTH),
+            );
             if ui.button("No Icon").clicked() {
                 self.custom.clear();
                 choice = Some(IconChoice::Chosen(String::new()));
@@ -177,5 +204,16 @@ mod tests {
         let dialog = SimpleIconDialog::new(" GO ");
         assert_eq!(dialog.icon(), "GO");
         assert_eq!(SimpleIconDialog::new("TOOLONG").custom, "TOOL");
+    }
+
+    /// Typing into a full Custom field keeps what was there, as
+    /// `setMaxLength(4)` truncates the insertion.
+    #[test]
+    fn typing_into_a_full_custom_field_keeps_it() {
+        assert_eq!(limit_insert("GOAL", "XGOAL", 4), "GOAL");
+        assert_eq!(limit_insert("GOA", "GOXYA", 4), "GOXA");
+        assert_eq!(limit_insert("GO", "GOAL", 4), "GOAL");
+        assert_eq!(limit_insert("GOAL", "GXL", 4), "GXL");
+        assert_eq!(limit_insert("GO", "G\u{1f534}\u{1f535}O", 4), "G\u{1f534}O");
     }
 }

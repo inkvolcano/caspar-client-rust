@@ -53,10 +53,25 @@ installed, and are skipped when it is not.
   The strain report's JSON keys were sorted by Qt anyway, so no golden file
   depends on this. <!-- difference: sheets/ordering-where-qt-left-hash -->
 - **Cache server limits.** The original buffered a request of any announced
-  `Content-Length` and waited for it forever. The port drops a request that
-  announces more than 256 MiB, and a connection that sends nothing for 60
-  seconds, without an answer (as the original does for a header block over
-  64 KB). The server listens on every network, so this is cheap hardening. <!-- difference: sheets/cache-server-limits -->
+  `Content-Length`, waited for it forever, took any number of connections
+  and searched the whole buffer again after every read (a large body in
+  small pieces took time in the square of its size). The port (item 371)
+  drops, without an answer as the original does for a header block over
+  64 KB: a request announcing more than 256 MiB; a connection that sends
+  nothing for 60 seconds; headers not complete within 30 seconds (a client
+  sending a byte now and then); a body slower than 60 seconds plus one
+  second per 16 KiB; requests taking more than 1 GiB of memory across all
+  connections (buffer capacity counted, and a body is never held twice). It serves at most 512 connections at once, 64 from one address,
+  and closes more as they arrive. An answer the client does not take within
+  60 seconds is abandoned. A failed accept (out of file handles) waits
+  100 ms instead of spinning. The server listens on every network, so this
+  is cheap hardening. <!-- difference: sheets/cache-server-limits -->
+- **Strain counts are bounded.** Anything on the network can report reads
+  of any spreadsheet id (`/strain?tick=1&count=1000`). The original kept
+  every id it was ever told about and every read of the last minute. The
+  port counts at most 1,024 spreadsheets (ids with no read in the last
+  minute go first, then the one read longest ago) and 100,000 reads of one
+  spreadsheet per minute. Nothing real comes near either. <!-- difference: sheets/strain-counts-bounded -->
 - **Bypass from a web page needs the token, and guesses are throttled.**
   The original let any request from loopback flip `/bypass?on=`, and checked
   the template push token from other addresses with no limit on tries. A

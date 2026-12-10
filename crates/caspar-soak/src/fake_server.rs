@@ -104,6 +104,8 @@ struct State {
     thumbnail_generation: usize,
     /// Every command received, for the summary line on exit.
     commands: u64,
+    /// Commands received by verb, for `--stats`.
+    verbs: BTreeMap<String, u64>,
 }
 
 impl State {
@@ -157,6 +159,7 @@ fn reply(state: &Mutex<State>, line: &str) -> String {
     let (verb, rest) = split_command(line);
     let mut state = state.lock().unwrap();
     state.commands += 1;
+    *state.verbs.entry(verb.clone()).or_default() += 1;
     let now = Instant::now();
     state.advance(now);
     match verb.as_str() {
@@ -375,9 +378,20 @@ fn osc_bundle(state: &Mutex<State>, tick: u64) -> Vec<u8> {
     stream.data().to_vec()
 }
 
+/// What `--stats` writes: `commands <n>`, then `<VERB> <n>` a line each.
+fn stats_text(state: &State) -> String {
+    let mut out = format!("commands {}\n", state.commands);
+    for (verb, n) in &state.verbs {
+        out.push_str(&format!("{verb} {n}\n"));
+    }
+    out
+}
+
 /// Run the server until stdin closes (the soak exits or dies). Prints
-/// `AMCP <port>` on stdout once listening.
-pub fn run(osc_port: u16) -> std::io::Result<()> {
+/// `AMCP <port>` on stdout once listening. With `stats`, rewrites that file
+/// every two seconds with the commands served ([`stats_text`]), for the
+/// window soak, which cannot see the client's AMCP from inside.
+pub fn run(osc_port: u16, stats: Option<std::path::PathBuf>) -> std::io::Result<()> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let port = listener.local_addr()?.port();
     let state = Arc::new(Mutex::new(State::default()));
@@ -406,6 +420,18 @@ pub fn run(osc_port: u16) -> std::io::Result<()> {
                     std::thread::sleep(wait);
                 }
             }
+        });
+    }
+
+    if let Some(path) = stats {
+        let state = Arc::clone(&state);
+        std::thread::spawn(move || loop {
+            let text = stats_text(&state.lock().unwrap());
+            let partial = path.with_extension("part");
+            if std::fs::write(&partial, text).is_ok() {
+                let _ = std::fs::rename(&partial, &path);
+            }
+            std::thread::sleep(Duration::from_secs(2));
         });
     }
 

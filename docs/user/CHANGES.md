@@ -15,6 +15,7 @@ The client has been rewritten in Rust. It is the same client: the same panels, r
 - Web requests (HTTP items, Check for Updates, bug reports, sheets, the scanner's media details) go through the computer's proxy settings as before: on Linux `http_proxy`, `https_proxy` and `no_proxy`, on Windows the Internet Options proxy, on macOS the network's proxy settings
 - Odd behaviour that a show may depend on is kept, for example a still item never sends AUTO on Load
 - Moving over, running both clients side by side and going back are described step by step in the [migration guide](https://github.com/inkvolcano/caspar-client-rust/blob/main/docs/user/migrating.md)
+- Rundown rows and Library entries drag between the previous client and this one, both ways, on Windows and on Linux (X11), as between two windows of the previous client
 - Build numbers carry on from the previous client: the first Rust build is build 322, so Check for Updates offers it to a machine on build 321 and can put that build back afterwards
 - Check for Updates looks for new builds in both places they are published, so updates keep arriving if releases move; an update source the previous client stored is accepted without a warning
 
@@ -22,11 +23,11 @@ The client has been rewritten in Rust. It is the same client: the same panels, r
 - The previous client opens everything this one saves, and both use the same database without converting it. On Windows, Help > Check for Updates > Put Back Previous Build returns to the build this one replaced; on macOS drag the previous app back into Applications. The steps are in `docs/user/migrating.md`, under *Going back to the C++ client*
 
 ### Known gaps on the day
-- Watch folders are not polled yet
 - Stored data dropped on the Inspector's template table is not taken yet: double click it in the Library, or drop it on the template row in the rundown
 - Install and Put Back are by hand on macOS and Linux
 - On a new database, where no duration unit has been chosen yet, a row shows its Duration in frames but plays it in milliseconds (700 shows as 14s at 50 fps and is taken off after 0.7 s), as the previous client does. Choosing the unit once in Settings or the Inspector ends it. Whether to change this is still open (Q12 in `docs/decisions-for-nick.md`)
 - Keypad Enter cannot be used as a hotkey, and HTTP items send no cookies and use Basic authentication only
+- On macOS, rows and Library entries cannot yet be dragged from one client window to another. Under Wayland they can, and pictures and files from a file manager can be dropped on the window too
 - The list is kept up to date in `docs/user/migrating.md`, under *Known gaps in the first release*. A few choices about how this build behaves are still open; each is listed, with what the build does today, in `docs/decisions-for-nick.md`
 
 ### Runs on macOS and Linux as well
@@ -62,6 +63,8 @@ These were faults in the previous client that the rewrite found and does not rep
 - **Percent signs in names.** A clip, template or file named like `50%2.mov` is sent with its name as typed; it used to be mangled
 - **Check Before Going Live.** An item labelled with a percent sign, such as `100% %1`, is now named correctly in the locked-channel warning
 - **GPI boxes.** Unplugging a GPI box that had already connected no longer closes the client, and a serial error in the first half second after opening no longer stops the box from connecting until a restart
+- **Library thumbnails with many clips.** Each refresh read every stored thumbnail picture of a server just to see which were missing: with tens of thousands of clips that was gigabytes of memory, every refresh. It now reads only their names, dates and sizes. A server whose connection came back during a refresh no longer has its thumbnails fetched twice, with one picture stored under two clip names
+- **Show Log while the client writes.** A clip or item name with accented or non-Latin letters could show as `�` marks in Help > Show Log when the log was read half way through writing it. It is now shown whole
 - **Database.** A GPI port whose action this version does not know is skipped and logged instead of closing the client at startup, and a server address containing a quote no longer empties the Library
 - **Layout.** A spanning panel listed in two columns no longer stops the window from opening, and a span running into the main column is laid out as intended
 - **Open Recent Rundown.** A rundown whose path contains the word "Clear" is listed again
@@ -89,6 +92,7 @@ These were faults in the previous client that the rewrite found and does not rep
 - **A slow network share freezes the window.** With the as-run log folder or a server's media folder on a share that answered slowly, every PLAY (which writes an as-run line) and every rundown opened (which checks the media is there) held the whole window, and with it GPI and OSC triggers, until the share answered. Both now happen in the background: the as-run lines and the missing-media marks are the same, they just no longer make the window wait. Stopping a Live stream or an NDI source, and starting a clip's sound in the Preview, no longer pause the window either
 - **Recover Rundowns with ten rundowns open.** After a crash with all ten tabs in use, Open read the tenth recovered rundown over the ninth and then deleted every recovery copy, so one rundown was lost. All ten come back now
 - **Auto-save no longer freezes the window.** Every auto-save serialised every open rundown in the window's own time (about half a second with nine 2,000-item rundowns, at every auto-save even when nothing had changed); it is now written in the background
+- **The Clock changes on the second.** The clocks used to tick once a second from whenever the panel was opened, so they could show the time up to a second late and now and then skip or repeat a second. The digits now turn over on the second
 
 ---
 

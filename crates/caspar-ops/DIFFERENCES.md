@@ -15,6 +15,11 @@ MediaInfoClient and TemplateInstaller (work item 22).
 - **Template installer, listings.** Pack files and digests are listed in
   sorted order. The original uses filesystem order, which differs between
   platforms. Hidden files are skipped, as QDir does by default. <!-- difference: ops/template-installer-listings -->
+- **Template push lockout table is bounded.** Wrong tokens were counted per
+  address with no limit on addresses, so one wrong token from each of very
+  many addresses (easy over IPv6) grew the table for ever. The port keeps at
+  most 4,096 addresses, forgetting those not blocked first; a blocked
+  address stays blocked. <!-- difference: ops/token-lockout-table-bounded -->
 - **Time trigger badges and watch-folder "gone" state** are keyed by
   (rundown index, item id) instead of by widget pointer. <!-- difference: ops/time-trigger-badges-watch-folder-gone -->
 - **Simple mode icon picker** (`ui::simple_icon`, the original's

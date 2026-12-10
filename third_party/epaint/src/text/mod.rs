@@ -19,6 +19,8 @@ mod styled_metrics;
 mod text_layout;
 mod text_layout_types;
 mod unicode;
+// Patch (CasparCG client): GDI whole-pixel advances (EL-12a).
+pub mod whole_pixel;
 
 pub use {
     font_data::{Blob, FontData, FontVariationAxis},
