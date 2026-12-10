@@ -11,7 +11,7 @@ MediaInfoClient and TemplateInstaller (work item 22).
   a folder separator on every platform. The original does this only on
   Windows; on Linux it writes a file literally named `css\deep\a.css`
   (4 of the 41 checks in the original `tools/test-install.cpp` fail on
-  Linux for this reason). The port passes all 45 on every platform.
+  Linux for this reason). The port passes the whole test on every platform.
 - **Template installer, listings.** Pack files and digests are listed in
   sorted order. The original uses filesystem order, which differs between
   platforms. Hidden files are skipped, as QDir does by default.

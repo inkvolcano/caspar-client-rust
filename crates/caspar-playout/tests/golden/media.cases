@@ -1,0 +1,65 @@
+# Embedded transforms, as every media item's executePlay applies them.
+transform|1|10|
+transform|1|10|opacity=0.5
+transform|2|20|rotation=45
+transform|2|20|rotation=-12.5;anchor=0.25,0.75
+transform|1|10|fill=0.1,0.2,0.5,0.5,1
+transform|1|10|fill=0,0,1,1,0;clip=0.1,0.1,0.8,0.8;crop=0.05,0,0.95,1
+transform|1|10|perspective=0.1,0.1,0.9,0,1,1,0,0.9,1
+transform|1|10|brightness=1.2;contrast=0.8;saturation=0;volume=0.333333
+transform|1|10|levels=0.0625,0.92,1.1,0.0625,0.92
+transform|1|10|blend=3
+transform|1|10|blend=28
+transform|1|10|blend=29
+transform|1|10|blend=-1
+transform|1|10|keyer=1
+transform|1|10|keyer=0
+transform|3|30|opacity=0;entrance=opacity,0,1,25,EaseInSine
+transform|3|30|entrance=opacity,0,1,25,Linear
+transform|3|30|entrance=rotation,0,90,10,Linear
+transform|3|30|entrance=brightness,0,1.5,10,Linear
+transform|3|30|entrance=contrast,0,1.5,10,Linear
+transform|3|30|entrance=saturation,0,1.5,10,Linear
+transform|3|30|entrance=volume,0,0.5,10,Linear
+transform|3|30|entrance=fill,0,1,10,Linear
+transform|3|30|entrance=opacity,0,1,0,Linear
+transform|1|10|fill=1e-05,123456789,0.1,3.14159265,0;opacity=1e+10
+# Template data: stored, JSON, XML with each newline behaviour.
+templateData|0|0|0|2|
+templateData|1|0|0|2|
+templateData|1|0|0|2|f0=<stored &"data">~f1=ignored
+templateData|0|0|0|2|f0=Anna~f1=Host
+templateData|0|0|0|0|f0=line1\r\nline2\nline3\rend
+templateData|0|0|0|1|f0=line1\r\nline2\nline3\rend
+templateData|0|0|0|2|f0=line1\r\nline2\nline3\rend
+templateData|0|0|0|3|f0=line1\nline2
+templateData|0|0|0|2|f0=a & b < c > d ' e " f\tg\\h
+templateData|0|0|1|1|f0=straße & déjà vu\nx
+templateData|0|0|0|2|#VALUE=v~k#KEY=w
+templateData|0|1|0|2|f0=Anna~f1=Host
+templateData|0|1|0|2|b=2~a=1~b=3
+templateData|0|1|0|2|q=say "hi"\n\t\\ /end
+templateData|0|1|1|2|name=straße éclair ünicode
+templateData|0|1|0|2|Z=1~a=2~É=3~_=4~0=5
+templateData|0|1|0|2|
+# Solid colours.
+color|#FF000000
+color|#80FFFFFF
+color|#00FF00
+color|#FFFF0000
+color|#7F336699
+color|FFFFFF
+color|#12345
+color|bad
+color|
+color|#AABBCCDDEE
+color|##80FFFFFF
+color|#-1FFFFFF
+color|#0x80FF00
+color| 8FFFFFFF
+# NDI input commands.
+ndi|PLAY|2|10|STUDIO-PC (Camera 1)|MIX|20|Linear|RIGHT|0
+ndi|LOADBG|1|20|STUDIO-PC (Camera 1)|CUT|1|Linear|RIGHT|1
+ndi|PLAY|1|10|  PC (Cam)  ||0|||0
+ndi|PLAY|1|10|PC (say "hi") \\ back|MIX|5|Linear|LEFT|1
+ndi|PLAY|1|10||||||0

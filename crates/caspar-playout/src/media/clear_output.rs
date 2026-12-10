@@ -1,0 +1,193 @@
+//! The clear output item, from `RundownClearOutputWidget.cpp`: clears a
+//! layer or a whole channel, through one of two schedulers. When the clear
+//! channel scheduler fires play, the owner calls `execute_clear_channel`;
+//! the layer scheduler's play calls `execute_clear_videolayer`.
+
+use super::{layer, Context};
+use crate::effect::{Effect, Scheduler};
+use crate::PlayoutType;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClearOutputCommand {
+    pub channel: i32,
+    pub videolayer: i32,
+    pub delay: i32,
+    pub duration: i32,
+    pub disabled: bool,
+    pub trigger_on_next: bool,
+    /// Clear the channel (and its mixer) rather than one layer.
+    pub clear_channel: bool,
+}
+
+impl Default for ClearOutputCommand {
+    fn default() -> Self {
+        ClearOutputCommand {
+            channel: 1,
+            videolayer: 10,
+            delay: 0,
+            duration: 0,
+            disabled: false,
+            trigger_on_next: false,
+            clear_channel: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ClearOutput {
+    pub command: ClearOutputCommand,
+}
+
+impl ClearOutput {
+    pub fn new(command: ClearOutputCommand) -> Self {
+        ClearOutput { command }
+    }
+
+    fn scheduler(&self) -> Scheduler {
+        if self.command.clear_channel {
+            Scheduler::ClearChannel
+        } else {
+            Scheduler::ClearVideolayer
+        }
+    }
+
+    fn cancel_both() -> Vec<Effect> {
+        vec![
+            Effect::Cancel(Scheduler::ClearChannel),
+            Effect::Cancel(Scheduler::ClearVideolayer),
+        ]
+    }
+
+    /// `executeCommand`.
+    pub fn execute(&mut self, action: PlayoutType, ctx: &Context) -> Vec<Effect> {
+        let c = &self.command;
+        if c.disabled {
+            return Vec::new();
+        }
+        match action {
+            PlayoutType::Stop => self.execute_stop(),
+            PlayoutType::Play | PlayoutType::Next
+                if (action == PlayoutType::Play) != c.trigger_on_next =>
+            {
+                if c.delay < 0 {
+                    return Vec::new();
+                }
+                let Some(fps) = ctx.schedule_fps(c.channel) else {
+                    return Vec::new();
+                };
+                let mut out = Self::cancel_both();
+                out.push(ctx.schedule_play_and_stop(self.scheduler(), c.delay, c.duration, fps));
+                out
+            }
+            PlayoutType::PlayNow => {
+                // Through the scheduler with no delay, and the default rate of 0.
+                let mut out = Self::cancel_both();
+                out.push(ctx.schedule_play_and_stop(self.scheduler(), 0, 0, 0));
+                out
+            }
+            PlayoutType::Clear | PlayoutType::ClearVideoLayer => self.execute_clear_videolayer(ctx),
+            PlayoutType::ClearChannel => self.execute_clear_channel(ctx),
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn execute_stop(&mut self) -> Vec<Effect> {
+        Self::cancel_both()
+    }
+
+    pub fn execute_clear_videolayer(&mut self, ctx: &Context) -> Vec<Effect> {
+        let mut out = Self::cancel_both();
+        out.extend(layer::clear_videolayer(
+            ctx,
+            self.command.channel,
+            self.command.videolayer,
+        ));
+        if ctx.mark_used_items {
+            out.push(Effect::MarkUsed);
+        }
+        out
+    }
+
+    pub fn execute_clear_channel(&mut self, ctx: &Context) -> Vec<Effect> {
+        let mut out = Self::cancel_both();
+        out.extend(layer::clear_channel(ctx, self.command.channel));
+        if ctx.mark_used_items {
+            out.push(Effect::MarkUsed);
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::testing::*;
+    use super::*;
+
+    #[test]
+    fn play_and_play_now_go_through_the_chosen_scheduler() {
+        let t = targets();
+        let mut o = ClearOutput::new(ClearOutputCommand {
+            clear_channel: true,
+            delay: 4,
+            ..Default::default()
+        });
+        let out = o.execute(PlayoutType::Play, &ctx(&t));
+        assert_eq!(
+            out[2],
+            Effect::SchedulePlayAndStop {
+                scheduler: Scheduler::ClearChannel,
+                delay: 4,
+                duration: 0,
+                delay_type: "Frames".into(),
+                fps: 25
+            }
+        );
+        o.command.clear_channel = false;
+        let out = o.execute(PlayoutType::PlayNow, &ctx(&t));
+        assert_eq!(
+            out[2],
+            Effect::SchedulePlayAndStop {
+                scheduler: Scheduler::ClearVideolayer,
+                delay: 0,
+                duration: 0,
+                delay_type: "Frames".into(),
+                fps: 0
+            }
+        );
+    }
+
+    #[test]
+    fn trigger_on_next_swaps_play_for_next() {
+        let t = targets();
+        let mut o = ClearOutput::new(ClearOutputCommand::default());
+        assert!(o.execute(PlayoutType::Next, &ctx(&t)).is_empty());
+        o.command.trigger_on_next = true;
+        assert!(o.execute(PlayoutType::Play, &ctx(&t)).is_empty());
+        assert_eq!(o.execute(PlayoutType::Next, &ctx(&t)).len(), 3);
+    }
+
+    #[test]
+    fn clears_send_and_mark_used() {
+        let t = targets();
+        let c = Context {
+            mark_used_items: true,
+            ..ctx(&t)
+        };
+        let mut o = ClearOutput::new(ClearOutputCommand::default());
+        let out = o.execute(PlayoutType::ClearChannel, &c);
+        assert_eq!(
+            lines(&out),
+            [
+                "main: CLEAR 1",
+                "main: MIXER 1 CLEAR",
+                "backup: CLEAR 1",
+                "backup: MIXER 1 CLEAR"
+            ]
+        );
+        assert_eq!(out.last().unwrap(), &Effect::MarkUsed);
+        assert_eq!(
+            lines(&o.execute(PlayoutType::Clear, &c))[0],
+            "main: CLEAR 1-10"
+        );
+    }
+}
