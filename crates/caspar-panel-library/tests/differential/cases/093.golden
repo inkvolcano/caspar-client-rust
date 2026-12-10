@@ -1,0 +1,60 @@
+== loaded
+servers|All|0|All=1|S 1=0|S_1=0
+filter||0
+sort|longest
+page|Audio (2)
+row|NEWS/2025/é|3346|NEWS/2025/é|S 1|AUDIO|31|01:46:48:28
+row|Ünï/σzclip|691|Ünï/σzclip|S 1|AUDIO|1|
+page|Images (5)
+row|0|1632|0|S 1|STILL|0|01:30:47:02
+row|σssamb|664|σssamb|S 1|STILL|44|01:24:22:26
+row|%/ß𝔄ß|2094|%/ß𝔄ß|S_1|STILL|47|00:45:07:10
+row|_/AMB |265|_/AMB |S_1|STILL|3|
+row|日本２ßClip|565|日本２ßClip|S 1|STILL|15|
+page|Templates (3)
+row|ZOpener|4661|ZOpener|S_1|TEMPLATE|14|00:29:01:10
+row|z|2176|z|S 1|TEMPLATE|0|02:40:32:00
+row|😀9𐐀z|2587|😀9𐐀z|S 1|TEMPLATE|28|01:35:42:12
+page|Videos (5)
+row|clips/Ⅻ|908|clips/Ⅻ|S 1|MOVIE|43|99999999999:0:0:0
+row|𐐀|2494|𐐀|S_1|MOVIE|1|02:38:03:18
+row|ЖA9007|2696|ЖA9007|S_1|MOVIE|10|02:17:54:00
+row|é|2860|é|S 1|MOVIE|1|02:00:08:11
+row|SSς|1613|SSς|S 1|MOVIE|38|
+page|Stored Data (16)
+row|1007 ß|2007|1007 ß|S 1|DATA|3|00:08:58:06
+row|CLIPS/ẞⅫA|4516|CLIPS/ẞⅫA|S_1|DATA|-7|66:24:19:19
+row|OPENER'Clip|4338|OPENER'Clip|S_1|DATA|20|00:59:31:10
+row|SSAMB|2771|SSAMB|S 1|DATA|15|01:59:54:17
+row|Zカẞopener|1685|Zカẞopener|S_1|DATA|41|
+row|_/007𝔄|782|_/007𝔄|S_1|DATA|24|02:25:33:04
+row|a.|3838|a.|S_1|DATA|31|99999999999:0:0:0
+row|amb𐐀ΩⅫ|348|amb𐐀ΩⅫ|S 1|DATA|26|01:37:06:03
+row|newsopener_%|238|newsopener_%|S_1|DATA|38|00:24:59:06
+row|Ünï/ẞopenerb|2469|Ünï/ẞopenerb|S 1|DATA|37|01:55:00:23
+row|Σ|3244|Σ|S_1|DATA|42|
+row|Ωσカé|3327|Ωσカé|S_1|DATA|0|02:40:56:18
+row|カǅ1|4315|カǅ1|S 1|DATA|49|02:25:40:27
+row|ÉⅫ|3201|ÉⅫ|S 1|DATA|40|01:45:54:20
+row|𐐀😀жİ|1761|𐐀😀жİ|S_1|DATA|4|
+row|😀A |2348|😀A |S_1|DATA|-7|02:10:04:19
+page|Presets (6)
+row|Ünï/ǅNEWS|9|
+row|😀I-b|48|<items><item/></items>
+row|ﬀOpener_|58|<items/>
+row|ΣǄCLIP|65|<items/>
+row|𝔄/clipЖ'|72|
+row|Ünï/😀|83|<items><item/></items>
+== filter\p007
+servers|All|0|All=1|S 1=0|S_1=0
+filter|007|1
+sort|longest
+page|Audio (0)
+page|Images (0)
+page|Templates (0)
+page|Videos (1)
+row|ЖA9007|2696|ЖA9007|S_1|MOVIE|10|02:17:54:00
+page|Stored Data (2)
+row|1007 ß|2007|1007 ß|S 1|DATA|3|00:08:58:06
+row|_/007𝔄|782|_/007𝔄|S_1|DATA|24|02:25:33:04
+page|Presets (0)

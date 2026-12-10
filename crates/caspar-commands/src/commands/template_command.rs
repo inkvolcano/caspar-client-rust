@@ -321,14 +321,15 @@ impl TemplateCommand {
                 .iter()
                 .map(|m| {
                     let value = if self.use_uppercase_data {
-                        qt::to_upper(m.value())
+                        qtcompat::case::to_upper(m.value())
                     } else {
                         m.value().to_string()
                     };
                     (m.key().to_string(), value)
                 })
                 .collect();
-            return qt::json_object_compact(&pairs).replace('"', "\\\"");
+            let object: caspar_common::qt_json::JsonObject = pairs.into_iter().collect();
+            return caspar_common::qt_json::to_compact(&object.into()).replace('"', "\\\"");
         }
         let mut data = String::from("<templateData>");
         for model in &self.models {
@@ -345,7 +346,7 @@ impl TemplateCommand {
             }
             let value = caspar_common::xml::encode(&value).replace('\\', "\\\\");
             let value = if self.use_uppercase_data {
-                qt::to_upper(&value)
+                qtcompat::case::to_upper(&value)
             } else {
                 value
             };
@@ -430,17 +431,14 @@ impl TemplateCommand {
     }
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
-        writer.write_text_element("flashlayer", &qt::number_i32(self.flashlayer));
+        writer.write_text_element("flashlayer", &self.flashlayer.to_string());
 
         writer.write_start_element("invokes");
         for invoke in &self.invokes {
             writer.write_text_element("invoke", invoke);
         }
         writer.write_end_element();
-        writer.write_text_element(
-            "invokehotkeyindex",
-            &qt::number_i32(self.invoke_hotkey_index),
-        );
+        writer.write_text_element("invokehotkeyindex", &self.invoke_hotkey_index.to_string());
 
         writer.write_start_element("invokelabels");
         for label in &self.invoke_labels {
@@ -448,14 +446,14 @@ impl TemplateCommand {
         }
         writer.write_end_element();
 
-        writer.write_text_element("usestoreddata", qt::bool_text(self.use_stored_data));
-        writer.write_text_element("useuppercasedata", qt::bool_text(self.use_uppercase_data));
-        writer.write_text_element("triggeronnext", qt::bool_text(self.trigger_on_next));
-        writer.write_text_element("autoplay", qt::bool_text(self.auto_play));
-        writer.write_text_element("sendasjson", qt::bool_text(self.send_as_json));
-        writer.write_text_element("newlinebehavior", &qt::number_i32(self.newline_behavior));
-        writer.write_text_element("autoloop", qt::bool_text(self.auto_loop));
-        writer.write_text_element("autoloopdelay", &qt::number_i32(self.auto_loop_delay));
+        writer.write_text_element("usestoreddata", text::bool_text(self.use_stored_data));
+        writer.write_text_element("useuppercasedata", text::bool_text(self.use_uppercase_data));
+        writer.write_text_element("triggeronnext", text::bool_text(self.trigger_on_next));
+        writer.write_text_element("autoplay", text::bool_text(self.auto_play));
+        writer.write_text_element("sendasjson", text::bool_text(self.send_as_json));
+        writer.write_text_element("newlinebehavior", &self.newline_behavior.to_string());
+        writer.write_text_element("autoloop", text::bool_text(self.auto_loop));
+        writer.write_text_element("autoloopdelay", &self.auto_loop_delay.to_string());
 
         if !self.models.is_empty() {
             writer.write_start_element("templatedata");
@@ -464,7 +462,7 @@ impl TemplateCommand {
                 writer.write_text_element("id", model.key());
                 writer.write_text_element("value", model.value());
                 if model.mode() != 0 {
-                    writer.write_text_element("mode", &qt::number_i32(model.mode()));
+                    writer.write_text_element("mode", &model.mode().to_string());
                 }
                 if !model.cycle_values().is_empty() {
                     writer.write_text_element("cyclevalues", model.cycle_values());

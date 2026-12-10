@@ -96,7 +96,7 @@ impl HttpPostCommand {
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
         writer.write_text_element("url", &self.url);
-        writer.write_text_element("triggeronnext", qt::bool_text(self.trigger_on_next));
+        writer.write_text_element("triggeronnext", text::bool_text(self.trigger_on_next));
         if !self.models.is_empty() {
             writer.write_start_element("httpdata");
             for model in &self.models {
