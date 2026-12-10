@@ -592,25 +592,6 @@ fn an_auto_loop_plays_the_item_again_every_delay_until_it_is_stopped() {
     assert_eq!(stage.player.next_deadline(), None);
 }
 
-/// DIFFERENCES.md, "An Auto-Loop starts when the item is played, not when
-/// the rundown is opened": a row read with Auto-Loop on stays silent until
-/// it is played. The original starts looping it while the file opens
-/// (known C++ issue #56).
-#[test]
-fn a_row_read_with_auto_loop_on_waits_for_play() {
-    let mut stage = Stage::new(FakeEnv::new());
-    let a = stage.add(
-        None,
-        movie("a", |c| {
-            c.auto_loop = true;
-            c.auto_loop_delay = 1;
-        }),
-    );
-    stage.run_until(5000);
-    assert_eq!(stage.take_sent(), timeline(&[]));
-    assert!(!stage.player.engine().auto_loop_active(a));
-}
-
 /// The rundown's context menu: Enable Auto-Loop on a row that is not
 /// playing starts its countdown at once (`autoLoopChanged` ->
 /// `restartCountdown`); a new delay is taken at the next restart; switching
@@ -1119,6 +1100,34 @@ fn stop_all_auto_loops_stops_a_groups_loop() {
     assert!(!stage.player.engine().auto_loop_active(g));
     stage.run_until(20_000);
     assert_eq!(stage.take_sent(), []);
+}
+
+/// `RundownGroupWidget::autoLoopChanged(true)` restarts the countdown
+/// whether or not the group is disabled; when it runs out, the `firePlay`
+/// gate sees the group disabled and stops, playing nothing.
+// difference: onair/auto-loop-starts-when-item-played
+#[test]
+fn enabling_auto_loop_on_a_disabled_group_counts_down_and_then_stops() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let g = stage.add(
+        None,
+        group("G", |basic, item| {
+            basic.disabled = true;
+            item.disabled = true;
+            item.auto_loop_delay = 2;
+        }),
+    );
+    stage.add(Some(g), movie("a", |_| {}));
+    stage.player.rundown_mut().select(Some(g), &[g]);
+    stage.player.rundown_mut().set_selected_auto_loop(true);
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    assert!(stage.player.engine().auto_loop_active(g));
+    assert_eq!(stage.countdowns(), [(0, 2, true)]);
+    stage.run_until(10_000);
+    assert_eq!(stage.take_sent(), []);
+    assert!(!stage.player.engine().auto_loop_active(g));
+    assert_eq!(stage.countdowns().last().map(|c| c.2), Some(false));
 }
 
 #[test]

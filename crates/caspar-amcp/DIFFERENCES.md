@@ -7,6 +7,14 @@ caspar-repository's.
 
 ## Deliberate
 
+- **The reply parser resets after every reply, failed ones included.** The
+  original returns early for codes 400 and up and skips `resetDevice()`
+  (`CasparDevice.cpp:681-692`; C++ known issues 1 and 2). After a `400` it
+  hears nothing more from that server until restarted, so the Server Status
+  line keeps the `400 ERROR` and the Library stops refreshing; after any
+  one-line failure every later reply is logged, and every later refusal is
+  shown, with the first failure's line, until a listing comes in. Here each
+  reply is logged and shown as itself (docs/parity/server-errors.md). <!-- difference: amcp/parser-resets-after-failed-reply -->
 - **Disconnect cancels a pending reconnect.** The original's five-second
   timer kept running after `disconnectDevice()`, so a device disconnected
   within five seconds of a Connect (or while retrying) connected again by

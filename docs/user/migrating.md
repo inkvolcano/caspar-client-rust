@@ -250,7 +250,7 @@ Still open:
   one, or two of either) works on Windows and on Linux under X11, not yet on
   macOS or under Wayland. Rows dropped into the C++ client also make it
   delete the rows that were selected in the rundown they land in (a C++ bug,
-  KI 70 in [known-issues-in-cpp-client.md](../known-issues-in-cpp-client.md));
+  KI 71 in [known-issues-in-cpp-client.md](../known-issues-in-cpp-client.md));
   one Ctrl+Z there undoes the whole drop.
 - **Durations on a new database.** Until a duration unit is chosen once (in
   Settings or the Inspector), a row shows its Duration in frames but plays it
