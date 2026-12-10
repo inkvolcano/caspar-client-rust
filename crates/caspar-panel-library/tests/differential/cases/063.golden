@@ -1,0 +1,82 @@
+== loaded
+servers|All|0|All=1|Backup=0|studio=0|Backup=0
+filter||0
+sort|name
+page|Audio (2)
+row|007%|2962|007%|Backup|AUDIO|1|02:15:07:06
+row|Éσ١٢1|774|Éσ١٢1|Backup|AUDIO|49|01:34:12:25
+page|Images (1)
+row|AMB|4172|AMB|Backup|STILL|24|48:01:54:06
+page|Templates (1)
+row|𝔄/ａ|3984|𝔄/ａ|Backup|TEMPLATE|0|00:21:42:23
+page|Videos (1)
+row|CLIPS/SSσ|3869|CLIPS/SSσ|studio|MOVIE|-1|02:25:17:24
+page|Stored Data (0)
+page|Presets (2)
+row|NEWS/2025/ω|1|
+row|I😀|52|<items><item/></items>
+== server\p1
+servers|Backup|1|All=0|Backup=1|studio=0|Backup=0
+filter||0
+sort|name
+page|Audio (2)
+row|007%|2962|007%|Backup|AUDIO|1|02:15:07:06
+row|Éσ١٢1|774|Éσ١٢1|Backup|AUDIO|49|01:34:12:25
+page|Images (1)
+row|AMB|4172|AMB|Backup|STILL|24|48:01:54:06
+page|Templates (1)
+row|𝔄/ａ|3984|𝔄/ａ|Backup|TEMPLATE|0|00:21:42:23
+page|Videos (0)
+page|Stored Data (0)
+page|Presets (2)
+row|NEWS/2025/ω|1|
+row|I😀|52|<items><item/></items>
+== server\p0
+servers|All|0|All=1|Backup=0|studio=0|Backup=0
+filter||0
+sort|name
+page|Audio (2)
+row|007%|2962|007%|Backup|AUDIO|1|02:15:07:06
+row|Éσ١٢1|774|Éσ١٢1|Backup|AUDIO|49|01:34:12:25
+page|Images (1)
+row|AMB|4172|AMB|Backup|STILL|24|48:01:54:06
+page|Templates (1)
+row|𝔄/ａ|3984|𝔄/ａ|Backup|TEMPLATE|0|00:21:42:23
+page|Videos (1)
+row|CLIPS/SSσ|3869|CLIPS/SSσ|studio|MOVIE|-1|02:25:17:24
+page|Stored Data (0)
+page|Presets (2)
+row|NEWS/2025/ω|1|
+row|I😀|52|<items><item/></items>
+== filter\pΣ١
+servers|All|0|All=1|Backup=0|studio=0|Backup=0
+filter|Σ١|1
+sort|name
+page|Audio (0)
+page|Images (0)
+page|Templates (0)
+page|Videos (0)
+page|Stored Data (0)
+page|Presets (0)
+== filter\p1
+servers|All|0|All=1|Backup=0|studio=0|Backup=0
+filter|1|1
+sort|name
+page|Audio (1)
+row|Éσ١٢1|774|Éσ١٢1|Backup|AUDIO|49|01:34:12:25
+page|Images (0)
+page|Templates (0)
+page|Videos (0)
+page|Stored Data (0)
+page|Presets (0)
+== filter\pS/SS
+servers|All|0|All=1|Backup=0|studio=0|Backup=0
+filter|S/SS|1
+sort|name
+page|Audio (0)
+page|Images (0)
+page|Templates (0)
+page|Videos (1)
+row|CLIPS/SSσ|3869|CLIPS/SSσ|studio|MOVIE|-1|02:25:17:24
+page|Stored Data (0)
+page|Presets (0)

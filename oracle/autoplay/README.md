@@ -38,6 +38,18 @@ another.
   shrunk case's first difference and its text; `SHOW_FAILURES=<file>` also
   writes the shrunk cases there, ready for `AUTOPLAY_CASES=<file>`.
 
+Gateways: one pair per show, its entrance before its exits in file order.
+Two pairs, or an exit ahead of its entrance, can lead the hand-over round in
+a circle, on which the original loops for ever
+(`rundown/autoplay-gateway-circle-skipped`). A shrink try the oracle hangs
+or fails on counts as not differing.
+
+The oracle never shows its window, so a plain `setCurrentItem` does not
+scroll there (`QAbstractItemView::currentChanged` only scrolls a visible
+view): only explicit `scrollToItem` expansion is compared. The port also
+opens the groups above a command gateway's relay target, as the shown C++
+window does (unit tests in caspar-rundown).
+
 Left out: Playout Command rows (they press a key on the rundown's current
 row, which the test does not replay on the port; one that plays its own
 group never lets the original's event loop go idle), and rows saved with
@@ -104,6 +116,12 @@ end <ms>
 A row is its path of indexes from the top: `1` is the second top-level row,
 `1.0` its first child.
 
+Two more steps take a server down and up again (work item 325): `at <ms>
+down main|backup` closes every connection of that server, stops it
+listening (an attempt is refused) and forgets what it played; `at <ms> up
+main|backup` listens on the same port again, with nothing playing. The
+client's own reconnect timer brings it back.
+
 **Edits** (work item 324, `crates/caspar-onair/tests/timeline_oracle/edits.rs`):
 the operator changing rows while they play. `<rows>` is one path or several
 joined by commas (the first is current); each edit selects them first.
@@ -136,6 +154,8 @@ pre <server> <command>                read before the case began (expected: none
 do <ms> <action> <row>                a step, when it was taken
 osc <ms> <address> f:<float>|s:<text>...   a dispatched OSC message
 amcp <ms> <server> <command>          a command a server read
+state <ms> main|backup up|down        the client saw that server's connection
+                                      change (CasparDevice::connectionStateChanged)
 end <name>
 ```
 
@@ -175,3 +195,26 @@ Kept in the port on purpose (`crates/caspar-onair/DIFFERENCES.md`):
   rundown's handler has set them.
 - A movie row collects OSC from the moment the rundown opens, so its end of
   clip is seen one report (200 ms) after a fresh row would see it.
+
+## Server restarts
+
+`random_restarts_match_the_oracle` and the golden
+`tests/golden/restart.{cases,transcript,ORIGINAL_COMMIT}` are random cases
+with one or two outages of Studio A (and now and then of Backup) while the
+rundown plays. The port's player is told what the original saw of each
+connection (the `state` lines: every row's `executePlay` checks
+`isConnected()`) and must send the same commands; `expected_states` checks
+the original's `state` lines against the reconnect rule the port's
+connection follows (one 5 s timer started with each attempt, never
+restarted while it runs). A connect is counted at the oracle's next event
+(at most 200 ms on), as it takes a moment of real time. What the original
+does:
+
+- the rundown's timers run on through the outage (AutoPlay hand-overs,
+  Duration STOP, Auto-Loop, group loops, gateways); a command due while the
+  server is down is not sent, and nothing is sent later to make up for it;
+- after the reconnect the client asks only its usual connect questions and
+  the rows carry on from where their timers are;
+- a movie chain waiting for its clip's end over OSC waits on, as the
+  restarted server (which forgot its layers here) reports nothing for that
+  layer.

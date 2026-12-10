@@ -22,7 +22,7 @@ use std::fmt::Write as _;
 
 use super::{
     amount, check_all, compare, find_row, golden, oracle, parse_cases, parse_transcripts,
-    run_oracle, Case, CommandRundown, Parted, Rng, TriggerBanks, MAIN, UNITS,
+    run_oracle, try_run_oracle, Case, CommandRundown, Parted, Rng, TriggerBanks, MAIN, UNITS,
 };
 
 /// One row of a show. `children` is `Some` for a group.
@@ -570,31 +570,48 @@ impl Generator<'_> {
         }
     }
 
-    /// Puts gateway pairs into random lists of the show: an entrance in one
-    /// place, its exits (one or two) anywhere else.
+    /// Puts a gateway pair into random lists of the show: an entrance in one
+    /// place, its exits (one or two) anywhere after it. One pair, entrance
+    /// first: with two pairs, or an exit before its entrance, the hand-over
+    /// can lead round in a circle, on which the original loops for ever
+    /// (`rundown/autoplay-gateway-circle-skipped`) and the oracle never ends.
     fn add_gateways(&mut self, rows: &mut Vec<Row>) {
-        let pairs = if self.rng.chance(35) {
-            self.rng.range(1, 2)
+        if !self.rng.chance(35) {
+            return;
+        }
+        self.gateways += 1;
+        let name = format!("G{}", self.gateways);
+        let two = self.rng.chance(30);
+        let selected = if two && self.rng.chance(50) {
+            "Exit B"
         } else {
-            0
+            "Exit A"
         };
-        for _ in 0..pairs {
-            self.gateways += 1;
-            let name = format!("G{}", self.gateways);
-            let two = self.rng.chance(30);
-            let selected = if two && self.rng.chance(50) {
-                "Exit B"
-            } else {
-                "Exit A"
-            };
-            let entrance = self.gateway(&name, None, selected);
-            insert_somewhere(self.rng, rows, entrance);
-            let exit = self.gateway(&name, Some("Exit A"), "Exit A");
+        let entrance = self.gateway(&name, None, selected);
+        let entrance_id = entrance.id;
+        insert_somewhere(self.rng, rows, entrance);
+        let mut exits = vec![self.gateway(&name, Some("Exit A"), "Exit A")];
+        if two {
+            exits.push(self.gateway(&name, Some("Exit B"), "Exit A"));
+        }
+        let exit_ids: Vec<u32> = exits.iter().map(|exit| exit.id).collect();
+        for exit in exits {
             insert_somewhere(self.rng, rows, exit);
-            if two {
-                let exit = self.gateway(&name, Some("Exit B"), "Exit A");
-                insert_somewhere(self.rng, rows, exit);
-            }
+        }
+        // The entrance takes the place of the first of the three in file
+        // order, so every exit comes after it.
+        let mut order = Vec::new();
+        ids(rows, &mut order);
+        let first = order
+            .iter()
+            .copied()
+            .find(|id| *id == entrance_id || exit_ids.contains(id))
+            .unwrap();
+        if first != entrance_id {
+            let entrance = row_mut(rows, entrance_id).unwrap().clone();
+            let exit = row_mut(rows, first).unwrap().clone();
+            *row_mut(rows, entrance_id).unwrap() = exit;
+            *row_mut(rows, first).unwrap() = entrance;
         }
     }
 }
@@ -826,22 +843,27 @@ fn simpler(show: &Show) -> Vec<Show> {
     out
 }
 
-/// Whether `show` still differs from the original (not merely parts on a
-/// report of an earlier run).
+/// Whether each show still differs from the original (not merely parts on
+/// a report of an earlier run). A try the oracle hangs or fails on does not
+/// count: taking a row away can make a show the original cannot finish.
 fn differs(oracle: &std::path::Path, shows: &[Show]) -> Vec<bool> {
     let cases: Vec<Case> = shows
         .iter()
         .enumerate()
         .map(|(i, show)| show.case(format!("shrink-{i}")))
         .collect();
-    let transcripts = parse_transcripts(&run_oracle(oracle, &cases));
-    cases
-        .iter()
-        .map(|case| {
-            matches!(
-                compare(case, &transcripts[&case.name]),
-                Some(Parted::Differs(_))
-            )
+    try_run_oracle(oracle, &cases)
+        .into_iter()
+        .zip(&cases)
+        .map(|(transcript, case)| {
+            let Ok(transcript) = transcript else {
+                return false;
+            };
+            parse_transcripts(&transcript)
+                .get(&case.name)
+                .is_some_and(|transcript| {
+                    matches!(compare(case, transcript), Some(Parted::Differs(_)))
+                })
         })
         .collect()
 }
@@ -992,10 +1014,16 @@ fn random_shows_match_the_oracle() {
         }
         let (small, runs) = shrink(&oracle, (*show).clone(), budget);
         let case = small.case(format!("shrunk-{i}"));
-        let transcripts = parse_transcripts(&run_oracle(&oracle, std::slice::from_ref(&case)));
-        let small_report = match compare(&case, &transcripts[&case.name]) {
-            Some(Parted::Differs(report)) => report,
-            _ => "(the shrunk case no longer differs: shrinking was flaky)".to_string(),
+        let ran = try_run_oracle(&oracle, std::slice::from_ref(&case)).remove(0);
+        let small_report = match ran.map(|text| parse_transcripts(&text)) {
+            Ok(transcripts) => match transcripts
+                .get(&case.name)
+                .and_then(|transcript| compare(&case, transcript))
+            {
+                Some(Parted::Differs(report)) => report,
+                _ => "(the shrunk case no longer differs: shrinking was flaky)".to_string(),
+            },
+            Err(error) => format!("({error})"),
         };
         case.write(&mut shrunk_cases);
         reports.push(format!(

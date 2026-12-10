@@ -23,10 +23,10 @@ pub mod item_factory;
 pub mod item_types;
 pub mod key_value;
 pub mod ptree;
-pub mod qt;
 pub mod rundown_file;
 pub mod rundown_xml;
 pub mod signals;
+pub mod text;
 pub mod transform;
 pub mod trigger_bank;
 pub mod xml_writer;
@@ -43,7 +43,7 @@ pub(crate) mod prelude {
     pub use crate::defaults;
     pub use crate::key_value::KeyValueModel;
     pub use crate::ptree::{Ptree, PtreeError};
-    pub use crate::qt;
+    pub use crate::text;
     pub use crate::transform::TransformData;
     pub use crate::xml_writer::XmlWriter;
 }

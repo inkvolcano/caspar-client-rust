@@ -12,8 +12,11 @@ use crate::workspace::{Out, PaneId, Workspace};
 /// One match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SearchResult {
+    /// The pane holding the tab.
     pub pane: PaneId,
+    /// The tab holding the row.
     pub tab: TabId,
+    /// The row that matched.
     pub item: ItemId,
 }
 

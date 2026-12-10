@@ -130,7 +130,8 @@ impl LibraryViewModel for DbViewModel {
     }
 
     fn set_panel_collapsed(&mut self, panel: &str, collapsed: bool) {
-        let value = if collapsed { "true" } else { "false" };
+        // PanelHelper::setPanelCollapsed writes "" for expanded.
+        let value = if collapsed { "true" } else { "" };
         self.update_configuration(&collapsed_key(panel), value);
     }
 

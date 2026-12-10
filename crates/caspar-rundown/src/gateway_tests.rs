@@ -291,6 +291,22 @@ fn a_command_gateway_hands_the_command_to_the_row_after_its_exit() {
 }
 
 #[test]
+fn a_command_gateway_relay_opens_the_collapsed_groups_above_the_row() {
+    // `setCurrentItem` on the shown tree scrolls to the row
+    // (`QAbstractItemView::currentChanged` -> `QTreeView::scrollTo`), which
+    // expands every collapsed parent: from here and from another tab.
+    let mut r = build("G(cg:1> cg:1<A b)");
+    let h = host();
+    assert_eq!(run(&mut r, &h, "1>", Play), ["b:Play"]);
+    assert_eq!(outline(&r), "G[1> 1<A b]");
+
+    let mut r = build("a O(cg:1<A b)");
+    assert!(r.relay_command_to_gateway_exit(&h, "1", Play, "Exit A"));
+    assert_eq!(label(&r, r.current()), "b");
+    assert_eq!(outline(&r), "a O[1<A b]");
+}
+
+#[test]
 fn a_command_gateway_picks_the_exit_by_label_and_falls_back_to_the_first() {
     let mut r = build("cg:1>B cg:1<A a cg:1<B b");
     let h = host();

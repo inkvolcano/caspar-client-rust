@@ -20,8 +20,8 @@ use caspar_core::events::Event;
 use caspar_panel_rundown::keys::KeyCommand;
 use caspar_panel_rundown::menus::{AutoLoop, ContextCommand, RundownCommand as MenuCommand};
 use caspar_panel_rundown::model::{
-    DisplaySettings, DragPayload, DropdownEnabled, Gateway, Group, ItemId as ViewId, Pane,
-    RundownAction, RundownItem, RundownTab, RundownView, SplitOrientation, TabId as ViewTab,
+    AudioTime, DisplaySettings, DragPayload, DropdownEnabled, Gateway, Group, ItemId as ViewId,
+    Pane, RundownAction, RundownItem, RundownTab, RundownView, SplitOrientation, TabId as ViewTab,
 };
 use caspar_panel_rundown::RundownViewModel;
 use caspar_panel_status::osc_time::OscTime;
@@ -195,6 +195,9 @@ pub struct CoreRundownVm {
     /// Playing clips' time displays (`RundownMovieWidget::widgetOscTime`),
     /// by tab and row, fed from the on-air engine's movie progress.
     osc_times: HashMap<TabId, HashMap<ItemId, OscTime>>,
+    /// Playing audio rows' clip times (`RundownAudioWidget::clipTime`) and
+    /// when each was last heard, by tab and row.
+    audio_times: HashMap<TabId, HashMap<ItemId, (AudioTime, i64)>>,
     /// The exit each gateway entrance highlights and when that was worked
     /// out: a time condition is checked again only every
     /// `GatewayRecheckSeconds` (`conditionTimer`).
@@ -261,6 +264,7 @@ struct RowEnv<'a> {
     connections: &'a Connections,
     tab: TabId,
     osc: Option<&'a HashMap<ItemId, OscTime>>,
+    audio: Option<&'a HashMap<ItemId, (AudioTime, i64)>>,
     gateways: &'a std::cell::RefCell<HashMap<(TabId, ItemId), GatewayShown>>,
     now: std::time::Instant,
     recheck: std::time::Duration,
@@ -312,6 +316,7 @@ impl CoreRundownVm {
             messages: Vec::new(),
             frozen: HashMap::new(),
             osc_times: HashMap::new(),
+            audio_times: HashMap::new(),
             gateway_shown: Default::default(),
             missing: HashMap::new(),
             missing_checks: Vec::new(),
@@ -655,9 +660,102 @@ impl CoreRundownVm {
         self.rebuild();
     }
 
+    /// An audio row's set of OSC values (`RundownAudioWidget::fireProgressEvent`).
+    /// The row shows no time; while it plays, the live run sheet counts its
+    /// clip down from `file/time` and the file's length (`clipTime`).
+    pub fn audio_progress(
+        &mut self,
+        tab: TabId,
+        id: ItemId,
+        update: &caspar_onair::MovieOscUpdate,
+        playing: bool,
+        paused: bool,
+        now_ms: i64,
+    ) {
+        if !self.rundown_of(tab).is_some_and(|r| r.tree().contains(id)) {
+            return;
+        }
+        let times = self.audio_times.entry(tab).or_default();
+        // `clipTime`: false unless the row plays and the length is known.
+        let time = (playing && update.total_time > 0.0).then_some(AudioTime {
+            elapsed: update.time,
+            total: update.total_time,
+            paused,
+        });
+        let before = times.get(&id).map(|(time, _)| *time);
+        match time {
+            Some(time) => {
+                times.insert(id, (time, now_ms));
+            }
+            None => {
+                times.remove(&id);
+            }
+        }
+        if before != time {
+            self.rebuild();
+        }
+    }
+
+    /// A File Recorder row's set of OSC values
+    /// (`RundownFileRecorderWidget::updateOscWidget`): its time display,
+    /// the time alone (`setRecordOnly(true)`). The frame count is shown as
+    /// if it were seconds, as the original hands it to `setTime`.
+    pub fn recorder_progress(
+        &mut self,
+        tab: TabId,
+        id: ItemId,
+        update: &caspar_onair::RecorderOscUpdate,
+        now_ms: i64,
+    ) {
+        let Some(osc) = self.recorder_time(tab, id) else {
+            return;
+        };
+        osc.set_frames_per_second(update.frames_per_second);
+        osc.set_time(f64::from(update.frames), now_ms);
+        self.rebuild();
+    }
+
+    /// A File Recorder row started or stopped recording: its time turns
+    /// red, or back (`widgetOscTime->setRecording`). A display not shown
+    /// yet keeps the colour for when it is.
+    pub fn set_recording(&mut self, tab: TabId, id: ItemId, on: bool) {
+        let Some(osc) = self.recorder_time(tab, id) else {
+            return;
+        };
+        if osc.recording != on {
+            osc.set_recording(on);
+            self.rebuild();
+        }
+    }
+
+    /// A recorder row's display, made record-only on first use.
+    fn recorder_time(&mut self, tab: TabId, id: ItemId) -> Option<&mut OscTime> {
+        if !self.rundown_of(tab).is_some_and(|r| r.tree().contains(id)) {
+            return None;
+        }
+        let settings = &self.settings;
+        Some(
+            self.osc_times
+                .entry(tab)
+                .or_default()
+                .entry(id)
+                .or_insert_with(|| {
+                    let mut osc = OscTime::new(
+                        settings.use_drop_frame_notation,
+                        settings.disable_in_and_out_points,
+                    );
+                    osc.set_record_only(true);
+                    osc
+                }),
+        )
+    }
+
     /// `OscTimeWidget::checkState`: a display whose updates stopped half a
-    /// second ago goes away. Once a frame.
+    /// second ago goes away. Once a frame. A recorder's display has no
+    /// such check: once shown it stays, as the original's does. An audio
+    /// row's clip time goes the same half second after its last update.
     pub fn tick_osc_times(&mut self, now_ms: i64) {
+        self.tick_audio_times(now_ms);
         if self.osc_times.is_empty() {
             return;
         }
@@ -670,9 +768,8 @@ impl CoreRundownVm {
                 .flatten();
             times.retain(|id, osc| {
                 osc.tick(now_ms);
-                let keep = osc.visible
-                    && osc.progress_visible
-                    && rundown.is_some_and(|r| r.tree().contains(*id));
+                let shown = osc.record_only || (osc.visible && osc.progress_visible);
+                let keep = shown && rundown.is_some_and(|r| r.tree().contains(*id));
                 changed |= !keep;
                 keep
             });
@@ -683,10 +780,39 @@ impl CoreRundownVm {
         }
     }
 
+    fn tick_audio_times(&mut self, now_ms: i64) {
+        if self.audio_times.is_empty() {
+            return;
+        }
+        let rows = self.workspace.tab_order();
+        let mut changed = false;
+        for (tab, times) in self.audio_times.iter_mut() {
+            let rundown = rows
+                .contains(tab)
+                .then(|| self.workspace.tab(*tab).map(|t| &t.rundown))
+                .flatten();
+            times.retain(|id, (_, heard)| {
+                let keep = now_ms - *heard < caspar_panel_status::osc_time::CHECK_MS
+                    && rundown.is_some_and(|r| r.tree().contains(*id));
+                changed |= !keep;
+                keep
+            });
+        }
+        self.audio_times.retain(|_, times| !times.is_empty());
+        if changed {
+            self.rebuild();
+        }
+    }
+
     /// Whether a playing clip's time display is up (so the window keeps
-    /// ticking it).
+    /// ticking it). A recorder's display, which never times out, does not
+    /// count.
     pub fn has_osc_times(&self) -> bool {
-        !self.osc_times.is_empty()
+        !self.audio_times.is_empty()
+            || self
+                .osc_times
+                .values()
+                .any(|times| times.values().any(|osc| !osc.record_only))
     }
 
     /// `checkMissingMedia()`: scan `tab` on the next frame. A tab already
@@ -1288,6 +1414,7 @@ impl CoreRundownVm {
         row.frozen = env.frozen.is_some_and(|f| f.contains(&id));
         row.missing_media = env.missing.and_then(|m| m.get(&id.raw())).cloned();
         row.playback = env.osc.and_then(|o| o.get(&id)).and_then(playback_of);
+        row.audio_time = env.audio.and_then(|a| a.get(&id)).map(|(time, _)| *time);
         if !item.color.is_empty() {
             row.color = item.color.clone();
         }
@@ -1373,6 +1500,7 @@ impl CoreRundownVm {
                     connections: &self.connections,
                     tab: id,
                     osc: self.osc_times.get(&id),
+                    audio: self.audio_times.get(&id),
                     gateways: &self.gateway_shown,
                     now,
                     recheck,
@@ -1956,6 +2084,16 @@ fn shown_exit(
 
 /// The row's time display, while the clip plays.
 fn playback_of(osc: &OscTime) -> Option<caspar_panel_rundown::model::Playback> {
+    if osc.record_only {
+        // A File Recorder: hidden until its first time, then the time
+        // alone, red while it records.
+        return osc.visible.then(|| caspar_panel_rundown::model::Playback {
+            time_text: osc.time_text.clone(),
+            record_only: true,
+            recording: osc.recording,
+            ..Default::default()
+        });
+    }
     // `reset` hides the whole widget (no start time is set here).
     if !osc.visible || !osc.progress_visible {
         return None;
@@ -1978,6 +2116,8 @@ fn playback_of(osc: &OscTime) -> Option<caspar_panel_rundown::model::Playback> {
         },
         in_text,
         out_text,
+        record_only: false,
+        recording: false,
     })
 }
 
@@ -3183,6 +3323,8 @@ mod tests {
             elapsed: window.elapsed,
             remaining: window.remaining,
             length: window.length,
+            looping: false,
+            paused: false,
         }
     }
 
@@ -3235,6 +3377,60 @@ mod tests {
         // checkState, half a second after the first update, sees nothing new.
         vm.tick_osc_times(1_500);
         assert_eq!(playback(&vm)[0], None);
+        assert!(!vm.has_osc_times());
+    }
+
+    #[test]
+    fn a_recorder_shows_its_time_alone_and_red_while_it_records() {
+        let mut vm = vm_with(&["Rec"]);
+        let tab = vm.active_tab().unwrap();
+        let id = vm.rundown().tree().all()[0];
+        // executePlay turns the display red before it shows anything.
+        vm.set_recording(tab, id, true);
+        assert_eq!(playback(&vm)[0], None, "hidden until the first time");
+        assert!(!vm.has_osc_times(), "nothing to tick");
+        let update = caspar_onair::RecorderOscUpdate {
+            frames: 75,
+            frames_per_second: 25.0,
+        };
+        vm.recorder_progress(tab, id, &update, 1_000);
+        let shown = playback(&vm)[0].clone().expect("the recorder's time");
+        assert!(shown.record_only && shown.recording);
+        // The frame count goes to setTime as seconds, as in the original.
+        assert_eq!(shown.time_text, "00:01:15:00");
+        assert_eq!((shown.in_text.as_str(), shown.progress), ("", 0.0));
+        // No checkState: it stays long after the last update.
+        vm.tick_osc_times(60_000);
+        vm.set_recording(tab, id, false);
+        let shown = playback(&vm)[0].clone().expect("still shown");
+        assert!(!shown.recording);
+        assert_eq!(shown.time_text, "00:01:15:00");
+    }
+
+    // difference: ui/audio-clip-time-lasts-between-sets
+    #[test]
+    fn an_audio_row_has_a_clip_time_only_while_it_plays_and_is_heard() {
+        let mut vm = vm_with(&["Bed"]);
+        let tab = vm.active_tab().unwrap();
+        let id = vm.rundown().tree().all()[0];
+        let audio = |vm: &CoreRundownVm| vm.view().panes[0].tabs[0].items[0].audio_time;
+        vm.audio_progress(tab, id, &progress(7.0), false, false, 1_000);
+        assert_eq!(audio(&vm), None, "clipTime: not playing");
+        vm.audio_progress(tab, id, &progress(7.0), true, true, 1_000);
+        assert_eq!(
+            audio(&vm),
+            Some(AudioTime {
+                elapsed: 7.0,
+                total: 60.0,
+                paused: true
+            })
+        );
+        assert_eq!(playback(&vm)[0], None, "an audio row shows no time");
+        assert!(vm.has_osc_times());
+        vm.tick_osc_times(1_400);
+        assert!(audio(&vm).is_some());
+        vm.tick_osc_times(1_500);
+        assert_eq!(audio(&vm), None, "half a second without news");
         assert!(!vm.has_osc_times());
     }
 

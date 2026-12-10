@@ -308,6 +308,10 @@ impl<C: RundownCommand> Rundown<C> {
                 return true;
             }
             self.set_current(Some(target));
+            // `setCurrentItem` on the shown tree scrolls to the row
+            // (`QAbstractItemView::currentChanged`), which opens the
+            // collapsed groups above it.
+            self.expand_parents(target);
             self.following_gateways.push(gateway);
             let result = self.execute_command_following(host, playout, source, Some(target), false);
             self.following_gateways.pop();
@@ -337,7 +341,10 @@ impl<C: RundownCommand> Rundown<C> {
         };
         match self.tree.child(location.container, location.index + 1) {
             Some(target) => {
+                // The tab was brought to the front first, so its tree is
+                // shown and `setCurrentItem` opens the groups above the row.
                 self.set_current(Some(target));
+                self.expand_parents(target);
                 self.execute_command(host, playout, ActionSource::KeyPress, Some(target), false)
             }
             None => false,

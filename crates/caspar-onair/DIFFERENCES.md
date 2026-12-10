@@ -14,6 +14,9 @@ timers. See `src/lib.rs` for how the pieces map.
   (`docs/known-issues-in-cpp-client.md` #55, captured from the C++ app in
   item 221). The port starts the loop on Play only. Waiting for nick's
   decision (keep, or match the original). <!-- difference: onair/auto-loop-starts-when-item-played -->
+  (`docs/known-issues-in-cpp-client.md` #56, captured from the C++ app in
+  item 221). The port starts the loop on Play only. nick
+  chose to keep this (2026-12-10).
 
 - **The Auto-Loop ticks exactly once a second.** `AutoLoopController`'s 1 Hz
   timer is a default (coarse) `QTimer`, which Qt lets run up to 5% off so it
@@ -75,11 +78,15 @@ timers. See `src/lib.rs` for how the pieces map.
   ungrouped stops handing over, a movie moved out of a playing group is
   played again after it) is the same. C++ known issue 63. Test:
   `golden_edits_match_the_original` (`timeline_oracle/edits.rs`, `KEPT`). <!-- difference: onair/moved-row-keeps-its-timers -->
-- **Paste Item Properties acts on what changed.** Pasting properties onto a
-  playing movie reads the copy into its command, whose setters signal even
-  when a value stays the same: the original sends `CALL ... LOOP` with the
-  unchanged Loop and starts the row's Auto-Loop countdown again. The port
-  sends the CALL only when Loop changed and keeps the countdown. Test:
+- **Paste Item Properties and the Inspector act on what changed.** Pasting
+  properties onto a playing movie reads the copy into its command, and the
+  Inspector's Loop box sets Loop on every selected movie
+  (`InspectorSelection::apply`); the command's setters signal even when a
+  value stays the same, so the original sends `CALL ... LOOP` with an
+  unchanged Loop (for each playing row, the Inspector's row first, then in
+  selection order) and starts the row's Auto-Loop countdown again. The port
+  sends the CALL only for rows whose Loop changed (in row order) and keeps
+  the countdown. Test:
   `golden_edits_match_the_original` (`edit-loop-paste-props`). <!-- difference: onair/paste-properties-acts-on-changes -->
 
 
@@ -216,7 +223,7 @@ What this crate hands on, and where it is done now.
   by `executePlay` and `executeNext`) and acts on a set for AutoPlay only when the clip has not
   played longer than it has been since then, with half a second and 1 % of slack
   (`osc::from_this_run`). The time played is counted from the in point, as `file/time` counts from
-  the start of the file: `file/clip`'s in point, or the item's Seek before the run's first
+  the start of the file: `file/clip`'s in point, or the Seek sent with the file (`Movie::sent_seek`; a negative Seek counts as 0) before the run's first
   `file/clip` and from a server that sends none. Such a set still shows as progress. The half-collected set is kept across runs, as the
   widget's `FileModel` keeps it, so reports fire in the same batch as in the original. A set
   whose time came while the layer named another file (the clip before, until this file's name
