@@ -190,8 +190,13 @@ pub fn tree_per_item(
 
 /// [`tree_per_item`] for `rows` rows all `row_height` high, in egui's
 /// offsets (the top row times the row height): the offset to set, or
-/// `None` when the view stays where it is. An offset between rows (egui's
-/// wheel scrolls by pixels) counts as the row nearest to it.
+/// `None` when the view stays where it is.
+///
+/// Qt's per-item scroll bar always stands on a whole row; egui's wheel can
+/// leave the offset between rows. Then a row the edge cuts is not in view:
+/// `EnsureVisible` leaves the view alone only for a row wholly in it, and
+/// otherwise puts the row at the top (cut at the top or above) or, as the
+/// per-item rule does, whole at the bottom.
 pub fn tree_offset_per_item(
     row: usize,
     rows: usize,
@@ -201,13 +206,40 @@ pub fn tree_offset_per_item(
     hint: ScrollHint,
 ) -> Option<f32> {
     let height = row_height.round() as i64;
-    if height <= 0 {
+    if height <= 0 || row >= rows {
         return None;
     }
     let heights = vec![height; rows];
+    let viewport_px = viewport.round() as i64;
     let value = (offset / height as f32).round() as i64;
-    let next = tree_per_item(&heights, row, value, viewport.round() as i64, hint);
-    (next != value).then_some((next * height) as f32)
+    let next = if (offset - (value * height) as f32).abs() < 0.5 {
+        tree_per_item(&heights, row, value, viewport_px, hint)
+    } else if hint == ScrollHint::EnsureVisible {
+        let top = (row as i64 * height) as f32;
+        if top >= offset - 0.5 && top + height as f32 <= offset + viewport + 0.5 {
+            return None;
+        }
+        if top < offset {
+            row as i64
+        } else {
+            tree_per_item(&heights, row, 0, viewport_px, ScrollHint::PositionAtBottom)
+        }
+    } else {
+        tree_per_item(&heights, row, value, viewport_px, hint)
+    };
+    let (max, _) = per_item_range(&heights, viewport_px);
+    let y = (next.clamp(0, max) * height) as f32;
+    ((y - offset).abs() >= 0.5).then_some(y)
+}
+
+/// The vertical offset, as it stood after the last frame, of the
+/// `egui::ScrollArea` built in `ui` with `.id_salt(salt)`: that area keeps
+/// its state at `ui.make_persistent_id(IdSalt::new(salt))`, so `salt` is
+/// hashed twice. Zero before its first frame.
+#[cfg(feature = "egui")]
+pub fn area_offset(ui: &egui::Ui, salt: impl egui::AsIdSalt) -> f32 {
+    let id = ui.make_persistent_id(egui::IdSalt::new(salt));
+    egui::scroll_area::State::load(ui.ctx(), id).map_or(0.0, |s| s.clamped_offset().y)
 }
 
 /// `QApplication::doubleClickInterval()` as Qt reads it by default on this
@@ -262,6 +294,62 @@ pub fn after_rebuild(value: i64, new_max: i64) -> i64 {
 
 #[cfg(test)]
 mod tests {
+    /// Between rows (egui's wheel), a row the edge cuts is not in view.
+    #[test]
+    fn per_item_between_rows_brings_cut_rows_in_whole() {
+        let e = ScrollHint::EnsureVisible;
+        // Rows of 19, view 380 (20 rows), 100 rows. At 48 px row 22 ends
+        // at 437, under the edge at 428: whole at the bottom (top row 3).
+        assert_eq!(
+            tree_offset_per_item(22, 100, 19.0, 48.0, 380.0, e),
+            Some(57.0)
+        );
+        // At 47 px row 2 (38..57) is cut at the top: to the top.
+        assert_eq!(
+            tree_offset_per_item(2, 100, 19.0, 47.0, 380.0, e),
+            Some(38.0)
+        );
+        // A row wholly in view stays put.
+        assert_eq!(tree_offset_per_item(10, 100, 19.0, 48.0, 380.0, e), None);
+        // On a whole row, the per-item rule as Qt has it.
+        assert_eq!(tree_offset_per_item(22, 100, 19.0, 57.0, 380.0, e), None);
+        assert_eq!(
+            tree_offset_per_item(23, 100, 19.0, 57.0, 380.0, e),
+            Some(76.0)
+        );
+    }
+
+    /// `area_offset` reads the state where `ScrollArea::id_salt` keeps it
+    /// (the salt hashed twice), not at `make_persistent_id(salt)`.
+    #[cfg(feature = "egui")]
+    #[test]
+    fn area_offset_reads_the_offset_the_scroll_area_keeps() {
+        let ctx = egui::Context::default();
+        let salt = egui::IdSalt::new(("rows", 7u64));
+        let mut read = Vec::new();
+        for frame in 0..3 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(200.0, 100.0),
+                )),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                read.push(area_offset(ui, salt));
+                let mut area = egui::ScrollArea::vertical()
+                    .id_salt(salt)
+                    .auto_shrink([false, false]);
+                if frame == 0 {
+                    area = area.vertical_scroll_offset(60.0);
+                }
+                area.show(ui, |ui| ui.allocate_space(egui::vec2(100.0, 1000.0)));
+            });
+            out.textures_delta.clear();
+        }
+        assert_eq!(read, [0.0, 60.0, 60.0]);
+    }
+
     use super::*;
 
     #[test]

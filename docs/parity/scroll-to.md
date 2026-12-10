@@ -90,11 +90,19 @@ Qt's default `ScrollPerItem` mode, which works in whole rows, below.
 - Library (`caspar-panel-library` `view.rs`): keyboard moves use the
   per-item rule on the media trees (`tree_offset_per_item`) and the per-pixel
   rule on Tools; a click scrolls its row into view after the same delay
-  (not a double click). A refresh
+  (not a double click). egui's wheel can leave a media tree between rows,
+  which Qt's per-item scroll bar never does; a row the edge cuts then counts
+  as out of view and comes in whole. A refresh
   keeps the scroll offset (egui keeps it, clamped).
 - Log Viewer: follows the end from within two lines of it, otherwise goes to
   the top after each refresh.
 - HTTP Log: every new entry scrolls to the bottom.
+- Both logs scroll to the end of the text as laid out (`scroll_to_cursor`),
+  never to an offset past it, which egui shows as empty space while it
+  springs back. The move shows from the next frame, asked for at once.
+- The trees read their offset where egui's scroll area keeps it
+  (`caspar_common::scroll_to::area_offset`: `ScrollArea::id_salt` hashes the
+  salt a second time).
 
 Not matched: the delay uses the default double-click interval of each OS
 rather than the system setting (`common/delayed-scroll-default-double-click`

@@ -2796,9 +2796,7 @@ fn scroll_target(
 ) -> Option<f32> {
     use caspar_common::scroll_to::{delayed_auto_scroll_ms, ScrollHint};
     let now = ui.input(|i| i.time);
-    let id = ui.make_persistent_id(salt);
-    let mut offset =
-        egui::scroll_area::State::load(ui.ctx(), id).map_or(0.0, |s| s.clamped_offset().y);
+    let mut offset = caspar_common::scroll_to::area_offset(ui, salt);
     let viewport = ui.available_height();
     let mut target = None;
     let mut scroll = |item: ItemId, hint: ScrollHint, offset: &mut f32| {
@@ -3305,9 +3303,58 @@ mod tests {
                 scroll_target(ui, tab, state, has_focus, salt),
                 ui.available_height(),
             );
+            // The tree's scroll area, so the next frame starts from where
+            // this one left it, as in the panel.
+            let content: f32 = rows::visible_rows(tab)
+                .iter()
+                .map(|row| rows::row_height(row.item, tab.compact_view))
+                .sum();
+            let mut area = egui::ScrollArea::vertical()
+                .id_salt(salt)
+                .auto_shrink([false, false]);
+            if let Some(y) = out.0 {
+                area = area.vertical_scroll_offset(y);
+            }
+            area.show(ui, |ui| {
+                ui.allocate_space(vec2(100.0, content));
+            });
         });
         output.textures_delta.clear();
         out
+    }
+
+    /// The tree works from where its scroll area really stands: after a
+    /// scroll down, a new current row already in view does not move it.
+    #[test]
+    fn a_row_in_view_after_scrolling_down_does_not_move_the_tree() {
+        use crate::model::ScrollRequest;
+        use caspar_common::scroll_to::ScrollHint;
+        let mut tab = RundownTab::new(1, "");
+        tab.items = (0..60).map(|i| RundownItem::new(i, "MOVIE", "m")).collect();
+        tab.current = Some(ItemId(20));
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        tab.scroll_request = Some(ScrollRequest {
+            serial: 1,
+            item: ItemId(20),
+            hint: ScrollHint::PositionAtTop,
+            current: Some(ItemId(20)),
+        });
+        let (top, _) = scroll_frame(&ctx, &tab, &mut state, 0.0, Vec::new(), true);
+        assert!(top.is_some_and(|y| y > 0.0));
+        scroll_frame(&ctx, &tab, &mut state, 0.1, Vec::new(), true);
+        tab.current = Some(ItemId(21));
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 0.2, Vec::new(), true).0,
+            None,
+            "row 21 is in view"
+        );
+        tab.current = Some(ItemId(0));
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 0.3, Vec::new(), true).0,
+            Some(0.0),
+            "row 0 comes back into view"
+        );
     }
 
     // Qt: QAbstractItemView::mousePressEvent/delayedAutoScroll, item 424
@@ -3398,9 +3445,20 @@ mod tests {
         let ctx = egui::Context::default();
         let mut state = ViewState::default();
         let (_, viewport) = scroll_frame(&ctx, &tab, &mut state, 0.0, Vec::new(), true);
-        // The current row is scrolled to even when already current.
+        // Back to the top, by a request for row 0.
         tab.scroll_request = Some(ScrollRequest {
             serial: 1,
+            item: ItemId(0),
+            hint: ScrollHint::PositionAtTop,
+            current: Some(ItemId(29)),
+        });
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 0.05, Vec::new(), true).0,
+            Some(0.0)
+        );
+        // The current row is scrolled to even when already current.
+        tab.scroll_request = Some(ScrollRequest {
+            serial: 3,
             item: ItemId(29),
             hint: ScrollHint::PositionAtBottom,
             current: Some(ItemId(29)),

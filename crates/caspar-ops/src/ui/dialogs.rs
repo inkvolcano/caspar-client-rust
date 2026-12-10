@@ -198,9 +198,7 @@ fn list_view(
     // (`caspar_common::scroll_to`, item 424), in the same paint as the move
     // and also to a row outside the laid-out ones.
     if let Some(row) = moved_to {
-        let id = child.make_persistent_id(rows_salt);
-        let offset =
-            egui::scroll_area::State::load(ui.ctx(), id).map_or(0.0, |s| s.clamped_offset().y);
+        let offset = caspar_common::scroll_to::area_offset(&child, rows_salt);
         if let Some(y) = caspar_common::scroll_to::tree_offset(
             row as f32 * ROW_HEIGHT,
             ROW_HEIGHT,

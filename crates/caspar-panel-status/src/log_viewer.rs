@@ -190,26 +190,17 @@ pub struct LogViewer {
     text_view: (f32, f32, f32),
 }
 
-/// An offset past the end of any text the viewer shows ([`SHOWN`] lines),
-/// and small enough for `f32` to keep whole points.
-const END: f32 = 4_000_000.0;
-
 /// Where `LogViewerDialog::refreshView` leaves the text after setting it
 /// again (`caspar_common::scroll_to::log_viewer_after_refresh`, item 424):
-/// at the end when it was within two lines of the end, otherwise at the
-/// top. `view` is (content height, visible height, offset) before, in
-/// points; `line` is a line's height. The end is any offset past it: the
-/// scroll area keeps the offset within the new text.
-fn after_refresh(view: (f32, f32, f32), line: f32) -> f32 {
+/// at the end (`true`) when it was within two lines of the end, otherwise at
+/// the top. `view` is (content height, visible height, offset) before, in
+/// points; `line` is a line's height.
+fn after_refresh(view: (f32, f32, f32), line: f32) -> bool {
     let (content, visible, offset) = view;
     let line = line.max(1.0);
     let value = (offset / line).round() as i64;
     let max = ((content - visible).max(0.0) / line).ceil() as i64;
-    if caspar_common::scroll_to::log_viewer_at_end(value, max) {
-        END
-    } else {
-        0.0
-    }
+    caspar_common::scroll_to::log_viewer_at_end(value, max)
 }
 
 impl LogViewer {
@@ -233,6 +224,46 @@ impl LogViewer {
         viewer.fill_days(today);
         viewer.load(today);
         viewer
+    }
+
+    /// The log text in its scroll area, `max_height` high at most: after
+    /// a refresh at the end or the top, as [`after_refresh`] says.
+    fn text_area(&mut self, ui: &mut egui::Ui, max_height: f32) -> egui::Id {
+        let mut area = egui::ScrollArea::both()
+            .id_salt("caspar-log-viewer-text")
+            .max_height(max_height)
+            .auto_shrink([false, false]);
+        let mut to_end = false;
+        if std::mem::take(&mut self.refreshed) {
+            let line = ui.text_style_height(&egui::TextStyle::Monospace);
+            to_end = after_refresh(self.text_view, line);
+            if !to_end {
+                area = area.vertical_scroll_offset(0.0);
+            }
+        }
+        let shown = area.show(ui, |ui| {
+            ui.add(
+                egui::Label::new(RichText::new(&self.shown.0).monospace())
+                    .selectable(true)
+                    .extend(),
+            );
+            if to_end {
+                // The end of the new text as laid out, so the offset
+                // stays in range (past it egui rubber-bands back,
+                // showing nothing); drawn from the next frame.
+                ui.scroll_to_cursor_animation(
+                    Some(egui::Align::BOTTOM),
+                    egui::style::ScrollAnimation::none(),
+                );
+                ui.ctx().request_repaint();
+            }
+        });
+        self.text_view = (
+            shown.content_size.y,
+            shown.inner_rect.height(),
+            shown.state.clamped_offset().y,
+        );
+        shown.id
     }
 
     fn fill_days(&mut self, today: NaiveDate) {
@@ -350,26 +381,7 @@ impl LogViewer {
                 });
 
                 let bottom = 28.0;
-                let mut area = egui::ScrollArea::both()
-                    .id_salt("caspar-log-viewer-text")
-                    .max_height(ui.available_height() - bottom)
-                    .auto_shrink([false, false]);
-                if std::mem::take(&mut self.refreshed) {
-                    let line = ui.text_style_height(&egui::TextStyle::Monospace);
-                    area = area.vertical_scroll_offset(after_refresh(self.text_view, line));
-                }
-                let shown = area.show(ui, |ui| {
-                    ui.add(
-                        egui::Label::new(RichText::new(&self.shown.0).monospace())
-                            .selectable(true)
-                            .extend(),
-                    );
-                });
-                self.text_view = (
-                    shown.content_size.y,
-                    shown.inner_rect.height(),
-                    shown.state.clamped_offset().y,
-                );
+                self.text_area(ui, ui.available_height() - bottom);
 
                 ui.horizontal(|ui| {
                     ui.label(&self.shown.1);
@@ -485,34 +497,50 @@ mod tests {
         let line = 14.0;
         // 100 lines, 20 shown: the end is 80 lines down.
         let view = |at: f32| (100.0 * line, 20.0 * line, at * line);
-        assert_eq!(after_refresh(view(80.0), line), END);
-        assert_eq!(after_refresh(view(78.0), line), END);
-        assert_eq!(after_refresh(view(77.0), line), 0.0);
-        assert_eq!(after_refresh(view(0.0), line), 0.0);
+        assert!(after_refresh(view(80.0), line));
+        assert!(after_refresh(view(78.0), line));
+        assert!(!after_refresh(view(77.0), line));
+        assert!(!after_refresh(view(0.0), line));
         // Opened: nothing drawn yet, at the end.
-        assert_eq!(after_refresh((0.0, 0.0, 0.0), line), END);
+        assert!(after_refresh((0.0, 0.0, 0.0), line));
+    }
 
-        // "The end" is wherever the new text ends: the scroll area keeps an
-        // offset past it inside the text.
+    /// Following the end keeps the offset inside the text, never past it
+    /// (egui would show empty space while it springs back).
+    #[test]
+    fn the_viewer_follows_the_end_without_overscrolling() {
         let ctx = egui::Context::default();
-        let mut offset = 0.0;
-        for _ in 0..2 {
-            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-                let shown = egui::ScrollArea::vertical()
-                    .max_height(100.0)
-                    .vertical_scroll_offset(END)
-                    .show(ui, |ui| ui.allocate_space(egui::vec2(50.0, 500.0)));
-                offset = shown.state.clamped_offset().y;
-                assert!(
-                    (shown.content_size.y - shown.inner_rect.height() - offset).abs() < 0.5,
-                    "{offset} {:?} {:?}",
-                    shown.content_size,
-                    shown.inner_rect
-                );
-            });
+        let mut viewer = LogViewer::new(temp_folder("follow-end"), day(2026, 12, 10));
+        let lines = |n: usize| -> String { (0..n).map(|i| format!("line {i}\n")).collect() };
+        let mut seen = Vec::new();
+        for n in [200, 200, 260, 260, 260] {
+            if viewer.shown.0.lines().count() != n {
+                viewer.shown.0 = lines(n);
+                viewer.refreshed = true;
+            }
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(800.0, 600.0),
+                )),
+                ..Default::default()
+            };
+            let mut id = None;
+            let mut out = ctx.run_ui(input, |ui| id = Some(viewer.text_area(ui, 500.0)));
             out.textures_delta.clear();
+            let (content, visible, _) = viewer.text_view;
+            let offset = egui::scroll_area::State::load(&ctx, id.unwrap())
+                .unwrap()
+                .unclamped_offset()
+                .y;
+            assert!(
+                offset <= content - visible + 0.5,
+                "{offset} {content} {visible}"
+            );
+            seen.push((offset, content - visible));
         }
-        assert!(offset > 300.0);
+        let (offset, max) = *seen.last().unwrap();
+        assert!(max > 1000.0 && (offset - max).abs() < 0.5, "{seen:?}");
     }
 
     #[test]

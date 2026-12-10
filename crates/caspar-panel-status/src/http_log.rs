@@ -43,23 +43,29 @@ pub fn playout_entry(
     format!("[{timestamp}] {action}: {label} on {device} CH{channel}-L{videolayer}")
 }
 
-/// A scroll offset past the end of any text the log holds ([`MAX_BLOCKS`]
-/// lines), small enough for `f32` to keep whole points.
-const END: f32 = 4_000_000.0;
-
-/// The log's text in its scroll area, scrolled to the bottom when `follow`.
+/// The log's text in its scroll area, scrolled to the bottom when `follow`:
+/// to the end of the text as laid out this frame, so the offset stays in
+/// range (an offset past the end makes egui rubber-band back over many
+/// frames, showing nothing).
 fn text_area(
     ui: &mut egui::Ui,
     text: &str,
     follow: bool,
 ) -> egui::scroll_area::ScrollAreaOutput<()> {
-    let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]);
-    if follow {
-        area = area.vertical_scroll_offset(END);
-    }
-    area.show(ui, |ui| {
-        ui.add(egui::Label::new(RichText::new(text)).selectable(true));
-    })
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.add(egui::Label::new(RichText::new(text)).selectable(true));
+            if follow {
+                // Acted on at the end of this pass, so drawn from the next
+                // frame, which is asked for at once.
+                ui.scroll_to_cursor_animation(
+                    Some(egui::Align::BOTTOM),
+                    egui::style::ScrollAnimation::none(),
+                );
+                ui.ctx().request_repaint();
+            }
+        })
 }
 
 /// The log's text, a block (paragraph) at a time as `QPlainTextEdit` keeps it.
@@ -254,14 +260,17 @@ mod tests {
             let mut at = (0.0, 0.0);
             let mut out = ctx.run_ui(input, |ui| {
                 let shown = text_area(ui, &log.text(), follow);
+                // Unclamped: an offset past the end shows nothing while
+                // egui springs it back.
                 at = (
-                    shown.state.clamped_offset().y,
+                    shown.state.unclamped_offset().y,
                     shown.content_size.y - shown.inner_rect.height(),
                 );
             });
             out.textures_delta.clear();
             at
         };
+        frame(&log, Vec::new());
         let (offset, max) = frame(&log, Vec::new());
         assert!(max > 100.0 && (offset - max).abs() < 0.5, "{offset} {max}");
         // The operator scrolls up: it stays there while nothing comes in.
@@ -285,10 +294,16 @@ mod tests {
         let (up, _) = frame(&log, Vec::new());
         assert!(up < offset - 100.0, "{up} {offset}");
         assert_eq!(frame(&log, Vec::new()).0, up);
-        // A new entry: back at the bottom.
+        // A new entry: back at the bottom from the next frame on (never
+        // past it, which egui would show as empty space), and it stays on
+        // the last line.
         log.playout_action("12:00:01", "Stop", "clip", "Studio", 1, 10);
         let (offset, max) = frame(&log, Vec::new());
-        assert!((offset - max).abs() < 0.5, "{offset} {max}");
+        assert!(offset <= max + 0.5, "{offset} {max}");
+        for _ in 0..5 {
+            let (again, max) = frame(&log, Vec::new());
+            assert!((again - max).abs() < 0.5, "{again} {max}");
+        }
     }
 
     #[test]
