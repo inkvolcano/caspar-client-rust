@@ -5,13 +5,20 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+# In-memory stand-ins (the `mock` module) for examples and tests; kept out
+# of normal builds. The crate's own tests and examples turn it on through
+# the dev-dependency on itself below.
+mock = []
+
 [dependencies]
 caspar-common = { path = "../caspar-common" }
 caspar-commands = { path = "../caspar-commands" }
 caspar-db = { path = "../caspar-db" }
-egui = "0.38"
-regex = "1"
+egui = { workspace = true }
+regex = { workspace = true }
 qtcompat = { path = "../qtcompat" }
 
 [dev-dependencies]
-eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+caspar-panel-inspector = { path = ".", features = ["mock"] }
+eframe = { workspace = true }

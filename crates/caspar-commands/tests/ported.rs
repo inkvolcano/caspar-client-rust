@@ -258,7 +258,7 @@ mod gateway_command_test {
         cmd.set_selected_exit_label("Exit A");
         cmd.set_condition_enabled(false);
         cmd.set_condition_exit_label("Exit B");
-        assert_eq!(cmd.effective_exit_label((12, 0, 0)), "Exit A");
+        assert_eq!(cmd.effective_exit_label(12 * 3600 * 1000), "Exit A");
     }
 
     #[test]

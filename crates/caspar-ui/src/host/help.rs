@@ -40,6 +40,7 @@ use caspar_updater::server_download::ServerDownload;
 use caspar_updater::ui::{Action, BugReportDialog, ServerDownloadDialog, UpdateDialog};
 use eframe::egui;
 
+use crate::host::server_config::{ServerConfigWindow, ShellServerHost};
 use crate::menu::Command;
 use crate::services::Services;
 use crate::settings_host::DbBackend;
@@ -89,6 +90,8 @@ pub struct Help {
     pub bug_report: Option<BugReportDialog>,
     /// One per server, by name, in the order they were opened.
     pub server_downloads: Vec<ServerDownloadDialog>,
+    /// Server Config: one window, whichever server it is for.
+    pub server_config: Option<ServerConfigWindow>,
 }
 
 impl Help {
@@ -158,6 +161,7 @@ impl Help {
             log: None,
             bug_report: None,
             server_downloads: Vec::new(),
+            server_config: None,
         }
     }
 
@@ -170,6 +174,7 @@ impl Help {
             || self.update.is_some()
             || self.bug_report.is_some()
             || !self.server_downloads.is_empty()
+            || self.server_config.is_some()
     }
 
     /// `ServerReleaseWatcher::latestStable`: "2.5.1", or `None` until a
@@ -217,6 +222,21 @@ impl Help {
             download,
             self.handle.clone(),
             Arc::new(pc::System),
+        ));
+    }
+
+    /// `ServerConfigDialog::openFor(deviceName)`: one window at a time; while
+    /// it is open, asking again (for any server) brings it to the front.
+    pub fn open_server_config(&mut self, server: &str) {
+        if let Some(window) = self.server_config.as_mut() {
+            window.raise();
+            return;
+        }
+        let host = ShellServerHost::new(Arc::new(pc::System), self.handle.clone());
+        self.server_config = Some(ServerConfigWindow::open(
+            server,
+            self.devices.as_ref(),
+            host,
         ));
     }
 
@@ -355,6 +375,11 @@ impl Help {
         }
         for index in closed.into_iter().rev() {
             self.server_downloads.remove(index);
+        }
+        if let Some(window) = self.server_config.as_mut() {
+            if window.ui(ctx, self.devices.as_ref()) {
+                self.server_config = None;
+            }
         }
         outcome
     }
@@ -687,6 +712,15 @@ mod tests {
         );
         assert!(help.server_executable("Studio A").is_none());
         assert!(help.latest_stable_release().is_none());
+
+        // No server folder set: the window opens on no file and says so.
+        help.open_server_config("Studio A");
+        help.open_server_config("Studio B");
+        let window = help.server_config.as_ref().unwrap();
+        assert_eq!(window.dialog.device_name, "Studio A");
+        assert_eq!(window.dialog.file_label, "No file.");
+        assert!(window.dialog.result.1);
+        assert!(help.any_open());
     }
 
     #[test]
