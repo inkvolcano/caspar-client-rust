@@ -92,7 +92,13 @@ cleanly. The budgets are `WindowLimits` in `src/window.rs`.
 `.github/workflows/window-soak.yml` runs it weekly for 5 h 30 min (GitHub's
 job limit is 6 h); run the 12-hour one on a machine of your own.
 
-FIRST_RUN_PLACEHOLDER
+The first run (40 min, 4-core container, Xvfb with llvmpipe, 2026-12-10)
+passed: RSS 145-148 MiB after the warm-up (+2 MiB in 30 min, mostly
+allocator settling), 13 threads and 21 handles throughout, frame p50
+6-9 ms and p99 10-27 ms, slowest frame 55 ms, 2 of 68,623 frames over
+50 ms, log 1.2 MiB an hour, AutoSave folder 49 KiB, about 94 AMCP commands
+and 90 plays a minute, a time trigger every minute, 24 GPI box exchanges a
+minute, and a clean quit.
 
 ## Not covered
 
