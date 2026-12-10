@@ -41,6 +41,8 @@ pub struct ThumbnailWorker {
     current_address: String,
 
     thumbnail_models: VecDeque<ThumbnailModel>,
+    /// The server the thumbnails are fetched from (every entry's address).
+    address: String,
 
     /// The servers whose answer this worker is connected to. A server is
     /// added when a thumbnail is asked of it and taken off when it answers.
@@ -50,7 +52,12 @@ pub struct ThumbnailWorker {
 impl ThumbnailWorker {
     /// Creates a `ThumbnailWorker` from the given parts.
     pub fn new(thumbnail_models: Vec<ThumbnailModel>) -> Self {
+        let address = thumbnail_models
+            .first()
+            .map(|model| model.address.clone())
+            .unwrap_or_default();
         Self {
+            address,
             deadline: None,
             current_name: String::new(),
             current_timestamp: String::new(),
@@ -78,6 +85,39 @@ impl ThumbnailWorker {
     /// Thumbnails not asked for yet.
     pub fn remaining(&self) -> usize {
         self.thumbnail_models.len()
+    }
+
+    /// The server the thumbnails are fetched from.
+    pub fn address(&self) -> &str {
+        &self.address
+    }
+
+    /// Whether a request is out and its answer not in yet.
+    pub fn waiting_for_answer(&self) -> bool {
+        !self.listening.is_empty()
+    }
+
+    /// A newer list of the same server's missing thumbnails: the ones not
+    /// already queued, and not the one whose answer is awaited, are queued
+    /// behind the rest. A worker that had stopped (finished, or its server
+    /// was down) starts again, waiting as long as a new worker would.
+    pub fn merge(&mut self, thumbnail_models: Vec<ThumbnailModel>) {
+        let mut queued: std::collections::HashSet<String> = self
+            .thumbnail_models
+            .iter()
+            .map(|model| model.name.clone())
+            .collect();
+        if self.waiting_for_answer() {
+            queued.insert(self.current_name.clone());
+        }
+        for model in thumbnail_models {
+            if queued.insert(model.name.clone()) {
+                self.thumbnail_models.push_back(model);
+            }
+        }
+        if self.deadline.is_none() && !self.thumbnail_models.is_empty() {
+            self.start();
+        }
     }
 
     /// Whether an answer from `device` is for this worker.

@@ -31,10 +31,13 @@ pub struct Sample {
     pub library_refreshes: u64,
     /// AMCP commands the client wrote.
     pub amcp_commands: u64,
+    /// Bytes in the client's log folder (`Client_<day>.log`), when the soak
+    /// installed the client's logger.
+    pub log_bytes: Option<u64>,
 }
 
 impl Sample {
-    pub const CSV_HEADER: &'static str = "elapsed_s,rss_kib,threads,handles,latency_p50_ms,latency_p99_ms,latency_max_ms,probes_sent,probes_answered,loops,osc_messages,gpi_pulses,library_refreshes,amcp_commands";
+    pub const CSV_HEADER: &'static str = "elapsed_s,rss_kib,threads,handles,latency_p50_ms,latency_p99_ms,latency_max_ms,probes_sent,probes_answered,loops,osc_messages,gpi_pulses,library_refreshes,amcp_commands,log_bytes";
 
     pub fn csv_row(&self) -> String {
         let opt = |v: Option<u64>| v.map(|v| v.to_string()).unwrap_or_default();
@@ -43,7 +46,7 @@ impl Sample {
             None => Default::default(),
         };
         format!(
-            "{:.1},{},{},{},{p50},{p99},{max},{},{},{},{},{},{},{}",
+            "{:.1},{},{},{},{p50},{p99},{max},{},{},{},{},{},{},{},{}",
             self.elapsed_s,
             opt(self.process.rss_kib),
             opt(self.process.threads),
@@ -55,6 +58,7 @@ impl Sample {
             self.gpi_pulses,
             self.library_refreshes,
             self.amcp_commands,
+            opt(self.log_bytes),
         )
     }
 }
@@ -84,6 +88,13 @@ pub struct Limits {
     pub probes_answered: f64,
     /// Growth checks need at least this many samples after the warm-up.
     pub min_samples: usize,
+    /// The log may write this many times more bytes per AMCP command late
+    /// in the run than early: it grows with what the client does, not on
+    /// its own.
+    pub log_per_command_factor: f64,
+    /// The log written in 24 hours at the run's rate may not be larger
+    /// (MiB). The soak's traffic is far denser than a show's.
+    pub log_mib_per_day: f64,
 }
 
 impl Default for Limits {
@@ -100,6 +111,8 @@ impl Default for Limits {
             latency_ceiling_ms: 1000.0,
             probes_answered: 0.99,
             min_samples: 8,
+            log_per_command_factor: 1.5,
+            log_mib_per_day: 4096.0,
         }
     }
 }
@@ -318,6 +331,46 @@ pub fn judge(samples: &[Sample], limits: &Limits) -> Verdict {
         }
     }
 
+    // -- The log file -------------------------------------------------------
+    // C++ writes every AMCP command and reply and every OSC control message
+    // as a qDebug line, and deletes nothing until the day's file is 30 days
+    // old: a day's file is as big as the day was busy.
+    let logged: Vec<(f64, u64, u64)> = steady
+        .iter()
+        .filter_map(|s| Some((s.elapsed_s, s.log_bytes?, s.amcp_commands)))
+        .collect();
+    if short {
+        checks.push(skipped("Log growth", &too_short));
+    } else if logged.len() != steady.len() {
+        checks.push(skipped("Log growth", "the client's log was not written"));
+    } else {
+        let per_command = |part: &[(f64, u64, u64)]| {
+            let (a, b) = (part[0], part[part.len() - 1]);
+            let commands = b.2.saturating_sub(a.2);
+            (commands > 0).then(|| b.1.saturating_sub(a.1) as f64 / commands as f64)
+        };
+        let first_part = &logged[..(quarter + 1).min(logged.len())];
+        let last_part = &logged[logged.len().saturating_sub(quarter + 1)..];
+        let (a, b) = (logged[0], logged[logged.len() - 1]);
+        let span = b.0 - a.0;
+        let per_day = if span > 0.0 {
+            b.1.saturating_sub(a.1) as f64 / span * 86_400.0 / (1024.0 * 1024.0)
+        } else {
+            0.0
+        };
+        match (per_command(first_part), per_command(last_part)) {
+            (Some(early), Some(late)) => checks.push(check(
+                "Log growth",
+                late <= early * limits.log_per_command_factor && per_day <= limits.log_mib_per_day,
+                format!(
+                    "{early:.0} bytes per AMCP command early, {late:.0} late; {per_day:.0} MiB a day at this rate; allowed x{:.1}, {:.0} MiB",
+                    limits.log_per_command_factor, limits.log_mib_per_day
+                ),
+            )),
+            _ => checks.push(skipped("Log growth", "no AMCP commands to measure against")),
+        }
+    }
+
     // -- Still running ------------------------------------------------------
     type Counter = fn(&Sample) -> u64;
     let activity: [(&'static str, Counter); 5] = [
@@ -383,6 +436,8 @@ mod tests {
                     gpi_pulses: n * 5,
                     library_refreshes: n / 3,
                     amcp_commands: n * 30,
+                    // About 110 bytes a line, a command and its reply each.
+                    log_bytes: Some(n * 30 * 220 + n * 120),
                 }
             })
             .collect()
@@ -459,6 +514,29 @@ mod tests {
         last.probes_answered -= 100;
         let verdict = judge(&samples, &Limits::default());
         assert_eq!(outcome(&verdict, "AMCP answers"), Outcome::Fail);
+    }
+
+    #[test]
+    fn a_log_that_grows_faster_than_the_traffic_fails() {
+        let mut samples = run(60, |_| 50_000, |_| 14);
+        let n = samples.len();
+        for (i, s) in samples.iter_mut().enumerate().skip(n / 2) {
+            // Something starts writing a line per frame on its own.
+            *s.log_bytes.as_mut().unwrap() += (i - n / 2) as u64 * 10 * 25 * 100;
+        }
+        let verdict = judge(&samples, &Limits::default());
+        assert_eq!(outcome(&verdict, "Log growth"), Outcome::Fail);
+    }
+
+    #[test]
+    fn a_log_that_was_not_written_is_skipped() {
+        let mut samples = run(60, |_| 50_000, |_| 14);
+        for s in &mut samples {
+            s.log_bytes = None;
+        }
+        let verdict = judge(&samples, &Limits::default());
+        assert_eq!(outcome(&verdict, "Log growth"), Outcome::Skipped);
+        assert!(verdict.passed());
     }
 
     #[test]

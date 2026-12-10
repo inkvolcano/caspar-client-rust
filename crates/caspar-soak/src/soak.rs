@@ -384,7 +384,40 @@ impl Driver {
 }
 
 /// Start everything, run for `config.duration`, stop everything, judge.
+/// The client's own logger (`messageHandler`), writing `Client_<day>.log`
+/// into `folder` and not to stderr, so the run writes the log a show would.
+/// Installed once per process; `None` when another logger was there first.
+fn install_log(folder: &Path) -> Option<&'static Path> {
+    static INSTALLED: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    INSTALLED
+        .get_or_init(|| {
+            let logger: &'static caspar_log::Logger = Box::leak(Box::new(caspar_log::Logger::new(
+                folder.to_path_buf(),
+                false,
+            )));
+            log::set_logger(logger).ok()?;
+            log::set_max_level(log::LevelFilter::Debug);
+            Some(folder.to_path_buf())
+        })
+        .as_deref()
+}
+
+/// Bytes in the files of `folder`.
+fn folder_bytes(folder: &Path) -> Option<u64> {
+    let entries = std::fs::read_dir(folder).ok()?;
+    Some(
+        entries
+            .filter_map(Result::ok)
+            .filter_map(|e| e.metadata().ok())
+            .filter(|m| m.is_file())
+            .map(|m| m.len())
+            .sum(),
+    )
+}
+
 pub fn run(config: &Config) -> Result<Report, String> {
+    let log_folder =
+        install_log(&std::env::temp_dir().join(format!("caspar-soak-{}-logs", std::process::id())));
     let osc_port = free_udp_port()?;
     let server = FakeServer::start(&config.server_program, osc_port)?;
 
@@ -641,6 +674,7 @@ pub fn run(config: &Config) -> Result<Report, String> {
             gpi_pulses: counters.gpi_pulses.load(Ordering::Relaxed),
             library_refreshes: counters.library_refreshes.load(Ordering::Relaxed),
             amcp_commands: counters.amcp_commands.load(Ordering::Relaxed),
+            log_bytes: log_folder.and_then(folder_bytes),
         };
         if let Some(file) = csv.as_mut() {
             let _ = writeln!(file, "{}", sample.csv_row());
@@ -688,7 +722,7 @@ fn print_sample(s: &Sample) {
         |(a, b, c)| format!("{a:.2}/{b:.2}/{c:.2}"),
     );
     println!(
-        "{:>8.0}s rss {:>7} KiB  threads {:>3}  handles {:>4}  ping p50/p99/max {latency} ms  probes {}/{}  loops {}  osc {}  gpi {}  refreshes {}  amcp {}",
+        "{:>8.0}s rss {:>7} KiB  threads {:>3}  handles {:>4}  ping p50/p99/max {latency} ms  probes {}/{}  loops {}  osc {}  gpi {}  refreshes {}  amcp {}  log {} B",
         s.elapsed_s,
         opt(s.process.rss_kib),
         opt(s.process.threads),
@@ -700,6 +734,7 @@ fn print_sample(s: &Sample) {
         s.gpi_pulses,
         s.library_refreshes,
         s.amcp_commands,
+        opt(s.log_bytes),
     );
 }
 
