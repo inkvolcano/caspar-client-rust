@@ -1,0 +1,22 @@
+# Builds of the C++ client whose rundown files oracle/rundown_history/build.sh
+# makes. A build is the commit that set its DEV_BUILD_ID in
+# src/Common/Version.h.in; listed is the last build of each version of
+# src/Core/Commands (the code that reads and writes every item), so every way
+# a release ever wrote an item is here. Made by list-releases.sh.
+#
+# build  commit                                    date        Core/Commands tree
+111  4dc281f584bdcf517e3911550b0140e1f565170c  2026-04-11  7242377d
+117  c74e40f573cfd5eca6930882b766c06919211d7d  2026-05-12  20860f60
+124  6f1fb26271b59e106fc8d14734bc814877804067  2026-08-26  5aed3f67
+187  49b573c74b99bbdf87f3df46e6c90e2f7e20e610  2026-09-07  a0923f43
+204  6f8d5f6fddf3194e8e7c4d888750243c82a77c07  2026-09-09  fd8c4d11
+278  e5bd685e1c4cb8fe8f055b8b011e95767481dc17  2026-09-17  bafff370
+283  77918349aa460f8b4c09c60790bb451211866de6  2026-09-23  f88c5f02
+298  f643b6b5bf5cfefef3ae4045fc5bb6d485eff8fe  2026-11-16  84151a0b
+302  397cd21e164a5ac115e5105e2ce77b94746fcbe1  2026-11-16  a4deabb2
+316  e4bae2cbdd484925a07f48bece15f4f506dc1e04  2026-11-16  a7c536b4
+320  4ed02036116a5b87dcc6e572fd00fbbc92608ff5  2026-11-18  f50184b1
+321  d7ff01342ec3fd13a1976fadcd4625125f26f1b1  2026-11-18  cff71c4f
+# The official CasparCG client this fork started from (no build number): the
+# last upstream commit before the fork's first build.
+upstream  49266812bd5f302e1a2aef38441c89efd14c4a24  2025-12-15  -

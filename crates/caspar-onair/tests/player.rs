@@ -1331,6 +1331,57 @@ fn a_playing_clip_whose_time_stands_still_is_frozen() {
     assert_eq!(frozen(&stage).len(), 4);
 }
 
+// difference: onair/finished-clip-is-not-frozen
+#[test]
+fn a_clip_that_ended_on_its_last_frame_is_not_frozen() {
+    use caspar_onair::MovieOscMessage as M;
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(None, movie("a", |_| {}));
+    let osc = |stage: &mut Stage, message: M| {
+        let events = stage
+            .player
+            .movie_osc(&FakeHost, &stage.env, stage.now, a, message);
+        stage.record(events);
+    };
+    stage.press(PlayoutType::Play, a);
+    stage.run_until(500);
+    osc(&mut stage, M::Name("a.mov".into()));
+    osc(
+        &mut stage,
+        M::Time {
+            time: 59.0,
+            total: 60.0,
+        },
+    );
+    stage.run_until(1500);
+    osc(
+        &mut stage,
+        M::Time {
+            time: 60.0,
+            total: 60.0,
+        },
+    );
+    // The server holds the last frame and goes on reporting it, as a
+    // finished clip does: no alarm (FrozenRules::END_MARGIN_SECONDS).
+    for at in (1600..20_000).step_by(100) {
+        stage.run_until(at);
+        osc(&mut stage, M::Name("a.mov".into()));
+        osc(
+            &mut stage,
+            M::Time {
+                time: 60.0,
+                total: 60.0,
+            },
+        );
+    }
+    let frozen = stage
+        .other
+        .iter()
+        .filter(|(_, event)| matches!(event, Event::Item(Output::Frozen { .. })))
+        .count();
+    assert_eq!(frozen, 0);
+}
+
 #[test]
 fn the_frozen_clip_alarm_time_comes_from_settings() {
     assert_eq!(caspar_onair::env::frozen_after_ms(""), 3000);

@@ -42,17 +42,6 @@ pub trait PlayoutSource: RundownCommand {
     }
 }
 
-/// The rundown's stand-in command carries no item fields (no clip, no
-/// template), so its rows play nothing: executing one still runs the
-/// rundown's own rules (selection, autoplay queue, activity), and no item
-/// sends anything. The real command type (`caspar_commands::Command`)
-/// plays.
-impl PlayoutSource for caspar_rundown::BasicCommand {
-    fn play_item(_item: &Item<Self>) -> Option<PlayItem> {
-        None
-    }
-}
-
 /// What comes out of the rundown for the rest of the client.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {

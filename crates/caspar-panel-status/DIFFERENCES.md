@@ -20,7 +20,7 @@ reading the source; the golden test checks the first three as differences.
   1000 ms `QTimer` (a coarse timer, 5 % slack) started whenever the panel was
   made, so the C++ digits change anywhere within the second, up to a second
   after the real time, and now and then skip or repeat a second (known issue
-  90). The port redraws at each whole second (`clock::until_next_second`).
+  99). The port redraws at each whole second (`clock::until_next_second`).
   Everything else on the Clock and Duration panels is drawn as the C++
   widgets draw it: `docs/visual/clocks.md`. <!-- difference: panel-status/clocks-turn-over-on-the-second -->
 - **Unknown stored time zones.** A `ClockTimezone1/2` value Qt does not know

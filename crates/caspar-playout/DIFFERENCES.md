@@ -5,10 +5,17 @@
 - A channel below 1 is treated like a channel past the end of the device's
   channel list: nothing is scheduled. The original would index before the
   start of the list (`channelFormats[channel - 1]`). <!-- difference: playout/channel-below-1-treated-like-channel -->
-- `NdiInputRules::command` and `quoted` are duplicated in
-  `media::ndi_input`. The common rules port has them now
-  (`caspar_common::ndi_input_rules`); this copy has not switched to it yet.
-  Same output (checked against the oracle). <!-- difference: playout/ndiinputrules-command-quoted-duplicated-media-ndi -->
+
+- Route Video Layer, Play after Load: every server is sent
+  `PLAY <channel>-<layer>`. The original sends the shadow servers
+  `PLAY <layer>-<layer>` (C++ known issue 71, on air: a backup never plays
+  the route). Found by the playout-window harness (`playout_window_pvw`;
+  `oracle/playout_window/expected.py` lists the shadow lines that differ). <!-- difference: playout/route-videolayer-shadow-play-after-load -->
+- A Play after a Load takes what was loaded only on the channel the Load
+  went to. After a Load on the preview channel (Shift+F3, the PVW redirect)
+  a Play on the item's own channel sends the full `PLAY` with the media; the
+  original keeps a bare loaded flag and sends a bare `PLAY` to an empty
+  program layer (C++ known issue 74). <!-- difference: playout/play-after-load-on-another-channel-sends-full-play -->
 
 ## Original behaviour kept on purpose
 

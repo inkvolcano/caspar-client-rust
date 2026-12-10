@@ -95,7 +95,7 @@ hr {
 
 <div class="toc">
 <b>Contents</b>
-<a href="#rust-client">The Rust Client</a><br>
+<!--rust--><a href="#rust-client">The Rust Client</a><br><!--/rust-->
 <a href="#nestable-groups">Nestable Groups</a><br>
 <a href="#visual-overhaul">Visual Overhaul</a><br>
 <a href="#autoplay">AutoPlay System</a><br>
@@ -254,7 +254,7 @@ hr {
 <hr>
 
 <!-- ════════════════════════════════════════════════════════════ -->
-<h2 id="rust-client">The Rust Client</h2>
+<!--rust--><h2 id="rust-client">The Rust Client</h2>
 
 <p>The client has been rewritten in Rust. It is the same client: the same panels, rundowns, item types, settings and keyboard habits, and it sends servers the same commands, character for character. It reads and writes the same database and rundown files, so a machine can move to the new client and back again without converting anything.</p>
 
@@ -263,7 +263,9 @@ hr {
 <li>Rundowns, presets and exports saved by either client open in the other</li>
 <li>The database (devices, settings, layouts, library) is used as it is; nothing is converted</li>
 <li>Every AMCP command, OSC message and HTTP request is the same text</li>
+<li>Web requests (HTTP items, Check for Updates, bug reports, sheets, the scanner&#8217;s media details) go through the computer&#8217;s proxy settings as before: on Linux <code>http_proxy</code>, <code>https_proxy</code> and <code>no_proxy</code>, on Windows the Internet Options proxy, on macOS the network&#8217;s proxy settings</li>
 <li>Odd behaviour that a show may depend on is kept, for example a still item never sends AUTO on Load</li>
+<li>Moving over, running both clients side by side and going back are described step by step in the <a href="https://github.com/inkvolcano/caspar-client-rust/blob/main/docs/user/migrating.md">migration guide</a></li>
 <li>Build numbers carry on from the previous client: the first Rust build is build 322, so Check for Updates offers it to a machine on build 321 and can put that build back afterwards</li>
 <li>Check for Updates looks for new builds in both places they are published, so updates keep arriving if releases move; an update source the previous client stored is accepted without a warning</li>
 </ul>
@@ -313,6 +315,10 @@ hr {
 <li><b>Replies after a failed command.</b> After a one-line failure (such as <code>404</code>) the next reply was reported as that failure. Each reply is now reported as itself</li>
 <li><b>Reconnecting.</b> A half-received reply from before a reconnect is no longer glued to the new connection's first reply, and Disconnect now cancels a reconnect that was about to happen</li>
 <li><b>Servers that vanish or stop reading.</b> A server that was switched off or unplugged without closing the connection showed as connected for about fifteen minutes; it is now shown as disconnected within about 20 seconds and reconnected as soon as it is back. A server that stopped reading could leave the client unable to disconnect from it or ever connect again; Disconnect now works at once. A server that cannot be reached is tried again every five seconds instead of waiting up to two minutes per attempt, and a server name the network has stopped resolving no longer freezes the window</li>
+<li><b>Server names with more than one address.</b> A server name that resolves to several addresses (IPv6 and IPv4, or two network cards) whose first address does not answer is now reached on the next one after five seconds; the previous client waited 30 seconds per address</li>
+<li><b>A database the client may not open.</b> A settings database the user may not read, or a home folder where the client cannot make its folder, is reported in the window; the previous client closed at start without a word</li>
+<li><b>Status messages and the Duration counter after a clock change.</b> They count real time, as before; a clock set back or forward while the client runs no longer keeps a status message up or ends a countdown early</li>
+<li><b>Servers behind a proxy setting (Linux).</b> With <code>http_proxy</code> set, the previous client sent its connections to CasparCG servers, the rundown repository and NDI LIST through the web proxy, which most proxies refuse, so the servers never connected unless they were listed in <code>no_proxy</code>. They now always connect directly</li>
 <li><b>Hotkeys and OSC while the Library refreshes.</b> A Library refresh from a server with many clips froze the window for up to half a second, so an F2 or an OSC trigger that came in during it reached the server that much later. Plays now go out within a few tens of milliseconds, refresh or not, even with a 2,000-item rundown open</li>
 <li><b>Unusual server replies.</b> A malformed line in a server's reply (for example a thumbnail row with no size) is skipped instead of crashing the client</li>
 <li><b>Percent signs in names.</b> A clip, template or file named like <code>50%2.mov</code> is sent with its name as typed; it used to be mangled</li>
@@ -329,6 +335,8 @@ hr {
 <li><b>Recovery copies of rundowns with very long names.</b> A rundown whose name was close to the longest a file name can be never got a recovery copy; it does now</li>
 <li><b>A full disk during a save.</b> When the disk filled up during File &gt; Save, the previous client marked the rundown as saved and left an empty or cut-off file in its place. The rundown now stays unsaved and the client says the file could not be written</li>
 <li><b>A full disk during an auto-save.</b> An auto-save that ran out of disk space replaced the last good recovery copy with an empty file, so nothing could be recovered after a crash. The last good copy is now kept until a new one has been written in full</li>
+<li><b>Two clients open at once.</b> Both clients keep their recovery copies in one folder, and nothing stops a second client from starting. Quitting one client used to delete the other's recovery copies, two rundowns of the same name in the two clients overwrote each other's copy, and a client started while another was running offered that client's live work for recovery and then deleted it. Each running client now keeps its own copies: another client leaves them alone while it runs, and after a crash only the crashed client's copies are offered</li>
+<li><b>A setting that could not be saved.</b> When another program (such as the other client) held the database for longer than five seconds, a change was not saved and only the log said so. The status bar now says so too. A save that timed out at its last step also kept the database locked, so the other client could not even read it until the next change; it is now undone at once and the other client carries on</li>
 <li><b>Not Now in Recover Rundowns.</b> Not Now said the copies would be offered again at the next start, but quitting normally deleted them. They are now kept until Open or Delete is chosen, also when the window is closed while the box is up, in a safe start, and when a recovered rundown had no tab of its own. Auto-saves during the session no longer write over them</li>
 <li><b>Yes to &ldquo;save before you close/quit&rdquo; when the save does not happen.</b> Cancelling the Save dialog, or a save that could not be written, still closed the rundown or quit the client, and the changes were lost. The rundown now stays open and, when quitting, the client stays open</li>
 <li><b>A damaged or locked database.</b> When the database file was damaged, or another program held it, the client closed at startup with only a line in the log. It now opens with its default settings, says &quot;Unable to open database&quot; and why on the status bar, and leaves the file as it was</li>
@@ -349,6 +357,7 @@ hr {
 <hr>
 
 <!-- ════════════════════════════════════════════════════════════ -->
+<!--/rust-->
 <h2 id="nestable-groups">Nestable Groups</h2>
 
 <p>Groups can now contain other groups, up to 2 levels deep. An outer group can hold inner groups, but inner groups cannot nest further.</p>
