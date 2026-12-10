@@ -69,7 +69,7 @@ Still open:
   as `MediaInfoClient.cpp` connects it; `AutoRefreshLibraryEvent` does not
   clear it, as in the original. <!-- difference: ops/mediainfoclient-forget-runs-every-refreshlibraryevent-bus -->
 - Watch folders are not polled yet: they need the media listing (`CLS`)
-  per server delivered to `WatchFolders::apply`. <!-- difference: ops/watch-folders-not-polled-yet-they -->
+  per server delivered to `WatchFolders::apply`. <!-- difference: ops/watch-folders-not-polled-yet-they (no test: wiring not done yet, nothing runs to assert on) -->
 
 ## Daylight saving (item 146)
 

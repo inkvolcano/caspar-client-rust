@@ -901,6 +901,8 @@ fn golden() -> String {
     text
 }
 
+// difference: preview/n-server-name-or-transition-word
+// difference: preview/fixed-caspar-common-when-added-meterballistics
 #[test]
 fn every_case_matches_the_original() {
     let golden = golden();

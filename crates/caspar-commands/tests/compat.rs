@@ -34,6 +34,22 @@ fn read(relative: &str) -> Vec<u8> {
     std::fs::read(compat_dir().join(relative)).unwrap_or_else(|e| panic!("{relative}: {e}"))
 }
 
+/// The oracle runs the original on Linux, where `QFileInfo` takes only `/` as
+/// a separator. On Windows it also takes `\\` and a drive prefix, so a
+/// recovery copy of a rundown saved at a Windows path is named after the file
+/// alone there, as the C++ client on Windows names it.
+const WINDOWS_STEMS: &[(&str, &str)] = &[("autosave/copy-2.xml", "Late show 100_")];
+
+/// The stem the original gives `file`'s recovery copy on this platform.
+fn expected_stem<'a>(file: &str, oracle: &'a str) -> &'a str {
+    if cfg!(windows) {
+        if let Some((_, stem)) = WINDOWS_STEMS.iter().find(|(f, _)| *f == file) {
+            return stem;
+        }
+    }
+    oracle
+}
+
 fn manifest() -> Vec<Vec<String>> {
     String::from_utf8(read("MANIFEST"))
         .unwrap()
@@ -126,7 +142,11 @@ fn every_file_in_the_corpus_round_trips_as_in_the_original() {
                 let first_line = bytes.split(|&b| b == b'\n').next().unwrap();
                 let original = auto_save_naming::original_path_from_line(first_line)
                     .unwrap_or_else(|| panic!("{file}: no marker"));
-                assert_eq!(auto_save_naming::stem_for(&original), entry[2], "{file}");
+                assert_eq!(
+                    auto_save_naming::stem_for(&original),
+                    expected_stem(file, &entry[2]),
+                    "{file}"
+                );
 
                 let inside = rundown_file::auto_save_rundown(&bytes).expect("marker line");
                 check(

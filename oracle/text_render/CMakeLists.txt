@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+project(text_render CXX)
+set(CMAKE_CXX_STANDARD 17)
+find_package(Qt6 REQUIRED COMPONENTS Gui)
+add_executable(text_render text_render.cpp)
+target_link_libraries(text_render Qt6::Gui)

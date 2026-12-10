@@ -562,4 +562,17 @@ mod tests {
         assert_eq!(file.active_rundown(), "http://repo/rundowns/profile/Show");
         assert_eq!(file.hex_hash(), crate::qt::md5_hex(b"<items/>"));
     }
+
+    // difference: rundown-io/rundown-very-long-name-gets-recovery
+    #[test]
+    fn a_very_long_name_gets_a_stem_short_enough_for_a_copy() {
+        let long = format!("/shows/{}.xml", "é".repeat(120));
+        let stem = auto_save_stem_for(&long);
+        assert!(stem.len() <= STEM_MAX_BYTES, "{}", stem.len());
+        // Cut on a character boundary, and room left for " 2.xml.part".
+        assert!(stem.chars().all(|c| c == 'é'));
+        assert!(stem.len() + " 99.xml.part".len() <= 255);
+        // Shorter names are unchanged.
+        assert_eq!(auto_save_stem_for("/shows/Tonight.xml"), "Tonight");
+    }
 }

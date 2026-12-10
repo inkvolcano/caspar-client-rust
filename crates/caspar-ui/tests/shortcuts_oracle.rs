@@ -51,6 +51,7 @@ fn every_named_key_round_trips() {
     }
 }
 
+// difference: ui/standard-key-bindings-qt-s-generic
 #[test]
 fn text_fields_claim_what_qt_widgets_claim() {
     let mut failures = Vec::new();
@@ -126,6 +127,8 @@ fn hotkey_release_follows_the_original_trace() {
     }
 }
 
+// difference: ui/key-bound-twice-two-hotkeys-or
+// difference: ui/panic-double-esc-esc-does-nothing
 /// map.golden: actions and shortcuts on a main window, keys sent through Qt.
 #[test]
 fn the_shortcut_map_decides_as_qt() {
