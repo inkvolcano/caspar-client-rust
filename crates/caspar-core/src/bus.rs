@@ -170,6 +170,7 @@ impl<T> Subscription<T> {
 mod tests {
     use super::*;
 
+    // difference: core/signals-queued-not-called
     #[test]
     fn every_subscriber_gets_every_event_in_order() {
         let bus = Bus::new();

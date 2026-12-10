@@ -226,6 +226,7 @@ fn a_server_moved_to_another_address_is_dropped_and_added_again() {
 // The two below are how the original behaves, odd as it is: which server is
 // "old" is decided by address alone, and which is "new" by name alone.
 
+// difference: core/devicemanager-refresh-decides-which-server-old
 #[test]
 fn a_changed_port_alone_is_not_followed() {
     let rig = Rig::new();
@@ -246,6 +247,7 @@ fn a_changed_port_alone_is_not_followed() {
     assert_eq!(rig.devices.device_model_by_name("A").unwrap().port, 5250);
 }
 
+// difference: core/devicemanager-refresh-decides-which-server-old
 #[test]
 fn a_renamed_server_is_connected_a_second_time_under_the_new_name() {
     let rig = Rig::new();

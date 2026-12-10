@@ -128,7 +128,7 @@ timers. See `src/lib.rs` for how the pieces map.
   the start of the file: `file/clip`'s in point, or the item's Seek before the run's first
   `file/clip` and from a server that sends none. Such a set still shows as progress. A new run also starts the
   half-collected set afresh, where the widget's `FileModel` kept the last run's values.
-  `tests/autoplay_handover.rs` pins it.
+  `tests/autoplay_handover.rs` pins it. <!-- difference: onair/report-earlier-run-does-not-move -->
 
 ## The oracle
 
@@ -144,7 +144,7 @@ the same scenarios on the engine with a counted clock. It needs only
   replaced by another file on the same layer is neither flagged nor cleared by its own clip. The
   engine counts a time only while the layer's last name message names the item's file
   (`osc::names_file`, the same rule the movie's progress and autoplay use), and another file taking
-  the layer clears the row's FROZEN state.
+  the layer clears the row's FROZEN state. <!-- difference: onair/frozen-clips-follow-item-s-own-2 -->
 
 - **The frame rate is the server's fraction.** `RundownMovieWidget::fpsSubscriptionReceived` reads
   only the first value of `/channel/N/framerate`, which a 2.x server sends as

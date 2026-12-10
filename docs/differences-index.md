@@ -11,43 +11,43 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-502 entries: 5 of 453 behaviour entries have a test, 1 cannot be tested in CI, 48 are not behaviour.
+504 entries: 113 of 448 behaviour entries have a test, 8 cannot be tested in CI, 48 are not behaviour.
 
 ## caspar-amcp
 
 | Entry | Test |
 | --- | --- |
-| `amcp/disconnect-cancels-pending-reconnect` [Disconnect cancels a pending reconnect.](../crates/caspar-amcp/DIFFERENCES.md#L10) | **missing** |
-| `amcp/each-connection-starts-fresh-line-decoder` [Each connection starts with fresh line and decoder state.](../crates/caspar-amcp/DIFFERENCES.md#L15) | **missing** |
-| `amcp/write-never-waits-server` [A write never waits for the server](../crates/caspar-amcp/DIFFERENCES.md#L19) | **missing** |
-| `amcp/disconnect-drops-what-stalled-server-has` [Disconnect drops what a stalled server has not taken.](../crates/caspar-amcp/DIFFERENCES.md#L24) | **missing** |
-| `amcp/one-attempt-given-up-after-five` [One attempt is given up after five seconds](../crates/caspar-amcp/DIFFERENCES.md#L29) | **missing** |
-| `amcp/tcp-keepalive` [TCP keepalive is on](../crates/caspar-amcp/DIFFERENCES.md#L36) | **missing** |
-| `amcp/resolveipaddress-waits-most-250-ms` [`resolveIpAddress` waits at most 250 ms](../crates/caspar-amcp/DIFFERENCES.md#L45) | **missing** |
-| `amcp/no-amcp-reply-timeout-server-accepts` [No AMCP reply timeout: a server that accepts commands and never answers is still connected, and an answer t...](../crates/caspar-amcp/DIFFERENCES.md#L53) | **missing** |
-| `amcp/commands-written-while-server-disconnected-dropped` [Commands written while a server is disconnected are dropped, not kept for the next connection.](../crates/caspar-amcp/DIFFERENCES.md#L55) | **missing** |
-| `amcp/after-drop-next-attempt-five-seconds` [After a drop the next attempt is five seconds later; Connect pressed again while retrying does not start a ...](../crates/caspar-amcp/DIFFERENCES.md#L57) | **missing** |
-| `amcp/resolveipaddress-returns-anything-qhostaddress-accepts-written` [`resolveIpAddress()` returns anything `QHostAddress` accepts as it was written (`127.1`, ` 10.0.0.5 `, `fe8...](../crates/caspar-amcp/DIFFERENCES.md#L60) | **missing** |
+| `amcp/disconnect-cancels-pending-reconnect` [Disconnect cancels a pending reconnect.](../crates/caspar-amcp/DIFFERENCES.md#L10) | [`a_disconnect_cancels_the_pending_reconnect`](../crates/caspar-amcp/tests/connection.rs#L136) |
+| `amcp/each-connection-starts-fresh-line-decoder` [Each connection starts with fresh line and decoder state.](../crates/caspar-amcp/DIFFERENCES.md#L15) | [`a_half_reply_then_a_drop_does_not_leak_into_the_next_connection`](../tests/resilience/tests/connection.rs#L205) |
+| `amcp/write-never-waits-server` [A write never waits for the server](../crates/caspar-amcp/DIFFERENCES.md#L19) | [`a_server_that_stops_reading_blocks_nothing_and_can_be_disconnected`](../tests/resilience/tests/connection.rs#L239) |
+| `amcp/disconnect-drops-what-stalled-server-has` [Disconnect drops what a stalled server has not taken.](../crates/caspar-amcp/DIFFERENCES.md#L24) | [`a_server_that_stops_reading_blocks_nothing_and_can_be_disconnected`](../tests/resilience/tests/connection.rs#L240) |
+| `amcp/one-attempt-given-up-after-five` [One attempt is given up after five seconds](../crates/caspar-amcp/DIFFERENCES.md#L29) | [`a_stalled_attempt_is_given_up_and_disconnect_still_answers`](../tests/resilience/tests/connection.rs#L399) |
+| `amcp/tcp-keepalive` [TCP keepalive is on](../crates/caspar-amcp/DIFFERENCES.md#L36) | [`keepalive_is_on_for_each_connection`](../tests/resilience/tests/connection.rs#L444) |
+| `amcp/resolveipaddress-waits-most-250-ms` [`resolveIpAddress` waits at most 250 ms](../crates/caspar-amcp/DIFFERENCES.md#L45) | [`a_lookup_that_hangs_costs_the_caller_only_the_budget`](../crates/caspar-amcp/src/resolve.rs#L306) |
+| `amcp/no-amcp-reply-timeout-server-accepts` [No AMCP reply timeout: a server that accepts commands and never answers is still connected, and an answer t...](../crates/caspar-amcp/DIFFERENCES.md#L53) | [`a_server_that_never_replies_keeps_the_connection_and_a_late_reply_still_lands`](../tests/resilience/tests/connection.rs#L165) |
+| `amcp/commands-written-while-server-disconnected-dropped` [Commands written while a server is disconnected are dropped, not kept for the next connection.](../crates/caspar-amcp/DIFFERENCES.md#L55) | [`commands_go_out_trimmed_with_crlf_and_replies_come_back`](../crates/caspar-amcp/tests/connection.rs#L22) |
+| `amcp/after-drop-next-attempt-five-seconds` [After a drop the next attempt is five seconds later; Connect pressed again while retrying does not start a ...](../crates/caspar-amcp/DIFFERENCES.md#L57) | [`a_drop_during_playout_is_reported_and_reconnected_one_interval_later`](../tests/resilience/tests/connection.rs#L65)<br>[`a_refused_server_is_tried_once_an_interval_however_often_connect_is_pressed`](../tests/resilience/tests/connection.rs#L113) |
+| `amcp/resolveipaddress-returns-anything-qhostaddress-accepts-written` [`resolveIpAddress()` returns anything `QHostAddress` accepts as it was written (`127.1`, ` 10.0.0.5 `, `fe8...](../crates/caspar-amcp/DIFFERENCES.md#L60) | [`an_ip_or_localhost_needs_no_lookup`](../crates/caspar-amcp/src/resolve.rs#L250) |
 | `amcp/caspardevice-mediainfochanged-declared-original-but-never` [`CasparDevice::mediaInfoChanged`: declared in the original but never emitted (no `MINFO` reply is parsed), ...](../crates/caspar-amcp/DIFFERENCES.md#L72) | not behaviour (Method parity) |
 
 ## caspar-commands
 
 | Entry | Test |
 | --- | --- |
-| `commands/unknown-item-type-skipped` [An unknown item type is skipped.](../crates/caspar-commands/DIFFERENCES.md#L10) | **missing** |
-| `commands/registries-not-global` [The registries are not global.](../crates/caspar-commands/DIFFERENCES.md#L15) | **missing** |
-| `commands/group-members-sync-order-they-joined` [Group members sync in the order they joined.](../crates/caspar-commands/DIFFERENCES.md#L21) | **missing** |
-| `commands/signals-queue` [Signals are a queue.](../crates/caspar-commands/DIFFERENCES.md#L24) | **missing** |
-| `commands/parser-reads-unicode-scalar-values` [The parser reads Unicode scalar values.](../crates/caspar-commands/DIFFERENCES.md#L29) | **missing** |
-| `commands/active-animation-driven-caller-s-clock` [The active animation is driven by the caller's clock.](../crates/caspar-commands/DIFFERENCES.md#L34) | **missing** |
-| `commands/keyvaluemodel-local` [`KeyValueModel` is local](../crates/caspar-commands/DIFFERENCES.md#L37) | **missing** |
-| `commands/httpgetcommand-httppostcommand-templatecommand-append-rows-they` [`HttpGetCommand`, `HttpPostCommand` and `TemplateCommand` append the rows they read to the rows they have, ...](../crates/caspar-commands/DIFFERENCES.md#L43) | **missing** |
-| `commands/templatecommand-reads-autoplay-without-setter-s` [`TemplateCommand` reads `autoplay` without its setter's signals.](../crates/caspar-commands/DIFFERENCES.md#L45) | **missing** |
-| `commands/several-commands-fall-back-misspelt-transtitionduration` [Several commands fall back to the misspelt `transtitionDuration` when `transitionDuration` is absent, and s...](../crates/caspar-commands/DIFFERENCES.md#L46) | **missing** |
-| `commands/clone-group-sync-goes-through-xml` [A clone-group sync goes through XML, so floats lose precision past `%g`'s six digits exactly as in the orig...](../crates/caspar-commands/DIFFERENCES.md#L49) | **missing** |
-| `commands/templatecommandtest-xmlroundtripallproperties-fails-original-hotkey-index` [`TemplateCommandTest::xmlRoundtripAllProperties` fails in the original (hotkey index 1 with one invoke is r...](../crates/caspar-commands/DIFFERENCES.md#L51) | **missing** |
-| `commands/0-other-negative-zeros-read-0` [`-0` and other negative zeros read as `0` (the original's `get<float>` never gives a negative zero).](../crates/caspar-commands/DIFFERENCES.md#L54) | **missing** |
-| `commands/grid-out-int-range-or-nan` [`<grid>` out of `int` range (or NaN) reads as `INT_MIN`.](../crates/caspar-commands/DIFFERENCES.md#L56) | **missing** |
+| `commands/unknown-item-type-skipped` [An unknown item type is skipped.](../crates/caspar-commands/DIFFERENCES.md#L10) | [`an_unknown_item_type_is_left_out_and_the_rest_is_read`](../crates/caspar-commands/tests/differences.rs#L43) |
+| `commands/registries-not-global` [The registries are not global.](../crates/caspar-commands/DIFFERENCES.md#L15) | [`two_registries_do_not_share_groups`](../crates/caspar-commands/tests/differences.rs#L58) |
+| `commands/group-members-sync-order-they-joined` [Group members sync in the order they joined.](../crates/caspar-commands/DIFFERENCES.md#L21) | [`group_members_are_kept_in_the_order_they_joined`](../crates/caspar-commands/tests/differences.rs#L70) |
+| `commands/signals-queue` [Signals are a queue.](../crates/caspar-commands/DIFFERENCES.md#L24) | [`signals_wait_in_a_queue_until_the_owner_takes_them`](../crates/caspar-commands/tests/differences.rs#L80) |
+| `commands/parser-reads-unicode-scalar-values` [The parser reads Unicode scalar values.](../crates/caspar-commands/DIFFERENCES.md#L29) | [`a_character_outside_the_bmp_reads_as_one_character`](../crates/caspar-commands/tests/differences.rs#L101) |
+| `commands/active-animation-driven-caller-s-clock` [The active animation is driven by the caller's clock.](../crates/caspar-commands/DIFFERENCES.md#L34) | [`the_active_animation_answers_for_the_time_it_is_given`](../crates/caspar-commands/tests/differences.rs#L109) |
+| `commands/keyvaluemodel-local` [`KeyValueModel` is local](../crates/caspar-commands/DIFFERENCES.md#L37) | no test: where a type lives, no behaviour |
+| `commands/httpgetcommand-httppostcommand-templatecommand-append-rows-they` [`HttpGetCommand`, `HttpPostCommand` and `TemplateCommand` append the rows they read to the rows they have, ...](../crates/caspar-commands/DIFFERENCES.md#L43) | [`reading_rows_appends_them_to_the_rows_already_there`](../crates/caspar-commands/tests/differences.rs#L124) |
+| `commands/templatecommand-reads-autoplay-without-setter-s` [`TemplateCommand` reads `autoplay` without its setter's signals.](../crates/caspar-commands/DIFFERENCES.md#L45) | [`template_reads_autoplay_without_its_signal`](../crates/caspar-commands/tests/differences.rs#L148) |
+| `commands/several-commands-fall-back-misspelt-transtitionduration` [Several commands fall back to the misspelt `transtitionDuration` when `transitionDuration` is absent, and s...](../crates/caspar-commands/DIFFERENCES.md#L46) | [`the_misspelt_transition_duration_is_read_by_some_commands_only`](../crates/caspar-commands/tests/differences.rs#L163) |
+| `commands/clone-group-sync-goes-through-xml` [A clone-group sync goes through XML, so floats lose precision past `%g`'s six digits exactly as in the orig...](../crates/caspar-commands/DIFFERENCES.md#L49) | [`a_clone_group_sync_rounds_floats_to_six_digits`](../crates/caspar-commands/tests/differences.rs#L195) |
+| `commands/templatecommandtest-xmlroundtripallproperties-fails-original-hotkey-index` [`TemplateCommandTest::xmlRoundtripAllProperties` fails in the original (hotkey index 1 with one invoke is r...](../crates/caspar-commands/DIFFERENCES.md#L51) | [`xml_roundtrip_all_properties`](../crates/caspar-commands/tests/ported.rs#L143) |
+| `commands/0-other-negative-zeros-read-0` [`-0` and other negative zeros read as `0` (the original's `get<float>` never gives a negative zero).](../crates/caspar-commands/DIFFERENCES.md#L54) | [`negative_zeros_read_as_positive_zero`](../crates/caspar-commands/tests/differences.rs#L215) |
+| `commands/grid-out-int-range-or-nan` [`<grid>` out of `int` range (or NaN) reads as `INT_MIN`.](../crates/caspar-commands/DIFFERENCES.md#L56) | [`a_grid_out_of_int_range_or_nan_reads_as_int_min`](../crates/caspar-commands/tests/differences.rs#L227) |
 | `commands/clonegroupregistry-getinstance-triggerbankregistry-getinstance-registries-not` [`CloneGroupRegistry::getInstance`, `TriggerBankRegistry::getInstance`: the registries are not global (see a...](../crates/caspar-commands/DIFFERENCES.md#L70) | not behaviour (Method parity) |
 | `commands/abstractproperties-two-method-interface-readproperties-writeproperties` [`AbstractProperties::*`: a two-method interface (`readProperties`, `writeProperties`).](../crates/caspar-commands/DIFFERENCES.md#L75) | not behaviour (Method parity) |
 | `commands/abstractplayoutcommand-interface-rundown-widgets-implement-one` [`AbstractPlayoutCommand::*`: the interface the rundown *widgets* implement.](../crates/caspar-commands/DIFFERENCES.md#L77) | not behaviour (Method parity) |
@@ -57,50 +57,50 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `common/reference-images-encoded-image-crate-not` [Reference images are encoded by the `image` crate, not Qt's codecs](../crates/caspar-common/DIFFERENCES.md#L5) | **missing** |
-| `common/lone-utf-16-surrogate-json-reads` [A lone UTF-16 surrogate in JSON reads as U+FFFD](../crates/caspar-common/DIFFERENCES.md#L12) | **missing** |
-| `common/n-inside-names-not-re-substituted` [`%N` inside names is not re-substituted](../crates/caspar-common/DIFFERENCES.md#L17) | **missing** |
-| `common/n-inside-fields-not-re-substituted` [`%N` inside fields is not re-substituted](../crates/caspar-common/DIFFERENCES.md#L29) | **missing** |
-| `common/equal-keys-keep-their-input-order` [Equal keys keep their input order](../crates/caspar-common/DIFFERENCES.md#L34) | **missing** |
-| `common/half-surrogate-pair-becomes-u-fffd` [Half a surrogate pair becomes U+FFFD](../crates/caspar-common/DIFFERENCES.md#L38) | **missing** |
-| `common/config-reader-re-implementation-qxmlstreamreader-not` [**The config reader is a re-implementation of `QXmlStreamReader`, not a port of its generated parser** (`xm...](../crates/caspar-common/DIFFERENCES.md#L42) | **missing** |
-| `common/server-config-whitespace-values-survives-save` [Server config whitespace in values survives a save](../crates/caspar-common/DIFFERENCES.md#L50) | **missing** |
-| `common/server-config-namespaces-survive-save` [Server config namespaces survive a save](../crates/caspar-common/DIFFERENCES.md#L60) | **missing** |
-| `common/invalid-qdatetime-none` [An invalid `QDateTime` is `None`](../crates/caspar-common/DIFFERENCES.md#L70) | **missing** |
+| `common/reference-images-encoded-image-crate-not` [Reference images are encoded by the `image` crate, not Qt's codecs](../crates/caspar-common/DIFFERENCES.md#L5) | [`storing_and_reading_back`](../crates/caspar-common/src/reference_image/tests.rs#L37) |
+| `common/lone-utf-16-surrogate-json-reads` [A lone UTF-16 surrogate in JSON reads as U+FFFD](../crates/caspar-common/DIFFERENCES.md#L12) | [`a_lone_surrogate_in_json_reads_as_the_replacement_character`](../crates/caspar-common/tests/differences.rs#L13) |
+| `common/n-inside-names-not-re-substituted` [`%N` inside names is not re-substituted](../crates/caspar-common/DIFFERENCES.md#L17) | [`a_percent_in_an_ndi_source_or_transition_is_sent_as_written`](../crates/caspar-common/tests/differences.rs#L26) |
+| `common/n-inside-fields-not-re-substituted` [`%N` inside fields is not re-substituted](../crates/caspar-common/DIFFERENCES.md#L29) | [`a_percent_in_a_field_is_written_as_it_is`](../crates/caspar-common/src/client_release.rs#L1051) |
+| `common/equal-keys-keep-their-input-order` [Equal keys keep their input order](../crates/caspar-common/DIFFERENCES.md#L34) | [`dumps_with_the_same_time_keep_their_order`](../crates/caspar-common/tests/differences.rs#L46) |
+| `common/half-surrogate-pair-becomes-u-fffd` [Half a surrogate pair becomes U+FFFD](../crates/caspar-common/DIFFERENCES.md#L38) | [`a_name_cut_inside_an_emoji_ends_in_the_replacement_character`](../crates/caspar-common/tests/differences.rs#L69) |
+| `common/config-reader-re-implementation-qxmlstreamreader-not` [**The config reader is a re-implementation of `QXmlStreamReader`, not a port of its generated parser** (`xm...](../crates/caspar-common/DIFFERENCES.md#L42) | [`an_entity_from_the_internal_subset_is_text_not_markup`](../crates/caspar-common/tests/differences.rs#L79) |
+| `common/server-config-whitespace-values-survives-save` [Server config whitespace in values survives a save](../crates/caspar-common/DIFFERENCES.md#L50) | [`character_references_survive_write`](../crates/caspar-common/src/server_config_xml.rs#L505) |
+| `common/server-config-namespaces-survive-save` [Server config namespaces survive a save](../crates/caspar-common/DIFFERENCES.md#L60) | [`namespaces_survive_write`](../crates/caspar-common/src/server_config_xml.rs#L527) |
+| `common/invalid-qdatetime-none` [An invalid `QDateTime` is `None`](../crates/caspar-common/DIFFERENCES.md#L70) | [`an_unreadable_date_is_none`](../crates/caspar-common/tests/differences.rs#L91) |
 
 ## caspar-core
 
 | Entry | Test |
 | --- | --- |
-| `core/signals-queued-not-called` [Signals are queued, not called.](../crates/caspar-core/DIFFERENCES.md#L9) | **missing** |
-| `core/firerundownitemselectedevent-does-not-time-listeners` [`fireRundownItemSelectedEvent` does not time its listeners.](../crates/caspar-core/DIFFERENCES.md#L15) | **missing** |
-| `core/no-global-instances` [No global instances.](../crates/caspar-core/DIFFERENCES.md#L18) | **missing** |
-| `core/pointers-events-handles` [Pointers in events are handles.](../crates/caspar-core/DIFFERENCES.md#L20) | **missing** |
-| `core/one-fire-every-event` [One `fire` for every event.](../crates/caspar-core/DIFFERENCES.md#L23) | **missing** |
-| `core/librarymanager-driven-not-signalled` [`LibraryManager` is driven, not signalled.](../crates/caspar-core/DIFFERENCES.md#L25) | **missing** |
-| `core/osc-events-reach-registry-through-one` [OSC events reach the registry through one dispatcher.](../crates/caspar-core/DIFFERENCES.md#L27) | **missing** |
-| `core/gpimanager-reinitialize-async` [`GpiManager::reinitialize` is async](../crates/caspar-core/DIFFERENCES.md#L32) | **missing** |
-| `core/amcpdevice-resolve-ip-address-never-blocks` [`AmcpDevice::resolve_ip_address` never blocks for long.](../crates/caspar-core/DIFFERENCES.md#L36) | **missing** |
-| `core/clientcore-main-cpp-s-start-stop` [`ClientCore` is `Main.cpp`'s start and stop](../crates/caspar-core/DIFFERENCES.md#L44) | **missing** |
-| `core/test-connection` [Test Connection](../crates/caspar-core/DIFFERENCES.md#L56) | **missing** |
-| `core/oscdevicemanager-holds-real-sender` [`OscDeviceManager` holds a real sender.](../crates/caspar-core/DIFFERENCES.md#L62) | **missing** |
-| `core/negative-oscrefreshrate-still-delivers-monitor-events` [A negative `OscRefreshRate` still delivers monitor events.](../crates/caspar-core/DIFFERENCES.md#L65) | **missing** |
-| `core/starting-osc-listener-already-running-stops` [Starting an OSC listener that is already running stops the first one.](../crates/caspar-core/DIFFERENCES.md#L70) | **missing** |
-| `core/gpimanager-reinitialize-before-initialize-initializes` [`GpiManager::reinitialize` before `initialize` initializes.](../crates/caspar-core/DIFFERENCES.md#L72) | **missing** |
-| `core/info-line-one-word-gives-no` [An `INFO` line of one word gives no channel format.](../crates/caspar-core/DIFFERENCES.md#L74) | **missing** |
-| `core/thumbnail-whose-server-has-settings-but` [A thumbnail whose server has settings but no connection is dropped](../crates/caspar-core/DIFFERENCES.md#L76) | **missing** |
-| `core/media-row-no-date-stored-null` [A media row with no date is stored with a NULL timestamp.](../crates/caspar-core/DIFFERENCES.md#L79) | **missing** |
-| `core/removed-server-let-go-hand` [A removed server is let go of by hand.](../crates/caspar-core/DIFFERENCES.md#L82) | **missing** |
-| `core/thumbnail-answer-arrives-after-two-seconds` [A thumbnail answer that arrives after its two seconds is stored under the name asked for next, and the answ...](../crates/caspar-core/DIFFERENCES.md#L88) | **missing** |
-| `core/devicemanager-refresh-decides-which-server-old` [`DeviceManager::refresh` decides which server is old by address alone and which is new by name alone: a cha...](../crates/caspar-core/DIFFERENCES.md#L91) | **missing** |
-| `core/rundown-item-type-focusgateway-cannot-added` [A rundown item of type `FOCUSGATEWAY` cannot be added by type: it is not in the original's list.](../crates/caspar-core/DIFFERENCES.md#L94) | **missing** |
-| `core/auto-refresh-interval-0-refreshes-without` [An auto-refresh interval of 0 refreshes without pause, as a 0 ms `QTimer` does.](../crates/caspar-core/DIFFERENCES.md#L96) | **missing** |
-| `core/true-only-value-switches-setting-port` [`"true"` is the only value that switches a setting on; a port or rate that is not a number is 0, not the de...](../crates/caspar-core/DIFFERENCES.md#L98) | **missing** |
-| `core/gpi-box-driven-one-worker-task` [The GPI box is driven by one worker task (`gpi_runtime::run_worker`) that takes `GpiCommand`s in order.](../crates/caspar-core/DIFFERENCES.md#L103) | **missing** |
-| `core/gpidevice-trigger-gpo-port-never-set` [`GpiDevice::trigger` on a GPO port that was never set up threw `std::runtime_error("GPO not setup for port"...](../crates/caspar-core/DIFFERENCES.md#L107) | **missing** |
-| `core/gpibindings-port-port-no-gpiport-row` [`gpiBindings[port]` on a port with no GpiPort row inserted a zero `PlayoutType`, which no item acts on.](../crates/caspar-core/DIFFERENCES.md#L109) | **missing** |
-| `core/isconnected-read-from-last-connectionstatechanged-ui` [`isConnected()` is read from the last `ConnectionStateChanged` the UI has pumped, at most one frame behind ...](../crates/caspar-core/DIFFERENCES.md#L111) | **missing** |
-| `core/gpi-output-item-s-delay-goes` [A GPI Output item's delay goes through `schedulePlayAndStop(delay, 0, ...)` without a frame rate, so with `...](../crates/caspar-core/DIFFERENCES.md#L113) | **missing** |
+| `core/signals-queued-not-called` [Signals are queued, not called.](../crates/caspar-core/DIFFERENCES.md#L9) | [`every_subscriber_gets_every_event_in_order`](../crates/caspar-core/src/bus.rs#L173)<br>[`events_are_heard_in_the_order_they_were_fired`](../crates/caspar-core/tests/event_manager.rs#L225) |
+| `core/firerundownitemselectedevent-does-not-time-listeners` [`fireRundownItemSelectedEvent` does not time its listeners.](../crates/caspar-core/DIFFERENCES.md#L15) | no test: a log line that is gone; listeners never run inside fire (core/signals-queued-not-called) |
+| `core/no-global-instances` [No global instances.](../crates/caspar-core/DIFFERENCES.md#L18) | no test: code shape |
+| `core/pointers-events-handles` [Pointers in events are handles.](../crates/caspar-core/DIFFERENCES.md#L20) | no test: code shape |
+| `core/one-fire-every-event` [One `fire` for every event.](../crates/caspar-core/DIFFERENCES.md#L23) | no test: code shape |
+| `core/librarymanager-driven-not-signalled` [`LibraryManager` is driven, not signalled.](../crates/caspar-core/DIFFERENCES.md#L25) | [`run_drives_the_manager_without_being_pumped`](../crates/caspar-core/tests/library_manager.rs#L970) |
+| `core/osc-events-reach-registry-through-one` [OSC events reach the registry through one dispatcher.](../crates/caspar-core/DIFFERENCES.md#L27) | [`every_listener_a_factory_makes_feeds_its_dispatcher`](../crates/caspar-core/tests/end_to_end.rs#L392) |
+| `core/gpimanager-reinitialize-async` [`GpiManager::reinitialize` is async](../crates/caspar-core/DIFFERENCES.md#L32) | no test: code shape |
+| `core/amcpdevice-resolve-ip-address-never-blocks` [`AmcpDevice::resolve_ip_address` never blocks for long.](../crates/caspar-core/DIFFERENCES.md#L36) | [`the_ui_thread_never_waits_on_dns`](../tests/resilience/tests/client.rs#L153) |
+| `core/clientcore-main-cpp-s-start-stop` [`ClientCore` is `Main.cpp`'s start and stop](../crates/caspar-core/DIFFERENCES.md#L44) | [`the_database_is_where_load_database_puts_it`](../crates/caspar-core/src/client.rs#L396) |
+| `core/test-connection` [Test Connection](../crates/caspar-core/DIFFERENCES.md#L56) | [`test_connection_reports_success_with_the_original_text`](../crates/caspar-core/tests/device_flow.rs#L190)<br>[`test_connection_to_nothing_says_nothing_and_keeps_trying`](../crates/caspar-core/tests/device_flow.rs#L211) |
+| `core/oscdevicemanager-holds-real-sender` [`OscDeviceManager` holds a real sender.](../crates/caspar-core/DIFFERENCES.md#L62) | [`osc_listeners_exist_but_are_not_started_unless_switched_on`](../crates/caspar-core/tests/gpi_osc_managers.rs#L225) |
+| `core/negative-oscrefreshrate-still-delivers-monitor-events` [A negative `OscRefreshRate` still delivers monitor events.](../crates/caspar-core/DIFFERENCES.md#L65) | [`a_refresh_rate_that_is_zero_negative_or_not_a_number_still_delivers`](../crates/caspar-core/tests/end_to_end.rs#L292) |
+| `core/starting-osc-listener-already-running-stops` [Starting an OSC listener that is already running stops the first one.](../crates/caspar-core/DIFFERENCES.md#L70) | [`starting_a_running_listener_again_lets_the_first_port_go`](../crates/caspar-core/tests/end_to_end.rs#L428) |
+| `core/gpimanager-reinitialize-before-initialize-initializes` [`GpiManager::reinitialize` before `initialize` initializes.](../crates/caspar-core/DIFFERENCES.md#L72) | [`gpi_reinitialize_before_initialize_initializes`](../crates/caspar-core/tests/gpi_osc_managers.rs#L151) |
+| `core/info-line-one-word-gives-no` [An `INFO` line of one word gives no channel format.](../crates/caspar-core/DIFFERENCES.md#L74) | [`an_info_line_with_no_format_is_counted_but_gives_no_format`](../crates/caspar-core/tests/library_manager.rs#L375) |
+| `core/thumbnail-whose-server-has-settings-but` [A thumbnail whose server has settings but no connection is dropped](../crates/caspar-core/DIFFERENCES.md#L76) | no test: unreachable in both clients: the two maps are kept together |
+| `core/media-row-no-date-stored-null` [A media row with no date is stored with a NULL timestamp.](../crates/caspar-core/DIFFERENCES.md#L79) | [`an_inserted_media_row_carries_what_the_server_said`](../crates/caspar-core/tests/library_manager.rs#L410) |
+| `core/removed-server-let-go-hand` [A removed server is let go of by hand.](../crates/caspar-core/DIFFERENCES.md#L82) | [`a_removed_server_has_every_library_tree_rebuilt_and_is_no_longer_heard`](../crates/caspar-core/tests/library_manager.rs#L686) |
+| `core/thumbnail-answer-arrives-after-two-seconds` [A thumbnail answer that arrives after its two seconds is stored under the name asked for next, and the answ...](../crates/caspar-core/DIFFERENCES.md#L88) | [`a_late_answer_is_stored_once_under_the_name_asked_for_last`](../crates/caspar-core/tests/library_manager.rs#L820) |
+| `core/devicemanager-refresh-decides-which-server-old` [`DeviceManager::refresh` decides which server is old by address alone and which is new by name alone: a cha...](../crates/caspar-core/DIFFERENCES.md#L91) | [`a_changed_port_alone_is_not_followed`](../crates/caspar-core/tests/device_manager.rs#L229)<br>[`a_renamed_server_is_connected_a_second_time_under_the_new_name`](../crates/caspar-core/tests/device_manager.rs#L250) |
+| `core/rundown-item-type-focusgateway-cannot-added` [A rundown item of type `FOCUSGATEWAY` cannot be added by type: it is not in the original's list.](../crates/caspar-core/DIFFERENCES.md#L94) | [`every_item_type_but_the_focus_gateway_can_be_added_by_type`](../crates/caspar-core/tests/event_manager.rs#L327) |
+| `core/auto-refresh-interval-0-refreshes-without` [An auto-refresh interval of 0 refreshes without pause, as a 0 ms `QTimer` does.](../crates/caspar-core/DIFFERENCES.md#L96) | [`an_interval_of_zero_refreshes_without_pause`](../crates/caspar-core/tests/library_manager.rs#L1066) |
+| `core/true-only-value-switches-setting-port` [`"true"` is the only value that switches a setting on; a port or rate that is not a number is 0, not the de...](../crates/caspar-core/DIFFERENCES.md#L98) | [`osc_each_listener_is_switched_on_by_its_own_setting_and_only_by_true`](../crates/caspar-core/tests/gpi_osc_managers.rs#L277)<br>[`osc_a_setting_that_is_not_a_number_is_zero_not_the_default`](../crates/caspar-core/tests/gpi_osc_managers.rs#L288) |
+| `core/gpi-box-driven-one-worker-task` [The GPI box is driven by one worker task (`gpi_runtime::run_worker`) that takes `GpiCommand`s in order.](../crates/caspar-core/DIFFERENCES.md#L103) | [`commands_reach_the_device_in_order`](../crates/caspar-core/tests/gpi_runtime.rs#L121) |
+| `core/gpidevice-trigger-gpo-port-never-set` [`GpiDevice::trigger` on a GPO port that was never set up threw `std::runtime_error("GPO not setup for port"...](../crates/caspar-core/DIFFERENCES.md#L107) | [`commands_reach_the_device_in_order`](../crates/caspar-core/tests/gpi_runtime.rs#L122) |
+| `core/gpibindings-port-port-no-gpiport-row` [`gpiBindings[port]` on a port with no GpiPort row inserted a zero `PlayoutType`, which no item acts on.](../crates/caspar-core/DIFFERENCES.md#L109) | [`a_port_with_no_row_has_no_action`](../crates/caspar-core/tests/gpi_runtime.rs#L467) |
+| `core/isconnected-read-from-last-connectionstatechanged-ui` [`isConnected()` is read from the last `ConnectionStateChanged` the UI has pumped, at most one frame behind ...](../crates/caspar-core/DIFFERENCES.md#L111) | [`connection_state_is_tracked_for_every_handle`](../crates/caspar-core/tests/gpi_runtime.rs#L232) |
+| `core/gpi-output-item-s-delay-goes` [A GPI Output item's delay goes through `schedulePlayAndStop(delay, 0, ...)` without a frame rate, so with `...](../crates/caspar-core/DIFFERENCES.md#L113) | [`a_delay_in_frames_has_no_frame_rate_and_is_immediate`](../crates/caspar-core/src/gpi_output.rs#L350) |
 | `core/src-qt-rs-qtkey-qmap-qstring` [`src/qt.rs`: `QtKey` (a `QMap<QString, _>` key ordered by UTF-16 code unit) and `to_int` (`QString::toInt()...](../crates/caspar-core/DIFFERENCES.md#L127) | not behaviour (To move at merge) |
 | `core/commandref-shared-lockable-caspar-commands-command` [`CommandRef` is a shared, lockable caspar-commands `Command` (the original's `AbstractCommand*`).](../crates/caspar-core/DIFFERENCES.md#L129) | not behaviour (To move at merge) |
 | `core/devicemanager-getinstance-eventmanager-getinstance-gpimanager-getinstance` [`DeviceManager::getInstance`, `EventManager::getInstance`, `GpiManager::getInstance`, `LibraryManager::getI...](../crates/caspar-core/DIFFERENCES.md#L140) | not behaviour (Method parity) |
@@ -109,31 +109,31 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `db/long-database-paths-open-windows` [Long database paths open on Windows.](../crates/caspar-db/DIFFERENCES.md#L7) | **missing** |
+| `db/long-database-paths-open-windows` [Long database paths open on Windows.](../crates/caspar-db/DIFFERENCES.md#L7) | [`settings_and_recent_rundowns_survive_a_restart`](../crates/caspar-client/tests/windows_paths/database.rs#L8) |
 | `db/databasemanager-getinstance-no-global-instance-caspar` [`DatabaseManager::getInstance`: no global instance.](../crates/caspar-db/DIFFERENCES.md#L20) | not behaviour (Method parity) |
 | `db/databasemanager-uninitialize-empty-function-original-connection` [`DatabaseManager::uninitialize`: an empty function in the original.](../crates/caspar-db/DIFFERENCES.md#L22) | not behaviour (Method parity) |
-| `db/reopening-recent-rundown-logs-nothing` [Reopening a recent rundown logs nothing.](../crates/caspar-db/DIFFERENCES.md#L27) | **missing** |
-| `db/fixed-add-device-database-whose-device` [Fixed: Add Device on a database whose Device table is missing said SQLite's "no such table"; Qt reports "Pa...](../crates/caspar-db/DIFFERENCES.md#L39) | **missing** |
-| `db/fixed-thumbnail-whose-insert-failed-linked` [Fixed: a thumbnail whose insert failed was linked to the id of the connection's previous insert; Qt's `last...](../crates/caspar-db/DIFFERENCES.md#L42) | **missing** |
-| `db/kept-timecode-clip-without-length-c` [Kept: Timecode of a clip without a length.](../crates/caspar-db/DIFFERENCES.md#L44) | **missing** |
-| `db/kept-failing-query-no-placeholders-c` [Kept: a failing query with no placeholders that the C++ ran through `prepare()` (only the library filter qu...](../crates/caspar-db/DIFFERENCES.md#L48) | **missing** |
+| `db/reopening-recent-rundown-logs-nothing` [Reopening a recent rundown logs nothing.](../crates/caspar-db/DIFFERENCES.md#L27) | [`reopening_a_recent_rundown_keeps_the_list_and_its_place`](../crates/caspar-db/tests/differences.rs#L12) |
+| `db/fixed-add-device-database-whose-device` [Fixed: Add Device on a database whose Device table is missing said SQLite's "no such table"; Qt reports "Pa...](../crates/caspar-db/DIFFERENCES.md#L39) | [`add_device_without_a_device_table_fails_as_qt_reports_it`](../crates/caspar-db/tests/differential.rs#L1082) |
+| `db/fixed-thumbnail-whose-insert-failed-linked` [Fixed: a thumbnail whose insert failed was linked to the id of the connection's previous insert; Qt's `last...](../crates/caspar-db/DIFFERENCES.md#L42) | [`a_failed_thumbnail_insert_links_no_thumbnail`](../crates/caspar-db/tests/differential.rs#L1102) |
+| `db/kept-timecode-clip-without-length-c` [Kept: Timecode of a clip without a length.](../crates/caspar-db/DIFFERENCES.md#L44) | [`a_clip_without_a_length_reads_back_an_empty_timecode`](../crates/caspar-db/tests/differences.rs#L25) |
+| `db/kept-failing-query-no-placeholders-c` [Kept: a failing query with no placeholders that the C++ ran through `prepare()` (only the library filter qu...](../crates/caspar-db/DIFFERENCES.md#L48) | [`random_sequences_match_the_cpp_database_manager`](../crates/caspar-db/tests/differential.rs#L895) |
 
 ## caspar-log
 
 | Entry | Test |
 | --- | --- |
-| `log/line-format-yyyy-mm-dd-hh` [Line format `[yyyy-MM-dd hh:mm:ss.zzz] [<thread id, hex>] [D\|I\|W\|C\|F] message`, local time, the message wri...](../crates/caspar-log/DIFFERENCES.md#L11) | **missing** |
-| `log/retention-nothing-pruned-until-logdays-setting` [Retention: nothing is pruned until the `LogDays` setting is known (`caspar_log::set_keep_days`, 0 or less m...](../crates/caspar-log/DIFFERENCES.md#L15) | **missing** |
-| `log/qfatal-caspar-log-fatal-writes-f` [`qFatal` (`caspar_log::fatal`) writes an `[F]` line and aborts.](../crates/caspar-log/DIFFERENCES.md#L18) | **missing** |
-| `log/thread-id-pthread-self-unix-windows` [The thread id is `pthread_self()` on Unix and the Windows thread id on Windows, as `QThread::currentThreadI...](../crates/caspar-log/DIFFERENCES.md#L19) | **missing** |
-| `log/levels-come-from-log-facade` [Levels come from the `log` facade.](../crates/caspar-log/DIFFERENCES.md#L24) | **missing** |
-| `log/library-chatter-held-back` [Library chatter is held back.](../crates/caspar-log/DIFFERENCES.md#L28) | **missing** |
-| `log/panic-written-log` [A panic is written to the log.](../crates/caspar-log/DIFFERENCES.md#L33) | **missing** |
-| `log/panic-does-not-end-client-itself` [A panic does not end the client by itself.](../crates/caspar-log/DIFFERENCES.md#L38) | **missing** |
-| `log/place-panics-again-written-short` [A place that panics again is written short.](../crates/caspar-log/DIFFERENCES.md#L49) | **missing** |
-| `log/client-writes-own-crash-dumps-windows` [The client writes its own crash dumps on Windows.](../crates/caspar-log/DIFFERENCES.md#L53) | **missing** |
-| `log/tools-read-crash-dump-ps1-read` [`tools/read-crash-dump.ps1` is the `read-crash-dump` binary](../crates/caspar-log/DIFFERENCES.md#L62) | **missing** |
-| `log/panic-s-report-ends-frames-module` [A panic's report ends with its frames as `module+offset`](../crates/caspar-log/DIFFERENCES.md#L73) | **missing** |
+| `log/line-format-yyyy-mm-dd-hh` [Line format `[yyyy-MM-dd hh:mm:ss.zzz] [<thread id, hex>] [D\|I\|W\|C\|F] message`, local time, the message wri...](../crates/caspar-log/DIFFERENCES.md#L11) | [`line_shape`](../crates/caspar-log/src/line.rs#L100)<br>[`keep_thirty_days`](../crates/caspar-log/tests/oracle.rs#L151) |
+| `log/retention-nothing-pruned-until-logdays-setting` [Retention: nothing is pruned until the `LogDays` setting is known (`caspar_log::set_keep_days`, 0 or less m...](../crates/caspar-log/DIFFERENCES.md#L15) | [`pruned_at_midnight_once_the_setting_is_known`](../crates/caspar-log/src/file.rs#L159)<br>[`keep_days_unknown_prunes_nothing`](../crates/caspar-log/tests/oracle.rs#L145)<br>[`keep_thirty_days`](../crates/caspar-log/tests/oracle.rs#L152) |
+| `log/qfatal-caspar-log-fatal-writes-f` [`qFatal` (`caspar_log::fatal`) writes an `[F]` line and aborts.](../crates/caspar-log/DIFFERENCES.md#L18) | [`fatal_line`](../crates/caspar-log/tests/oracle.rs#L158) |
+| `log/thread-id-pthread-self-unix-windows` [The thread id is `pthread_self()` on Unix and the Windows thread id on Windows, as `QThread::currentThreadI...](../crates/caspar-log/DIFFERENCES.md#L19) | [`thread_ids_are_per_thread_and_stable`](../crates/caspar-log/src/line.rs#L89) |
+| `log/levels-come-from-log-facade` [Levels come from the `log` facade.](../crates/caspar-log/DIFFERENCES.md#L24) | [`which_records_are_written`](../crates/caspar-log/src/logger.rs#L169)<br>[`log_and_tracing_reach_the_file`](../crates/caspar-log/src/logger.rs#L182) |
+| `log/library-chatter-held-back` [Library chatter is held back.](../crates/caspar-log/DIFFERENCES.md#L28) | [`which_records_are_written`](../crates/caspar-log/src/logger.rs#L170) |
+| `log/panic-written-log` [A panic is written to the log.](../crates/caspar-log/DIFFERENCES.md#L33) | [`a_panic_is_an_f_entry`](../crates/caspar-log/tests/panic.rs#L6) |
+| `log/panic-does-not-end-client-itself` [A panic does not end the client by itself.](../crates/caspar-log/DIFFERENCES.md#L38) | [`catch_returns_the_value_or_the_panic`](../crates/caspar-log/src/crash.rs#L722)<br>[`a_caught_panic_is_a_c_entry_and_repeats_are_short`](../crates/caspar-log/tests/caught.rs#L12) |
+| `log/place-panics-again-written-short` [A place that panics again is written short.](../crates/caspar-log/DIFFERENCES.md#L49) | [`repeats_write_the_first_and_then_powers_of_two`](../crates/caspar-log/src/crash.rs#L686)<br>[`a_caught_panic_is_a_c_entry_and_repeats_are_short`](../crates/caspar-log/tests/caught.rs#L13) |
+| `log/client-writes-own-crash-dumps-windows` [The client writes its own crash dumps on Windows.](../crates/caspar-log/DIFFERENCES.md#L53) | [`dump_names_are_client_dumps`](../crates/caspar-log/src/crash.rs#L638)<br>[`writes_a_minidump`](../crates/caspar-log/src/crash.rs#L741) |
+| `log/tools-read-crash-dump-ps1-read` [`tools/read-crash-dump.ps1` is the `read-crash-dump` binary](../crates/caspar-log/DIFFERENCES.md#L62) | [`release_names`](../crates/caspar-log/src/bin/read-crash-dump.rs#L273)<br>[`arguments`](../crates/caspar-log/src/bin/read-crash-dump.rs#L296) |
+| `log/panic-s-report-ends-frames-module` [A panic's report ends with its frames as `module+offset`](../crates/caspar-log/DIFFERENCES.md#L73) | [`frames_are_in_this_executable`](../crates/caspar-log/src/frames.rs#L257)<br>[`block_shape`](../crates/caspar-log/src/frames.rs#L270) |
 
 ## caspar-onair
 
@@ -161,8 +161,8 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `onair/what-control-items-ask-besides-amcp` [What control items ask for besides AMCP](../crates/caspar-onair/DIFFERENCES.md#L105) | not behaviour (Left for the layers above) |
 | `onair/events-panels` [Events for the panels](../crates/caspar-onair/DIFFERENCES.md#L110) | not behaviour (Left for the layers above) |
 | `onair/cross-tab-autoplay-gateways` [Cross-tab autoplay and gateways](../crates/caspar-onair/DIFFERENCES.md#L113) | not behaviour (Left for the layers above) |
-| `None` [A report of an earlier run does not move the AutoPlay chain](../crates/caspar-onair/DIFFERENCES.md#L120) | not behaviour (Left for the layers above) |
-| `None` [Frozen clips follow the item's own file.](../crates/caspar-onair/DIFFERENCES.md#L142) | not behaviour (The oracle) |
+| `onair/report-earlier-run-does-not-move` [A report of an earlier run does not move the AutoPlay chain](../crates/caspar-onair/DIFFERENCES.md#L120) | not behaviour (Left for the layers above) |
+| `onair/frozen-clips-follow-item-s-own-2` [Frozen clips follow the item's own file.](../crates/caspar-onair/DIFFERENCES.md#L142) | not behaviour (The oracle) |
 | `onair/frozen-clips-follow-item-s-own` [The frame rate is the server's fraction.](../crates/caspar-onair/DIFFERENCES.md#L149) | not behaviour (The oracle) |
 
 ## caspar-ops
@@ -198,13 +198,13 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `osc/bundle-element-size-0xfffffffc-hung-osc` [A bundle element size of `0xFFFFFFFC` hung the OSC thread.](../crates/caspar-osc/DIFFERENCES.md#L3) | **missing** |
-| `osc/two-blobs-first-running-past-end` [Two blobs, the first running past the end, crashed the client.](../crates/caspar-osc/DIFFERENCES.md#L9) | **missing** |
-| `osc/message-too-long-oscsender-s-256` [A message too long for `OscSender`'s 256 byte buffer ended the client.](../crates/caspar-osc/DIFFERENCES.md#L15) | **missing** |
-| `osc/host-name-did-not-resolve-sent` [A host name that did not resolve was sent to 0.0.0.0.](../crates/caspar-osc/DIFFERENCES.md#L18) | **missing** |
-| `osc/control-listener-s-400-ms-batch` [The control listener's 400 ms batch timer is not ported.](../crates/caspar-osc/DIFFERENCES.md#L21) | **missing** |
-| `osc/subscription-handlers-run-snapshot-subscribers` [Subscription handlers run on a snapshot of the subscribers](../crates/caspar-osc/DIFFERENCES.md#L23) | **missing** |
-| `osc/monitor-batch-interval-0-or-less` [A monitor batch interval of 0 (or less) is 1 ms.](../crates/caspar-osc/DIFFERENCES.md#L28) | **missing** |
+| `osc/bundle-element-size-0xfffffffc-hung-osc` [A bundle element size of `0xFFFFFFFC` hung the OSC thread.](../crates/caspar-osc/DIFFERENCES.md#L3) | [`a_bundle_element_size_that_hung_oscpack_is_dropped`](../crates/caspar-osc/tests/osc_packet_guard.rs#L130) |
+| `osc/two-blobs-first-running-past-end` [Two blobs, the first running past the end, crashed the client.](../crates/caspar-osc/DIFFERENCES.md#L9) | [`corpus_matches_the_oracle`](../crates/caspar-osc/tests/differential.rs#L933) |
+| `osc/message-too-long-oscsender-s-256` [A message too long for `OscSender`'s 256 byte buffer ended the client.](../crates/caspar-osc/DIFFERENCES.md#L15) | [`a_message_too_long_for_256_bytes_is_refused`](../crates/caspar-osc/tests/network.rs#L210) |
+| `osc/host-name-did-not-resolve-sent` [A host name that did not resolve was sent to 0.0.0.0.](../crates/caspar-osc/DIFFERENCES.md#L18) | [`an_unresolvable_host_is_an_error`](../crates/caspar-osc/tests/network.rs#L203) |
+| `osc/control-listener-s-400-ms-batch` [The control listener's 400 ms batch timer is not ported.](../crates/caspar-osc/DIFFERENCES.md#L21) | [`a_control_message_is_dispatched_without_waiting_for_a_batch`](../crates/caspar-osc/tests/network.rs#L243) |
+| `osc/subscription-handlers-run-snapshot-subscribers` [Subscription handlers run on a snapshot of the subscribers](../crates/caspar-osc/DIFFERENCES.md#L23) | [`a_handler_may_unsubscribe_during_dispatch`](../crates/caspar-osc/tests/osc_subscription_registry.rs#L158)<br>[`a_subscription_dropped_by_an_earlier_handler_is_not_called`](../crates/caspar-osc/tests/osc_subscription_registry.rs#L175) |
+| `osc/monitor-batch-interval-0-or-less` [A monitor batch interval of 0 (or less) is 1 ms.](../crates/caspar-osc/DIFFERENCES.md#L28) | [`a_zero_monitor_interval_still_flushes`](../crates/caspar-osc/tests/network.rs#L221) |
 | `osc/oscthread-qthread-ran-oscpack-s-socketreceivemultiplexer` [`OscThread::*`: the QThread that ran oscpack's `SocketReceiveMultiplexer`.](../crates/caspar-osc/DIFFERENCES.md#L43) | not behaviour (Method parity) |
 | `osc/oscsubscription-notifysubscriber-oscsubscription-subscriptionreceived-registry-called` [`OscSubscription::notifySubscriber`, `OscSubscription::subscriptionReceived`: the registry called `notifySu...](../crates/caspar-osc/DIFFERENCES.md#L45) | not behaviour (Method parity) |
 
@@ -258,9 +258,9 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `panel-library/click-tools-category-selects-inspector-empty` [A click on a Tools category selects it for the Inspector (an empty item) before the selection is cleared, a...](../crates/caspar-panel-library/DIFFERENCES.md#L29) | **missing** |
 | `panel-library/panel-move-actions-panelhelper-addmoveactions-not` [Panel move actions (`PanelHelper::addMoveActions`) are not in the panel menu: docking is the shell's (egui_...](../crates/caspar-panel-library/DIFFERENCES.md#L32) | **missing** |
 | `panel-library/ograf-walk-s-rules-caspar-common` [The OGraf walk's rules are `caspar_common::ograf_library` and `ograf_manifest` (no copy here).](../crates/caspar-panel-library/DIFFERENCES.md#L34) | **missing** |
-| `None` [One header in the window.](../crates/caspar-panel-library/DIFFERENCES.md#L43) | **missing** |
-| `None` [Light's Tools category rows](../crates/caspar-panel-library/DIFFERENCES.md#L47) | **missing** |
-| `None` [Icons](../crates/caspar-panel-library/DIFFERENCES.md#L51) | **missing** |
+| `panel-library/one-header-window` [One header in the window.](../crates/caspar-panel-library/DIFFERENCES.md#L43) | **missing** |
+| `panel-library/light-s-tools-category-rows` [Light's Tools category rows](../crates/caspar-panel-library/DIFFERENCES.md#L47) | **missing** |
+| `panel-library/icons` [Icons](../crates/caspar-panel-library/DIFFERENCES.md#L51) | **missing** |
 | `panel-library/fixed-sizes-grow-font-size-setting` [Fixed sizes grow with the font size setting.](../crates/caspar-panel-library/DIFFERENCES.md#L55) | **missing** |
 
 ## caspar-panel-ndi
@@ -285,7 +285,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `panel-rundown/go-top-bottom-buttons` [Go to top / bottom buttons](../crates/caspar-panel-rundown/DIFFERENCES.md#L37) | **missing** |
 | `panel-rundown/tab-close-buttons` [Tab close buttons](../crates/caspar-panel-rundown/DIFFERENCES.md#L40) | **missing** |
 | `panel-rundown/tabs-dragged-dropped-not-slid` [Tabs are dragged and dropped, not slid.](../crates/caspar-panel-rundown/DIFFERENCES.md#L42) | **missing** |
-| `None` [Selection and alternating-row colours](../crates/caspar-panel-rundown/DIFFERENCES.md#L47) | **missing** |
+| `panel-rundown/selection-alternating-row-colours-2` [Selection and alternating-row colours](../crates/caspar-panel-rundown/DIFFERENCES.md#L47) | **missing** |
 | `panel-rundown/selection-alternating-row-colours` [Selection and alternating-row colours](../crates/caspar-panel-rundown/DIFFERENCES.md#L49) | **missing** |
 | `panel-rundown/original-s-markers-simplemodemarker-referenceimagemarker-missingmediascanner` [The original's markers (`SimpleModeMarker`, `ReferenceImageMarker`, `MissingMediaScanner`) are QLabels hung...](../crates/caspar-panel-rundown/DIFFERENCES.md#L57) | **missing** |
 | `panel-rundown/timing-bar-recomputes-every-frame-drawn` [The timing bar recomputes every frame it is drawn instead of every two seconds and on selection change; the...](../crates/caspar-panel-rundown/DIFFERENCES.md#L64) | **missing** |
@@ -404,12 +404,12 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `repository/malformed-add-or-remove-skipped` [A malformed ADD or REMOVE is skipped.](../crates/caspar-repository/DIFFERENCES.md#L15) | **missing** |
-| `repository/message-cut-off-lost-connection-dropped` [A message cut off by a lost connection is dropped on reconnect.](../crates/caspar-repository/DIFFERENCES.md#L18) | **missing** |
-| `repository/each-connection-decoded-new-stream` [Each connection is decoded as a new stream.](../crates/caspar-repository/DIFFERENCES.md#L23) | **missing** |
-| `repository/subscribe-does-not-re-substitute-1` [`SUBSCRIBE` does not re-substitute `%1`/`%2` inside the rundown name.](../crates/caspar-repository/DIFFERENCES.md#L29) | **missing** |
-| `repository/disconnect-cancels-pending-retry` [Disconnect cancels a pending retry.](../crates/caspar-repository/DIFFERENCES.md#L34) | **missing** |
-| `repository/disconnectdevice-reports-connection-change-even-when` [`disconnectDevice()` reports a connection change even when it was not connected, as the original does.](../crates/caspar-repository/DIFFERENCES.md#L43) | **missing** |
+| `repository/malformed-add-or-remove-skipped` [A malformed ADD or REMOVE is skipped.](../crates/caspar-repository/DIFFERENCES.md#L15) | [`add_and_remove_become_changes`](../crates/caspar-repository/src/protocol.rs#L145)<br>[`malformed_add_is_dropped_and_the_stream_continues`](../crates/caspar-repository/tests/device.rs#L81) |
+| `repository/message-cut-off-lost-connection-dropped` [A message cut off by a lost connection is dropped on reconnect.](../crates/caspar-repository/DIFFERENCES.md#L18) | [`a_message_cut_off_by_a_lost_connection_is_dropped`](../crates/caspar-repository/tests/device.rs#L49) |
+| `repository/each-connection-decoded-new-stream` [Each connection is decoded as a new stream.](../crates/caspar-repository/DIFFERENCES.md#L23) | [`a_new_connection_drops_its_own_byte_order_mark`](../crates/caspar-repository/src/protocol.rs#L161) |
+| `repository/subscribe-does-not-re-substitute-1` [`SUBSCRIBE` does not re-substitute `%1`/`%2` inside the rundown name.](../crates/caspar-repository/DIFFERENCES.md#L29) | [`writes_trimmed_lines`](../crates/caspar-repository/src/protocol.rs#L177) |
+| `repository/disconnect-cancels-pending-retry` [Disconnect cancels a pending retry.](../crates/caspar-repository/DIFFERENCES.md#L34) | [`disconnect_cancels_a_pending_retry`](../crates/caspar-repository/tests/device.rs#L130) |
+| `repository/disconnectdevice-reports-connection-change-even-when` [`disconnectDevice()` reports a connection change even when it was not connected, as the original does.](../crates/caspar-repository/DIFFERENCES.md#L43) | [`writes_only_while_connected_and_disconnect_reports_itself`](../crates/caspar-repository/tests/device.rs#L103) |
 
 ## caspar-rundown
 
@@ -489,9 +489,9 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `screens/window-no-screen-shows-comes-back` [A window that no screen shows comes back](../crates/caspar-screens/DIFFERENCES.md#L3) | **missing** |
-| `screens/wayland-has-no-answer` [Wayland has no answer.](../crates/caspar-screens/DIFFERENCES.md#L9) | **missing** |
-| `screens/x11-scale-factor` [X11 scale factor](../crates/caspar-screens/DIFFERENCES.md#L12) | **missing** |
+| `screens/window-no-screen-shows-comes-back` [A window that no screen shows comes back](../crates/caspar-screens/DIFFERENCES.md#L3) | [`a_window_whose_monitor_is_gone_comes_back_to_the_primary`](../crates/caspar-screens/src/rules.rs#L122) |
+| `screens/wayland-has-no-answer` [Wayland has no answer.](../crates/caspar-screens/DIFFERENCES.md#L9) | [`under_wayland_there_is_no_answer`](../crates/caspar-screens/src/platform/x11.rs#L159) |
+| `screens/x11-scale-factor` [X11 scale factor](../crates/caspar-screens/DIFFERENCES.md#L12) | [`reads_xft_dpi`](../crates/caspar-screens/src/platform/x11.rs#L152) |
 
 ## caspar-settings
 
@@ -568,9 +568,9 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ui/no-panelresizehandle` [No `PanelResizeHandle`.](../crates/caspar-ui/DIFFERENCES.md#L165) | **missing** |
 | `ui/no-wheelguard` [No `WheelGuard`.](../crates/caspar-ui/DIFFERENCES.md#L168) | **missing** |
 | `ui/settings-start-fullscreen` [Settings > Start in fullscreen](../crates/caspar-ui/DIFFERENCES.md#L172) | **missing** |
-| `None` [Light's open menu title is a darker blue.](../crates/caspar-ui/DIFFERENCES.md#L182) | **missing** |
-| `None` [Light's menus are wide enough for their shortcuts.](../crates/caspar-ui/DIFFERENCES.md#L185) | **missing** |
-| `None` [A panel listed in two layout columns](../crates/caspar-ui/DIFFERENCES.md#L187) | **missing** |
+| `ui/light-s-open-menu-title-darker` [Light's open menu title is a darker blue.](../crates/caspar-ui/DIFFERENCES.md#L182) | **missing** |
+| `ui/light-s-menus-wide-enough-their` [Light's menus are wide enough for their shortcuts.](../crates/caspar-ui/DIFFERENCES.md#L185) | **missing** |
+| `ui/panel-listed-two-layout-columns` [A panel listed in two layout columns](../crates/caspar-ui/DIFFERENCES.md#L187) | **missing** |
 | `ui/holding-shift-asks-safe-start-windows` [Holding Shift asks for a safe start on Windows only.](../crates/caspar-ui/DIFFERENCES.md#L194) | **missing** |
 | `ui/safe-start-question-platform-s-message` [The safe start question is the platform's message box](../crates/caspar-ui/DIFFERENCES.md#L198) | **missing** |
 | `ui/another-running-client-recognised-windows-only` [Another running client is recognised on Windows only](../crates/caspar-ui/DIFFERENCES.md#L201) | **missing** |
@@ -593,10 +593,10 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ui/window-constrained-again-when-changes-screen` [The window is constrained again when it changes screen or scale.](../crates/caspar-ui/DIFFERENCES.md#L276) | **missing** |
 | `ui/window-stranded-unplugged-monitor-comes-back` [A window stranded on an unplugged monitor comes back](../crates/caspar-ui/DIFFERENCES.md#L281) | **missing** |
 | `ui/wayland` [On Wayland](../crates/caspar-ui/DIFFERENCES.md#L285) | **missing** |
-| `ui/window-grows-back-after-display-change` [A window shrunk for a smaller screen grows back](../crates/caspar-ui/DIFFERENCES.md#L294) | [`a_scale_change_shrinks_the_window_and_changing_back_restores_it`](../crates/caspar-ui/src/window.rs#L707)<br>[`a_remote_desktop_session_comes_and_goes_and_the_size_comes_back`](../crates/caspar-ui/src/window.rs#L745) |
-| `ui/window-returns-to-replugged-monitor` [A window brought back from an unplugged monitor returns to it](../crates/caspar-ui/DIFFERENCES.md#L297) | [`a_window_brought_back_returns_when_its_monitor_does`](../crates/caspar-ui/src/window.rs#L817) |
-| `ui/window-untouched-without-screens` [Nothing is moved or resized while the OS reports no screens](../crates/caspar-ui/DIFFERENCES.md#L300) | [`nothing_moves_while_the_session_reports_no_screens`](../crates/caspar-ui/src/window.rs#L786) |
-| `ui/other-windows-brought-back` [The Live window comes back from an unplugged monitor](../crates/caspar-ui/DIFFERENCES.md#L302) | [`the_live_window_comes_back_from_an_unplugged_monitor`](../crates/caspar-ui/src/window.rs#L876) |
+| `ui/window-grows-back-after-display-change` [A window shrunk for a smaller screen grows back](../crates/caspar-ui/DIFFERENCES.md#L294) | [`a_scale_change_shrinks_the_window_and_changing_back_restores_it`](../crates/caspar-ui/src/window.rs#L715)<br>[`a_remote_desktop_session_comes_and_goes_and_the_size_comes_back`](../crates/caspar-ui/src/window.rs#L777) |
+| `ui/window-returns-to-replugged-monitor` [A window brought back from an unplugged monitor returns to it](../crates/caspar-ui/DIFFERENCES.md#L297) | [`a_window_brought_back_returns_when_its_monitor_does`](../crates/caspar-ui/src/window.rs#L852) |
+| `ui/window-untouched-without-screens` [Nothing is moved or resized while the OS reports no screens](../crates/caspar-ui/DIFFERENCES.md#L300) | [`nothing_moves_while_the_session_reports_no_screens`](../crates/caspar-ui/src/window.rs#L818) |
+| `ui/other-windows-brought-back` [The Live window comes back from an unplugged monitor](../crates/caspar-ui/DIFFERENCES.md#L302) | [`the_live_window_comes_back_from_an_unplugged_monitor`](../crates/caspar-ui/src/window.rs#L920) |
 | `ui/columns-come-back-after-narrow-window` [Columns squeezed by a narrow window come back.](../crates/caspar-ui/DIFFERENCES.md#L304) | [`columns_squeezed_by_a_narrow_window_come_back_when_it_widens`](../crates/caspar-ui/src/dock.rs#L790) |
 | `ui/gl-context-across-rdp` [Not tested on real hardware here:](../crates/caspar-ui/DIFFERENCES.md#L308) | no test: needs a Windows RDP session and a GPU |
 | `ui/panel-heights-fitted-work-area-window` [Panel heights are fitted to the work area of the window's screen](../crates/caspar-ui/DIFFERENCES.md#L311) | **missing** |
@@ -605,13 +605,15 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ui/http-item-s-reply-logged-url` [**An HTTP item's reply is logged with the URL as Qt's `QUrl::toString` writes it** (`caspar_web`), as the o...](../crates/caspar-ui/DIFFERENCES.md#L328) | **missing** |
 | `ui/shotbox-plays-movies-stills-only` [The Shotbox plays movies and stills only](../crates/caspar-ui/DIFFERENCES.md#L331) | **missing** |
 | `ui/one-player-per-rundown-tab` [One player per rundown tab](../crates/caspar-ui/DIFFERENCES.md#L334) | **missing** |
-| `ui/simple-mode-s-invoke-override-dropped` [Simple Mode's invoke override is dropped](../crates/caspar-ui/DIFFERENCES.md#L337) | **missing** |
-| `ui/item-120` [Item 120.](../crates/caspar-ui/DIFFERENCES.md#L341) | **missing** |
-| `ui/preview-s-decoders-programs-they-killed` [The preview's decoders are programs, and they are killed on quit.](../crates/caspar-ui/DIFFERENCES.md#L356) | **missing** |
-| `ui/gpi-box-closes-when-worker-s` [The GPI box closes when its worker's last handle is let go](../crates/caspar-ui/DIFFERENCES.md#L366) | **missing** |
-| `ui/time-took-logged` [The time it took is logged](../crates/caspar-ui/DIFFERENCES.md#L368) | **missing** |
-| `ui/caspar-smoke-quit-file-closes-window` [`CASPAR_SMOKE_QUIT_FILE` closes the window.](../crates/caspar-ui/DIFFERENCES.md#L372) | **missing** |
-| `ui/caspar-perf-first-frame-file` [`CASPAR_PERF_FIRST_FRAME_FILE`](../crates/caspar-ui/DIFFERENCES.md#L381) | **missing** |
+| `ui/gateway-into-another-tab-next-pass` [A gateway into another tab plays there on the window's next pass.](../crates/caspar-ui/DIFFERENCES.md#L337) | [`a_command_gateway_plays_the_row_after_its_exit_in_another_tab`](../crates/caspar-ui/src/host/commands.rs#L351) |
+| `ui/linked-clones-synced-next-frame` [Linked clones are synced in the frame after a change](../crates/caspar-ui/DIFFERENCES.md#L343) | [`a_linked_clone_in_another_tab_follows_its_source`](../crates/caspar-ui/src/rundown_vm.rs#L1988) |
+| `ui/simple-mode-s-invoke-override-dropped` [Simple Mode's invoke override is dropped](../crates/caspar-ui/DIFFERENCES.md#L345) | **missing** |
+| `ui/item-120` [Item 120.](../crates/caspar-ui/DIFFERENCES.md#L349) | **missing** |
+| `ui/preview-s-decoders-programs-they-killed` [The preview's decoders are programs, and they are killed on quit.](../crates/caspar-ui/DIFFERENCES.md#L364) | **missing** |
+| `ui/gpi-box-closes-when-worker-s` [The GPI box closes when its worker's last handle is let go](../crates/caspar-ui/DIFFERENCES.md#L374) | **missing** |
+| `ui/time-took-logged` [The time it took is logged](../crates/caspar-ui/DIFFERENCES.md#L376) | **missing** |
+| `ui/caspar-smoke-quit-file-closes-window` [`CASPAR_SMOKE_QUIT_FILE` closes the window.](../crates/caspar-ui/DIFFERENCES.md#L380) | **missing** |
+| `ui/caspar-perf-first-frame-file` [`CASPAR_PERF_FIRST_FRAME_FILE`](../crates/caspar-ui/DIFFERENCES.md#L389) | **missing** |
 
 ## caspar-updater
 
@@ -639,29 +641,29 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `None` [Basic authentication follows Qt's per-connection rules.](../crates/caspar-web/DIFFERENCES.md#L17) | **missing** |
-| `None` [Credentials are sent as Latin-1](../crates/caspar-web/DIFFERENCES.md#L31) | **missing** |
-| `None` [A redirect whose next hop fails keeps the redirect's status.](../crates/caspar-web/DIFFERENCES.md#L34) | **missing** |
-| `web/accept-encoding-gzip-deflate` [Accept-Encoding is `gzip, deflate`.](../crates/caspar-web/DIFFERENCES.md#L62) | **missing** |
-| `web/http-1-1-over-tls` [HTTP/1.1 over TLS.](../crates/caspar-web/DIFFERENCES.md#L66) | **missing** |
-| `web/control-characters-host-header-percent-encoded` [Control characters in the Host header are percent-encoded](../crates/caspar-web/DIFFERENCES.md#L70) | **missing** |
-| `web/password-item-s-url-not-logged` [A password in an item's URL is not logged](../crates/caspar-web/DIFFERENCES.md#L79) | **missing** |
+| `web/basic-authentication-follows-qt-s-per` [Basic authentication follows Qt's per-connection rules.](../crates/caspar-web/DIFFERENCES.md#L17) | [`random_requests_match_the_original`](../crates/caspar-web/tests/differential.rs#L268) |
+| `web/credentials-sent-latin-1` [Credentials are sent as Latin-1](../crates/caspar-web/DIFFERENCES.md#L31) | [`random_requests_match_the_original`](../crates/caspar-web/tests/differential.rs#L269) |
+| `web/redirect-whose-next-hop-fails-keeps` [A redirect whose next hop fails keeps the redirect's status.](../crates/caspar-web/DIFFERENCES.md#L34) | [`random_requests_match_the_original`](../crates/caspar-web/tests/differential.rs#L270) |
+| `web/accept-encoding-gzip-deflate` [Accept-Encoding is `gzip, deflate`.](../crates/caspar-web/DIFFERENCES.md#L62) | [`get_request_bytes_match_qt`](../crates/caspar-web/src/http.rs#L628) |
+| `web/http-1-1-over-tls` [HTTP/1.1 over TLS.](../crates/caspar-web/DIFFERENCES.md#L66) | [`tls_offers_no_alpn_so_https_stays_http_1_1`](../crates/caspar-web/src/client.rs#L803) |
+| `web/control-characters-host-header-percent-encoded` [Control characters in the Host header are percent-encoded](../crates/caspar-web/DIFFERENCES.md#L70) | [`zone_id_cannot_inject_headers`](../crates/caspar-web/src/http.rs#L736) |
+| `web/password-item-s-url-not-logged` [A password in an item's URL is not logged](../crates/caspar-web/DIFFERENCES.md#L79) | [`passwords_are_not_logged`](../crates/caspar-web/src/request.rs#L124) |
 | `web/cookies` [Cookies.](../crates/caspar-web/DIFFERENCES.md#L91) | not behaviour (Not ported (yet)) |
 | `web/digest-ntlm-negotiate-authentication` [Digest, NTLM and Negotiate authentication.](../crates/caspar-web/DIFFERENCES.md#L93) | not behaviour (Not ported (yet)) |
 | `web/file-data-qrc-urls` [`file:`, `data:` and `qrc:` URLs.](../crates/caspar-web/DIFFERENCES.md#L96) | not behaviour (Not ported (yet)) |
-| `web/unicode-host-names` [Unicode host names](../crates/caspar-web/DIFFERENCES.md#L98) | not behaviour (Not ported (yet)) |
-| `web/accept-language-linux` [Accept-Language on Linux](../crates/caspar-web/DIFFERENCES.md#L101) | not behaviour (Not ported (yet)) |
+| `web/unicode-host-names` [Unicode host names](../crates/caspar-web/DIFFERENCES.md#L98) | [`qurl_matches_qt`](../crates/caspar-web/tests/url_oracle.rs#L46) |
+| `web/accept-language-linux` [Accept-Language on Linux](../crates/caspar-web/DIFFERENCES.md#L101) | [`accept_language_follows_qt`](../crates/caspar-web/src/http.rs#L646) |
 
 ## qtcompat
 
 | Entry | Test |
 | --- | --- |
-| `qtcompat/double-returns-none-overflow` [`to_double` returns `None` on overflow.](../crates/qtcompat/DIFFERENCES.md#L6) | **missing** |
-| `qtcompat/qurl-resolved-whole-or-path` [`QUrl::resolved` with a whole "./" or "../" path.](../crates/qtcompat/DIFFERENCES.md#L9) | **missing** |
-| `qtcompat/georgian-capitals-unassigned-code-points-host` [Georgian capitals and unassigned code points in a host name.](../crates/qtcompat/DIFFERENCES.md#L15) | **missing** |
-| `qtcompat/toint-tolonglong-skip-only-ascii-whitespace` [`toInt`/`toLongLong` skip only ASCII whitespace (C `isspace`), and stop at a NUL: "5\0x" is 5.](../crates/qtcompat/DIFFERENCES.md#L23) | **missing** |
-| `qtcompat/qhostaddress-url-s-ipv4-host-reject` [`QHostAddress` and a URL's IPv4 host reject non-ASCII text after an embedded NUL as Qt does.](../crates/qtcompat/DIFFERENCES.md#L26) | **missing** |
-| `qtcompat/ipvfuture-host-qt-cannot-parse-leaves` [An IPvFuture host Qt cannot parse leaves what it parsed so far in `host()`.](../crates/qtcompat/DIFFERENCES.md#L27) | **missing** |
-| `qtcompat/qurl-fromencoded-reads-bad-utf-8` [`QUrl::fromEncoded` reads bad UTF-8 as `QString::fromUtf8` does (one U+FFFD per byte).](../crates/qtcompat/DIFFERENCES.md#L28) | **missing** |
-| `qtcompat/qurl-toace-forbids-leading-dot-non` [`QUrl::toAce` forbids a leading dot, and for non-ASCII names only maps, normalises and punycode-encodes: it...](../crates/qtcompat/DIFFERENCES.md#L29) | **missing** |
+| `qtcompat/double-returns-none-overflow` [`to_double` returns `None` on overflow.](../crates/qtcompat/DIFFERENCES.md#L6) | [`to_double_is_none_on_overflow_and_or_zero_gives_qts_value`](../crates/qtcompat/tests/differences.rs#L5) |
+| `qtcompat/qurl-resolved-whole-or-path` [`QUrl::resolved` with a whole "./" or "../" path.](../crates/qtcompat/DIFFERENCES.md#L9) | [`resolving_a_whole_dot_path_stops_at_the_end`](../crates/qtcompat/tests/differences.rs#L13) |
+| `qtcompat/georgian-capitals-unassigned-code-points-host` [Georgian capitals and unassigned code points in a host name.](../crates/qtcompat/DIFFERENCES.md#L15) | [`a_georgian_capital_in_a_host_is_mapped_not_refused`](../crates/qtcompat/tests/differences.rs#L23) |
+| `qtcompat/toint-tolonglong-skip-only-ascii-whitespace` [`toInt`/`toLongLong` skip only ASCII whitespace (C `isspace`), and stop at a NUL: "5\0x" is 5.](../crates/qtcompat/DIFFERENCES.md#L23) | [`regressions`](../crates/qtcompat/tests/differential.rs#L1098) |
+| `qtcompat/qhostaddress-url-s-ipv4-host-reject` [`QHostAddress` and a URL's IPv4 host reject non-ASCII text after an embedded NUL as Qt does.](../crates/qtcompat/DIFFERENCES.md#L26) | [`regressions`](../crates/qtcompat/tests/differential.rs#L1099) |
+| `qtcompat/ipvfuture-host-qt-cannot-parse-leaves` [An IPvFuture host Qt cannot parse leaves what it parsed so far in `host()`.](../crates/qtcompat/DIFFERENCES.md#L27) | [`regressions`](../crates/qtcompat/tests/differential.rs#L1100) |
+| `qtcompat/qurl-fromencoded-reads-bad-utf-8` [`QUrl::fromEncoded` reads bad UTF-8 as `QString::fromUtf8` does (one U+FFFD per byte).](../crates/qtcompat/DIFFERENCES.md#L28) | [`regressions`](../crates/qtcompat/tests/differential.rs#L1101) |
+| `qtcompat/qurl-toace-forbids-leading-dot-non` [`QUrl::toAce` forbids a leading dot, and for non-ASCII names only maps, normalises and punycode-encodes: it...](../crates/qtcompat/DIFFERENCES.md#L29) | [`regressions`](../crates/qtcompat/tests/differential.rs#L1102) |
 
