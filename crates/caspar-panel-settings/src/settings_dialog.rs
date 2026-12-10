@@ -985,8 +985,7 @@ impl SettingsDialog {
         let Some(child) = self.child.as_mut() else {
             return;
         };
-        let done;
-        match child {
+        let done = match child {
             Child::Device(dialog, id) => {
                 let mut open = true;
                 let mut closed = None;
@@ -1019,7 +1018,7 @@ impl SettingsDialog {
                     }
                     env.services.fire_refresh_library();
                 }
-                done = closed.is_some() || !open;
+                closed.is_some() || !open
             }
             Child::Osc(dialog, id) => {
                 let mut open = true;
@@ -1037,7 +1036,7 @@ impl SettingsDialog {
                     }
                     env.services.fire_osc_output_changed();
                 }
-                done = closed.is_some() || !open;
+                closed.is_some() || !open
             }
             Child::Import(dialog) => {
                 let mut open = true;
@@ -1055,9 +1054,9 @@ impl SettingsDialog {
                     }
                     env.services.fire_refresh_library();
                 }
-                done = closed.is_some() || !open;
+                closed.is_some() || !open
             }
-        }
+        };
         if done {
             self.child = None;
         }
