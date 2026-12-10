@@ -73,6 +73,33 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
         run: packaging/check-build-number.sh "$VERSION" ${{ github.ref_type == 'tag' && 'strict' || '' }}
 
+  # The release's notes: what docs/user/CHANGES.md gained since the newest
+  # build below this one in RELEASE_REPO (the release-notes tool, under the
+  # "## What's new" heading Check for Updates shows), then how to install
+  # (packaging/release-notes.md). A dry run keeps them as the release-body
+  # artifact to read before tagging.
+  notes:
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the tool reads the history of shell.rs and CHANGES.md
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Write the notes
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+        run: |
+          cargo build -q -p caspar-docs --bin release-notes
+          RELEASE_NOTES=target/debug/release-notes packaging/release-body.sh "$VERSION" > release-body.md
+          cat release-body.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-body
+          path: release-body.md
+          if-no-files-found: error
+
   windows:
     needs: meta
     uses: ./.github/workflows/release-windows.yml
@@ -193,7 +220,7 @@ jobs:
           done
 
   publish:
-    needs: [meta, assemble, updater]
+    needs: [meta, notes, assemble, updater]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
@@ -203,6 +230,11 @@ jobs:
         with:
           name: release-dist
           path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-body
+          path: notes
 
       # How to install, as publish-build.ps1 wrote it for the C++ releases.
       - uses: actions/checkout@v4
@@ -234,7 +266,7 @@ jobs:
             exit 1
           fi
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$RELEASE_REPO" --title "$GITHUB_REF_NAME" \
-            --notes-file src/packaging/release-notes.md
+            --notes-file notes/release-body.md
           # Read it back: a release missing an asset looks complete until a
           # venue needs the missing one.
           gh release view "$GITHUB_REF_NAME" --repo "$RELEASE_REPO" --json assets --jq '.assets[].name' | sort > published.txt
