@@ -49,6 +49,8 @@ page lists every place that does, what each relies on, and what tests it.
 | `crates/caspar-updater/src/bug_report.rs` | `RegGetValueW` for the Windows version | `size` is the buffer's byte size; the read is clamped to the buffer | `windows_product_name_is_read_from_the_registry` (Windows CI) |
 | `crates/caspar-ui/src/theme/high_contrast.rs` | `SystemParametersInfoW(SPI_GETHIGHCONTRAST)`, `GetSysColor` (Windows `os` module) | `HIGHCONTRASTW` with `cbSize` set, passed by pointer for the one call; `GetSysColor` takes any index by value | Windows CI build, `windows-matrix.yml` |
 | `crates/caspar-screens/src/platform.rs` | allows it in the Windows `imp` | | |
+| `crates/caspar-screens/src/sound.rs` | allows it in the Windows `imp` | | |
+| `crates/caspar-screens/src/sound/windows.rs` | `RegGetValueW` (size of the sound scheme's default value), `PlaySoundW(SND_ALIAS \| SND_ASYNC)` (item 428) | Both strings are NUL-terminated UTF-16 buffers alive for the call; the registry call gets a null data pointer and only writes the size into a live `u32`; `SND_ASYNC` copies the alias before returning; no module handle with `SND_ALIAS` | `an_unknown_alias_has_no_sound`, `playing_returns_at_once` (Windows CI) |
 | `crates/caspar-screens/src/platform/windows.rs` | `EnumDisplayMonitors`, `GetMonitorInfoW`, `GetDpiForMonitor` | The callback's `data` is `query`'s `Vec`, alive and unborrowed for the whole enumeration; `cbSize` says MONITORINFOEXW so the device name is written; a panic in the callback aborts rather than unwinding into Windows | `monitors_come_back_whole` (Windows CI) |
 | `crates/qtcompat/src/net.rs` | `if_nametoindex` for IPv6 scope ids | A `CString` that outlives the call | `scope_index_numbers_names_and_junk` |
 

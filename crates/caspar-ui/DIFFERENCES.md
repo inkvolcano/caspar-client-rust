@@ -256,8 +256,12 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 - **The Help windows are not modal.** Check for Updates, Download CasparCG
   Server, the bug report and What's New are egui windows over the main window
   rather than modal `QDialog`s. The main window's shortcuts stand aside while
-  one is open, as they do for a modal dialog, but the panels stay clickable.
-  One Download window per server can be open at a time. <!-- difference: ui/help-windows-not-modal -->
+  one is open, as they do for a modal dialog, but the panels stay clickable. <!-- difference: ui/help-windows-not-modal -->
+- **The Safe Start box sounds on its own.** The box asking for a safe start
+  after a failed start is the system's message box (it shows before the
+  window exists), so on Windows it plays "Exclamation" even when no
+  accessibility client has asked for the window yet, which Qt waits for
+  before playing a message box's sound (docs/parity/attention.md). <!-- difference: ui/safe-start-native-sound (no test: Windows' own message box) -->
 - **What's New reads the change list built into the binary**
   (`docs/user/CHANGES.html`), as the original reads its Qt resource. The window
   calls `Help::whats_new_on_startup` ten seconds after it is up, as

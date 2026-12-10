@@ -1195,11 +1195,15 @@ impl OpsHost {
                 self.simple.dirty = true;
             }
         }
+        let mut activate_main = false;
         if let Some(window) = self.readiness.as_mut() {
             let mut again = false;
             if let Some(item) = window.show(ctx, Some(&rundown), &mut again) {
                 rundown.set_current(Some(item));
                 self.simple.grid.item_selected(Some(item));
+                // `ReadinessDialog::showSelected`: `tree->window()->activateWindow()`,
+                // so the keys go to the rundown, not the check (item 428).
+                activate_main = true;
             }
             if again {
                 rundown.commit();
@@ -1235,6 +1239,10 @@ impl OpsHost {
         }
         let _ = &mut config;
         drop(rundown);
+        if activate_main {
+            caspar_common::attention::activate_main_window(ctx);
+            vm.focus_active_tree();
+        }
         self.resolve_row_events(vm, tab, before);
     }
 

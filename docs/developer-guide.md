@@ -572,6 +572,7 @@ Three places, each with its own reader:
 | `docs/parity/status-window.md` | Every status bar message, Server Status slot and window title change of the C++ client, checked in the Rust window (item 163); open gaps at the end |
 | `docs/parity/settings-window.md` | Every Settings field changed in the Rust window vs the C++ dialog: rows written, signals, effects (item 162), and who reads each setting (the five unread ones are now read) |
 | `docs/parity/tabs-window.md` | Rundown tabs, split view, the ≡ menu, clipboard, presets and cross-tab gateways of the C++ `RundownWidget`, checked in the Rust window (item 174); open gaps at the end |
+| `docs/parity/attention.md` | Every sound, flash, raise and activate of the C++ client and of Qt itself (message box and menu sounds on Windows, one-window dialogs, Readiness Show), and the Rust window at the same moments (item 428) |
 | `docs/parity/between-rundowns.md` | Rows dragged between rundowns, preset and Library drops, tab moves and which rundown Edit > Undo acts on, checked against the C++ client (item 201) |
 | `docs/parity/message-boxes.md` | Every QMessageBox and QInputDialog of the C++ client, its icon, buttons, default and Esc result, and the Rust counterpart on the shared helper (item 231); `tools/message-box-audit.py --check` keeps it complete |
 | `docs/parity/context-menus.md` | Every right-click menu of the C++ client (entries, order, separators, checkables, disabled states) next to the Rust one, and the C++ stale-index bug (item 232) |

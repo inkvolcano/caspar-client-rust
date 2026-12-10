@@ -2277,6 +2277,9 @@ impl eframe::App for CasparApp {
             }
         }
         self.guard.window_banner(&ctx);
+        // Qt's message box and menu sounds (Windows), after the frame drew
+        // every box and menu.
+        crate::attention::pump(&ctx);
         self.frame_stats.frame(&ctx, began, frame.info().cpu_usage);
         self.first_frame.frame_built();
         crate::frame_stats::watchdog_end();
