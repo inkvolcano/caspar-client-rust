@@ -980,7 +980,12 @@ impl SettingsDialog {
                 let answers = self.prompt.is_none()
                     && self.child.is_none()
                     && self.hotkey_capture.is_none();
-                let size = caspar_common::dialog::push_button_size(ui, "OK", egui::Vec2::ZERO, false);
+                let size = caspar_common::dialog::push_button_size(
+                    ui,
+                    "OK",
+                    egui::Vec2::ZERO,
+                    caspar_common::dialog::PushKind::Plain,
+                );
                 let ok = mnemonic::text(ui, "&OK", egui::TextStyle::Button, mnemonic::Place::Widget);
                 let response = ui.add(egui::Button::new(ok).min_size(size).sense(egui::Sense::CLICK));
                 let alt_o = answers
