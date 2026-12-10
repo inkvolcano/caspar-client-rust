@@ -11,6 +11,7 @@
 
 pub mod appearance;
 pub mod catalog;
+pub mod change_list;
 pub mod device_dialog;
 pub mod host;
 pub mod info_dialogs;

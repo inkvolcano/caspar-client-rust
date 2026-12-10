@@ -316,16 +316,9 @@ impl Help {
             self.about = open && !ok;
         }
         if let Some(dialog) = self.whats_new.as_mut() {
-            let mut open = true;
-            let mut ok = false;
-            let backend = self.backend.as_mut();
-            egui::Window::new("What's New")
-                .collapsible(false)
-                .default_size([640.0, 560.0])
-                .open(&mut open)
-                .show(ctx, |ui| ok = dialog.ui(ui, backend));
-            // The title bar's close is Qt's reject: the tick is not saved.
-            if !open || ok {
+            // OK saves the tick; Esc and the title bar's close are Qt's
+            // reject: not saved.
+            if dialog.show(ctx, self.backend.as_mut()) {
                 self.whats_new = None;
             }
         }
@@ -710,9 +703,9 @@ mod tests {
     fn changes_html_is_built_in_and_shown() {
         let dialog = WhatsNewDialog::new(&MemoryBackend::new(), Some(CHANGES_HTML));
         assert!(
-            dialog.blocks.len() > 3,
+            dialog.doc.blocks.len() > 3,
             "CHANGES.html gave {:?}",
-            dialog.blocks
+            dialog.doc.blocks
         );
     }
 

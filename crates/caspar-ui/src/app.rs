@@ -235,12 +235,18 @@ impl CasparApp {
 
     /// Builds the window from `options`.
     pub fn new(cc: &eframe::CreationContext<'_>, options: Options) -> Self {
+        Self::build(&cc.egui_ctx, options)
+    }
+
+    /// [`Self::new`] from the window's context: [`run`] builds the window in
+    /// its first pass, behind the splash screen.
+    pub fn build(ctx: &egui::Context, options: Options) -> Self {
         let building = Instant::now();
-        let waker = crate::repaint::RepaintWaker::new(cc.egui_ctx.clone());
+        let waker = crate::repaint::RepaintWaker::new(ctx.clone());
         waker.install();
-        cc.egui_ctx.set_fonts(theme::fonts());
+        ctx.set_fonts(theme::fonts());
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
-        egui_extras::install_image_loaders(&cc.egui_ctx);
+        egui_extras::install_image_loaders(ctx);
         let mut opened = None;
         let mut database_error = None;
         if let Some(source) = &options.database {
@@ -260,8 +266,7 @@ impl CasparApp {
         // Main.cpp loadConfiguration: `-f`, or Settings > Start in fullscreen.
         let fullscreen = options.fullscreen || config.get("StartFullscreen") == "true";
         if fullscreen && !options.fullscreen {
-            cc.egui_ctx
-                .send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
         }
         let mut shell = Shell::new(config, options.safe_start);
         let menus = menu::menu_bar();
@@ -272,7 +277,7 @@ impl CasparApp {
         let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
         if let Some(services) = opened.as_mut() {
             // An OSC trigger takes the next frame now, not the next timed one.
-            let ctx = cc.egui_ctx.clone();
+            let ctx = ctx.clone();
             services
                 .remote_triggers()
                 .set_waker(move || ctx.request_repaint());
@@ -307,8 +312,7 @@ impl CasparApp {
         // Start in fullscreen.
         let fullscreen = options.fullscreen || shell.config.get("StartFullscreen") == "true";
         if fullscreen && !options.fullscreen {
-            cc.egui_ctx
-                .send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
         }
         if let Some(started_at) = options.started_at {
             log::debug!(
@@ -2407,8 +2411,82 @@ pub fn run(options: Options) -> eframe::Result {
     eframe::run_native(
         crate::shell::APPLICATION_NAME,
         native,
-        Box::new(|cc| Ok(Box::new(CasparApp::new(cc, options)))),
+        Box::new(|_cc| Ok(Box::new(Boot::new(options)))),
     )
+}
+
+/// The window behind the splash screen (`main`'s `QSplashScreen` ...
+/// `MainWindow window;` ... `splashScreen.finish(&window); window.show();`).
+///
+/// eframe keeps the main window hidden until its first pass has painted.
+/// That first pass shows the splash (an immediate viewport, painted before
+/// [`crate::splash::Splash::show`] returns), then builds [`CasparApp`] - the
+/// database, the services and every panel, the work the original does under
+/// its splash - and draws it, so the window appears already built. The
+/// splash is not asked for again, so eframe closes it in the next pass.
+struct Boot {
+    options: Option<Options>,
+    splash: crate::splash::Splash,
+    app: Option<CasparApp>,
+    /// The pass the splash was shown in, for its see-through clear colour.
+    splash_up: bool,
+}
+
+impl Boot {
+    fn new(options: Options) -> Self {
+        Boot {
+            options: Some(options),
+            splash: crate::splash::Splash::default(),
+            app: None,
+            splash_up: false,
+        }
+    }
+}
+
+impl eframe::App for Boot {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if let Some(app) = self.app.as_mut() {
+            eframe::App::logic(app, ctx, frame);
+        }
+    }
+
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        if self.app.is_none() {
+            let ctx = ui.ctx().clone();
+            self.splash_up = true;
+            self.splash.show(&ctx);
+            if let Some(options) = self.options.take() {
+                self.app = Some(CasparApp::build(&ctx, options));
+            }
+            // The window's own first frame, as if it had been built before
+            // the pass began.
+            if let Some(app) = self.app.as_mut() {
+                eframe::App::logic(app, &ctx, frame);
+            }
+        } else {
+            self.splash_up = false;
+        }
+        if let Some(app) = self.app.as_mut() {
+            eframe::App::ui(app, ui, frame);
+        }
+    }
+
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        if self.splash_up {
+            // The splash is see-through around its picture.
+            [0.0; 4]
+        } else {
+            // eframe's own, which the window had before the splash.
+            let _ = visuals;
+            Color32::from_rgba_unmultiplied(12, 12, 12, 180).to_normalized_gamma_f32()
+        }
+    }
+
+    fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
+        if let Some(app) = self.app.as_mut() {
+            eframe::App::on_exit(app, gl);
+        }
+    }
 }
 
 #[cfg(test)]

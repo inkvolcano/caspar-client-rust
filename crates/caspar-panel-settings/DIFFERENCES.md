@@ -64,10 +64,16 @@ Where the port does not do exactly what `SettingsDialog`, `DeviceDialog`,
   asks for that line in the About box of any application that uses NDI, and
   the Windows package ships the NDI runtime; the original's About box has only
   the GPL and casparcg.com lines (`AboutDialog.ui`). <!-- difference: panel-settings/about-adds-line-under-casparcg-com -->
-- What's New renders the release notes as simplified HTML blocks (headings,
-  paragraphs, list items), not a full `QTextBrowser`. Its links work as in a
-  `QTextBrowser`: a line of the contents scrolls to its section; a web
-  address opens in the browser. <!-- difference: panel-settings/what-s-new-renders-release-notes -->
+- What's New lays CHANGES.html out itself (`src/change_list.rs`) rather than
+  in a `QTextBrowser`, following what Qt 6 makes of the page's style sheet as
+  read off the C++ dialog's own `QTextDocument` (`tests/visual/whats-new`):
+  the same margins, sizes, colours, 150 % lines, list indents and discs,
+  contents box, tables, code and `pre` lines, in a 700 x 740 dialog laid out
+  like the original's. The text is Open Sans where the original asks for
+  "Segoe UI", Arial, so lines are as tall as Open Sans makes them (on Windows
+  about what Segoe UI makes them); the scroll bars are egui's. Text cannot be
+  selected. Its links work as in a `QTextBrowser`: a line of the contents
+  scrolls to its section; a web address opens in the browser. <!-- difference: panel-settings/what-s-new-renders-release-notes -->
 - The Templates intro is shown without its bold markup. <!-- difference: panel-settings/templates-intro-shown-without-bold-markup -->
 - Colour pickers are egui's, not `QColorDialog`; the stored text is still
   `QColor::name(HexArgb)` form, `#aarrggbb` in lower case. <!-- difference: panel-settings/colour-pickers-egui-s-not-qcolordialog -->

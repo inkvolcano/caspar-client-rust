@@ -242,10 +242,18 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   rather than modal `QDialog`s. The main window's shortcuts stand aside while
   one is open, as they do for a modal dialog, but the panels stay clickable.
   One Download window per server can be open at a time. <!-- difference: ui/help-windows-not-modal -->
+- **The splash screen is the original's picture in grayscale.** It is
+  `SplashScreen.png` from the C++ client, shown at the same moment (after the
+  startup guard, while the database and the window are made), the same size
+  (512 x 512), centred on the screen, frameless and see-through round the
+  picture, and gone once the window is up, but drawn in grayscale so a Rust
+  build is told apart from a C++ one at a glance. <!-- difference: ui/splash-in-grayscale -->
 - **What's New reads the change list built into the binary**
   (`docs/user/CHANGES.html`), as the original reads its Qt resource. The window
   calls `Help::whats_new_on_startup` ten seconds after it is up, as
-  `MainWindow` does. <!-- difference: ui/what-s-new-reads-change-list -->
+  `MainWindow` does. The window is 700 x 740 inside (egui's title bar above
+  that), centred on the main window, and keeps the main window's keys while
+  it is up, as the original's `exec()` does. <!-- difference: ui/what-s-new-reads-change-list -->
 - **The bug report's about.txt reads the client's facts from Settings**
   (preview, OGraf, relay, template push and master flags), and the toolkit
   line names egui instead of Qt. <!-- difference: ui/bug-report-s-about-txt-reads -->
