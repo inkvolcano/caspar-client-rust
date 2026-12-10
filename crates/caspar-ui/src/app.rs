@@ -1579,6 +1579,7 @@ impl CasparApp {
     /// the focused field, the shortcut map, the window's filter, the widget.
     /// Keys a shortcut took are removed, so no widget sees them as well.
     fn handle_keys(&mut self, ctx: &egui::Context) {
+        let shortcut_only = self.menu_keys.take_shortcut_only();
         // What the rundowns' selection reads as Qt's selection model reads
         // `keyboardModifiers()`, for every key and click of this frame.
         let held = ctx.input(|i| caspar_rundown::Held {
@@ -1716,6 +1717,22 @@ impl CasparApp {
                     taken[index] = true;
                 }
                 effects.extend(out);
+            }
+        }
+        // A press a shortcut took never reaches the focused view in Qt (the
+        // shortcut map eats it in ShortcutOverride), so neither may the text
+        // egui sends right after that key for the same press: a list would
+        // otherwise also type ahead on a plain-letter hotkey. Paired by
+        // order, not by character (keyboard layouts, Shift).
+        mark_taken_text(&events, &mut taken);
+        // A key the lit menu bar let go of is the window shortcuts' only.
+        for (key, modifiers) in shortcut_only {
+            if let Some(i) = events.iter().enumerate().position(|(i, e)| {
+                !taken[i]
+                    && matches!(e, egui::Event::Key { key: k, modifiers: m, pressed: true, .. }
+                        if *k == key && *m == modifiers)
+            }) {
+                taken[i] = true;
             }
         }
         // An Esc a shortcut took (the ambiguous Esc with the panic clear on,
@@ -2748,7 +2765,11 @@ impl CasparApp {
         if cfg!(target_os = "macos") {
             return;
         }
-        let blocked = !raw_input.focused || self.modal_open(ctx);
+        // Find and Replace and the other modeless dialogs are windows of
+        // their own in Qt: the main window's bar never sees their Alt.
+        let blocked = !raw_input.focused
+            || self.modal_open(ctx)
+            || caspar_common::dialog::modeless_active(ctx);
         self.menu_keys.raw_input(ctx, raw_input, blocked);
     }
 
@@ -4546,5 +4567,23 @@ mod rundown_menu_open_recent_tests {
         win.idle(2);
         assert!(!win.app.files.dialog_open(), "no save prompt");
         assert_eq!(win.app.hosted.rundown_vm_mut().tab_ids().len(), tabs_before);
+    }
+}
+
+/// Marks the `Event::Text` that egui sends after a taken key press (same
+/// press, same frame) as taken too. Any other key event in between ends the
+/// pairing.
+fn mark_taken_text(events: &[egui::Event], taken: &mut [bool]) {
+    let mut pending = false;
+    for (index, event) in events.iter().enumerate() {
+        match event {
+            egui::Event::Key { pressed: true, .. } => pending = taken[index],
+            egui::Event::Key { .. } => {}
+            egui::Event::Text(_) if pending => {
+                taken[index] = true;
+                pending = false;
+            }
+            _ => pending = false,
+        }
     }
 }

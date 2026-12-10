@@ -147,7 +147,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         response.widget_info(|| {
             egui::WidgetInfo::labeled(egui::accesskit::Role::Tree, true, page.initial_title())
         });
-        if response.gained_focus() {
+        // egui's gained_focus misses focus given back between frames (the
+        // menu bar or a context menu closing), so compare with our own note.
+        if response.has_focus() && self.focus != Some(page) {
             self.focus = Some(page);
             // Tab (not a click) into a tree with no current row: its first
             // row becomes current, unselected (`focusInEvent`).
@@ -702,6 +704,11 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
 
     fn keyboard(&mut self, ui: &mut Ui) {
         let Some(page) = self.focus else { return };
+        // An open menu (the right-click one keeps the tree focused) has the
+        // keyboard, as a QMenu grabs it: the tree behind sees no keys.
+        if egui::Popup::is_any_open(ui.ctx()) {
+            return;
+        }
         let tree = tree_focus_id(page);
         if page != self.page
             || ui
@@ -1009,6 +1016,12 @@ mod tests {
         );
         let texts = painted_after(&ctx, &mut panel);
         assert!(!texts.iter().any(|t| t == "Add item"), "menu closed");
+        // The tree has the keyboard again (QApplication::closePopup gives
+        // the focus back): Down goes to the next tool.
+        let at = panel.tree(Page::Tools).current();
+        frame(&ctx, &mut panel, vec![key(egui::Key::ArrowDown)]);
+        frame(&ctx, &mut panel, Vec::new());
+        assert_ne!(panel.tree(Page::Tools).current(), at, "focus came back");
     }
 
     /// The texts one more frame of `panel` paints in `ctx`.

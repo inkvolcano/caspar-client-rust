@@ -38,7 +38,7 @@ use caspar_ui::shortcuts::field::{self, Focus};
 use caspar_ui::shortcuts::keys::{KeySequence, Mods};
 use caspar_ui::shortcuts::Action;
 use caspar_ui::KeyRecording;
-use eframe::egui::Key;
+use eframe::egui::{Event, Key, Modifiers};
 
 use harness::Window;
 
@@ -311,6 +311,43 @@ fn play_now_has_no_key() {
     assert_eq!(w.ran(), [Action::Command(Command::PlayNow)]);
 }
 
+/// A plain-letter hotkey with the Library's tree focused runs the hotkey
+/// and does not also type ahead in the tree: Qt's shortcut map eats the
+/// press before the view's `keyboardSearch` sees it. eframe sends the key
+/// and then its text for one press.
+#[test]
+fn a_letter_hotkey_does_not_type_ahead_in_the_library() {
+    let mut w = Window::open(RUNDOWN, &[("HotkeyPlayNow", "A")]);
+    Place::LibraryTree.focus(&mut w);
+    w.frames(2);
+    let before = w.app.hosted().library.current_row();
+    assert!(before.is_some(), "the click made a row current");
+    w.app.record_keys(KeyRecording::RecordOnly);
+    let down = Event::Key {
+        key: Key::A,
+        physical_key: Some(Key::A),
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    w.frame_with(vec![down, Event::Text("a".into())]);
+    w.frames(2);
+    assert_eq!(w.ran(), [Action::Command(Command::PlayNow)]);
+    assert_eq!(
+        w.app.hosted().library.current_row(),
+        before,
+        "the hotkey's letter moved the Library's current row"
+    );
+    // Without the hotkey the tree types ahead (to Template).
+    w.frame_with(vec![Event::Text("t".into())]);
+    w.frames(2);
+    assert_ne!(
+        w.app.hosted().library.current_row(),
+        before,
+        "type-ahead works"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Every window shortcut, from every panel.
 
@@ -540,6 +577,80 @@ fn alt_opens_the_menu_bar_without_a_mouse() {
     assert!(!w.shows(FILE_ENTRY));
     w.key(Key::Escape);
     w.key(Key::Escape);
+}
+
+/// A letter with the bar highlighted (Alt tapped) leaves the bar and is not
+/// delivered (QMenuBar; the C++ titles have no mnemonics): its text does not
+/// type ahead in the Library tree the focus goes back to.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn a_letter_after_alt_reaches_nothing() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    Place::LibraryTree.focus(&mut w);
+    w.frames(2);
+    let before = w.app.hosted().library.current_row();
+    assert!(before.is_some(), "the click made a row current");
+    w.tap_alt();
+    w.frames(1);
+    let down = Event::Key {
+        key: Key::F,
+        physical_key: Some(Key::F),
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    w.frame_with(vec![down, Event::Text("f".into())]);
+    w.frames(2);
+    assert_eq!(
+        w.app.hosted().library.current_row(),
+        before,
+        "the letter typed ahead in the Library"
+    );
+    // The tree has the keys again: the next letter types ahead.
+    w.frame_with(vec![Event::Text("t".into())]);
+    w.frames(2);
+    assert_ne!(
+        w.app.hosted().library.current_row(),
+        before,
+        "focus came back"
+    );
+}
+
+/// F2 with the bar lit (Alt brushed by mistake) still plays: QMenuBar's
+/// ShortcutOverride takes only Esc, so the window shortcut fires.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn a_hotkey_after_alt_still_runs() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.frames(3);
+    w.tap_alt();
+    w.frames(1);
+    assert_ne!(
+        w.app.menu_mode(),
+        caspar_ui::menu_keys::Mode::Off,
+        "Alt lit the bar"
+    );
+    w.app.record_keys(KeyRecording::RecordOnly);
+    w.press("F2");
+    assert_eq!(w.ran(), [Action::Command(Command::Play)]);
+    assert_eq!(w.app.menu_mode(), caspar_ui::menu_keys::Mode::Off);
+}
+
+/// Alt in Find and Replace (a window of its own in Qt) does not light the
+/// main window's menu bar.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn alt_in_a_modeless_dialog_leaves_the_menu_bar_alone() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.frames(3);
+    w.press("Ctrl+Shift+F");
+    w.frames(3);
+    assert!(w.shows("Find and Replace"), "Ctrl+Shift+F opened it");
+    w.click_text("Find and Replace", |_| true);
+    w.frames(2);
+    w.tap_alt();
+    w.frames(1);
+    assert_eq!(w.app.menu_mode(), caspar_ui::menu_keys::Mode::Off);
 }
 
 // ---------------------------------------------------------------------------
@@ -1080,7 +1191,12 @@ fn key_value_dialog_enter() {
     w.frames(1);
     assert!(w.shows("New Template Data"), "Return did not accept");
     assert!(w.shows("one\ntwo"), "Return was a new line");
-    w.press("Alt+O");
+    if caspar_common::button_box::MNEMONICS {
+        w.press("Alt+O");
+    } else {
+        // macOS: Qt has no button mnemonics there.
+        w.click_text("OK", |_| true);
+    }
     w.frames(3);
     if cfg!(target_os = "macos") {
         // No mnemonics on macOS: Alt+O does nothing, OK is clicked.

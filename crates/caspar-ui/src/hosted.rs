@@ -243,6 +243,14 @@ impl Library {
         }
     }
 
+    /// The current row of the page on show (`currentItem`).
+    pub fn current_row(&self) -> Option<usize> {
+        match self {
+            Library::Mock(panel) => panel.tree(panel.page()).current(),
+            Library::Db { panel, .. } => panel.tree(panel.page()).current(),
+        }
+    }
+
     /// The name the Export Preset dialog suggests, or `None` when no preset
     /// How many clips the media pages list (audio, stills, movies).
     pub fn listed_clips(&self) -> usize {

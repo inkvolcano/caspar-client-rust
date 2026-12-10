@@ -244,6 +244,11 @@ impl StandardButton {
     }
 }
 
+/// Whether button `&` mnemonics are shortcuts here. Qt turns them off on
+/// macOS (`qt_sequence_no_mnemonics`; the client never turns them back on),
+/// so a button's letter there presses nothing.
+pub const MNEMONICS: bool = !cfg!(target_os = "macos");
+
 /// The mnemonic letter of a text with Qt's `&` marker (`&Yes` -> 'Y',
 /// `N&o to All` -> 'O'), upper case; `&&` is a plain `&`.
 pub fn mnemonic_of(text: &str) -> Option<char> {

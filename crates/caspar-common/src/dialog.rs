@@ -539,7 +539,7 @@ impl MessageBox {
 /// platform theme's mnemonics (`&Yes`, `&No`): with them the unsaved-changes
 /// boxes, whose buttons take no focus and have no default, answer Y and N
 /// (found by the keyboard-only show, work item 358: Quit's box could only
-/// be answered with the mouse in Rust).
+/// be answered with the mouse in Rust). None on macOS, as in Qt there.
 fn box_mnemonic(
     ui: &Ui,
     buttons: &[crate::button_box::BoxButton],
@@ -559,16 +559,33 @@ fn box_mnemonic(
         let Some(key) = Key::from_name(&letter.to_string()) else {
             continue;
         };
-        let pressed = ui.input_mut(|i| {
-            i.consume_key(Modifiers::NONE, key)
-                || i.consume_key(Modifiers::SHIFT, key)
-                || i.consume_key(Modifiers::ALT, key)
-        });
+        let pressed = ui.input_mut(|i| take_key_and_text(i, key));
         if pressed {
             return Some(index);
         }
     }
     None
+}
+
+/// Takes a press of `key` with no modifier, Shift or Alt, and the text egui
+/// sends right after it for the same press: the box has the keyboard in Qt,
+/// so the letter is not typed into a field that kept egui's focus under it.
+fn take_key_and_text(input: &mut egui::InputState, key: Key) -> bool {
+    let at = input.events.iter().position(|e| {
+        matches!(e, egui::Event::Key { key: k, pressed: true, modifiers, .. }
+            if *k == key
+                && [Modifiers::NONE, Modifiers::SHIFT, Modifiers::ALT]
+                    .iter()
+                    .any(|m| modifiers.matches_exact(*m)))
+    });
+    let Some(at) = at else {
+        return false;
+    };
+    input.events.remove(at);
+    if matches!(input.events.get(at), Some(egui::Event::Text(_))) {
+        input.events.remove(at);
+    }
+    true
 }
 
 /// Shows the message box `spec` under `id` until it is answered, keeping its
@@ -653,6 +670,32 @@ mod tests {
     use super::*;
     use crate::button_box::{MessageSpec, StandardButton};
 
+    /// The letter's text goes with its key: a field that kept egui's focus
+    /// under the box does not get it.
+    #[test]
+    fn a_mnemonic_takes_its_text_too() {
+        let key = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let mut input = egui::InputState::default();
+        input.events = vec![
+            key(Key::Y, Modifiers::CTRL),
+            key(Key::N, Modifiers::NONE),
+            egui::Event::Text("n".into()),
+            egui::Event::Text("x".into()),
+        ];
+        assert!(take_key_and_text(&mut input, Key::N));
+        assert_eq!(
+            input.events,
+            vec![key(Key::Y, Modifiers::CTRL), egui::Event::Text("x".into())]
+        );
+        assert!(!take_key_and_text(&mut input, Key::Y), "Ctrl+Y is not it");
+    }
+
     #[test]
     fn a_letter_presses_the_button_of_its_mnemonic() {
         // QMessageBox::keyPressEvent: Y and N (and Alt+Y) answer a box with
@@ -703,18 +746,14 @@ mod tests {
             }
             answer.and_then(|a| a.standard)
         };
+        // macOS: no mnemonics (Qt), so the letters press nothing there.
+        let on = |b| crate::button_box::MNEMONICS.then_some(b);
         assert_eq!(
             answer_with(Key::Y, Modifiers::NONE),
-            Some(StandardButton::Yes)
+            on(StandardButton::Yes)
         );
-        assert_eq!(
-            answer_with(Key::N, Modifiers::NONE),
-            Some(StandardButton::No)
-        );
-        assert_eq!(
-            answer_with(Key::Y, Modifiers::ALT),
-            Some(StandardButton::Yes)
-        );
+        assert_eq!(answer_with(Key::N, Modifiers::NONE), on(StandardButton::No));
+        assert_eq!(answer_with(Key::Y, Modifiers::ALT), on(StandardButton::Yes));
         assert_eq!(
             answer_with(Key::Y, Modifiers::CTRL),
             None,
