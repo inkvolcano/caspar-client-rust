@@ -1,0 +1,30 @@
+# caspar-panel-status: deliberate differences
+
+Each was found by `oracle/status_panels` against the compiled original, or by
+reading the source; the golden test checks the first three as differences.
+
+- **Duration countdown without drop-frame notation.** The original builds the
+  countdown from `QTime::fromString("00:00:00:00")`, which Qt rejects (only
+  `HH:mm:ss[.zzz]` parses), so with UseDropFrameNotation off it showed `:00`
+  for every duration. The port counts down as it does in drop-frame notation.
+- **HTTP log lines keep `%N` from URLs and labels.** `onResponse` and
+  `onPlayoutAction` build their line with chained `QString::arg`, so a URL
+  with `%3A` in it had the status code put into it (`a%3Ab` became `a200Ab`,
+  and the line ended `→ %4`), and a label like `50%2 off` swallowed the
+  channel. The port writes the URL and label as they are.
+- **Performance figures on every system.** The original read CPU and memory
+  through the Win32 API and showed N/A on macOS and Linux. The port reads them
+  with the `sysinfo` crate everywhere, as the same percentages of the whole
+  machine (all cores).
+- **Unknown stored time zones.** A `ClockTimezone1/2` value Qt does not know
+  gave an invalid `QTimeZone`; the port shows UTC for it. Every value the menu
+  writes reads back as in Qt (checked by the oracle).
+- **Symbols drawn, not typed.** ≡, 🔒, 🔓, ⏱, ⟳, ⏸, ▲, ▼, 🖼 and ✎ are painted
+  (`icons.rs`) because egui's bundled fonts have none of them. The model keeps
+  the original glyph text.
+- **Status bar messages are plain text.** The original's label was rich text,
+  so a message containing `<b>` or `&amp;` was interpreted as HTML.
+- **The reference-picture hover** shows the decoded picture the host hands in
+  (a texture), the note and the hint, instead of Qt's tooltip HTML.
+- **Process menu actions** run after the confirmation is answered in an egui
+  modal; the original's per-action `QMessageBox` texts are kept word for word.

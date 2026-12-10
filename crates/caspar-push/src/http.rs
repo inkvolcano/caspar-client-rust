@@ -1,0 +1,217 @@
+//! The tool's `QNetworkAccessManager`: one request in, one reply out.
+//!
+//! The rest of the crate sees only [`Http`], so the conversation with a client,
+//! a relay or GitHub is tested against a local server, and the real thing is
+//! [`Network`] (ureq).
+
+use std::io::Read;
+use std::time::Duration;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Request {
+    pub method: String,
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Option<Vec<u8>>,
+}
+
+impl Request {
+    pub fn new(method: &str, url: impl Into<String>) -> Self {
+        Self {
+            method: method.to_string(),
+            url: url.into(),
+            headers: Vec::new(),
+            body: None,
+        }
+    }
+
+    /// `setRawHeader`: a second set of the same header replaces the first.
+    pub fn header(&mut self, name: &str, value: impl Into<String>) {
+        let value = value.into();
+        if let Some(existing) = self
+            .headers
+            .iter_mut()
+            .find(|(n, _)| n.eq_ignore_ascii_case(name))
+        {
+            existing.1 = value;
+        } else {
+            self.headers.push((name.to_string(), value));
+        }
+    }
+
+    pub fn get_header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+
+    pub fn authorised(mut self, target: &crate::target::PushTarget) -> Self {
+        for (name, value) in target.auth_headers() {
+            self.header(name, value);
+        }
+        self
+    }
+
+    pub fn with_body(mut self, content_type: &str, body: Vec<u8>) -> Self {
+        self.header("Content-Type", content_type);
+        self.body = Some(body);
+        self
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Reply {
+    /// `HttpStatusCodeAttribute`: 0 when no HTTP answer came at all.
+    pub status: u16,
+    pub reason: String,
+    pub body: Vec<u8>,
+    /// Set when the transfer itself failed: no connection, a timeout.
+    pub transport_error: Option<String>,
+    pub url: String,
+}
+
+impl Reply {
+    /// `reply->error() != QNetworkReply::NoError`. Qt counts any 4xx or 5xx as
+    /// an error as well as a failed transfer.
+    pub fn is_error(&self) -> bool {
+        self.transport_error.is_some() || self.status >= 400 || self.status == 0
+    }
+
+    /// `reply->errorString()`, worded as Qt words it.
+    pub fn error_string(&self) -> String {
+        if let Some(error) = &self.transport_error {
+            return error.clone();
+        }
+        if self.status >= 400 {
+            return format!(
+                "Error transferring {} - server replied: {}",
+                self.url, self.reason
+            );
+        }
+        "Unknown error".to_string()
+    }
+}
+
+pub trait Http: Send + Sync {
+    fn send(&self, request: Request) -> Reply;
+}
+
+/// The real network.
+pub struct Network {
+    agent: ureq::Agent,
+}
+
+impl Default for Network {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Network {
+    pub fn new() -> Self {
+        // An INACTIVITY timeout rather than a deadline, as the original's
+        // setTransferTimeout(20000): a transfer still delivering bytes is left
+        // alone however long it takes, and one that has stopped is cut.
+        let idle = Duration::from_secs(20);
+        let agent = ureq::AgentBuilder::new()
+            .timeout_connect(idle)
+            .timeout_read(idle)
+            .timeout_write(idle)
+            .build();
+        Self { agent }
+    }
+}
+
+impl Http for Network {
+    fn send(&self, request: Request) -> Reply {
+        let mut call = self.agent.request(&request.method, &request.url);
+
+        // Qt's own defaults, where the caller set none.
+        if request.get_header("User-Agent").is_none() {
+            call = call.set("User-Agent", "Mozilla/5.0");
+        }
+        // Qt names a type for a POST that has none, and says so on stderr.
+        if request.method == "POST" && request.get_header("Content-Type").is_none() {
+            call = call.set("Content-Type", "application/x-www-form-urlencoded");
+        }
+        for (name, value) in &request.headers {
+            call = call.set(name, value);
+        }
+
+        let result = match &request.body {
+            Some(body) => call.send_bytes(body),
+            None => call.call(),
+        };
+
+        let mut reply = Reply {
+            url: request.url.clone(),
+            ..Default::default()
+        };
+        let response = match result {
+            Ok(response) | Err(ureq::Error::Status(_, response)) => response,
+            Err(ureq::Error::Transport(transport)) => {
+                reply.transport_error = Some(transport_message(&transport, &request.url));
+                return reply;
+            }
+        };
+
+        reply.status = response.status();
+        reply.reason = response.status_text().to_string();
+        let mut body = Vec::new();
+        if let Err(error) = response.into_reader().read_to_end(&mut body) {
+            reply.transport_error = Some(io_message(&error));
+        }
+        reply.body = body;
+        reply
+    }
+}
+
+fn io_message(error: &std::io::Error) -> String {
+    match error.kind() {
+        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock => {
+            "Operation canceled".to_string()
+        }
+        std::io::ErrorKind::ConnectionRefused => "Connection refused".to_string(),
+        std::io::ErrorKind::ConnectionReset => "Connection closed".to_string(),
+        _ => error.to_string(),
+    }
+}
+
+/// The nearest `QNetworkReply::errorString()` for a failed transfer.
+fn transport_message(transport: &ureq::Transport, url: &str) -> String {
+    use ureq::ErrorKind;
+
+    let host = transport
+        .url()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .or_else(|| {
+            url.split("://")
+                .nth(1)
+                .map(|rest| rest.split(['/', ':', '?']).next().unwrap_or("").to_string())
+        })
+        .unwrap_or_default();
+
+    match transport.kind() {
+        ErrorKind::Dns => format!("Host {host} not found"),
+        ErrorKind::ConnectionFailed => {
+            let timed_out = std::error::Error::source(transport)
+                .and_then(|s| s.downcast_ref::<std::io::Error>())
+                .is_some_and(|e| e.kind() == std::io::ErrorKind::TimedOut);
+            if timed_out {
+                "Operation canceled".to_string()
+            } else {
+                "Connection refused".to_string()
+            }
+        }
+        ErrorKind::Io => std::error::Error::source(transport)
+            .and_then(|s| s.downcast_ref::<std::io::Error>())
+            .map(io_message)
+            .unwrap_or_else(|| transport.to_string()),
+        ErrorKind::InvalidUrl | ErrorKind::UnknownScheme => format!(
+            "Protocol \"{}\" is unknown",
+            url.split(':').next().unwrap_or("")
+        ),
+        _ => transport.to_string(),
+    }
+}

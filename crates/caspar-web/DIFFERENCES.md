@@ -1,0 +1,38 @@
+# caspar-web: differences from the original
+
+The original is `src/Web` (HttpRequest, HttpResponseLog) running on Qt 6.5's
+`QNetworkAccessManager`. The port sends the same bytes: `tests/url_oracle.rs`
+checks the URL and query encoding against Qt on 2,462 cases (and was fuzzed
+against it on 150,000 more), and `tests/http_oracle.rs` checks the request
+bytes, redirects, decoding and what is logged on 44 scenarios against the
+original compiled with Qt.
+
+## Deliberate
+
+- **Accept-Encoding is `gzip, deflate`.** That is what the Windows and macOS
+  release builds send (official Qt binaries have zlib but not brotli or
+  zstd). A Linux build against a distribution Qt also offers `zstd, br`. The
+  oracle normalises that header so its golden file stays comparable.
+- **HTTP/1.1 over TLS.** Qt 6 negotiates HTTP/2 by ALPN for `https`; the port
+  always speaks HTTP/1.1. The request is the same; only its framing inside
+  TLS differs. Plain `http` is unaffected.
+
+## Not ported (yet)
+
+Things `QNetworkAccessManager` would do that no rundown HTTP item is known to
+rely on. Each is a contained addition if one turns out to matter.
+
+- **Cookies.** Qt keeps an in-memory cookie jar per item and sends cookies
+  back on later requests from the same item.
+- **Digest, NTLM and Negotiate authentication.** Basic authentication from
+  credentials in the URL works, including Qt's reuse of accepted credentials
+  for later requests to the same host and port.
+- **`file:`, `data:` and `qrc:` URLs.** Qt reads these too; the port logs
+  them like any unsupported scheme (status 0, empty body).
+- **Unicode host names** use the `idna` crate's UTS #46 tables rather than
+  Qt's own; both implement the same standard. ASCII host names, IPv4 (with
+  Qt's inet_aton forms) and IPv6 follow Qt's code exactly.
+- **Accept-Language on Linux** reproduces Qt's reading of `LANGUAGE`,
+  `LC_ALL`, `LC_MESSAGES` and `LANG` with a table of likely territories for
+  common languages; a language outside the table is treated as "C"
+  (`en,*`). Windows and macOS take the locale from the OS as Qt does.
