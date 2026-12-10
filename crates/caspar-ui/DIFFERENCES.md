@@ -216,10 +216,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 
 ## Startup guard and OSC remote triggering (`src/startup.rs`, `src/remote.rs`)
 
-- **Holding Shift asks for a safe start on Windows only.** Qt asks the window system for the
-  keyboard modifiers before any window exists; the port reads `GetAsyncKeyState(VK_SHIFT)` on
-  Windows. On macOS and Linux there is no window yet to ask, so only the "did not finish
-  starting" question offers a safe start there. <!-- difference: ui/holding-shift-asks-safe-start-windows -->
 - **The safe start question is the platform's message box** (rfd). Where the native box cannot
   name its buttons (Windows without common controls v6) it shows OK and Cancel, and OK is the
   safe start. <!-- difference: ui/safe-start-question-platform-s-message (no test: a native message box needs a desktop and a person to answer it) -->

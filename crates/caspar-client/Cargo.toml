@@ -61,3 +61,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 [[test]]
 name = "windows_paths"
 path = "tests/windows_paths/main.rs"
+
+# A test holds Shift through XTEST under Xvfb.
+[target.'cfg(all(unix, not(target_os = "macos")))'.dev-dependencies]
+x11rb = { version = "0.13", default-features = false, features = ["xtest"] }
