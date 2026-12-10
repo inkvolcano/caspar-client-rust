@@ -444,17 +444,11 @@ impl SettingsServices for CoreServices {
     }
 
     fn read_local_flag(&self, folder: &str) -> (bool, bool) {
-        match &self.sheets {
-            Some(sheets) => sheets.read_local_flag(folder),
-            None => self.pending.read_local_flag(folder),
-        }
+        self.pending.read_local_flag(folder)
     }
 
     fn write_local_flag(&mut self, folder: &str, local: bool) -> Result<(), String> {
-        match &self.sheets {
-            Some(sheets) => sheets.write_local_flag(folder, local),
-            None => self.pending.write_local_flag(folder, local),
-        }
+        self.pending.write_local_flag(folder, local)
     }
 
     fn read_api_key(&self, folder: &str) -> String {

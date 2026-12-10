@@ -251,6 +251,14 @@ impl HostedSheets {
         hosted
     }
 
+    /// The Sheets projects the resolver reads (`SheetsProjectRegistry::getInstance()`),
+    /// the same registry Settings writes to.
+    pub fn projects(
+        &self,
+    ) -> Arc<std::sync::RwLock<caspar_sheets::project::SheetsProjectRegistry>> {
+        self.services.registry.clone()
+    }
+
     /// `SheetCacheServer::start`: listens when the cache, template push or
     /// the live run sheet is switched on; does nothing when it already runs
     /// or there is no runtime.

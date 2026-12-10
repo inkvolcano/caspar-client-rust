@@ -12,12 +12,11 @@
 //! | `start_web_server` | `SheetCacheServer::start` | [`SheetsServices::start_web_server`] |
 //! | `restart_web_server` | `SheetCacheServer::stop` + `start` | [`SheetsServices::restart_web_server`] |
 //! | `discover_sheet_projects` | `SheetsProjectRegistry::discover` + `projects` | [`SheetsServices::discover_projects`] |
-//! | `read_local_flag` / `write_local_flag` | `SheetsProjectRegistry::readLocalFlag` / `writeLocalFlag` | [`project::read_local_flag`], [`SheetsProjectRegistry::write_local_flag`] |
 //! | `read_api_key` / `write_api_key` | `SheetsProjectRegistry::readApiKey` / `writeApiKey` | [`project::read_api_key`], [`SheetsProjectRegistry::write_api_key`] |
 //! | `live_run_sheet_enabled` / `set_live_run_sheet` | `LiveRunSheet::isEnabled` / `setEnabled` | [`live_run_sheet::is_enabled`] / [`live_run_sheet::set_enabled`] |
 //!
 //! The original's server, registry and resolver are singletons, so what
-//! Settings writes (an API key, a project's `local` flag) is what the Sheets
+//! Settings writes (an API key) is what the Sheets
 //! panel and the template data resolver read next. Here one
 //! [`SheetsServices`] is made by [`crate::services::Services`] and shared:
 //! the Settings dialog and the Sheets panel ([`crate::host::sheets`]) hold
@@ -179,20 +178,6 @@ impl SheetsServices {
             .collect()
     }
 
-    /// (local, found)
-    /// The project's `local` flag.
-    pub fn read_local_flag(&self, folder: &str) -> (bool, bool) {
-        project::read_local_flag(folder)
-    }
-
-    /// Rewrites the project's `local = true/false` in its project.js.
-    pub fn write_local_flag(&self, folder: &str, local: bool) -> Result<(), String> {
-        self.registry
-            .write()
-            .unwrap()
-            .write_local_flag(folder, local)
-    }
-
     /// The API key in the project's project.js, or empty.
     pub fn read_api_key(&self, folder: &str) -> String {
         project::read_api_key(folder)
@@ -291,23 +276,19 @@ mod tests {
         assert_eq!(found[0].name, "SEVILLE");
         let folder = found[0].folder.clone();
         assert_eq!(sheets.read_api_key(&folder), "OLDKEY");
-        assert_eq!(sheets.read_local_flag(&folder), (false, true));
 
         sheets.write_api_key(&folder, "NEWKEY").unwrap();
-        sheets.write_local_flag(&folder, true).unwrap();
         let text = std::fs::read_to_string(project.join("project.js")).unwrap();
         assert_eq!(
             text,
-            "var spreadsheetId = \"SHEET1\";\nvar apiKey = \"NEWKEY\";\nvar local = true;\n"
+            "var spreadsheetId = \"SHEET1\";\nvar apiKey = \"NEWKEY\";\nvar local = false;\n"
         );
         assert_eq!(sheets.read_api_key(&folder), "NEWKEY");
-        assert_eq!(sheets.read_local_flag(&folder), (true, true));
 
         // The resolver (and so the panel) reads the same registry.
         let registry = sheets.resolver.registry();
         let seen = registry.read().unwrap().project_by_name("SEVILLE");
         assert_eq!(seen.api_key, "NEWKEY");
-        assert!(seen.uses_local_cache);
 
         assert!(sheets.write_api_key("/no/such/folder", "K").is_err());
     }

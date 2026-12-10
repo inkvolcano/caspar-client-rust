@@ -191,17 +191,14 @@ fn projects_and_api_keys_are_the_panels() {
     assert_eq!(projects[0].name, "NEWS");
     let folder = projects[0].folder.clone();
     assert_eq!(c.services.read_api_key(&folder), "K1");
-    assert_eq!(c.services.read_local_flag(&folder), (false, true));
 
     c.services.write_api_key(&folder, "K2").unwrap();
-    c.services.write_local_flag(&folder, true).unwrap();
     assert_eq!(
         std::fs::read_to_string(project.join("project.js")).unwrap(),
-        "var spreadsheetId = 'S1';\nvar apiKey = 'K2';\nvar local = true;\n"
+        "var spreadsheetId = 'S1';\nvar apiKey = 'K2';\nvar local = false;\n"
     );
     // The resolver the Sheets panel reads from has the new key already.
     let registry = c.sheets.resolver.registry();
     let seen = registry.read().unwrap().project_by_name("NEWS");
     assert_eq!(seen.api_key, "K2");
-    assert!(seen.uses_local_cache);
 }
