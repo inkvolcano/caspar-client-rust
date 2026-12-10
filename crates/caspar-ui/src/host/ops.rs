@@ -1803,6 +1803,8 @@ mod tests {
         written.publish("PLAY 1-10 \"AMB\" LOOP ".into());
         written.publish("INFO 1".into());
         OpsHost::pump(&mut hosted, &mut shell, None, now());
+        // Written on the as-run thread (item 268): wait for it.
+        hosted.ops.as_run.flush();
         let text = std::fs::read_to_string(dir.path().join("AsRun_2026-12-10.csv")).unwrap();
         // One line, for the playout command only, by address:port (no
         // server of that name).
