@@ -678,11 +678,13 @@ pub enum RundownAction {
 
     // Search lands on a row in some tab.
     /// Show a row: switch to its tab and scroll to it.
+    /// A tab that is no longer in that pane is left alone, as in the
+    /// original's `navigateToSearchResult`.
     Reveal {
         /// In this pane.
         pane: usize,
         /// This tab.
-        tab_index: usize,
+        tab: TabId,
         /// This item.
         item: ItemId,
     },

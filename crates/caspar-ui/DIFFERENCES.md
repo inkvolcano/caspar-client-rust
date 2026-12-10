@@ -296,9 +296,26 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   again rather than opening a second box; the original's modal box made a
   second close request impossible. <!-- difference: ui/close-box-during-quit-prompts -->
 - **Auto-save and the recovery offer need the database.** The mock shell
-  (`--example shell` without a database) never writes to or offers from
-  `~/.CasparCG/Client/AutoSave`, so a demo cannot disturb a real session's
-  recovery copies. <!-- difference: ui/auto-save-recovery-offer-need-database -->
+  (`--example shell` without a database) never writes to, offers from or
+  clears `~/.CasparCG/Client/AutoSave` (not even on quit), so a demo cannot
+  disturb a real session's recovery copies. <!-- difference: ui/auto-save-recovery-offer-need-database -->
+- **A crashed run's recovery copies stay until Open or Delete.** The
+  original's clean quit removes every copy, so Not Now ("keeps the copies
+  and asks again at the next start"), a safe start ("the auto-saves stay
+  where they are, for the next normal one") and copies that would not open
+  or had no tab lost their work at the first normal quit. The copies found
+  at startup are kept through a clean quit, through Auto-save being off,
+  and while the Recover Rundowns box is up when the window is closed (the
+  original's modal box made that impossible; here the offer comes back if
+  the quit is cancelled). This run's auto-saves take the next free name
+  rather than write over one of them. Only Open (for the copies it opened)
+  and Delete remove them. <!-- difference: ui/crash-copies-kept-until-dealt-with -->
+- **Yes to save before closing or quitting closes only once saved.** The
+  original closes the rundown, or goes on quitting, whatever came of the
+  save, so a cancelled Save dialog or a file that could not be written lost
+  the changes. Here the rundown stays open (and a New/Open waiting on it is
+  dropped), or the quit stops as if Cancel was pressed; the warning about
+  the failed save stays up, and the recovery copies are untouched. <!-- difference: ui/unsaved-yes-not-saved-stays-open -->
 
 ## Menu enabling, Export As-Run Log, sheet cache and relay (`src/host/main_menu.rs`, `src/host/as_run_export.rs`, `src/host/sheets.rs`)
 
