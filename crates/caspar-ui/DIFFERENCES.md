@@ -207,6 +207,33 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 - **A drop and the rows it takes from the same rundown are one undo step**
   ("Drag & Drop"), as in the original. A drop from another rundown is one step
   in each of the two rundowns, since each has its own history.
+## Rundown files (`src/host/rundown_file.rs`, `src/host/one_rundown.rs`)
+
+- **Prompts do not block.** `QMessageBox::exec()` runs its own event loop;
+  an egui frame cannot. The Close Rundown, Quit Application, Recover
+  Rundowns and warning boxes are drawn over the window until answered, and
+  the window's shortcuts wait while one is up. What the original did after
+  `exec()` returned happens when the answer comes, in the same order. The
+  native file dialogs still block, as `QFileDialog` does.
+- **The close box during the quit prompts** asks about the same rundown
+  again rather than opening a second box; the original's modal box made a
+  second close request impossible.
+- **Auto-save and the recovery offer need the database.** The mock shell
+  (`--example shell` without a database) never writes to or offers from
+  `~/.CasparCG/Client/AutoSave`, so a demo cannot disturb a real session's
+  recovery copies.
+- **One rundown tab, until the tab port lands.** File > New Rundown and
+  Open Rundown... reuse the one tab: an empty, never saved tab is reused at
+  once; anything else is closed first with the Close Rundown prompt, as a
+  closing tab is. Recover Rundowns opens the first copy and keeps the others
+  on disk (said on the status bar) for the next start. Close Rundown does
+  nothing with one tab, as in the original.
+- **Rows keep what they were read as.** Until the rows hold the real
+  commands, each row read from a file is written back from what was read,
+  with the shell's edits (label, colour, channel, layer and the other common
+  properties) laid over it, so a file the original saved reads back as saved
+  (checked against every clean rundown in caspar-commands' golden file). A
+  row added or duplicated in the shell is written with its type's defaults.
 
 ## Menu enabling, Export As-Run Log, sheet cache and relay (`src/host/main_menu.rs`, `src/host/as_run_export.rs`, `src/host/sheets.rs`)
 

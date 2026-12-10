@@ -49,6 +49,8 @@ caspar-panel-inspector = { path = "../caspar-panel-inspector" }
 caspar-osc = { path = "../caspar-osc" }
 caspar-repository = { path = "../caspar-repository" }
 caspar-commands = { path = "../caspar-commands" }
+caspar-rundown-io = { path = "../caspar-rundown-io" }
+caspar-settings = { path = "../caspar-settings" }
 caspar-web = { path = "../caspar-web" }
 log = { workspace = true }
 chrono = { workspace = true }
