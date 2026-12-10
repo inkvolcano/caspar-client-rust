@@ -5,29 +5,49 @@
 use crate::item::{types, GatewayProps, Item, RundownCommand};
 use crate::transforms::{self, Transform, TransformCommand};
 
+/// A plain rundown command: the fields rundown logic reads, and nothing else.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BasicCommand {
+    /// Channel on the server.
     pub channel: i32,
+    /// Channel that overrides the item's own.
     pub channel_override: i32,
+    /// Video layer on the channel.
     pub videolayer: i32,
+    /// Duration of the item.
     pub duration: i32,
+    /// Whether GPI inputs may trigger it.
     pub allow_gpi: bool,
+    /// Whether the item is skipped when the rundown plays.
     pub disabled: bool,
+    /// Clone group the item belongs to.
     pub clone_group_id: String,
+    /// Bank the trigger fires.
     pub trigger_bank: i32,
+    /// Story id.
     pub story_id: String,
+    /// Whether the next item plays when this one ends.
     pub auto_play: bool,
+    /// Whether a group loops when its last item ends.
     pub group_loop: bool,
+    /// Whether the value is shown as a drop-down.
     pub treat_as_dropdown: bool,
+    /// Index selected in the drop-down.
     pub dropdown_index: i32,
+    /// Gateway settings, for a gateway item.
     pub gateway: Option<GatewayProps>,
+    /// Whether the item may be fired over OSC.
     pub allow_remote_triggering: bool,
+    /// The id OSC fires it by.
     pub remote_trigger_id: String,
     /// The transforms the row carries: a transform row's own value (none
     /// means the type's default), a media item's embedded ones.
     pub transforms: Vec<Transform>,
     /// Stands in for everything a real command carries besides.
     pub note: String,
+    /// The row's reference picture (`setReferenceImage`), a `data:` URI or
+    /// empty.
+    pub reference_image: String,
 }
 
 impl Default for BasicCommand {
@@ -51,6 +71,7 @@ impl Default for BasicCommand {
             remote_trigger_id: String::new(),
             transforms: Vec::new(),
             note: String::new(),
+            reference_image: String::new(),
         }
     }
 }
@@ -183,24 +204,29 @@ impl TransformCommand for BasicCommand {
 pub mod make {
     use super::*;
 
+    /// An item of type `type_name`, labelled `label`, on server `srv`.
     pub fn item(type_name: &str, label: &str) -> Item<BasicCommand> {
         Item::new(type_name, label, label, "srv", BasicCommand::default())
     }
 
+    /// An empty group.
     pub fn group(label: &str) -> Item<BasicCommand> {
         Item::new(types::GROUP, label, "", "", BasicCommand::default())
     }
 
+    /// A movie.
     pub fn movie(label: &str) -> Item<BasicCommand> {
         item(types::MOVIE, label)
     }
 
+    /// A movie with autoplay on.
     pub fn auto_movie(label: &str) -> Item<BasicCommand> {
         let mut movie = movie(label);
         movie.command.auto_play = true;
         movie
     }
 
+    /// A still with `duration` and `auto_play`.
     pub fn still(label: &str, duration: i32, auto_play: bool) -> Item<BasicCommand> {
         let mut still = item(types::STILL, label);
         still.command.duration = duration;
@@ -208,6 +234,7 @@ pub mod make {
         still
     }
 
+    /// A template with `duration` and `auto_play`.
     pub fn template(label: &str, duration: i32, auto_play: bool) -> Item<BasicCommand> {
         let mut template = item(types::TEMPLATE, label);
         template.command.duration = duration;
@@ -215,6 +242,8 @@ pub mod make {
         template
     }
 
+    /// A gateway of type `type_name` with id `gateway_id`; with `exit`, an exit
+    /// with that label.
     pub fn gateway(
         type_name: &str,
         label: &str,

@@ -1,10 +1,10 @@
 //! Media items: the ones that put something on a layer.
 //!
-//! One module per item widget. Each holds the item's data (a local copy of
-//! the fields its `*Command` class exposes - the commands crate, item 8 of
-//! the plan, owns the real ones), the play state the widget kept in member
-//! variables, and the `execute*` methods of the widget with every Qt and UI
-//! part taken out. What is left is what goes to the devices and to the
+//! One module per item widget. Each holds what the widget reads from its
+//! `*Command` when it acts (a plain struct, built from the real command of
+//! `caspar-commands` by [`crate::from_commands`]), the play state the widget
+//! kept in member variables, and the `execute*` methods of the widget with
+//! every Qt and UI part taken out. What is left is what goes to the devices and to the
 //! timers, returned as [`Effect`]s.
 //!
 //! The scheduler and the auto-loop controller live outside: when one of
@@ -34,6 +34,7 @@ pub mod transform;
 /// Everything outside the item that its commands depend on.
 #[derive(Debug, Clone, Copy)]
 pub struct Context<'a> {
+    /// The servers the item can play on.
     pub targets: &'a Targets,
     /// The frame rate of each channel of the item's device, from its
     /// comma-separated channel formats in the database (the format's
@@ -140,8 +141,11 @@ impl Context<'_> {
 /// background, playing, or paused.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PlayState {
+    /// Whether it is loaded in the background.
     pub loaded: bool,
+    /// Whether it is paused.
     pub paused: bool,
+    /// Whether it is playing.
     pub playing: bool,
 }
 

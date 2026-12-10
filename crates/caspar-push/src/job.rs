@@ -9,25 +9,39 @@ use std::path::Path;
 /// What comparing one file found, and later what happened to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
+    /// The file is not at the far end yet.
     New,
+    /// The far end has a different copy.
     Changed,
+    /// The far end has the same copy.
     Unchanged,
     /// The far end holds a file this pack no longer has: a rename or a deletion
     /// that never travelled, because neither a push nor a pull deletes.
     Extra,
+    /// Pushed successfully.
     Sent,
+    /// The push failed after every attempt.
     Failed,
+    /// Deleted at the far end by Clear.
     Removed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// One file to compare and maybe push to one target.
 pub struct PushJob {
+    /// Where the file goes.
     pub target: PushTarget,
+    /// The pack (top-level template folder) it belongs to.
     pub pack: String,
+    /// Its path inside the templates folder, with `/` separators.
     pub relative_path: String,
+    /// Its path on this machine; empty for a file only the far end has.
     pub absolute_path: String,
+    /// Its size in bytes.
     pub bytes: u64,
+    /// What comparing found, then what pushing did.
     pub state: State,
+    /// How many times it has been sent.
     pub attempts: u32,
     /// What the far end calls the copy it already has. GitHub needs this to
     /// replace or delete a file.
@@ -35,6 +49,7 @@ pub struct PushJob {
 }
 
 impl PushJob {
+    /// A new job for `relative_path` in `pack`, going to `target`.
     pub fn new(target: PushTarget, pack: &str, relative_path: &str) -> Self {
         Self {
             target,
@@ -48,6 +63,7 @@ impl PushJob {
         }
     }
 
+    /// The state as the file list's state column words it.
     pub fn state_text(&self) -> &'static str {
         match self.state {
             State::New => "new",
@@ -95,6 +111,7 @@ pub fn sort_qt(items: &mut [String]) {
     items.sort_by(|a, b| qtcompat::compare_utf16(a, b));
 }
 
+/// Qt's string order (`QString::compare`, UTF-16 code units).
 pub fn qt_cmp(a: &str, b: &str) -> Ordering {
     qtcompat::compare_utf16(a, b)
 }

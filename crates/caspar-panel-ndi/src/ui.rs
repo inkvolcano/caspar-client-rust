@@ -5,9 +5,9 @@
 use std::time::{Duration, Instant};
 
 use caspar_ndi::{NdiSourceInfo, TransformationMode, VideoFrame};
-use egui::{
-    Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke, TextureOptions, Ui, Vec2,
-};
+use egui::{Color32, CornerRadius, FontId, Rect, RichText, Sense, TextureOptions, Ui, Vec2};
+
+use caspar_common::panel_tabs::TabBar;
 
 use crate::backend::NdiBackend;
 use crate::config::{self, keys, ConfigStore, GRID_SPACING};
@@ -57,6 +57,7 @@ pub struct NdiPanelView {
 }
 
 impl NdiPanelView {
+    /// See [`NdiPanel::new`].
     pub fn new(backend: Box<dyn NdiBackend>, safe_start: bool, config: &dyn ConfigStore) -> Self {
         Self {
             panel: NdiPanel::new(backend, safe_start, config),
@@ -65,10 +66,12 @@ impl NdiPanelView {
         }
     }
 
+    /// The panel's state.
     pub fn panel(&self) -> &NdiPanel {
         &self.panel
     }
 
+    /// The panel's state, to change.
     pub fn panel_mut(&mut self) -> &mut NdiPanel {
         &mut self.panel
     }
@@ -90,18 +93,17 @@ impl NdiPanelView {
         self.panel.update(config, now, &self.areas);
 
         let mut actions = Vec::new();
-        ui.horizontal(|ui| {
-            ui.strong("NDI");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                menu_button(ui, |ui| {
-                    if let Some(entries) = layout_entries {
-                        entries(ui);
-                        ui.separator();
-                    }
-                    self.panel_menu(ui, &*config, &mut actions);
-                });
+        // `tabWidgetNdi` has no rule of its own: Default.css's tabs, the
+        // selected one filled, a pixel shorter than the Live panel's.
+        TabBar::new(&["NDI".to_string()], 0)
+            .height(22.0)
+            .show(ui, |ui| {
+                if let Some(entries) = layout_entries {
+                    entries(ui);
+                    ui.separator();
+                }
+                self.panel_menu(ui, &*config, &mut actions);
             });
-        });
 
         if !self.panel.is_collapsed() {
             if let Some(notice) = self.panel.notice() {
@@ -393,36 +395,40 @@ pub fn color_image(frame: &VideoFrame) -> egui::ColorImage {
     egui::ColorImage::from_rgba_unmultiplied([frame.width, frame.height], &rgba)
 }
 
-/// The notice in place of the grid, centred, wrapped, `#ccc` with a `#6af` link.
+/// The notice in place of the grid (`errorLabel`): rich text in `#ccc`, the
+/// title bold, a blank line, the body and the `#6af` link, centred both ways
+/// in the space under the tab bar, `padding: 20px`.
 fn draw_notice(ui: &mut Ui, notice: Notice) {
-    ui.vertical_centered(|ui| {
-        ui.add_space(20.0);
-        ui.label(RichText::new(notice.title()).strong().color(NOTICE_TEXT));
-        ui.add_space(ui.text_style_height(&egui::TextStyle::Body));
-        ui.label(RichText::new(notice.body()).color(NOTICE_TEXT));
-        if let Some((text, url)) = notice.link() {
-            ui.hyperlink_to(RichText::new(text).color(NOTICE_LINK), url);
-        }
-    });
-}
-
-/// The ≡ button in the panel's corner (`toolButtonNdiDropdown`, 22 x 22).
-fn menu_button(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) -> egui::Response {
-    let button = egui::Button::new("").min_size(Vec2::splat(22.0));
-    let response = egui::containers::menu::MenuButton::from_button(button)
-        .ui(ui, add_contents)
-        .0;
-    // U+2261 is missing from egui's fonts: three bars.
-    let colour = ui.style().interact(&response).fg_stroke.color;
-    let r = response.rect.shrink(6.0);
-    for i in 0..3 {
-        let y = r.top() + r.height() * (0.2 + 0.3 * i as f32);
-        ui.painter().line_segment(
-            [egui::pos2(r.left(), y), egui::pos2(r.right(), y)],
-            Stroke::new(1.5, colour),
-        );
+    let area = ui.available_rect_before_wrap();
+    ui.allocate_rect(area, Sense::hover());
+    let id = ui.scope_id().with("ndi_notice_height");
+    // Its height from the last frame, to centre it.
+    let height: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(0.0);
+    let top = area.top() + ((area.height() - height) / 2.0).max(0.0);
+    let inner = Rect::from_min_max(
+        egui::pos2(area.left() + 20.0, top),
+        egui::pos2(area.right() - 20.0, area.bottom()),
+    );
+    let shown = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+            ui.vertical_centered(|ui| {
+                let body = egui::TextStyle::Body.resolve(ui.style());
+                let bold = caspar_common::panel_tabs::bold_font(ui, body.size);
+                ui.label(RichText::new(notice.title()).font(bold).color(NOTICE_TEXT));
+                ui.add_space(ui.text_style_height(&egui::TextStyle::Body));
+                ui.label(RichText::new(notice.body()).color(NOTICE_TEXT));
+                if let Some((text, url)) = notice.link() {
+                    ui.hyperlink_to(RichText::new(text).color(NOTICE_LINK).underline(), url);
+                }
+            })
+            .response
+        })
+        .inner;
+    let measured = shown.rect.height();
+    if (measured - height).abs() > 0.5 {
+        ui.data_mut(|d| d.insert_temp(id, measured));
+        ui.ctx().request_repaint();
     }
-    response
 }
 
 #[cfg(test)]

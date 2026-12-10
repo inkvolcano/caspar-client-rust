@@ -18,7 +18,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use crate::deps::{status, ConfigStore, Devices, ItemId, LibraryEntry, OpsEvent, Rundown};
+use crate::host::{status, ConfigStore, Devices, ItemId, LibraryEntry, OpsEvent, Rundown};
 use crate::rules::qt::to_int;
 use caspar_common::watch_folder_rules::{self as rules, Media};
 
@@ -44,10 +44,13 @@ pub fn library_names(devices: &dyn Devices, server: &str) -> Vec<String> {
 /// in) and which row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Watch {
+    /// The rundown's index.
     pub rundown: usize,
+    /// The group.
     pub item: ItemId,
 }
 
+/// Every group with a usable watch in `rundowns`.
 pub fn watches(rundowns: &[&mut dyn Rundown]) -> Vec<Watch> {
     let mut found = Vec::new();
     for (index, rundown) in rundowns.iter().enumerate() {
@@ -68,6 +71,7 @@ pub fn watches(rundowns: &[&mut dyn Rundown]) -> Vec<Watch> {
 }
 
 #[derive(Debug, Default)]
+/// Watch folders: adds new media in a watched folder to its group.
 pub struct WatchFolders {
     /// The items each watch last found gone, so the rundown is swept only when
     /// that changes.
@@ -75,6 +79,7 @@ pub struct WatchFolders {
 }
 
 impl WatchFolders {
+    /// Nothing seen yet.
     pub fn new() -> Self {
         Self::default()
     }
@@ -184,7 +189,7 @@ impl WatchFolders {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::{CommandKind, DeviceInfo, GroupData, ItemData, MemoryConfig, WatchSettings};
+    use crate::host::{CommandKind, DeviceInfo, GroupData, ItemData, MemoryConfig, WatchSettings};
     use crate::mock::{MockDevices, MockRundown};
 
     fn media(name: &str, kind: &str) -> Media {

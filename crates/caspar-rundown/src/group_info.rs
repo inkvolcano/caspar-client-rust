@@ -12,10 +12,15 @@ use crate::tree::ItemId;
 pub struct GroupInfo {
     /// The channels its rows play on.
     pub channels: BTreeSet<i32>,
+    /// Number of stills.
     pub images: usize,
+    /// Number of movies.
     pub videos: usize,
+    /// Number of templates.
     pub templates: usize,
+    /// Number of audio items.
     pub audio: usize,
+    /// Number of other items.
     pub others: usize,
 }
 

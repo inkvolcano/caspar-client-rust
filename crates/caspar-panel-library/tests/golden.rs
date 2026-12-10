@@ -11,11 +11,11 @@ use std::fs;
 use std::path::PathBuf;
 
 use caspar_common::media_listing::SortBy;
-use caspar_panel_library::deps::LibraryModel;
 use caspar_panel_library::drag;
 use caspar_panel_library::ograf::rules;
 use caspar_panel_library::presets;
 use caspar_panel_library::rows::{apply_sort, drop_frame_timecode, to_int, Row};
+use caspar_panel_library::view_model::LibraryModel;
 use qtcompat::string::contains_case_insensitive;
 
 fn golden_dir() -> PathBuf {

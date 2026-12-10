@@ -17,19 +17,28 @@ use crate::value::{
 /// Registry value types Qt reads and writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RegType {
+    /// `REG_NONE`.
     None,
+    /// `REG_SZ`.
     Sz,
+    /// `REG_EXPAND_SZ`.
     ExpandSz,
+    /// `REG_BINARY`.
     Binary,
+    /// `REG_DWORD`.
     Dword,
+    /// `REG_DWORD_BIG_ENDIAN`.
     DwordBigEndian,
+    /// `REG_MULTI_SZ`.
     MultiSz,
+    /// `REG_QWORD`.
     Qword,
     /// A type Qt does not read ("Unknown data type in Windows registry").
     Other(u32),
 }
 
 impl RegType {
+    /// Builds it from raw.
     pub fn from_raw(raw: u32) -> RegType {
         match raw {
             0 => RegType::None,
@@ -44,6 +53,7 @@ impl RegType {
         }
     }
 
+    /// The raw.
     pub fn raw(self) -> u32 {
         match self {
             RegType::None => 0,
@@ -110,9 +120,12 @@ pub fn search_paths(organization: &str, application: &str) -> Vec<(Hive, String)
     list
 }
 
+/// A registry root key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hive {
+    /// `HKEY_CURRENT_USER`.
     CurrentUser,
+    /// `HKEY_LOCAL_MACHINE`.
     LocalMachine,
 }
 
@@ -270,6 +283,8 @@ mod backend {
     }
 
     impl RegistrySettings {
+        /// Opens the settings under `Software\<organization>\<application>`,
+        /// as `QSettings(organization, application)` finds them.
         pub fn open(organization: &str, application: &str) -> io::Result<Self> {
             let paths = search_paths(organization, application);
             if paths.is_empty() {

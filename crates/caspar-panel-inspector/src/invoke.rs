@@ -1,6 +1,6 @@
 //! `InspectorInvokeWidget`: the CG INVOKE rows of a template item.
 
-use crate::deps::{
+use crate::host::{
     InspectorEvent, ItemId, ItemKind, LibraryItem, PlayoutType, TemplateScanRead, Value,
 };
 use crate::section::{Ctx, Section};
@@ -10,13 +10,16 @@ use crate::template_logic::discover_functions;
 /// One invoke row: the function, and the operator label Simple Mode shows.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InvokeRow {
+    /// The template function.
     pub function: String,
+    /// The label Simple Mode shows.
     pub label: String,
 }
 
 /// The rows and the F7 choice, without any drawing, so the rules can be tested.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InvokeRows {
+    /// The rows, in order.
     pub rows: Vec<InvokeRow>,
     /// The checked F7 button; `None` only while there are no rows.
     pub hotkey: Option<usize>,
@@ -34,6 +37,7 @@ impl InvokeRows {
         }
     }
 
+    /// Removes every row.
     pub fn clear(&mut self) {
         self.rows.clear();
         self.hotkey = None;
@@ -97,14 +101,17 @@ pub struct InvokeSection {
 }
 
 impl InvokeSection {
+    /// An empty section.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The rows and the F7 choice.
     pub fn rows(&self) -> &InvokeRows {
         &self.rows
     }
 
+    /// Whether editing is locked.
     pub fn is_locked(&self) -> bool {
         self.lock
     }
@@ -297,7 +304,7 @@ impl Section for InvokeSection {
                     changed |= edit.changed();
                     if !self.discovered.is_empty() {
                         let popup_id = ui.make_persistent_id(("invoke-functions", i));
-                        let arrow = ui.small_button("\u{25be}");
+                        let arrow = ui.small_button("\u{25be}").accessible_name("Functions the template offers");
                         crate::undo::probe(ui, &arrow);
                         egui::Popup::menu(&arrow).id(popup_id).show(|ui| {
                             for function in &self.discovered {

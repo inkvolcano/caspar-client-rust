@@ -23,6 +23,8 @@ on:
 
 permissions:
   contents: read
+  # The golden-drift issue (tools/ci/golden-drift-issue.py).
+  issues: write
 
 concurrency:
   group: oracle-nightly-${{ github.ref }}
@@ -47,6 +49,8 @@ jobs:
           ref: ${{ env.ORIGINAL_REF }}
           path: target/oracle/casparcg-client
           submodules: true
+          # oracle/db rebuilds a database per release from the original's history,
+          # and the drift issue links the commits since the last golden files.
           fetch-depth: 0
           # As in oracle.yml: a read token for the original when it is private.
           token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
@@ -99,7 +103,36 @@ jobs:
       - name: Rust tests against the new golden files
         id: tests
         continue-on-error: true
+        # Fresh random RRUP streams and GPI scripts each night (seeds
+        # printed in the log).
+        env:
+          RRUP_ORACLE: ${{ github.workspace }}/oracle/build/repository/differential_oracle
+          RRUP_CASES: "5000"
+          # Fresh random GPI box scripts on a pty (item 180): about 1.5 s a case
+          # for oracle and port together, so some 10 minutes.
+          GPI_ORACLE: ${{ github.workspace }}/oracle/build/gpi/differential_oracle
+          GPI_CASES: "400"
         run: xvfb-run -a cargo test --workspace --all-features --no-fail-fast
+
+      # One open issue labelled golden-drift tracks what the original changed:
+      # opened on new drift, rewritten when the drift changes, left alone when
+      # it is the same as last night, closed once everything matches again.
+      # Only the scheduled run against main, or a manual run against main,
+      # touches the issue; pull requests and other refs get the report in the
+      # run summary instead.
+      - name: Open, update or close the golden-drift issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ (github.event_name == 'pull_request' || env.ORIGINAL_REF != 'main') && '--dry-run' || '' }}
+        run: |
+          python3 -I tools/ci/golden-drift-issue.py $DRY_RUN \
+            --client target/oracle/casparcg-client \
+            --failed-file target/oracle-logs/failed.txt \
+            --tests-outcome "${{ steps.tests.outcome }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --report-out target/golden-drift.md
+          { echo "### Golden-drift report"; echo; cat target/golden-drift.md; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload golden diff and oracle logs
         if: always()
@@ -109,6 +142,7 @@ jobs:
           path: |
             target/golden.diff
             target/golden.stat
+            target/golden-drift.md
             target/oracle-logs/
           if-no-files-found: warn
 

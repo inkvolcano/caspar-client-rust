@@ -3,7 +3,9 @@ name = "caspar-ndi"
 description = "NDI source discovery and receiving, with the NDI runtime loaded at run time (port of src/Ndi)"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 repository.workspace = true
 
 [features]
@@ -16,11 +18,11 @@ playback = ["dep:cpal"]
 [dependencies]
 qtcompat = { path = "../qtcompat" }
 libloading = "0.8"
-log = "0.4"
-cpal = { version = "0.15", optional = true }
+log = { workspace = true }
+cpal = { workspace = true, optional = true }
 
 [dev-dependencies]
-criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+criterion = { workspace = true }
 caspar-perf = { path = "../caspar-perf" }
 
 [[bench]]

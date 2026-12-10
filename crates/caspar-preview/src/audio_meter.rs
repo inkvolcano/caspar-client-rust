@@ -14,6 +14,7 @@ use crate::widgets::rgb;
 use egui::{Color32, Rect, Sense, Ui, Vec2};
 use std::sync::Arc;
 
+/// Blocks in one meter.
 pub const BLOCK_COUNT: usize = 10;
 const BLOCK_X: f32 = 3.0;
 const BLOCK_WIDTH: f32 = 26.0;
@@ -21,7 +22,9 @@ const BLOCK_HEIGHT: f32 = 7.0;
 const BLOCK_GAP: f32 = 1.0;
 const METER_TOP: f32 = 3.0;
 
+/// The level at the bottom of the meter, in dBFS.
 pub const DB_MIN: f64 = -61.0;
+/// The level at the top of the meter, in dBFS.
 pub const DB_MAX: f64 = 0.0;
 const DB_RANGE: f64 = DB_MAX - DB_MIN;
 
@@ -59,9 +62,12 @@ pub const BLOCK_COLORS_OFF: [Color32; BLOCK_COUNT] = [
     rgb(0x2e, 0x08, 0x08),
 ];
 
+/// The peak marker's colour.
 pub const PEAK_COLOR: Color32 = rgb(0xff, 0xff, 0xff);
 const PEAK_HEIGHT: f32 = 2.0;
+/// The clip light's colour when lit.
 pub const CLIP_COLOR: Color32 = rgb(0xff, 0x30, 0x20);
+/// The clip light's colour when off.
 pub const CLIP_COLOR_OFF: Color32 = rgb(0x30, 0x0c, 0x0a);
 const CLIP_HEIGHT: f32 = 3.0;
 
@@ -91,6 +97,7 @@ pub fn peak_block(peak: f64) -> usize {
     block.clamp(0, BLOCK_COUNT as i64 - 1) as usize
 }
 
+/// One audio channel's meter, fed by OSC (`AudioMeterWidget`).
 pub struct AudioMeter {
     services: Services,
     /// The audio channel shown, from 1. -1 until configured.
@@ -107,6 +114,7 @@ pub struct AudioMeter {
 }
 
 impl AudioMeter {
+    /// A meter not yet set to an audio channel.
     pub fn new(services: Services) -> Self {
         let peak_hold_enabled = services.settings.get("MeterPeakHold") != "false";
         let clip_indicator_enabled = services.settings.get("MeterClipIndicator") != "false";
@@ -158,18 +166,22 @@ impl AudioMeter {
         self.subscription = Some(self.services.osc.subscribe(&filter));
     }
 
+    /// The meter's label.
     pub fn label(&self) -> &str {
         &self.label
     }
 
+    /// The current level in dBFS.
     pub fn level(&self) -> f64 {
         self.current_level
     }
 
+    /// The level, peak and clip state.
     pub fn meter(&self) -> &Meter {
         &self.meter
     }
 
+    /// Whether it listens to OSC.
     pub fn has_subscription(&self) -> bool {
         self.subscription.is_some()
     }
@@ -287,18 +299,33 @@ impl AudioMeter {
         }
     }
 
+    /// Draws the meter.
     pub fn ui(&mut self, ui: &mut Ui) -> egui::Response {
         self.pump(now_ms());
-        let (rect, response) = ui.allocate_exact_size(SIZE, Sense::click());
+        // Click clears the clip light; not a Tab stop, as in the original.
+        let (rect, response) = ui.allocate_exact_size(SIZE, Sense::CLICK);
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::accesskit::Role::Meter, true, "Audio meter")
+        });
         if response.clicked() {
             self.clear_clip();
         }
         if ui.is_rect_visible(rect) {
             self.paint(ui, rect);
         }
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(FALL_INTERVAL_MS));
+        // The bar and the peak fall on their own; a silent meter has
+        // nothing to animate, and a new reading wakes the window itself.
+        if self.is_moving() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(FALL_INTERVAL_MS));
+        }
         response
+    }
+
+    /// Whether the bar or the peak is above silence, so still falling or
+    /// waiting to go stale.
+    pub fn is_moving(&self) -> bool {
+        self.meter.level() > DB_MIN || self.meter.peak() > DB_MIN
     }
 
     fn paint(&self, ui: &Ui, rect: Rect) {
@@ -349,8 +376,14 @@ impl AudioMeter {
             at(0.0, 85.0, 32.0, 15.0).center(),
             egui::Align2::CENTER_CENTER,
             &self.label,
-            egui::FontId::proportional(11.0),
-            ui.visuals().text_color(),
+            // `#labelAudioMeterChannel`: 9 px (Linux.css), grey; Light's is
+            // lighter.
+            egui::FontId::proportional(9.0),
+            if ui.visuals().dark_mode {
+                rgb(128, 128, 128)
+            } else {
+                rgb(160, 160, 160)
+            },
         );
     }
 }
@@ -383,6 +416,31 @@ mod tests {
         assert_eq!(peak_block(0.0), 9);
         assert_eq!(peak_block(-61.0), 0);
         assert_eq!(peak_block(-30.0), 5);
+    }
+
+    #[test]
+    fn only_a_meter_above_silence_asks_for_frames() {
+        let mocks = Mocks::default();
+        mocks.devices.add("Main", 2, true);
+        let mut meter = AudioMeter::new(mocks.services());
+        meter.configure_for_device(1, "Main", 1);
+        meter.pump(0);
+        assert!(!meter.is_moving(), "a silent meter sleeps");
+
+        mocks.osc.send(
+            "127.0.0.1/channel/1/mixer/audio/volume",
+            vec![value_for(-10.0)],
+        );
+        meter.pump(1000);
+        assert!(meter.is_moving());
+
+        // No more readings: stale after a second, then bar and peak fall.
+        let mut now = 1000;
+        while meter.is_moving() && now < 20_000 {
+            now += 40;
+            meter.pump(now);
+        }
+        assert!(!meter.is_moving(), "fallen to silence by {now} ms");
     }
 
     #[test]

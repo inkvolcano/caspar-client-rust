@@ -15,11 +15,19 @@
 //!   to the viewer, audio to the speakers or a loudness meter.
 
 #![deny(missing_docs)]
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
 
 pub mod audio;
+#[allow(unsafe_code)] // NDI SDK calls: see docs/unsafe.md
 pub mod loader;
 pub mod loudness;
+#[allow(unsafe_code)] // NDI SDK calls: see docs/unsafe.md
 pub mod manager;
+#[allow(unsafe_code)] // NDI SDK calls: see docs/unsafe.md
 pub mod receiver;
 pub mod scale;
 pub mod sdk;

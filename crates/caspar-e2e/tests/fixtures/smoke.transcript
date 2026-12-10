@@ -1,0 +1,93 @@
+== key F3
+LOADBG 1-10 "AMB" MIX 12 Linear RIGHT
+== key F2
+PLAY 1-10
+== key F4
+PAUSE 1-10
+== key F4
+RESUME 1-10
+== key F1
+STOP 1-10
+== key F2
+PLAY 1-10 "AMB" MIX 12 Linear RIGHT
+== key F10
+CLEAR 1-10
+== key Down
+== key F2
+PLAY 1-20 "CG1080I50" PUSH 25 EaseInSine LEFT
+== key F6
+== key F1
+STOP 1-20
+== key Down
+== key F3
+CG 1-30 ADD 1 CASPAR_TEXT "0" "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
+== key F2
+CG 1-30 PLAY 1
+== key F7
+CG 1-30 INVOKE 1 "leftTab"
+== key F5
+CG 1-30 NEXT 1
+== key F6
+CG 1-30 UPDATE 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
+== key F1
+CG 1-30 STOP 1
+== key Down
+== key F2
+PLAY 1-5 "#ffff0000" CUT 0 Linear RIGHT
+== key F11
+CLEAR 1-5
+== key Down
+== key F2
+MIXER 1-10 OPACITY 0.5 25 EaseOutQuad
+== key F1
+MIXER 1-10 OPACITY 1
+== key Down
+== key F3
+LOADBG 1-40 "AMB" CUT 0 Linear RIGHT SEEK 10 LENGTH 50 LOOP
+== key F2
+PLAY 1-40
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== key Down
+== key F2
+PLAY 1-50 "CG1080I50" CUT 0 Linear RIGHT
+PLAY 1-60 "AMB" MIX 5 Linear RIGHT   LOOP
+== key F1
+STOP 1-50
+STOP 1-60
+== key Home
+== gpi 10
+== gpi 11
+PLAY 1-10 "AMB" MIX 12 Linear RIGHT
+== gpi 00
+== gpi 01
+STOP 1-10
+== gpi 10
+== gpi 00
+== key Down
+== gpi 11
+== gpi 10
+== osc /control/top 1
+== osc /control/play 1
+PLAY 1-10 "AMB" MIX 12 Linear RIGHT
+== osc /control/stop 1
+STOP 1-10
+== osc /control/down 1
+== osc /control/play 1
+PLAY 1-20 "CG1080I50" PUSH 25 EaseInSine LEFT
+== osc /control/lowerthird/play 1
+CG 1-30 ADD 1 "CASPAR_TEXT" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
+== osc /control/lowerthird/next 1
+CG 1-30 NEXT 1
+== osc /control/lowerthird/stop 1
+CG 1-30 STOP 1
+== osc /control/bottom 1
+== osc /control/play 1
+PLAY 1-50 "CG1080I50" CUT 0 Linear RIGHT
+PLAY 1-60 "AMB" MIX 5 Linear RIGHT   LOOP
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+CLEAR 1
+MIXER 1 CLEAR

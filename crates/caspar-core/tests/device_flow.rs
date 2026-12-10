@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use caspar_core::client::{open_database, DatabaseSource};
 use caspar_core::connection_test::success_text;
-use caspar_core::deps::DeviceModel;
 use caspar_core::events::{Event, RefreshLibraryEvent};
+use caspar_core::interfaces::DeviceModel;
 use caspar_core::{ClientCore, ConnectionTest, TestOutcome};
 
 /// A server that answers VERSION and INFO and reports every line it reads.
@@ -97,8 +97,17 @@ fn model(name: &str, address: &str, port: i32) -> DeviceModel {
     DeviceModel::new(0, name, address, port, "", "", "", "", "No", 0, "", 0, 0)
 }
 
+/// A core over a new in-memory database with no servers in Settings. A new
+/// database on Windows comes with a "Localhost" server (127.0.0.1:5250), as
+/// the C++ client's did, so it is removed here: these tests decide which
+/// servers exist. `real_crates.rs` checks that the seed is there.
 fn core() -> ClientCore {
-    ClientCore::open(open_database(&DatabaseSource::Memory).unwrap()).unwrap()
+    let core = ClientCore::open(open_database(&DatabaseSource::Memory).unwrap()).unwrap();
+    for device in core.database.get_devices() {
+        core.database.delete_device(device.id);
+    }
+    assert!(core.database.get_devices().is_empty());
+    core
 }
 
 #[test]

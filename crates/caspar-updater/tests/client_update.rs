@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use caspar_common::client_release as cr;
 use caspar_updater::client_update::{self, ClientUpdater, UpdaterEnv};
-use caspar_updater::deps::Settings;
+use caspar_updater::host::Settings;
 use caspar_updater::http::scripted::ScriptedHttp;
 use sha2::{Digest, Sha256};
 
@@ -318,9 +318,11 @@ async fn the_cpp_clients_update_source_row_is_never_warned_about() {
 #[tokio::test]
 async fn every_compiled_in_source_is_asked_and_merged() {
     if cr::allowed_sources().len() < 2 {
-        return; // Compiled to ask one repository only.
+        // Releases have one source (KNOWN_SOURCES); CI compiles this test
+        // once more with two (ci.yml) to keep the merging tested.
+        return;
     }
-    let rust = cr::RUST_SOURCE;
+    let second = cr::allowed_sources()[1];
     let dir = tempfile::tempdir().unwrap();
     let http = ScriptedHttp::new();
     http.route(
@@ -329,22 +331,23 @@ async fn every_compiled_in_source_is_asked_and_merged() {
         200,
         format!("[{}]", release("v2.3.1-209", "from builds", true)),
     );
-    // Dual-published 209 and a newer 210 only in the Rust repository.
-    let in_rust = format!(
+    // Dual-published 209 and a newer 210 only in the second source.
+    let in_second = format!(
         "[{},{}]",
-        release("v2.3.1-210", "## What's new\n\n- ten", true).replace("/assets/", "/rust-assets/"),
-        release("v2.3.1-209", "from rust", true).replace("/assets/", "/rust-assets/"),
+        release("v2.3.1-210", "## What's new\n\n- ten", true)
+            .replace("/assets/", "/second-assets/"),
+        release("v2.3.1-209", "from second", true).replace("/assets/", "/second-assets/"),
     );
-    http.route("GET", &list_url(rust), 200, in_rust);
+    http.route("GET", &list_url(second), 200, in_second);
 
     let mut u = updater(&dir, MapSettings::with(&[]), &http);
     assert!(u.shown_source().contains(cr::ORIGINAL_SOURCE));
-    assert!(u.shown_source().contains(rust));
+    assert!(u.shown_source().contains(second));
     u.check().await;
     let urls: Vec<String> = http.requests().iter().map(|r| r.url.clone()).collect();
     assert_eq!(
         urls,
-        vec![API.to_string(), list_url(rust)],
+        vec![API.to_string(), list_url(second)],
         "the preferred source first"
     );
     assert_eq!(
@@ -352,10 +355,10 @@ async fn every_compiled_in_source_is_asked_and_merged() {
         vec!["2.3.1 build 210  (newest)", "2.3.1 build 209  (newer)"],
         "a build published in both places is offered once"
     );
-    assert_eq!(u.shown_source(), rust, "210 comes from the Rust repository");
+    assert_eq!(u.shown_source(), second, "210 comes from the second source");
     assert!(u.offers[u.chosen.unwrap()]
         .asset_url
-        .contains("/rust-assets/v2.3.1-210/"));
+        .contains("/second-assets/v2.3.1-210/"));
     u.choose(1);
     assert_eq!(
         u.shown_source(),
@@ -369,17 +372,17 @@ async fn every_compiled_in_source_is_asked_and_merged() {
     // The preferred source is the stored one, when it is allowed.
     let http2 = ScriptedHttp::new();
     http2.route("GET", API, 200, "[]");
-    http2.route("GET", &list_url(rust), 200, "[]");
-    let mut u = updater(&dir, MapSettings::with(&[("UpdateSource", rust)]), &http2);
+    http2.route("GET", &list_url(second), 200, "[]");
+    let mut u = updater(&dir, MapSettings::with(&[("UpdateSource", second)]), &http2);
     u.check().await;
-    assert_eq!(http2.requests()[0].url, list_url(rust));
+    assert_eq!(http2.requests()[0].url, list_url(second));
 
     // One source down: the other's builds are still offered.
     let http3 = ScriptedHttp::new();
     http3.route("GET", API, 500, "{}");
     http3.route(
         "GET",
-        &list_url(rust),
+        &list_url(second),
         200,
         format!("[{}]", release("v2.3.1-210", "", true)),
     );

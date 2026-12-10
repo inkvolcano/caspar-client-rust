@@ -17,6 +17,9 @@ pub struct Settings {
     pub preview_freeze_template: bool,
     /// `AllowShellCommands == "true"`.
     pub allow_shell_commands: bool,
+    /// Settings > Frozen clip alarm (`FrozenAlarmSeconds`, build 314) in
+    /// milliseconds: three seconds unless set to a positive number.
+    pub frozen_after_ms: i64,
 }
 
 impl Default for Settings {
@@ -28,6 +31,7 @@ impl Default for Settings {
             mark_used_items: false,
             preview_freeze_template: false,
             allow_shell_commands: false,
+            frozen_after_ms: caspar_common::frozen_rules::FROZEN_AFTER_MS,
         }
     }
 }
@@ -41,7 +45,17 @@ impl Settings {
             mark_used_items: get("MarkUsedItems") == "true",
             preview_freeze_template: get("PreviewFreezeTemplate") == "true",
             allow_shell_commands: get("AllowShellCommands") == "true",
+            frozen_after_ms: frozen_after_ms(&get("FrozenAlarmSeconds")),
         }
+    }
+}
+
+/// `frozenAfterMs()`: `QString::toInt` seconds when positive, otherwise
+/// [`caspar_common::frozen_rules::FROZEN_AFTER_MS`].
+pub fn frozen_after_ms(seconds: &str) -> i64 {
+    match seconds.trim().parse::<i32>() {
+        Ok(s) if s > 0 => i64::from(s) * 1000,
+        _ => caspar_common::frozen_rules::FROZEN_AFTER_MS,
     }
 }
 

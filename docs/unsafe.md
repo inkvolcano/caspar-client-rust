@@ -1,0 +1,79 @@
+# Unsafe code
+
+The client is safe Rust except where it has to call something Rust cannot
+check: the NDI runtime, the operating system, and Apple's frameworks. This
+page lists every place that does, what each relies on, and what tests it.
+`tools/unsafe-audit.py` (run in CI) keeps the list and the code in step.
+
+## Rules
+
+- A crate with no unsafe code says `#![forbid(unsafe_code)]` in its root. Every
+  crate does, except the eight below.
+- Those eight say
+  `#![deny(unsafe_code, unsafe_op_in_unsafe_fn, clippy::undocumented_unsafe_blocks)]`
+  and put `#[allow(unsafe_code)]` on the one module or function that needs it,
+  with a pointer here. Unsafe code anywhere else does not build.
+- Every `unsafe` block, `unsafe impl` and `unsafe fn` has a `// SAFETY:` comment
+  (or a `# Safety` section) that states the invariant it relies on, not just
+  the call it makes. Clippy fails the build without one.
+- Keep blocks small: one call, or one call and the pointer reads that belong
+  to it. Owned handles go into `OwnedHandle` / `OwnedFd` / a CoreFoundation
+  wrapper straight away, so every path closes them.
+- Before writing unsafe code, look for a safe way: `Default` on windows-sys
+  structs instead of `mem::zeroed`, `downcast_into` instead of a pointer cast,
+  `File` over a raw fd.
+- Each site has a test that exercises the invariant, and Miri runs the ones it
+  can (see below).
+
+## Where it is
+
+| Where | What | Invariant | Tested by |
+|---|---|---|---|
+| `crates/caspar-ndi/src/lib.rs` | allows it in `loader`, `manager`, `receiver` | | |
+| `crates/caspar-ndi/src/loader.rs` | loading the NDI runtime, `NDIlib_v5_load`, `NdiApi` table access, `Send`/`Sync` | The library stays loaded while any `NdiApi` lives; the table is never written; required slots are checked non-null when loaded | `fake_runtime.rs` (`a_table_without_a_required_function_is_refused`, every test through `api()`), Miri |
+| `crates/caspar-ndi/src/manager.rs` | `initialize`/`destroy`, the discovery finder | One `destroy` per successful `initialize`; the finder stays on its thread and is destroyed once; the source array is read only until the next call on the finder | `fake_runtime.rs` manager tests, Miri |
+| `crates/caspar-ndi/src/receiver.rs` | receiver instance, capture/free, audio conversion, `frame_bytes` | Every captured frame is freed exactly once before the next capture; a video frame is read only within `(yres - 1) * stride + min(xres * 4, stride)` bytes, before its free; conversion buffers hold `samples * channels` values | `receiver.rs` unit tests (padded, tight, short-stride frames), `fake_runtime.rs` (the fake panics on a second capture while a frame is held, on a free of a frame not held, on destroying the receiver holding one, and frees the pixels so a late read is a use-after-free), Miri |
+| `crates/caspar-log/src/line.rs` | `pthread_self` / `GetCurrentThreadId` | None: no arguments, cannot fail | `thread_ids_are_per_thread_and_stable`, Miri |
+| `crates/caspar-log/src/crash.rs` | Windows minidumps and the unhandled-exception filter | The file and exception pointers outlive `MiniDumpWriteDump`; the filter accepts null and returns `EXCEPTION_CONTINUE_SEARCH` | `a_dump_without_an_exception_is_a_minidump`, `the_filter_copes_with_null_and_lets_windows_go_on` (Windows CI) |
+| `crates/caspar-log/src/frames.rs` | Stack frames for crash reports: `_Unwind_Backtrace`/`_Unwind_GetIP` and `dladdr` (Unix), `RtlCaptureStackBackTrace`, `GetModuleHandleExW`, `GetModuleFileNameW` (Windows) | The walk's callback only pushes into a `Vec` allocated beforehand (no allocation, no panic, inside the unwinder) and stops at its capacity; `dladdr`'s name is read only when non-null; the Windows buffers are passed with their lengths, and `UNCHANGED_REFCOUNT` leaves no handle to release | `frames_are_in_this_executable`, `block_shape`, `symbols.yml` (all three OSes) |
+| `crates/caspar-ops/src/keep_awake.rs` | `SetThreadExecutionState` | Flags only, no pointers | `windows_holds_the_request_until_it_is_switched_off` (Windows CI) |
+| `crates/caspar-client/src/main.rs` | `GetAsyncKeyState` for Shift at start-up; allows it in `app_nap` | A key code by value, no pointers | Windows CI build |
+| `crates/caspar-client/src/app_nap.rs` | `endActivity:` | Only the token `beginActivityWithOptions:reason:` returned, ended once, on drop | `begin_and_end` (macOS CI) |
+| `crates/caspar-settings/src/lib.rs` | allows it in `mac` | | |
+| `crates/caspar-settings/src/mac.rs` | CFPreferences get/set/list/sync, property-list conversion | Every Copy/Create result is wrapped under the create rule at once (released on every path); a property list is checked to be an array before it is read as one | `every_value_kind_survives_core_foundation`, `native_store_round_trip` (macOS CI) |
+| `crates/caspar-updater/src/process_control.rs` | process snapshot, open, wait, terminate | Every handle is an `OwnedHandle` from the moment it is opened; `size` bounds the image-path read | `finds_this_process_by_name_with_its_path`, `unknown_processes_are_neither_running_nor_terminated`, `terminate_ends_a_child` (Windows CI) |
+| `crates/caspar-updater/src/platform.rs` | ANSI code page conversion, console check, `ShellExecuteExW` "runas" | Strings passed as `PCWSTR` come from `wide`, which adds the NUL; conversion output is cut to what the second call wrote; the process handle is closed only when there is one | `windows_calls_fill_what_they_say` (Windows CI) |
+| `crates/caspar-updater/src/server_download.rs` | `GetDiskFreeSpaceExW` | NUL-terminated path; a u64 to write | `windows_calls_fill_what_they_say` (Windows CI) |
+| `crates/caspar-updater/src/bug_report.rs` | `RegGetValueW` for the Windows version | `size` is the buffer's byte size; the read is clamped to the buffer | `windows_product_name_is_read_from_the_registry` (Windows CI) |
+| `crates/caspar-screens/src/platform.rs` | allows it in the Windows `imp` | | |
+| `crates/caspar-screens/src/platform/windows.rs` | `EnumDisplayMonitors`, `GetMonitorInfoW`, `GetDpiForMonitor` | The callback's `data` is `query`'s `Vec`, alive and unborrowed for the whole enumeration; `cbSize` says MONITORINFOEXW so the device name is written; a panic in the callback aborts rather than unwinding into Windows | `monitors_come_back_whole` (Windows CI) |
+| `crates/qtcompat/src/net.rs` | `if_nametoindex` for IPv6 scope ids | A `CString` that outlives the call | `scope_index_numbers_names_and_junk` |
+
+Test code also has a little: `crates/caspar-ndi/tests/fake_runtime.rs` is a fake
+NDI runtime made of `unsafe extern "C"` functions, and
+`crates/caspar-gpi/tests/common/mod.rs` (used by the pty oracle and
+differential tests) opens a pseudo-terminal with
+`openpty`/`termios` and hands the fds to `OwnedFd`/`File` at once.
+
+## Miri
+
+The `miri` job in `.github/workflows/ci.yml` runs, on nightly:
+
+    cargo +nightly miri test -p caspar-ndi --lib --test fake_runtime
+    cargo +nightly miri test -p caspar-log --lib line::
+
+That covers all the NDI unsafe code (against the fake runtime, which frees
+what it hands out so a read after a free is reported) and the thread id. The
+rest calls Windows, macOS or libc functions Miri cannot run; those are
+covered by the tests above on the CI runner of their OS.
+
+## Known limits
+
+- `NdiManager::uninitialize` calls `NDIlib_destroy` while receivers may still
+  hold the runtime (they keep it loaded through their `Arc<NdiApi>`). The C++
+  client does the same; NDI's documentation asks for every instance to be
+  destroyed first. Today only dropping the `NdiManager` uninitialises NDI;
+  the shell should stop its NDI viewers before that.
+- Loading the NDI runtime runs its initialisers. Which file is loaded
+  (`loader::library_path`) is the only thing that guards that, as in the
+  C++ client.

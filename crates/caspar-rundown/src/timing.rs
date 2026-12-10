@@ -12,7 +12,9 @@ use crate::tree::ItemId;
 /// One row that counts towards the rundown's length, in play order.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TimedItem {
+    /// The row.
     pub item: ItemId,
+    /// How long it plays, in seconds.
     pub seconds: f64,
 }
 
@@ -25,6 +27,7 @@ pub struct Timing {
     /// The length of each group as the sum of what is in it, for the group's
     /// own row. Groups that are disabled, or inside one, are not listed.
     pub group_lengths: Vec<(ItemId, f64)>,
+    /// Total seconds.
     pub total_seconds: f64,
     /// From the selected row to the end.
     pub remaining_seconds: f64,

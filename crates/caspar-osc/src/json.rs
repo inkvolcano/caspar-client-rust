@@ -11,12 +11,16 @@
 /// surrogate from `\ud800` survives until it is turned into text.
 #[derive(Debug, Clone, PartialEq)]
 pub enum JsonValue {
+    /// `null`.
     Null,
+    /// `true` or `false`.
     Bool(bool),
     /// Qt keeps integers apart internally, but `isDouble()` is true for every
     /// number and `toDouble()` reads either, so one variant does.
     Double(f64),
+    /// A string, as UTF-16 code units.
     String(Vec<u16>),
+    /// An array.
     Array(Vec<JsonValue>),
     /// Members in document order. Look-ups take the last of a duplicated key,
     /// as Qt keeps the last.

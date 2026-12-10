@@ -12,8 +12,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::deps::PlayoutType;
 use crate::gpi_runtime::GpiHandle;
+use crate::interfaces::PlayoutType;
 
 /// The command fields the item reads (`GpiOutputCommand` and
 /// `AbstractCommand`).
@@ -31,6 +31,7 @@ pub struct GpiOutputFields {
 
 /// `GpiOutput::DEFAULT_PORT` and `DEFAULT_TRIGGER_ON_NEXT`.
 pub const DEFAULT_PORT: i32 = 0;
+/// Default trigger on next.
 pub const DEFAULT_TRIGGER_ON_NEXT: bool = false;
 
 /// The item's single pending pulse. `schedulePlayAndStop(delay, 0, ...)`
@@ -48,7 +49,10 @@ pub enum GpiOutputAction {
     None,
     /// `executePlay`: pulse this port now, then mark the item used if
     /// "Mark used items" is on.
-    Pulse { gpo: i32 },
+    Pulse {
+        /// GPO port.
+        gpo: i32,
+    },
 }
 
 /// `ItemScheduler::schedulePlayAndStop` as the item calls it: no frame rate
@@ -64,6 +68,7 @@ pub fn delay_milliseconds(delay: i32, delay_type_setting: &str) -> i32 {
 }
 
 impl GpiOutputItem {
+    /// Creates a `GpiOutputItem` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -152,6 +157,7 @@ impl<K> Default for GpiOutputs<K> {
 }
 
 impl<K: Ord + Copy> GpiOutputs<K> {
+    /// Creates a `GpiOutputs` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }

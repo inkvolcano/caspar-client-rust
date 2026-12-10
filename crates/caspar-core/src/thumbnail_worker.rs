@@ -15,8 +15,8 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use crate::deps::{CasparDevice, SharedDevice, ThumbnailModel};
 use crate::events::{MediaChangedEvent, StatusbarEvent};
+use crate::interfaces::{CasparDevice, SharedDevice, ThumbnailModel};
 use crate::library_manager::Services;
 
 // Paced by the server's answers rather than by a fixed clock. One thumbnail
@@ -25,9 +25,12 @@ use crate::library_manager::Services;
 // now goes out a quarter of a second after an answer; a request that is not
 // answered is given up on after two seconds, as long as a request ever got
 // before, so no case is slower than it was.
+/// Gap after answer.
 pub const GAP_AFTER_ANSWER: Duration = Duration::from_millis(250);
+/// Wait for answer.
 pub const WAIT_FOR_ANSWER: Duration = Duration::from_millis(2000);
 
+/// `ThumbnailWorker`: fetches the thumbnails a refresh found missing, one at a time.
 pub struct ThumbnailWorker {
     /// The single-shot timer: when it next fires, if it is running.
     deadline: Option<Instant>,
@@ -45,6 +48,7 @@ pub struct ThumbnailWorker {
 }
 
 impl ThumbnailWorker {
+    /// Creates a `ThumbnailWorker` from the given parts.
     pub fn new(thumbnail_models: Vec<ThumbnailModel>) -> Self {
         Self {
             deadline: None,
@@ -57,6 +61,7 @@ impl ThumbnailWorker {
         }
     }
 
+    /// Starts fetching: sets the deadline for the first request.
     pub fn start(&mut self) {
         // The first request waits as long as it always did, so a refresh that
         // has just asked the server for its lists is not answered with a burst

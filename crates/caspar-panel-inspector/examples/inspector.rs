@@ -2,7 +2,7 @@
 //!
 //!     cargo run -p caspar-panel-inspector --example inspector
 
-use caspar_panel_inspector::deps::{ItemId, ItemKind, Value};
+use caspar_panel_inspector::host::{ItemId, ItemKind, Value};
 use caspar_panel_inspector::mock::MockHost;
 use caspar_panel_inspector::panel::InspectorPanel;
 use caspar_panel_inspector::section::{Ctx, Section};
@@ -13,17 +13,12 @@ use caspar_panel_inspector::undo::{InspectorUndo, TreeId, UndoTarget};
 struct Rundown<'a> {
     host: &'a MockHost,
     steps: &'a mut Vec<String>,
+    captured: &'a mut Option<String>,
     label: String,
 }
 
-impl UndoTarget for Rundown<'_> {
-    fn active_tree(&self) -> Option<TreeId> {
-        Some(1)
-    }
-    fn is_undo_restoring(&self, _tree: TreeId) -> bool {
-        false
-    }
-    fn serialize_tree(&self, _tree: TreeId) -> String {
+impl Rundown<'_> {
+    fn serialize_tree(&self) -> String {
         let mut items: Vec<_> = self
             .host
             .items
@@ -33,12 +28,26 @@ impl UndoTarget for Rundown<'_> {
         items.sort();
         items.join("\n")
     }
+}
+
+impl UndoTarget for Rundown<'_> {
+    fn active_tree(&self) -> Option<TreeId> {
+        Some(1)
+    }
+    fn is_undo_restoring(&self, _tree: TreeId) -> bool {
+        false
+    }
+    fn begin_capture(&mut self, _tree: TreeId) {
+        *self.captured = Some(self.serialize_tree());
+    }
     fn current_item_label(&self, _tree: TreeId) -> Option<(String, String)> {
         Some((self.label.clone(), String::new()))
     }
-    fn push_snapshot_step(&mut self, tree: TreeId, description: &str, before: String) {
-        if self.serialize_tree(tree) != before {
-            self.steps.push(description.to_string());
+    fn commit_capture(&mut self, _tree: TreeId, description: &str) {
+        if let Some(before) = self.captured.take() {
+            if self.serialize_tree() != before {
+                self.steps.push(description.to_string());
+            }
         }
     }
 }
@@ -51,6 +60,7 @@ struct App {
     simple: SimpleInspector,
     undo: InspectorUndo,
     steps: Vec<String>,
+    captured: Option<String>,
 }
 
 impl App {
@@ -93,6 +103,7 @@ impl App {
             simple: SimpleInspector::new(),
             undo: InspectorUndo::new(),
             steps: Vec::new(),
+            captured: None,
         }
     }
 
@@ -107,6 +118,7 @@ impl App {
             Rundown {
                 host: &self.host,
                 steps: &mut self.steps,
+                captured: &mut self.captured,
                 label,
             },
         )

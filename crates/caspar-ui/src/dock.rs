@@ -8,10 +8,42 @@
 //! the panel above the spacer instead. Then the n-way splits are folded into
 //! binary ones ([`to_dock_state`]).
 
+use eframe::egui;
+use std::collections::BTreeMap;
+
 use egui_dock::{DockState, Node, NodeIndex, Split, SurfaceIndex};
 
 use crate::layout::{ColumnContent, ColumnItem, CompoundRow, Layout, PanelSlot};
 use caspar_common::panel_registry;
+
+/// Draws `add` (a panel's ≡ menu button) at the right end of the dock tab
+/// bar above the tab body `ui` is drawing in, where the original's
+/// `QTabWidget::setCornerWidget` puts it. Panels whose title is the dock tab
+/// use this instead of a header row of their own, so the window shows one
+/// header per panel, as Qt does (item 183).
+///
+/// The tab bar is found from the body: it sits right above the body's clip
+/// rect, [`crate::theme::tab_bar_height`] tall.
+pub fn tab_bar_corner(ui: &egui::Ui, id: egui::Id, add: impl FnOnce(&mut egui::Ui)) {
+    const BUTTON: f32 = 22.0;
+    let style = ui.ctx().global_style();
+    let bar = crate::theme::tab_bar_height(&style);
+    // The body's clip rect is the whole tab body, margins included.
+    let body = ui.clip_rect();
+    let bar_top = body.top() - bar;
+    let right = body.right() - 2.0;
+    let pos = egui::pos2(right, bar_top + ((bar - BUTTON) / 2.0).max(0.0));
+    egui::Area::new(id)
+        .order(egui::Order::Middle)
+        .pivot(egui::Align2::RIGHT_TOP)
+        .fixed_pos(pos)
+        .constrain(false)
+        .show(ui.ctx(), |ui| {
+            ui.spacing_mut().button_padding = egui::vec2(6.0, 1.0);
+            ui.spacing_mut().interact_size.y = BUTTON;
+            add(ui);
+        });
+}
 
 /// What a dock tab shows.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -31,10 +63,13 @@ pub enum Tab {
 /// A layout as nested weighted splits.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Plan {
+    /// One panel.
     Leaf(Tab),
     /// `horizontal`: side by side; otherwise stacked top to bottom.
     Split {
+        /// Side by side (true) or stacked.
         horizontal: bool,
+        /// The parts and their weights.
         parts: Vec<(f32, Plan)>,
     },
 }
@@ -207,16 +242,86 @@ pub fn plan(layout: &Layout, reference: f32) -> Plan {
             (column.width as f32, plan)
         })
         .collect();
-    if parts.len() == 1 {
-        return parts
+    let plan = if parts.len() == 1 {
+        parts
             .into_iter()
             .next()
             .map(|(_, p)| p)
-            .unwrap_or(Plan::Leaf(Tab::Rundown));
+            .unwrap_or(Plan::Leaf(Tab::Rundown))
+    } else {
+        Plan::Split {
+            horizontal: true,
+            parts,
+        }
+    };
+    let mut last = BTreeMap::new();
+    let mut n = 0;
+    last_places(&plan, &mut last, &mut n);
+    let mut n = 0;
+    keep_last(plan, &last, &mut n, &mut spacer)
+}
+
+/// Where each panel is placed last, counting leaves left to right and top
+/// to bottom.
+fn last_places(plan: &Plan, last: &mut BTreeMap<String, usize>, n: &mut usize) {
+    match plan {
+        Plan::Leaf(tab) => {
+            if let Tab::Panel(id) = tab {
+                last.insert(id.clone(), *n);
+            }
+            *n += 1;
+        }
+        Plan::Split { parts, .. } => parts.iter().for_each(|(_, p)| last_places(p, last, n)),
     }
-    Plan::Split {
-        horizontal: true,
-        parts,
+}
+
+/// A panel listed in two columns shows once, in the last: `MainWindow`
+/// adds each column's widgets in column order, and adding a widget a second
+/// time moves it, so the earlier column loses it. Two tabs of one panel
+/// would also give egui two widgets with the same ids.
+fn keep_last(
+    plan: Plan,
+    last: &BTreeMap<String, usize>,
+    n: &mut usize,
+    spacer: &mut usize,
+) -> Plan {
+    match plan {
+        Plan::Leaf(tab) => {
+            let here = *n;
+            *n += 1;
+            match &tab {
+                Tab::Panel(id) if last.get(id) != Some(&here) => {
+                    *spacer += 1;
+                    Plan::Leaf(Tab::Spacer(*spacer))
+                }
+                _ => Plan::Leaf(tab),
+            }
+        }
+        Plan::Split { horizontal, parts } => {
+            let mut kept: Vec<(f32, Plan)> = parts
+                .into_iter()
+                .map(|(w, p)| (w, keep_last(p, last, n, spacer)))
+                .collect();
+            // A moved panel leaves no gap in a stack; a column it emptied
+            // keeps its place, as an empty container does in the original.
+            if !horizontal && kept.len() > 1 {
+                kept.retain(|(_, p)| !matches!(p, Plan::Leaf(Tab::Spacer(_))));
+                if kept.is_empty() {
+                    *spacer += 1;
+                    return Plan::Leaf(Tab::Spacer(*spacer));
+                }
+            }
+            if kept.len() == 1 {
+                return kept
+                    .pop()
+                    .map(|(_, p)| p)
+                    .unwrap_or(Plan::Leaf(Tab::Spacer(0)));
+            }
+            Plan::Split {
+                horizontal,
+                parts: kept,
+            }
+        }
     }
 }
 
@@ -256,6 +361,7 @@ fn place(state: &mut DockState<Tab>, node: NodeIndex, plan: &Plan) {
     }
 }
 
+/// The egui_dock state for `plan`.
 pub fn to_dock_state(plan: &Plan) -> DockState<Tab> {
     let mut state = DockState::new(vec![first_tab(plan)]);
     place(&mut state, NodeIndex::root(), plan);
@@ -274,7 +380,11 @@ pub fn min_width(tab: &Tab) -> f32 {
 
 /// The narrowest `node`'s subtree can be: side-by-side parts add up, stacked
 /// parts and tabs take their widest.
-fn subtree_min_width(tree: &egui_dock::Tree<Tab>, node: NodeIndex) -> f32 {
+fn subtree_min_width(
+    tree: &egui_dock::Tree<Tab>,
+    node: NodeIndex,
+    min_width: &dyn Fn(&Tab) -> f32,
+) -> f32 {
     if node.0 >= tree.len() {
         return 0.0;
     }
@@ -282,13 +392,18 @@ fn subtree_min_width(tree: &egui_dock::Tree<Tab>, node: NodeIndex) -> f32 {
         Node::Empty => 0.0,
         Node::Leaf(leaf) => leaf.tabs().iter().map(min_width).fold(0.0, f32::max),
         Node::Horizontal(_) => {
-            subtree_min_width(tree, node.left()) + subtree_min_width(tree, node.right())
+            subtree_min_width(tree, node.left(), min_width)
+                + subtree_min_width(tree, node.right(), min_width)
         }
-        Node::Vertical(_) => {
-            subtree_min_width(tree, node.left()).max(subtree_min_width(tree, node.right()))
-        }
+        Node::Vertical(_) => subtree_min_width(tree, node.left(), min_width)
+            .max(subtree_min_width(tree, node.right(), min_width)),
     }
 }
+
+/// The Clock's minimum with its two cards side by side: two 130 px frames,
+/// the 1 px divider and the 1 px margins either side, which a QHBoxLayout
+/// never squeezes, plus the dock body's 4 px margins.
+pub const CLOCK_SIDE_BY_SIDE_MIN_WIDTH: f32 = 130.0 * 2.0 + 1.0 + 2.0 + 8.0;
 
 /// QSplitter never makes a column narrower than its widest panel's minimum.
 /// `egui_dock` has no minimum, so after each frame every side-by-side split's
@@ -296,6 +411,18 @@ fn subtree_min_width(tree: &egui_dock::Tree<Tab>, node: NodeIndex) -> f32 {
 /// minimum, using the rects the dock just laid out. When both cannot fit, the
 /// left side wins, as a QSplitter squeezes its last widget first.
 pub fn enforce_min_widths(state: &mut DockState<Tab>) {
+    enforce_min_widths_with(state, false);
+}
+
+/// [`enforce_min_widths`], with the Clock as wide as its cards need when
+/// `clock_side_by_side` (two clocks, not stacked).
+pub fn enforce_min_widths_with(state: &mut DockState<Tab>, clock_side_by_side: bool) {
+    let min_width = |tab: &Tab| match tab {
+        Tab::Panel(id) if clock_side_by_side && id == "Clock" => {
+            CLOCK_SIDE_BY_SIDE_MIN_WIDTH.max(min_width(tab))
+        }
+        _ => min_width(tab),
+    };
     let tree = state.main_surface_mut();
     for index in 0..tree.len() {
         let node = NodeIndex(index);
@@ -306,12 +433,78 @@ pub fn enforce_min_widths(state: &mut DockState<Tab>) {
         if width.is_nan() || width <= 0.0 {
             continue;
         }
-        let left = subtree_min_width(tree, node.left()) / width;
-        let right = 1.0 - subtree_min_width(tree, node.right()) / width;
+        let left = subtree_min_width(tree, node.left(), &min_width) / width;
+        let right = 1.0 - subtree_min_width(tree, node.right(), &min_width) / width;
         let fraction = split.fraction.min(right).max(left).clamp(0.0, 1.0);
         if let Node::Horizontal(split) = &mut tree[node] {
             split.fraction = fraction;
         }
+    }
+}
+
+/// A panel that grows with its content, as a Qt widget with a fixed
+/// vertical size policy does when its size hint changes: the Status Bar while
+/// its history is open. egui_dock has no size hints, so the split above or
+/// below the panel's leaf is moved to give the panel's body the height it
+/// asks for, taken from its neighbour, and put back when the panel no
+/// longer asks.
+#[derive(Default, Debug)]
+pub struct HeightFit {
+    /// (leaf, its split, the split's fraction before it moved).
+    moved: Option<(NodeIndex, NodeIndex, f32)>,
+}
+
+impl HeightFit {
+    /// Call after the dock is drawn. `wanted` is the body height the panel
+    /// `id` asks for, `None` for its usual size.
+    pub fn apply(&mut self, state: &mut DockState<Tab>, id: &str, wanted: Option<f32>) {
+        let tree = state.main_surface_mut();
+        let leaf = (0..tree.len()).map(NodeIndex).find(|&n| {
+            matches!(&tree[n], Node::Leaf(leaf)
+                if leaf.tabs().iter().any(|t| matches!(t, Tab::Panel(p) if p == id)))
+        });
+        // A rebuilt layout or a dragged tab: the old fraction belongs to a
+        // split that is no longer this panel's.
+        if let Some((was, _, _)) = self.moved {
+            if leaf != Some(was) {
+                self.moved = None;
+            }
+        }
+        let Some(leaf) = leaf else {
+            return;
+        };
+        let Some(wanted) = wanted else {
+            if let Some((_, split, fraction)) = self.moved.take() {
+                if let Node::Vertical(s) = &mut tree[split] {
+                    s.fraction = fraction;
+                }
+            }
+            return;
+        };
+        let Some(parent) = leaf.parent() else {
+            return;
+        };
+        let Node::Leaf(l) = &tree[leaf] else {
+            return;
+        };
+        let have = l.viewport.height();
+        let Node::Vertical(split) = &mut tree[parent] else {
+            return;
+        };
+        let total = split.rect().height();
+        if !(have.is_finite() && total.is_finite() && total > 0.0) || have + 0.5 >= wanted {
+            return;
+        }
+        if self.moved.is_none() {
+            self.moved = Some((leaf, parent, split.fraction));
+        }
+        let delta = (wanted - have) / total;
+        let fraction = if leaf.is_left() {
+            split.fraction + delta
+        } else {
+            split.fraction - delta
+        };
+        split.fraction = fraction.clamp(0.02, 0.98);
     }
 }
 
@@ -347,6 +540,46 @@ mod tests {
         }
         assert!(tabs.contains(&Tab::Rundown));
         assert_eq!(tabs.len(), layout.panel_ids().len() + 1);
+    }
+
+    #[test]
+    fn a_panel_in_two_columns_shows_once_in_the_last() {
+        // The four-column preset of tests/visual/window-chrome: Clock is in
+        // panel2 by default and in panel3 as well; the C++ window shows it
+        // in panel3 only.
+        let mut config = Config::schema_defaults();
+        for (k, v) in [
+            ("LayoutColumnOrder", "panel1,mainwindow,panel2,panel3"),
+            ("LayoutPanel3", "Live,Performance,Clock"),
+        ] {
+            config.set(k, v);
+        }
+        let layout = layout::build(&config, &AllPanels, 0);
+        let p = plan(&layout, 900.0);
+        let Plan::Split { parts, .. } = &p else {
+            panic!()
+        };
+        let mut column_tabs = Vec::new();
+        for (_, column) in parts {
+            let mut n = 0;
+            let mut last = BTreeMap::new();
+            last_places(column, &mut last, &mut n);
+            column_tabs.push(last.into_keys().collect::<Vec<_>>());
+        }
+        assert!(
+            !column_tabs[2].contains(&"Clock".to_string()),
+            "{column_tabs:?}"
+        );
+        assert!(
+            column_tabs[3].contains(&"Clock".to_string()),
+            "{column_tabs:?}"
+        );
+        let state = to_dock_state(&p);
+        let clocks = tabs(&state)
+            .into_iter()
+            .filter(|t| *t == Tab::Panel("Clock".into()))
+            .count();
+        assert_eq!(clocks, 1);
     }
 
     #[test]
@@ -470,5 +703,73 @@ mod tests {
         assert_eq!(fraction(&state, NodeIndex::root()), 0.29);
         // Duration on the right: at least 200 of 900 px.
         assert!((fraction(&state, main) - (1.0 - 200.0 / 900.0)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn two_clocks_side_by_side_keep_their_cards_width() {
+        let mut state = DockState::new(vec![Tab::Rundown]);
+        state.main_surface_mut().split(
+            NodeIndex::root(),
+            Split::Right,
+            0.9,
+            Node::leaf(Tab::Panel("Clock".into())),
+        );
+        state.main_surface_mut()[NodeIndex::root()].set_rect(eframe::egui::Rect::from_min_size(
+            eframe::egui::Pos2::ZERO,
+            eframe::egui::vec2(1000.0, 800.0),
+        ));
+        let fraction = |state: &DockState<Tab>| match &state.main_surface()[NodeIndex::root()] {
+            Node::Horizontal(split) => split.fraction,
+            _ => unreachable!(),
+        };
+        enforce_min_widths_with(&mut state, false);
+        assert!(
+            (fraction(&state) - 0.8).abs() < 1e-6,
+            "200 px, as any panel"
+        );
+        enforce_min_widths_with(&mut state, true);
+        let clock = 1000.0 * (1.0 - fraction(&state));
+        assert!(
+            (clock - CLOCK_SIDE_BY_SIDE_MIN_WIDTH).abs() < 1e-3,
+            "{clock}"
+        );
+    }
+
+    #[test]
+    fn the_status_bar_grows_into_its_neighbour_and_gives_it_back() {
+        let mut state = DockState::new(vec![Tab::Panel("Library".into())]);
+        let [_, bar] = state.main_surface_mut().split(
+            NodeIndex::root(),
+            Split::Below,
+            0.9,
+            Node::leaf(Tab::Panel("StatusBar".into())),
+        );
+        let surface = state.main_surface_mut();
+        surface[NodeIndex::root()].set_rect(eframe::egui::Rect::from_min_size(
+            eframe::egui::Pos2::ZERO,
+            eframe::egui::vec2(300.0, 1000.0),
+        ));
+        let Node::Leaf(leaf) = &mut surface[bar] else {
+            unreachable!()
+        };
+        // 100 px leaf: a 24 px tab bar over a 76 px body.
+        leaf.viewport = eframe::egui::Rect::from_min_max(
+            eframe::egui::pos2(0.0, 924.0),
+            eframe::egui::pos2(300.0, 1000.0),
+        );
+        let fraction = |state: &DockState<Tab>| match &state.main_surface()[NodeIndex::root()] {
+            Node::Vertical(split) => split.fraction,
+            _ => unreachable!(),
+        };
+        let mut fit = HeightFit::default();
+        fit.apply(&mut state, "StatusBar", Some(50.0));
+        assert_eq!(fraction(&state), 0.9, "it already has the room");
+        fit.apply(&mut state, "StatusBar", Some(276.0));
+        assert!(
+            (fraction(&state) - 0.7).abs() < 1e-6,
+            "200 px more, from the Library"
+        );
+        fit.apply(&mut state, "StatusBar", None);
+        assert_eq!(fraction(&state), 0.9, "collapsed: back to its own size");
     }
 }

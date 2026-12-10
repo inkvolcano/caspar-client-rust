@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use crate::catalog::{self, Kind, Row, ROWS, SECTIONS};
-use crate::deps::{
+use crate::host::{
     LayoutRules, PackListing, SettingsBackend, SettingsServices, SCOPE_PANEL, SCOPE_SIMPLE,
 };
 use crate::qt;
@@ -16,28 +16,41 @@ use crate::qt;
 /// A setting shown on a row: changed marks and Reset Section.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tag {
+    /// Configuration key.
     pub key: String,
     /// Schema.sql's value where it has one, else the built-in default.
     pub def: String,
+    /// Section part the row is in.
     pub part: &'static str,
 }
 
 /// One search result: "Section › text".
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SearchHit {
+    /// Section.
     pub section: &'static str,
+    /// Part.
     pub part: &'static str,
+    /// Row id.
     pub id: String,
+    /// Line shown.
     pub line: String,
 }
 
+/// Delay before a font size change applies.
 pub const FONT_SIZE_DEBOUNCE: Duration = Duration::from_millis(150);
+/// Delay before a slider change applies.
 pub const SLIDER_DEBOUNCE: Duration = Duration::from_millis(200);
 
+/// Settings as they were when the dialog opened, and what is tagged.
 pub struct Session {
+    /// Configuration at open.
     pub config_at_open: BTreeMap<String, String>,
+    /// Layout rows at open.
     pub layout_at_open: BTreeMap<String, String>,
+    /// Relay rows at open.
     pub relay_at_open: BTreeMap<String, String>,
+    /// Tagged rows.
     pub tags: Vec<Tag>,
     pending_reset: Vec<(String, String)>,
     section_to_reopen: String,
@@ -90,6 +103,7 @@ impl Session {
         }
     }
 
+    /// The tag for a key.
     pub fn tag(&self, key: &str) -> Option<&Tag> {
         self.tags.iter().find(|t| t.key == key)
     }
@@ -265,6 +279,7 @@ impl Session {
         self.sliders_due = Some(now + SLIDER_DEBOUNCE);
     }
 
+    /// Whether there are changes not yet written.
     pub fn has_pending(&self) -> bool {
         self.pending_font.is_some() || self.sliders_due.is_some()
     }
@@ -460,8 +475,11 @@ pub fn search(text: &str, customize_headers: bool) -> Vec<SearchHit> {
 /// One row of the pack list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PackItem {
+    /// Pack name.
     pub name: String,
+    /// Text shown.
     pub text: String,
+    /// Whether it is ticked.
     pub ticked: bool,
 }
 

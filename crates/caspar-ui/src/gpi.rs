@@ -19,7 +19,7 @@
 
 use std::sync::Arc;
 
-use caspar_core::deps::Store;
+use caspar_core::interfaces::Store;
 use caspar_core::{GpiHandle, GpiOutputFields, GpiOutputs, GpiRuntime, GpiUpdate};
 use caspar_rundown::playout_engine::Host;
 use caspar_rundown::{ActionSource, Rundown, RundownCommand, RundownId};
@@ -107,6 +107,7 @@ impl ShellGpi {
         self.runtime.binding_changed(port, action);
     }
 
+    /// What each GPI port triggers.
     pub fn bindings(&self) -> &GpiBindings {
         self.runtime.bindings()
     }

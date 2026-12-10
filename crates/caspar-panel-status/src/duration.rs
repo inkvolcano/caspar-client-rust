@@ -26,12 +26,14 @@ pub fn time_of_day(ms: i64) -> TimeOfDay {
 /// The countdown.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Duration {
+    /// Whether timecodes use drop-frame notation.
     pub use_drop_frame_notation: bool,
     duration: i64,
     started: Option<i64>,
 }
 
 impl Duration {
+    /// A countdown that is not running.
     pub fn new(use_drop_frame_notation: bool) -> Self {
         Duration {
             use_drop_frame_notation,
@@ -126,8 +128,9 @@ impl Duration {
         let painter = ui.painter_at(avail);
 
         let lcd_rect = egui::Rect::from_min_size(origin + LCD_OFFSET, LCD_SIZE);
-        lcd::text(&painter, lcd_rect, &shadow_text, shadow);
-        lcd::text(&painter, lcd_rect, &display, colour);
+        // The form's QLCDNumber: 11 digits, Flat.
+        lcd::qt_number(&painter, lcd_rect, &shadow_text, 11, shadow);
+        lcd::qt_number(&painter, lcd_rect, &display, 11, colour);
 
         let row_top = origin.y + FRAME_SIZE.y;
         let text_colour = ui.visuals().text_color();

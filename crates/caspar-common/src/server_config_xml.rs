@@ -16,11 +16,13 @@ use crate::xml_stream::{Reader, Token};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
+/// A shared, mutable node of the tree.
 pub type NodePtr = Rc<RefCell<Node>>;
 
 /// `ServerConfigXml::Node`.
 #[derive(Debug, Default)]
 pub struct Node {
+    /// Whether this node is a comment.
     pub comment: bool,
     /// Element name (the local name, which lookups use); empty for a comment.
     pub name: String,
@@ -34,17 +36,22 @@ pub struct Node {
     pub text: String,
     /// Elements and comments, in file order.
     pub children: Vec<NodePtr>,
+    /// Parent.
     pub parent: Weak<RefCell<Node>>,
 }
 
 /// `ServerConfigXml::Document`.
 #[derive(Debug, Default)]
 pub struct Document {
+    /// Whether the file parsed.
     pub ok: bool,
+    /// Error.
     pub error: String,
+    /// Line of the parse error, when there is one.
     pub error_line: usize,
     /// Comments before the root element.
     pub before: Vec<NodePtr>,
+    /// The root element.
     pub root: Option<NodePtr>,
     /// Comments after it.
     pub after: Vec<NodePtr>,
@@ -135,6 +142,7 @@ fn attribute_index(node: &Node, name: &str) -> Option<usize> {
     node.attributes.iter().position(|(n, _)| n == name)
 }
 
+/// Whether `node` has an attribute `name`.
 pub fn has_attribute(node: Option<&NodePtr>, name: &str) -> bool {
     node.is_some_and(|n| attribute_index(&n.borrow(), name).is_some())
 }
@@ -148,6 +156,7 @@ pub fn attribute(node: Option<&NodePtr>, name: &str) -> String {
     attribute_index(&node, name).map_or_else(String::new, |i| node.attributes[i].1.clone())
 }
 
+/// Sets the attribute.
 pub fn set_attribute(node: &NodePtr, name: &str, value: &str) {
     let mut node = node.borrow_mut();
     match attribute_index(&node, name) {
@@ -156,6 +165,7 @@ pub fn set_attribute(node: &NodePtr, name: &str, value: &str) {
     }
 }
 
+/// Removes the attribute `name` from `node`, if it has one.
 pub fn remove_attribute(node: &NodePtr, name: &str) {
     let mut node = node.borrow_mut();
     if let Some(i) = attribute_index(&node, name) {
@@ -163,6 +173,7 @@ pub fn remove_attribute(node: &NodePtr, name: &str) {
     }
 }
 
+/// Whether `node` has no children, no attributes and no text.
 pub fn is_empty_element(node: &NodePtr) -> bool {
     let node = node.borrow();
     node.children.is_empty() && node.attributes.is_empty() && node.text.trim().is_empty()

@@ -9,22 +9,52 @@
 //! commands compare equal whatever is queued, so undo snapshots that clone and
 //! compare commands see only their properties.
 
+//!
+//! Every emission also takes a number from one counter shared by all commands
+//! ([`next_sequence`]), so a listener that drains many commands at once can
+//! still put their signals in the order Qt would have delivered them.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static SEQUENCE: AtomicU64 = AtomicU64::new(1);
+
+/// The next number of the counter every emission draws from. Numbers only
+/// grow, so a smaller number was drawn earlier.
+pub fn next_sequence() -> u64 {
+    SEQUENCE.fetch_add(1, Ordering::Relaxed)
+}
+
+/// The Qt signals a command emits, queued by name for the owner to collect.
 #[derive(Debug, Default)]
 pub struct Signals {
     blocked: bool,
     pending: Vec<&'static str>,
+    sequence: Vec<u64>,
 }
 
 impl Signals {
+    /// Queues signal `name`, unless signals are blocked.
     pub fn emit(&mut self, name: &'static str) {
         if !self.blocked {
             self.pending.push(name);
+            self.sequence.push(next_sequence());
         }
     }
 
     /// Everything emitted since the last take, oldest first.
     pub fn take(&mut self) -> Vec<&'static str> {
+        self.sequence.clear();
         std::mem::take(&mut self.pending)
+    }
+
+    /// Like [`Signals::take`], each signal with the number it drew from
+    /// [`next_sequence`] when it was emitted.
+    pub fn take_in_sequence(&mut self) -> Vec<(u64, &'static str)> {
+        let sequence = std::mem::take(&mut self.sequence);
+        sequence
+            .into_iter()
+            .zip(std::mem::take(&mut self.pending))
+            .collect()
     }
 
     /// What has been emitted and not yet taken.
@@ -37,6 +67,7 @@ impl Signals {
         self.blocked = blocked;
     }
 
+    /// Whether signals are blocked (`QObject::signalsBlocked`).
     pub fn blocked(&self) -> bool {
         self.blocked
     }

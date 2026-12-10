@@ -8,8 +8,11 @@
 /// One undo step.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UndoStep<S> {
+    /// What the step did, as the Edit menu names it.
     pub description: String,
+    /// The state before the step.
     pub before: S,
+    /// The state after it.
     pub after: S,
 }
 
@@ -37,6 +40,7 @@ impl<S> Default for UndoStack<S> {
 }
 
 impl<S> UndoStack<S> {
+    /// Creates an `UndoStack` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -51,6 +55,7 @@ impl<S> UndoStack<S> {
         qtcompat::to_int(value).map_or(0, |n| n.max(0) as usize)
     }
 
+    /// The limit.
     pub fn limit(&self) -> usize {
         self.limit
     }
@@ -67,18 +72,22 @@ impl<S> UndoStack<S> {
         true
     }
 
+    /// The count.
     pub fn count(&self) -> usize {
         self.steps.len()
     }
 
+    /// The index.
     pub fn index(&self) -> usize {
         self.index
     }
 
+    /// Whether it can undo.
     pub fn can_undo(&self) -> bool {
         self.index > 0
     }
 
+    /// Whether it can redo.
     pub fn can_redo(&self) -> bool {
         self.index < self.steps.len()
     }
@@ -128,6 +137,7 @@ impl<S> UndoStack<S> {
         Some(&self.steps[self.index - 1].after)
     }
 
+    /// Removes everything.
     pub fn clear(&mut self) {
         self.steps.clear();
         self.index = 0;

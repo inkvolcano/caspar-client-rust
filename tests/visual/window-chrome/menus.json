@@ -1,0 +1,28 @@
+{
+ "cpp": {
+  "bar_y": 11,
+  "titles": {
+   "File": 19,
+   "Edit": 53,
+   "View": 92,
+   "Library": 140,
+   "Rundown": 200,
+   "Playout": 262,
+   "Other": 314,
+   "Help": 357
+  }
+ },
+ "rust": {
+  "bar_y": 11,
+  "titles": {
+   "File": 19,
+   "Edit": 53,
+   "View": 90,
+   "Library": 137,
+   "Rundown": 197,
+   "Playout": 258,
+   "Other": 310,
+   "Help": 353
+  }
+ }
+}
