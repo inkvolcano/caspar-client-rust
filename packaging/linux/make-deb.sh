@@ -6,6 +6,7 @@
 #   /usr/bin/casparcg-client
 #   /usr/share/applications/casparcg-client.desktop
 #   /usr/share/icons/casparcg-client/CasparCG.png
+#   /usr/bin/casparcg-template-push        with PUSH_BINARY set (packaging/push/)
 #   /usr/share/doc/casparcg-client/THIRD-PARTY-NOTICES.txt
 #
 #   packaging/linux/make-deb.sh <version> <binary> [out-dir]
@@ -54,13 +55,19 @@ License: GPL-3
  /usr/share/doc/casparcg-client/THIRD-PARTY-NOTICES.txt.
 COPYRIGHT
 
-# Libraries the binary links against, as dpkg-shlibdeps finds them, plus the
+# CasparCG Template Push, beside the client, when PUSH_BINARY names a build of
+# caspar-push (packaging/push/).
+if [ -n "${PUSH_BINARY:-}" ]; then
+    "$HERE/../push/add-to-deb.sh" "$PUSH_BINARY" "$PKG"
+fi
+
+# Libraries the binaries link against, as dpkg-shlibdeps finds them, plus the
 # ones winit and glow open at run time (dlopen), which no linker sees: X11 and
 # its extensions, xkbcommon and OpenGL. Without them the deb installs and the
 # window never opens.
 mkdir -p "$WORK/shlibs/debian"
 printf 'Source: casparcg-client\n\nPackage: casparcg-client\nArchitecture: any\n' > "$WORK/shlibs/debian/control"
-LINKED="$(cd "$WORK/shlibs" && dpkg-shlibdeps -O "$PKG/usr/bin/casparcg-client" | sed -n 's/^shlibs:Depends=//p')"
+LINKED="$(cd "$WORK/shlibs" && dpkg-shlibdeps -O "$PKG"/usr/bin/* | sed -n 's/^shlibs:Depends=//p')"
 RUNTIME="libgl1, libegl1, libx11-6, libx11-xcb1, libxcursor1, libxrandr2, libxi6, libxkbcommon0, libxkbcommon-x11-0"
 DEPENDS="${LINKED:+$LINKED, }$RUNTIME"
 

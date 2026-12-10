@@ -20,6 +20,18 @@
   theme, as Qt's raster engine does. egui's dark-mode default draws Open Sans
   visibly heavier than the original.
 
+- **Windows high contrast is followed** (`src/theme/high_contrast.rs`). The
+  original's stylesheets set every colour, so high contrast changed nothing.
+  The Rust client paints with the system colours (`GetSysColor`) while it is
+  on, whichever theme is chosen, and re-reads the setting every 2 s.
+  `CASPAR_HIGH_CONTRAST=1|white|0` forces it on any OS (used by the
+  screenshot sweep).
+- **Links read on every theme.** The original painted links in Qt's default
+  link blue; here they are the theme's accent, lightened or darkened just
+  enough to reach WCAG AA on dialogs (`Palette::link`).
+- **The dock tab bar grows with the font size.** 21 px at the 12 px default,
+  as the original; taller at larger sizes so the titles are not cut.
+
 ## Keyboard (`src/shortcuts.rs`)
 
 - **No keypad flag, one Enter.** egui does not say whether a key came from the
@@ -284,8 +296,12 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   Duration or Auto-Loop does not stop when the window is minimized. A delay
   of 0 runs on the next frame, as a 0 ms `QTimer` runs on the next pass of
   the event loop.
-- **HTTP GET/POST and Shell Command items** report "waits for the part of the
-  client that does it" in the status bar; their requests are not sent yet.
+- **A Shell Command item set to wait blocks the window** until its program
+  ends or times out, as the original blocks its GUI thread on purpose. Item
+  timers, GPI and OSC wait with it, as they did.
+- **An HTTP item's reply is logged with the URL as Qt's `QUrl::toString`
+  writes it** (`caspar_web`), as the original logs it; a client without a
+  database (the examples) has no network runtime and sends nothing.
 - **The Shotbox plays movies and stills only**: it keeps a copy of the row's
   basic fields (`caspar_ops::deps::ItemData`), not the whole command, so other
   types report that they wait. Transitions of a Shotbox copy are the defaults.
@@ -294,3 +310,23 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   Play/Stop/... run the rundown's own rules (current playing row, autoplay
   queue, activity) and no command is sent. Simple Mode's invoke override is
   dropped for the same reason.
+
+## Quitting (`src/shutdown.rs`)
+
+The order is `Main.cpp`'s (`CloseApplicationEvent`, the markers, then the
+managers, then the window's children), and nothing is stopped or cleared on
+the servers. What differs:
+
+- **The preview's decoders are programs, and they are killed on quit.** The
+  C++ client linked libVLC in, so it had no decoder processes; the Rust
+  client runs `ffmpeg`, and a decoder held by a reader thread would outlive
+  the client (a Rust `Child` is not killed when dropped, and threads are not
+  unwound when `main` returns). Every program the client starts and owns goes
+  through `caspar_common::child_process::TrackedChild`, and the last step of
+  the quit kills what still runs, as `~QProcess` does for Shell Command
+  items (with Qt's "Destroyed while process" warning for those only).
+  Detached programs (servers, the scanner, update scripts) are left running,
+  as in the original.
+- **The GPI box closes when its worker's last handle is let go**, rather than
+  by a call: same moment in the order, same result.
+- **The time it took is logged** (`Closing the client took N ms`, debug).
