@@ -331,8 +331,9 @@ impl Help {
         }
         if let Some(dialog) = self.update.as_mut() {
             let mut action = Action::None;
-            // No title-bar close: the dialog's own Close says no to a
-            // download in progress.
+            // No title-bar close: the dialog's own Close (or dropping it)
+            // stops a download in progress, as closing the C++ dialog
+            // aborts its reply.
             egui::Window::new(UpdateDialog::title())
                 .collapsible(false)
                 .default_width(620.0)
