@@ -290,6 +290,21 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 - **A drop and the rows it takes from the same rundown are one undo step**
   ("Drag & Drop"), as in the original. A drop from another rundown is one step
   in each of the two rundowns, since each has its own history. <!-- difference: ui/drop-rows-takes-from-same-rundown -->
+- **Rows from another program land as a copy** (`drop_from_other_program`,
+  `src/os_dnd.rs`). Rows dragged in from the C++ client or a second window
+  are pasted where they were aimed, as one undo step, and the program they
+  came from keeps them, as in the original. The original also deleted the
+  rows selected in the rundown dropped on, and a Ctrl drop cloned that
+  rundown's own selection (C++ KI 70, 71); here nothing of the target's is
+  removed and a Ctrl drop is a copy, since rows cannot stay linked to rows
+  in another program. <!-- difference: ui/rows-from-another-program-land-copy -->
+- **Answering another program's drag.** The source is told "copy" wherever
+  the pointer is over the window, from the formats alone; the original asked
+  the widget under the pointer, so a locked rundown showed the "no" cursor
+  before the drop. The drop itself is refused there with the same status
+  message. <!-- difference: ui/other-program-drag-answered-by-formats (no test: needs a second program's drag cursor) -->
+- **On macOS and under Wayland, nothing is dragged between programs yet**
+  (EL-14b in `docs/egui-limits.md`): drags stay inside the window. <!-- difference: ui/no-drag-between-programs-macos-wayland (no test: no backend to test) -->
 
 ## Rundown files (`src/host/rundown_file.rs`, `src/host/workspace_files.rs`)
 

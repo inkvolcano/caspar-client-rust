@@ -15,7 +15,7 @@ default = []
 playback = ["caspar-panel-ndi/playback"]
 # Render HTML templates and OGraf graphics in the Preview panel (system web
 # view; Linux needs libwebkit2gtk-4.1-dev and X11).
-webview = ["caspar-preview/webview", "dep:raw-window-handle"]
+webview = ["caspar-preview/webview"]
 # Play the Live stream's and a previewed clip's sound (Linux needs
 # libasound2-dev).
 audio-out = ["caspar-preview/audio-out"]
@@ -23,6 +23,7 @@ audio-out = ["caspar-preview/audio-out"]
 [dependencies]
 caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-screens = { path = "../caspar-screens" }
+caspar-dnd = { path = "../caspar-dnd" }
 caspar-amcp = { path = "../caspar-amcp" }
 caspar-panel-action = { path = "../caspar-panel-action" }
 caspar-sheets = { path = "../caspar-sheets" }
@@ -60,7 +61,7 @@ log = { workspace = true }
 chrono = { workspace = true }
 # mock: the shell runs the media panels on in-memory services without a database.
 caspar-preview = { path = "../caspar-preview", features = ["mock"] }
-raw-window-handle = { workspace = true, optional = true }
+raw-window-handle = { workspace = true }
 caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 if-addrs = "0.16"
 

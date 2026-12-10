@@ -640,3 +640,64 @@ fn rows_dragged_to_another_tab_are_one_undo_step_in_each() {
     assert_eq!(outline(vm.rundown_of(one).unwrap()), "a b");
     assert_eq!(outline(vm.rundown_of(two).unwrap()), "");
 }
+
+/// Rows dragged in from the C++ client (or a second window), with Ctrl or
+/// without: a copy where they were aimed, one undo step, and the rows
+/// selected in this rundown stay (the C++ client deleted them, KI 70).
+// difference: ui/rows-from-another-program-land-copy
+#[test]
+fn rows_from_another_program_land_as_a_copy() {
+    let (other, other_tab) = vm_of("x y");
+    let mut other = other;
+    let x = vm_ids(&other, "x");
+    let xml = other
+        .drag_started(other_tab, &[x])
+        .expect("the dragged rows");
+    assert!(
+        xml.contains("<items>") && xml.contains("<label>x</label>"),
+        "{xml}"
+    );
+    // The drag copied, as copySelectedItems: the clipboard has the rows.
+    assert_eq!(other.workspace().clipboard_text(), xml);
+
+    let (mut vm, tab) = vm_of("a b");
+    vm.edit(|r| {
+        let b = id(r, "b");
+        r.select(Some(b), &[b]);
+    });
+    let a = vm_ids(&vm, "a");
+    for linked_clone in [false, true] {
+        vm.apply(RundownAction::Drop {
+            tab,
+            payload: DragPayload::OtherClientRows {
+                xml: xml.clone(),
+                linked_clone,
+            },
+            anchor: Some(a),
+            place: DropPlace::After,
+        });
+    }
+    assert_eq!(outline(vm.rundown()), "a x x b");
+    assert!(vm.rundown().tree().all().into_iter().all(|i| vm
+        .rundown()
+        .tree()
+        .item(i)
+        .command
+        .base()
+        .clone_group_id()
+        .is_empty()));
+    vm.edit(|r| r.undo());
+    assert_eq!(outline(vm.rundown()), "a x b");
+
+    // Text that is not rows is no drop.
+    vm.apply(RundownAction::Drop {
+        tab,
+        payload: DragPayload::OtherClientRows {
+            xml: "hello".into(),
+            linked_clone: false,
+        },
+        anchor: None,
+        place: DropPlace::End,
+    });
+    assert_eq!(outline(vm.rundown()), "a x b");
+}

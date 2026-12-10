@@ -1091,7 +1091,7 @@ fn dnd_release(ui: &Ui, response: &egui::Response) -> Option<DragPayload> {
 fn accepts(tab: &RundownTab, payload: &DragPayload) -> bool {
     let (library, rundown) = match payload {
         DragPayload::LibraryItem(_) => (true, false),
-        DragPayload::RundownItems { .. } => (false, true),
+        DragPayload::RundownItems { .. } | DragPayload::OtherClientRows { .. } => (false, true),
         // The tree takes no stored data; a selected template row does.
         DragPayload::ImageFile(_) | DragPayload::LibraryData(_) => (false, false),
     };
