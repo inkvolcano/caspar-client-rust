@@ -1033,14 +1033,14 @@ name = "caspar-push"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "caspar-common",
+ "caspar-settings",
  "chrono",
  "eframe",
  "qtcompat",
  "rfd",
- "serde_json",
  "sha1_smol",
  "ureq",
- "winreg 0.56.0",
 ]
 
 [[package]]

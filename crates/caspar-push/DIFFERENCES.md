@@ -5,10 +5,14 @@ Everything on the wire and on disk matches the original, checked by
 commits and `assignments.json`, `QSettings` INI text, Git blob names, byte
 counts, protected files). What differs, and why:
 
-- **Settings on macOS.** Qt keeps `QSettings("CasparCG", "TemplatePush")` in a
-  property list there. This port keeps the same two keys in Qt's INI format at
-  `~/Library/Preferences/CasparCG/TemplatePush.conf`. Linux (INI) and Windows
-  (registry, `HKCU\Software\CasparCG\TemplatePush`) are where Qt puts them.
+- **Settings left by earlier builds of this port on macOS.** Settings live
+  where Qt keeps them on every platform (`caspar-settings`: the
+  `com.casparcg.TemplatePush` plist, the registry, or the INI file). Builds of
+  this port before that kept an INI file at
+  `~/Library/Preferences/CasparCG/TemplatePush.conf` on macOS; the first start
+  copies its two keys into the plist, unless the plist already holds them, and
+  renames the file to `TemplatePush.conf.imported`. The C++ tool never had this
+  file.
 - **No `%N` re-substitution in log lines.** The original builds some log lines
   with chained `QString::arg`, so a file named `50%4.html` had `%4` replaced in
   the retry message. The port writes the name as it is (same rule as the
