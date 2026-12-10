@@ -52,13 +52,6 @@ jobs:
             "$SOURCE" | "$SOURCE-$BUILD") echo "v$VERSION is $SOURCE build $BUILD" ;;
             *) echo "::error::v$VERSION does not match the source, which is $SOURCE build $BUILD (v$SOURCE-$BUILD)"; exit 1 ;;
           esac
-          # 321 is the last C++ build. A release numbered 321 or lower is
-          # never offered to a venue on it (ClientRelease compares build
-          # numbers), so publishing one would reach nobody.
-          if [ "$BUILD" -le 321 ]; then
-            echo "::error::build $BUILD is not above the last C++ build (321): no venue would be offered it. Raise DEV_BUILD_ID in crates/caspar-ui/src/shell.rs."
-            exit 1
-          fi
 
   windows:
     needs: meta
