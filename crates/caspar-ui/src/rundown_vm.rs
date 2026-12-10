@@ -21,7 +21,8 @@ use caspar_panel_rundown::keys::KeyCommand;
 use caspar_panel_rundown::menus::{AutoLoop, ContextCommand, RundownCommand as MenuCommand};
 use caspar_panel_rundown::model::{
     AudioTime, DisplaySettings, DragPayload, DropdownEnabled, Gateway, Group, ItemId as ViewId,
-    Pane, RundownAction, RundownItem, RundownTab, RundownView, SplitOrientation, TabId as ViewTab,
+    Pane, RevealSelect, RundownAction, RundownItem, RundownTab, RundownView, SplitOrientation,
+    TabId as ViewTab,
 };
 use caspar_panel_rundown::RundownViewModel;
 use caspar_panel_status::osc_time::OscTime;
@@ -31,7 +32,7 @@ use caspar_rundown::{
 };
 use caspar_rundown_tabs::clipboard::MemoryClipboard;
 use caspar_rundown_tabs::{
-    CommandCodec, Orientation, Out, PaneId, SystemClipboard, TabId, Workspace,
+    CommandCodec, Orientation, Out, PaneId, SelectionCommand, SystemClipboard, TabId, Workspace,
 };
 
 /// The path a never saved rundown shows (`Rundown::DEFAULT_NAME`).
@@ -2440,14 +2441,24 @@ impl RundownViewModel for CoreRundownVm {
                     entry.hard_out = hard_out;
                 }
             }
-            RundownAction::Reveal { pane, tab, item } => {
+            RundownAction::Reveal {
+                pane,
+                tab,
+                item,
+                select,
+            } => {
                 // By id, and only while the tab is still in that pane: a
                 // closed or moved tab is skipped, never another rundown.
                 let pane = pane_of(pane);
                 let tab = self.tab_of(tab);
                 if self.workspace.pane_tabs(pane).contains(&tab) {
                     if let Some(id) = self.id_of(tab, item) {
-                        self.workspace.reveal(pane, tab, id);
+                        let command = match select {
+                            RevealSelect::Only => SelectionCommand::ClearAndSelect,
+                            RevealSelect::Toggle => SelectionCommand::Toggle,
+                            RevealSelect::Current => SelectionCommand::SelectCurrent,
+                        };
+                        self.workspace.reveal_with(pane, tab, id, command);
                     }
                 }
             }
@@ -2761,6 +2772,7 @@ mod tests {
             pane: 0,
             tab: caspar_panel_rundown::model::TabId(first.0),
             item: logo,
+            select: Default::default(),
         });
         assert_eq!(vm.active_tab(), Some(first));
         let pane = &vm.view().panes[0];
@@ -3093,6 +3105,7 @@ mod tests {
             pane: stale.pane,
             tab: stale.tab,
             item: stale.item,
+            select: Default::default(),
         });
         assert_eq!(vm.active_tab(), front, "the closed tab's hit is skipped");
         assert_eq!(vm.rundown_of(third).unwrap().current(), before);
@@ -3104,6 +3117,7 @@ mod tests {
             pane: live.pane,
             tab: live.tab,
             item: live.item,
+            select: Default::default(),
         });
         assert_eq!(vm.active_tab(), Some(third));
     }

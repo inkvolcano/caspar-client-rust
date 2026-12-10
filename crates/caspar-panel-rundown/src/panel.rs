@@ -19,8 +19,8 @@ use crate::keys::{self, Key, KeyCommand, Modifiers};
 use crate::markers::{self, BADGE_WIDTH};
 use crate::menus::{self, ContextCommand, RundownCommand};
 use crate::model::{
-    DisplaySettings, DragPayload, Highlight, ItemId, Pane, RundownAction, RundownItem, RundownTab,
-    RundownView, RundownViewModel, SplitOrientation, TabId, TabRow,
+    DisplaySettings, DragPayload, Highlight, ItemId, Pane, RevealSelect, RundownAction,
+    RundownItem, RundownTab, RundownView, RundownViewModel, SplitOrientation, TabId, TabRow,
 };
 use crate::palette::{COLORIZE_MENU, DEFAULT_GROUP_COLOR};
 use crate::rows::{self, StatusIcon, VisibleRow};
@@ -274,6 +274,23 @@ pub fn search_field_id() -> Id {
     stable_id("rundown-search")
 }
 
+/// `RundownWidget::showSearch` (Ctrl+F): the search field takes the focus
+/// with all its text selected, so typing starts a new search.
+pub fn show_search(ctx: &egui::Context) {
+    ctx.memory_mut(|m| m.request_focus(search_field_id()));
+    ctx.data_mut(|d| d.insert_temp(select_all_key(), ()));
+}
+
+fn select_all_key() -> Id {
+    stable_id("rundown-search-select-all")
+}
+
+/// The ids of the search bar's ▲ and ▼ (`searchPrevButton`,
+/// `searchNextButton`) as last drawn, for telling where the focus is.
+pub fn search_button_ids(ctx: &egui::Context) -> Option<(Id, Id)> {
+    ctx.data(|d| d.get_temp::<(Id, Id)>(stable_id("rundown-search-buttons")))
+}
+
 fn search_bar(
     ui: &mut Ui,
     view: &RundownView,
@@ -284,7 +301,20 @@ fn search_bar(
     ui.ctx().data_mut(|d| d.insert_temp(search_bar_key(), pass));
     let field_id = search_field_id();
     if ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
-        ui.memory_mut(|m| m.request_focus(field_id));
+        show_search(ui.ctx());
+    }
+    // showSearch's selectAll: the next key typed replaces the text.
+    if ui
+        .ctx()
+        .data_mut(|d| d.remove_temp::<()>(select_all_key()))
+        .is_some()
+    {
+        let mut edit = egui::text_edit::TextEditState::load(ui.ctx(), field_id).unwrap_or_default();
+        edit.cursor
+            .set_char_range(Some(egui::text_selection::CCursorRange::select_all_str(
+                &state.search.text,
+            )));
+        edit.store(ui.ctx(), field_id);
     }
     // setupSearchBar: margins 4,2,4,2, spacing 4; field (stretch 1), ▲, ▼,
     // count label, added left to right so Tab goes field → ▲ → ▼.
@@ -321,30 +351,64 @@ fn search_bar(
                     state.search.clear();
                     response.surrender_focus();
                 }
-                if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                // returnPressed: Return or the keypad's Enter, whatever
+                // modifiers are held (QLineEdit does not look at them; egui
+                // ends the edit on a plain or shifted Enter only).
+                let enter = ui.input(|i| {
+                    i.events.iter().any(|e| {
+                        matches!(
+                            e,
+                            egui::Event::Key {
+                                key: egui::Key::Enter,
+                                pressed: true,
+                                ..
+                            }
+                        )
+                    })
+                });
+                if enter && (response.has_focus() || response.lost_focus()) {
                     reveal = state.search.next();
                     response.request_focus();
                 }
-                if ui
-                    .add_sized([28.0, 20.0], egui::Button::new("\u{25b2}"))
-                    .accessible_name("Find previous")
-                    .clicked()
-                {
-                    reveal = state.search.prev();
-                }
-                if ui
-                    .add_sized([28.0, 20.0], egui::Button::new("\u{25bc}"))
-                    .accessible_name("Find next")
-                    .clicked()
-                {
-                    reveal = state.search.next();
-                }
+                // QPushButtons: a click (or Space on the focused button)
+                // takes the focus, then landing on a match gives it back to
+                // the field (navigateToSearchResult's setFocus). With no
+                // match the button keeps it.
+                let mut pressed = |button: egui::Response,
+                                   step: fn(
+                    &mut SearchState,
+                )
+                    -> Option<crate::search::SearchHit>| {
+                    if button.clicked() {
+                        let hit = step(&mut state.search);
+                        if hit.is_some() {
+                            response.request_focus();
+                            reveal = hit;
+                        } else {
+                            button.request_focus();
+                        }
+                    }
+                    button.id
+                };
+                let prev = pressed(
+                    ui.add_sized([28.0, 20.0], egui::Button::new("\u{25b2}"))
+                        .accessible_name("Find previous"),
+                    SearchState::prev,
+                );
+                let next = pressed(
+                    ui.add_sized([28.0, 20.0], egui::Button::new("\u{25bc}"))
+                        .accessible_name("Find next"),
+                    SearchState::next,
+                );
+                ui.ctx()
+                    .data_mut(|d| d.insert_temp(stable_id("rundown-search-buttons"), (prev, next)));
                 ui.add_sized([70.0, 20.0], egui::Label::new(state.search.count_label()));
                 if let Some(hit) = reveal {
                     actions.push(RundownAction::Reveal {
                         pane: hit.pane,
                         tab: hit.tab,
                         item: hit.item,
+                        select: RevealSelect::from_modifiers(ui.input(|i| i.modifiers)),
                     });
                 }
             });
@@ -924,7 +988,12 @@ fn pick_rundown(
 /// Gives `tab`'s tree the keyboard focus (`treeWidgetRundown->setFocus()`),
 /// as opening a rundown or switching panes does.
 pub fn focus_tree(ctx: &egui::Context, tab: TabId) {
-    ctx.memory_mut(|m| m.request_focus(stable_id(("rundown-tree", tab.0))));
+    ctx.memory_mut(|m| m.request_focus(tree_focus_id(tab)));
+}
+
+/// The id that has the keyboard focus while a tab's tree has it.
+pub fn tree_focus_id(tab: TabId) -> Id {
+    stable_id(("rundown-tree", tab.0))
 }
 
 /// An id that is the same every frame, for focus and memory.
@@ -990,7 +1059,7 @@ fn tree_ui(
     focused: bool,
     pane_index: usize,
 ) {
-    let tree_id = stable_id(("rundown-tree", tab.id.0));
+    let tree_id = tree_focus_id(tab.id);
     let settings = &view.settings;
     tab_shown(tab, pane_index, state);
     // The tree's single Tab stop: rows are not Tab stops of their own (a
