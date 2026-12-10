@@ -716,3 +716,26 @@ fn the_mixer_preview_plays_the_selected_row_even_when_it_is_disabled() {
         timeline(&[(0, "main: MIXER 1-10 OPACITY 0.5 1 Linear ")])
     );
 }
+
+#[test]
+fn a_pending_invoke_override_is_used_once() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let t = stage.add(
+        None,
+        template("t", |c| {
+            c.invokes = vec!["label".to_string()];
+            c.invoke_hotkey_index = 0;
+            c.pending_invoke_override = "once".to_string();
+        }),
+    );
+    stage.press(PlayoutType::Invoke, t);
+    stage.now = 100;
+    stage.press(PlayoutType::Invoke, t);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[
+            (0, "main: CG 1-20 INVOKE 1 \"once\""),
+            (100, "main: CG 1-20 INVOKE 1 \"label\""),
+        ])
+    );
+}
