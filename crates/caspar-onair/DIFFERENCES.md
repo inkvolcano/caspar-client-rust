@@ -143,3 +143,11 @@ the same scenarios on the engine with a counted clock. It needs only
   engine counts a time only while the layer's last name message names the item's file
   (`osc::names_file`, the same rule the movie's progress and autoplay use), and another file taking
   the layer clears the row's FROZEN state.
+
+- **The frame rate is the server's fraction.** `RundownMovieWidget::fpsSubscriptionReceived` reads
+  only the first value of `/channel/N/framerate`, which a 2.x server sends as
+  `[numerator * field_count, denominator]`. On a 59.94 channel that is 60000, so the end-of-clip
+  AutoPlay window ("two frames before the end") is 33 µs and the next item waits for the clip's
+  last report. The port divides by the second value when there is one (`osc::frames_per_second`,
+  also used by the window's movie rows and caspar-soak). 50 and 25 fps channels read the same as
+  before. C++ known issue 53.
