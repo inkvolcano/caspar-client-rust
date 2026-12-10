@@ -73,7 +73,7 @@ the Auto-Loop timing to the nearest 500 ms.
 | Actions | every action on every row except the Auto Play and Auto-Loop rows (those are timed); Play Now from GPI input 2; then Shift held around F2, Shift held around F3 (the preview redirect), and F2 |
 | C++ / Rust | `oracle/playout_window/build.sh <casparcg-client> playout_window_more` (captured twice, identical; about 2 minutes) and `oracle/playout_window/rust.sh playout_window_more` |
 
-What it shows about the original, all matched by the Rust window:
+What it shows about the original, all matched by the Rust window except where a bullet says:
 
 - Preview (F8) plays on the preview channel (`PLAY 2-10 ...`) and is not sent to the shadow server;
   Shift+F3 (Load with the preview modifier) loads on the preview channel and is sent to the shadow.
@@ -91,8 +91,10 @@ What it shows about the original, all matched by the Rust window:
   at 25 fps), to the next movie or to the still; the shadow gets each `PLAY`. The Rust client also
   takes a movie's OSC only when the clip has not got further than the clock since its `PLAY`
   (issue #194), so the scenario's clips are 2 s long and their frames come late enough.
-- A movie with Auto-Loop starts looping when the rundown is opened (the scenario clears its channel
-  first and drops that set-up), and replays every second after Play until Stop.
+- In the C++ client a movie with Auto-Loop starts looping when the rundown is opened; the Rust window
+  starts it on Play only (deliberate difference `onair/auto-loop-starts-when-item-played`, waiting
+  for nick). The scenario clears that channel and drops the set-up, so only the loop after Play is
+  compared: it replays every second until Stop in both.
 - GPI Output, OSC Output, HTTP GET/POST and Shell Command fire on Play, Update and Play Now, and not on
   Load, Next, Invoke, Preview or the clears. HTTP GET sends the URL without its query (`/get` for
   `/get?x=1`) when the row has no data. OSC Output with a bundle sends a bundle.
