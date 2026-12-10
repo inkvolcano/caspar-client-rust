@@ -231,6 +231,11 @@ impl<C: RundownCommand> Workspace<C> {
 
     // ----- reading -----
 
+    /// Whether [`Workspace::take_out`] has anything to give.
+    pub fn has_out(&self) -> bool {
+        !self.out.is_empty()
+    }
+
     /// Everything asked of the outside since the last call, oldest first.
     pub fn take_out(&mut self) -> Vec<Out> {
         std::mem::take(&mut self.out)

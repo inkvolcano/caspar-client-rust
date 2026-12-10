@@ -399,6 +399,7 @@ impl HostedPanels {
     fn played(&mut self, tab: TabId, events: Vec<caspar_onair::Event>) {
         use caspar_rundown::Effect as E;
         let mut for_tabs = Vec::new();
+        let before = self.onair_events.len();
         for event in events {
             match event {
                 caspar_onair::Event::Rundown(
@@ -411,11 +412,16 @@ impl HostedPanels {
                 event => self.onair_events.push((Some(tab), event)),
             }
         }
+        // A pass with nothing to report (the movie subscriptions being
+        // checked) changed nothing: the view stays as it is.
+        let quiet = for_tabs.is_empty() && self.onair_events.len() == before;
         let vm = &mut self.rundown.model;
         if !for_tabs.is_empty() {
             vm.workspace_mut().rundown_effects(tab, for_tabs);
         }
-        vm.settle();
+        if !quiet {
+            vm.settle();
+        }
     }
 
     /// What the Inspector, Simple Mode, time triggers and the Shotbox fired

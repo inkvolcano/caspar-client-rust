@@ -66,6 +66,10 @@ pub enum FileRequest {
     },
 }
 
+/// A tab's rundown as [`CoreRundownVm::pump`] compares it from frame to
+/// frame: its tab, row count, current row, selection size and undo history.
+type Fingerprint = (TabId, usize, Option<ItemId>, usize, usize, usize);
+
 /// A playout action waiting for the on-air host: the tab, the row (`None`
 /// is the tab's current row), what to do and where it came from.
 pub type PlayoutRequest = (TabId, Option<ItemId>, PlayoutType, ActionSource);
@@ -133,6 +137,16 @@ pub struct CoreRundownVm {
     /// The window's clone groups (`CloneGroupRegistry`): linked clones
     /// follow their source, also from one tab to another.
     clones: caspar_rundown::CloneSync,
+    /// Whether anything was settled since the clone groups were last
+    /// synced: a frame in which nothing happened does not look at them.
+    clones_due: bool,
+    /// What the view was last built from, to catch a rundown changed
+    /// without a [`CoreRundownVm::settle`], and when it was built.
+    built_from: Vec<Fingerprint>,
+    built_at: Option<std::time::Instant>,
+    /// Whether the view shows a gateway entrance, whose exit can change
+    /// with the time of day alone.
+    timed_rows: bool,
     /// Rows the on-air engine dropped after an error, by tab, with the
     /// badge's hover text, until they are played again.
     stopped: HashMap<TabId, HashMap<ItemId, String>>,
@@ -178,6 +192,10 @@ impl CoreRundownVm {
         let mut vm = CoreRundownVm {
             workspace,
             clones: Default::default(),
+            clones_due: true,
+            built_from: Vec::new(),
+            built_at: None,
+            timed_rows: false,
             stopped: HashMap::new(),
             settings: DisplaySettings::default(),
             view: RundownView {
@@ -540,20 +558,39 @@ impl CoreRundownVm {
     }
 
     /// Once a frame, and after anything that executed rows: gateways that
-    /// lead to another tab are followed, and what the workspace asks of the
-    /// window is sorted into the queues.
+    /// lead to another tab are followed, linked clones take what their
+    /// source was given, and what the workspace asks of the window is sorted
+    /// into the queues.
+    ///
+    /// A frame in which nothing happened costs next to nothing: the clone
+    /// groups are looked at only after something was settled, and the view
+    /// is built again only when something came out, a rundown differs from
+    /// what the view was built from, or a gateway's time condition may have
+    /// come up (once a second).
     pub fn pump(&mut self, host: &dyn Host) {
         self.workspace.pump(host);
-        self.sync_clones();
-        self.settle();
+        let changed = self.fingerprint() != self.built_from;
+        if self.clones_due || changed {
+            self.sync_clones();
+            self.settle_now();
+            return;
+        }
+        let timed = self.timed_rows
+            && self
+                .built_at
+                .is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(1));
+        if timed || self.workspace.has_out() {
+            self.settle_now();
+        }
     }
 
     /// One pass of the event loop for the linked clones of every open
     /// rundown (`CloneGroupRegistry::syncFromSource`, queued by a changed
     /// command): the siblings of a row that changed take its properties,
-    /// whichever tab they are in. [`CoreRundownVm::pump`] does this once a
-    /// frame.
+    /// whichever tab they are in. [`CoreRundownVm::pump`] does this in the
+    /// frame after anything was settled.
     pub fn sync_clones(&mut self) {
+        self.clones_due = false;
         let mut clones = std::mem::take(&mut self.clones);
         self.with_rundowns(|rundowns| clones.pump(rundowns));
         for warning in clones.take_warnings() {
@@ -562,10 +599,36 @@ impl CoreRundownVm {
         self.clones = clones;
     }
 
+    /// What tells a rundown changed without looking at its rows.
+    fn fingerprint(&self) -> Vec<Fingerprint> {
+        self.workspace
+            .tab_order()
+            .into_iter()
+            .filter_map(|id| {
+                let rundown = &self.workspace.tab(id)?.rundown;
+                let undo = rundown.undo_stack();
+                Some((
+                    id,
+                    rundown.tree().len(),
+                    rundown.current(),
+                    rundown.selected().len(),
+                    undo.count(),
+                    undo.index(),
+                ))
+            })
+            .collect()
+    }
+
     /// Takes what the rundowns and the workspace produced into the queues
     /// and rebuilds the view. Does not follow cross-tab gateways
-    /// ([`CoreRundownVm::pump`]).
+    /// ([`CoreRundownVm::pump`]). Call it after changing a rundown; the
+    /// next pump then also brings the linked clones up to date.
     pub fn settle(&mut self) {
+        self.clones_due = true;
+        self.settle_now();
+    }
+
+    fn settle_now(&mut self) {
         // A new tab's history takes the limit as its `RundownTreeBaseWidget`
         // constructor reads it.
         if let Some(limit) = self.undo_limit {
@@ -835,6 +898,14 @@ impl CoreRundownVm {
             settings: self.settings.clone(),
             recent,
         };
+        self.timed_rows = self
+            .view
+            .panes
+            .iter()
+            .flat_map(|pane| &pane.tabs)
+            .any(|tab| tab.walk().iter().any(|row| row.0.gateway.is_some()));
+        self.built_from = self.fingerprint();
+        self.built_at = Some(std::time::Instant::now());
     }
 
     // ----- the panel's actions -----
@@ -1491,8 +1562,38 @@ mod tests {
             .command_mut(source)
             .base_mut()
             .set_videolayer(before + 7);
+        vm.settle();
         vm.pump(&host);
         assert_eq!(layer(&vm), before + 7);
+    }
+
+    #[test]
+    fn a_frame_in_which_nothing_happened_builds_nothing() {
+        let mut vm = vm_with(&["Intro", "Logo"]);
+        let config = crate::config::Config::schema_defaults();
+        let host = crate::rundown_host::IdleRundownHost { config: &config };
+        vm.pump(&host);
+        let built = vm.built_at;
+        assert!(!vm.clones_due);
+        vm.pump(&host);
+        vm.pump(&host);
+        assert_eq!(vm.built_at, built, "the view was built again at rest");
+
+        // An edit is seen in the same call, and the clones in the next pump.
+        add(&mut vm, &["Jingle"]);
+        assert_ne!(vm.built_at, built);
+        assert!(vm.clones_due);
+        assert_eq!(labels_of(&vm, 0, 0), ["Intro", "Logo", "Jingle"]);
+        vm.pump(&host);
+        assert!(!vm.clones_due);
+
+        // A rundown changed behind the model's back is still noticed.
+        let built = vm.built_at;
+        let tab = vm.active_tab().unwrap();
+        vm.rundown_of_mut(tab).unwrap().remove_all_items();
+        vm.pump(&host);
+        assert_ne!(vm.built_at, built);
+        assert!(labels_of(&vm, 0, 0).is_empty());
     }
 
     #[test]
