@@ -1086,6 +1086,23 @@ Severity:
 - **Fix in C++:** issue 2's `resetDevice()`.
 - **Rust:** listings are read as themselves and a refused `DATA LIST` is shown
   like any other refusal (docs/parity/server-errors.md).
+## 65. Preview: full-range clips show too much red and too little blue
+
+- **Where:** Qt Multimedia, `qvideotexturehelper.cpp` `colorMatrix()` (6.5.3,
+  and still in Qt's development branch, December 2026): the full-range BT.601
+  matrix has red 1.772 and blue 1.42 times the colour difference where the
+  standard has 1.402 and 1.772, and green weights of -0.1646/-0.57135 for
+  -0.344/-0.714; full-range BT.2020's green is off the same way.
+  `QVideoFrame::toImage()` uses it, and `PreviewWidget` draws that image.
+- **Effect:** every MJPEG or other full-range (`yuvj`) clip in the Preview
+  panel has red about 18 % too strong and blue about 18 % too weak. Video-range
+  clips (almost all broadcast material) are right.
+- **Fix in C++:** not in the client: Qt's bug. Converting the frame itself
+  (`QVideoFrame::map()` and the standard matrix) would avoid it.
+- **Rust:** matches the C++ client's colours on purpose
+  (`media::picture::qt_full_range_mix`), so both clients' previews look the
+  same; dropping the mix gives the correct colours. Found by item 393
+  ([docs/visual/video-drawing.md](visual/video-drawing.md)).
 
 ## Kept up to date
 
