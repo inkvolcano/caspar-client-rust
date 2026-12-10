@@ -1475,3 +1475,43 @@ fn undo_of_a_move_keeps_the_loop_on_its_own_row() {
         "{sent:?}"
     );
 }
+
+/// Untick a looping row, make another edit, then undo both: the loop comes
+/// back, as the C++ row rebuilt with Auto-Loop on restarts it (deep review
+/// on #364).
+#[test]
+fn undoing_an_untick_two_steps_back_still_brings_the_loop_back() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let b = stage.add(
+        None,
+        movie("b", |c| {
+            c.auto_loop = true;
+            c.auto_loop_delay = 2;
+        }),
+    );
+    let other = stage.add(None, movie("x", |_| {}));
+    stage.press(PlayoutType::PlayNow, b);
+    stage.run_until(500);
+
+    let rundown = stage.player.rundown_mut();
+    rundown.begin_undo("Auto-Loop");
+    rundown.set_item_auto_loop(b, false);
+    rundown.end_undo();
+    rundown.begin_undo("Rename");
+    rundown.tree_mut().node_mut(other).item.label = "renamed".into();
+    rundown.end_undo();
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    assert!(!stage.player.engine().auto_loop_active(b));
+
+    for _ in 0..2 {
+        assert!(stage.player.rundown_mut().undo());
+        let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+        stage.record(events);
+    }
+    let rows = stage.player.rundown().tree().top_level().to_vec();
+    assert!(
+        stage.player.engine().auto_loop_active(rows[0]),
+        "B loops again"
+    );
+}

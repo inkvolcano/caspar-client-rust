@@ -621,7 +621,9 @@ impl Playout {
                             .and_then(|node| node.item.command.auto_loop())
                             .is_some_and(|(on, _)| on);
                         if !on {
-                            if self.engine.auto_loop_active(old) {
+                            if self.engine.auto_loop_active(old)
+                                || self.unticked_while_running.contains(&old)
+                            {
                                 // Redo of an untick: Undo brings it back.
                                 self.unticked_while_running.insert(new);
                             }
