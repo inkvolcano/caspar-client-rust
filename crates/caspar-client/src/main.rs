@@ -10,7 +10,7 @@ use std::process::ExitCode;
 
 use std::path::PathBuf;
 
-use caspar_core::client::{database_location, DatabaseSource};
+use caspar_core::client::{database_location, home_dir, DatabaseSource};
 use caspar_ui::shell::{version, APPLICATION_NAME};
 
 /// `CommandLineArgs`.
@@ -110,13 +110,6 @@ fn parse(args: &[String]) -> Parsed {
     } else {
         Parsed::Ok(out)
     }
-}
-
-/// The user's home folder, as `QDir::homePath` gives it.
-fn home_dir() -> PathBuf {
-    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."))
 }
 
 /// `loadDatabase`: in memory with `--dbmemory`, else `--sqlitepath`, else
