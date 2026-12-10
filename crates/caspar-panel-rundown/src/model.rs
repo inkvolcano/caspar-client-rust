@@ -260,6 +260,10 @@ pub struct RundownTab {
     pub selected: Vec<ItemId>,
     /// Repository changes are waiting: Insert Repository Changes is enabled.
     pub repository_changes_pending: bool,
+    /// Raised by one each time the tree should take the keyboard focus, as
+    /// `openRundown` does (`treeWidgetRundown->setFocus()`); the panel acts
+    /// when it sees a new value.
+    pub focus_request: u64,
 }
 
 impl RundownTab {
@@ -277,6 +281,7 @@ impl RundownTab {
             current: None,
             selected: Vec::new(),
             repository_changes_pending: false,
+            focus_request: 0,
         }
     }
 
@@ -362,6 +367,8 @@ pub struct DisplaySettings {
     pub preview_redirect: bool,
     /// Settings > Allow Shell Command items to run (`AllowShellCommands`).
     pub allow_shell_commands: bool,
+    /// The theme's colours for the tree's rows and selection.
+    pub tree: crate::palette::TreeColors,
 }
 
 impl Default for DisplaySettings {
@@ -377,6 +384,7 @@ impl Default for DisplaySettings {
             autostep_highlight: String::new(),
             preview_redirect: false,
             allow_shell_commands: false,
+            tree: crate::palette::TreeColors::default(),
         }
     }
 }

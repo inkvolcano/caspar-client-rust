@@ -161,6 +161,16 @@ pub fn duration_text(item: &RundownItem, settings: &DisplaySettings) -> String {
     )
 }
 
+/// Whether the channel badge names the layer. Every row's badge reads
+/// `channel-layer`, the control rows' too although they have no layer
+/// column: 41 forms call `setupChannelBadge(..., getChannel(),
+/// getVideolayer())`, and the five that pass channel 0 (separator, the three
+/// gateways, Stop auto-loops) have it put back to the command's channel and
+/// layer by the channel signal on reading. Only the separator keeps "0".
+pub fn badge_shows_videolayer(item_type: &str) -> bool {
+    item_type != "SEPARATOR"
+}
+
 /// The status icons at the right of a row, left to right as the form orders
 /// them. The active strip always ends the row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -365,6 +375,24 @@ pub fn neighbour(tab: &RundownTab, below: bool) -> Option<ItemId> {
         };
         return tab.items.get(target).map(|i| i.id);
     }
+    let rows = visible_rows(tab);
+    let at = rows.iter().position(|r| r.item.id == current)?;
+    let target = if below {
+        at.checked_add(1)?
+    } else {
+        at.checked_sub(1)?
+    };
+    rows.get(target).map(|r| r.item.id)
+}
+
+/// Up and Down in the tree (`QTreeWidget::keyPressEvent`): the row above or
+/// below on screen, into and out of open groups. [`neighbour`] is the
+/// rundown's own `selectItemAbove`/`selectItemBelow`, which steps over a
+/// group's rows. With nothing current, as [`neighbour`].
+pub fn row_on_screen(tab: &RundownTab, below: bool) -> Option<ItemId> {
+    let Some(current) = tab.current else {
+        return neighbour(tab, below);
+    };
     let rows = visible_rows(tab);
     let at = rows.iter().position(|r| r.item.id == current)?;
     let target = if below {
@@ -585,6 +613,17 @@ mod tests {
         assert_eq!(neighbour(&t, false), Some(ItemId(11)));
         t.current = Some(ItemId(2));
         assert_eq!(neighbour(&t, true), None);
+    }
+
+    #[test]
+    fn the_arrow_keys_go_into_an_open_group() {
+        let mut t = tab();
+        t.current = Some(ItemId(10));
+        assert_eq!(row_on_screen(&t, true), Some(ItemId(11)));
+        assert_eq!(neighbour(&t, true), Some(ItemId(2)));
+        assert_eq!(row_on_screen(&t, false), Some(ItemId(1)));
+        t.current = Some(ItemId(12));
+        assert_eq!(row_on_screen(&t, true), Some(ItemId(2)));
     }
 
     #[test]

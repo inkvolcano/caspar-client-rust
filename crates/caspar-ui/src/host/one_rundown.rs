@@ -257,12 +257,14 @@ impl Tab for OneTabRows<'_> {
         }
         self.vm
             .set_hard_out(&caspar_common::rundown_timing::hard_out_in(xml));
-        // The first row is current after opening.
+        // The first row is current after opening, and the tree has the
+        // keyboard focus (`openRundown`).
         self.vm.edit(|rundown| {
             if let Some(&first) = rundown.tree().top_level().first() {
                 rundown.select(Some(first), &[first]);
             }
         });
+        self.vm.focus_tree();
         match read.error {
             Some(error) => Err(error),
             None => Ok(()),

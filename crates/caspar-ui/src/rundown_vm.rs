@@ -56,6 +56,23 @@ pub struct CoreRundownVm {
     /// Rows clicked or selected from the panel, counted: a click on the row
     /// that is already current still counts (`itemClicked`).
     selects: u64,
+    /// `RundownTab::focus_request`: raised to give the tree the keyboard focus.
+    focus_request: u64,
+    /// Frames per second of each server's channels, by server name, channel
+    /// 1 first (`RundownWidgetHelper::getChannelFps`).
+    channel_fps: HashMap<String, Vec<f64>>,
+    /// The servers the rows name that are connected now, and whether the
+    /// GPI box is (`labelDisconnected`, `labelGpiConnected`).
+    connections: Connections,
+}
+
+/// What the rows' connection icons show.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Connections {
+    /// Connected servers, by name.
+    pub servers: std::collections::BTreeSet<String>,
+    /// The GPI box is connected.
+    pub gpi: bool,
 }
 
 impl Default for CoreRundownVm {
@@ -85,6 +102,9 @@ impl CoreRundownVm {
             },
             messages: Vec::new(),
             selects: 0,
+            focus_request: 0,
+            channel_fps: HashMap::new(),
+            connections: Connections::default(),
             shell_commands: Vec::new(),
             repository: (false, false),
             library_drop: (1, 10),
@@ -247,6 +267,54 @@ impl CoreRundownVm {
         self.rebuild();
     }
 
+    /// The servers' channel rates: each server's `ChannelFormats` looked up
+    /// in the Format table. Rows on a channel with no known rate count their
+    /// frames at 0 fps, as the original's do.
+    pub fn set_channel_fps(&mut self, table: HashMap<String, Vec<f64>>) {
+        if table != self.channel_fps {
+            self.channel_fps = table;
+            self.rebuild();
+        }
+    }
+
+    /// The server names the rows use, for [`CoreRundownVm::set_connections`].
+    pub fn device_names(&self) -> std::collections::BTreeSet<String> {
+        let tree = self.rundown.tree();
+        tree.all()
+            .into_iter()
+            .map(|id| tree.node(id).item.device_name.clone())
+            .filter(|name| !name.is_empty())
+            .collect()
+    }
+
+    /// Which servers are connected and whether the GPI box is; the rows are
+    /// drawn again when it changes.
+    pub fn set_connections(&mut self, connections: Connections) {
+        if connections != self.connections {
+            self.connections = connections;
+            self.rebuild();
+        }
+    }
+
+    /// `getChannelFps(deviceName, channel)`.
+    fn fps(&self, device: &str, channel: i32) -> f64 {
+        if device.is_empty() || channel <= 0 {
+            return 0.0;
+        }
+        self.channel_fps
+            .get(device)
+            .and_then(|rates| rates.get(channel as usize - 1))
+            .copied()
+            .unwrap_or(0.0)
+    }
+
+    /// Gives the tree the keyboard focus, as `openRundown` does
+    /// (`treeWidgetRundown->setFocus()`).
+    pub fn focus_tree(&mut self) {
+        self.focus_request += 1;
+        self.rebuild();
+    }
+
     /// Sets the display settings.
     pub fn set_settings(&mut self, settings: DisplaySettings) {
         self.settings = settings;
@@ -323,11 +391,29 @@ impl CoreRundownVm {
         row.channel = c.channel;
         row.videolayer = c.videolayer;
         row.duration = c.duration;
+        row.fps = self.fps(&item.device_name, c.channel);
+        // A GPI Output row's "disconnected" icon is the GPI box's
+        // (`RundownGpiOutputWidget`: `GpiManager`'s device).
+        row.device_connected = if item.type_name == "GPIOUTPUT" {
+            self.connections.gpi
+        } else {
+            self.connections.servers.contains(&item.device_name)
+        };
+        row.gpi_connected = self.connections.gpi;
         row.disabled = self.rundown.effective_disabled(id);
         row.used = node.used;
         row.stopped_after_error = self.stopped.get(&id).cloned();
         row.active = node.active;
         row.auto_play = c.auto_play;
+        // The blue autoplay tint and the purple autostep tint (`setAutoPlayHighlight`,
+        // `setAutostepHighlight`).
+        row.highlight = if self.rundown.auto_play_highlight() == Some(id) {
+            caspar_panel_rundown::model::Highlight::AutoPlay
+        } else if self.rundown.autostep_highlight() == Some(id) {
+            caspar_panel_rundown::model::Highlight::Autostep
+        } else {
+            caspar_panel_rundown::model::Highlight::None
+        };
         row.looping = c.group_loop;
         row.allow_gpi = c.allow_gpi;
         row.trigger_bank = c.trigger_bank;
@@ -380,6 +466,7 @@ impl CoreRundownVm {
         tab.compact_view = self.compact_view;
         tab.allow_remote_triggering = self.rundown.allow_remote_triggering();
         tab.hard_out = self.hard_out.clone();
+        tab.focus_request = self.focus_request;
         tab.items = self
             .rundown
             .tree()

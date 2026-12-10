@@ -166,3 +166,45 @@ pub const DEFAULT_ICON_SIZE: f32 = rundown::DEFAULT_ICON_WIDTH as f32;
 pub const COMPACT_ICON_SIZE: f32 = rundown::COMPACT_ICON_WIDTH as f32;
 /// Default rundown name.
 pub const DEFAULT_NAME: &str = rundown::DEFAULT_NAME;
+
+/// The rundown tree's own colours, from the theme's stylesheets: the rows
+/// (`#treeWidgetRundown` and `QWidget { alternate-background-color }`, the
+/// tree has `alternatingRowColors`), the selection
+/// (`#treeWidgetRundown::item:selected`) and the row's second line
+/// (`#labelDevice`, `#labelChannel` and the other detail labels). The
+/// default is the Flat theme's; the shell sets the theme in use.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TreeColors {
+    /// Even rows: `#treeWidgetRundown { background-color }`.
+    pub base: crate::qt::Rgba,
+    /// Odd rows: `QWidget { alternate-background-color }`.
+    pub alternate: crate::qt::Rgba,
+    /// `#treeWidgetRundown::item:selected { background-color }`.
+    pub selection: crate::qt::Rgba,
+    /// `#treeWidgetRundown::item:selected { border-color }`, 1 px round a
+    /// selected row.
+    pub selection_border: crate::qt::Rgba,
+    /// `#labelDevice { color }`: the second line's texts.
+    pub detail_text: crate::qt::Rgba,
+    /// `#labelDevice { font-style: italic }`: Flat only.
+    pub detail_italic: bool,
+}
+
+impl Default for TreeColors {
+    fn default() -> Self {
+        use crate::qt::Rgba;
+        Self {
+            base: Rgba::new(28, 28, 28, 255),
+            alternate: Rgba::new(45, 45, 45, 255),
+            selection: Rgba::new(0, 255, 0, 32),
+            selection_border: Rgba::new(0, 255, 0, 255),
+            detail_text: Rgba::new(190, 190, 190, 255),
+            detail_italic: true,
+        }
+    }
+}
+
+/// `RundownWidgetHelper::setSelectionHighlight`: the current row of the
+/// focused pane, when it is not playing, shows this green on its active
+/// strip and down the left of its badge.
+pub const CURRENT_HIGHLIGHT: crate::qt::Rgba = crate::qt::Rgba::new(0, 255, 0, 255);

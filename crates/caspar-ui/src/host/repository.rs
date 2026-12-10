@@ -56,6 +56,19 @@ pub struct StoryRead<C> {
     pub allow_remote_triggering: Option<bool>,
 }
 
+/// Auto Play, on the four types that have it (the row shows
+/// `labelAutoPlay`, and the rundown plays on from it).
+fn auto_play(command: &caspar_commands::Command) -> bool {
+    use caspar_commands::Command;
+    match command {
+        Command::Movie(c) => c.auto_play(),
+        Command::Still(c) => c.auto_play(),
+        Command::Template(c) => c.auto_play(),
+        Command::Group(c) => c.auto_play(),
+        _ => false,
+    }
+}
+
 pub(crate) fn basic_row(row: &caspar_commands::rundown_xml::ItemData) -> ItemData<BasicCommand> {
     let base = row.command.base();
     let command = BasicCommand {
@@ -70,6 +83,12 @@ pub(crate) fn basic_row(row: &caspar_commands::rundown_xml::ItemData) -> ItemDat
         note: base.note().to_string(),
         allow_remote_triggering: base.allow_remote_triggering(),
         remote_trigger_id: base.remote_trigger_id().to_string(),
+        auto_play: auto_play(&row.command),
+        group_loop: matches!(&row.command, caspar_commands::Command::Group(g) if g.looping()),
+        gateway: match &row.command {
+            caspar_commands::Command::Gateway(g) => Some(g.props().clone()),
+            _ => None,
+        },
         ..BasicCommand::default()
     };
     let item = Item::new(
