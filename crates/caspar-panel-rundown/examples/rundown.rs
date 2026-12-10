@@ -136,6 +136,15 @@ impl RundownViewModel for Mock {
                     t.items.push(RundownItem::new(id, item_type, item_type));
                 }
             }
+            RundownAction::SelectGatewayExit { tab, item, label } => {
+                if let Some(t) = self.tab_mut(tab) {
+                    if let Some(gateway) =
+                        item_mut(&mut t.items, item).and_then(|r| r.gateway.as_mut())
+                    {
+                        gateway.selected_exit = label;
+                    }
+                }
+            }
             RundownAction::SetHardOut { tab, hard_out } => {
                 if let Some(t) = self.tab_mut(tab) {
                     t.hard_out = hard_out;
@@ -163,11 +172,11 @@ impl RundownViewModel for Mock {
                 self.view.panes.truncate(1);
                 self.view.focused_pane = 0;
             }
-            RundownAction::Reveal {
-                pane,
-                tab_index,
-                item,
-            } => {
+            RundownAction::Reveal { pane, tab, item } => {
+                let Some(tab_index) = self.view.panes[pane].tabs.iter().position(|t| t.id == tab)
+                else {
+                    return;
+                };
                 self.view.panes[pane].current = tab_index;
                 let t = &mut self.view.panes[pane].tabs[tab_index];
                 t.current = Some(item);
@@ -204,8 +213,11 @@ fn mock() -> Mock {
         paused: false,
         looping: true,
         length_seconds: 105.0,
+        in_text: "00:00:00:00".into(),
+        out_text: "00:01:45:00".into(),
     });
     playing.missing_media = Some("Interview is not in the Library of Server 1".into());
+    playing.frozen = true;
 
     let mut lower_third = RundownItem::new(11, "TEMPLATE", "Lower third");
     lower_third.device = "Server 1".into();
@@ -231,12 +243,32 @@ fn mock() -> Mock {
     gpo.gpi_output_port = Some(1);
     gpo.used = true;
 
+    let mut entrance = RundownItem::new(5, "FOCUSGATEWAY", "Gateway 1");
+    entrance.gateway = Some(Gateway {
+        badge_color: "rgba(100, 80, 180, 220)".into(),
+        gateway_id: "1".into(),
+        exits: vec!["Exit A".into(), "Exit B".into(), "Exit C".into()],
+        selected_exit: "Exit B".into(),
+        ..Gateway::default()
+    });
+    let mut exit = RundownItem::new(6, "FOCUSGATEWAY", "Gateway 1");
+    exit.gateway = Some(Gateway {
+        is_exit: true,
+        badge_color: "rgba(100, 80, 180, 220)".into(),
+        exit_label: "Exit B".into(),
+        gateway_id: "1".into(),
+        ..Gateway::default()
+    });
+    let mut shell = RundownItem::new(7, "SHELLCOMMAND", "Shell Command");
+    shell.command_line = "backup-show.cmd --now".into();
+
     let mut tab = RundownTab::new(1, "/shows/evening.xml");
-    tab.items = vec![movie, group, playing, separator, gpo];
+    tab.items = vec![movie, group, playing, entrance, exit, shell, separator, gpo];
     tab.current = Some(ItemId(1));
     tab.selected = vec![ItemId(1)];
     tab.hard_out = "23:30:00".into();
-    let second = RundownTab::new(2, "New Rundown");
+    let mut second = RundownTab::new(2, "New Rundown");
+    second.allow_remote_triggering = true;
 
     Mock {
         view: RundownView {
@@ -248,6 +280,7 @@ fn mock() -> Mock {
             focused_pane: 0,
             settings: DisplaySettings::default(),
             recent: vec!["/shows/morning.xml".into()],
+            menu: Default::default(),
         },
         next_id: 100,
     }

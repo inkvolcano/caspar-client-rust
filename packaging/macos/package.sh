@@ -14,7 +14,11 @@
 #   MACOS_SIGN_NAME                      codesign identity; unsigned without it
 #   APPLEID APPLEIDPASS APPLEIDTEAM      notarise and staple the dmg
 #   MACOS_MINIMUM_SYSTEM_VERSION         LSMinimumSystemVersion, default 11.0
-#   FFMPEG_DIR                           packaging/ffmpeg/fetch.sh's output for this
+#   PUSH_BINARY                          caspar-push for this arch: adds
+#                                        "CasparCG Template Push.app" (packaging/push/)
+#   THIRD_PARTY_NOTICES                  the notices file (packaging/notices);
+#                                        generated now (needs cargo-about) without it
+#   FFMPEG_DIR                           packaging/ffmpeg/build.sh's output for this
 #                                        arch: ffmpeg and ffprobe go into
 #                                        Contents/MacOS beside the client, which
 #                                        looks for them there
@@ -24,6 +28,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 # shellcheck source=../version.sh
 . "$HERE/../version.sh"
+# shellcheck source=../notices/resolve.sh
+. "$HERE/../notices/resolve.sh"
 
 ARCH="${1:?usage: package.sh <arch> <version> <binary> [out-dir]}"
 parse_version "${2:?version missing}"
@@ -48,6 +54,7 @@ WORK="$(mktemp -d)"
 trap '[ -n "${KEEP_WORK:-}" ] && echo "work dir $WORK" || rm -rf "$WORK"' EXIT
 FOLDER="$WORK/$NAME"
 APP="$FOLDER/$NAME.app"
+resolve_notices "$WORK"
 
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$OUT"
 cp "$BINARY" "$APP/Contents/MacOS/casparcg-client"
@@ -69,6 +76,9 @@ if [ -n "${FFMPEG_DIR:-}" ]; then
 else
     echo "note: FFMPEG_DIR not set, so no FFmpeg in the app: previews need ffmpeg on the PATH"
 fi
+# In the bundle, so the notices go wherever the app is copied, and beside it in
+# the dmg (below), where they are seen before installing.
+cp "$NOTICES" "$APP/Contents/Resources/THIRD-PARTY-NOTICES.txt"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 sed -e "s/@SHORT_VERSION@/$SHORT_VERSION/" \
     -e "s/@BUNDLE_VERSION@/${BUILD_NUMBER:-$SHORT_VERSION}/" \
@@ -103,12 +113,20 @@ elif command -v codesign >/dev/null; then
     done
 fi
 
+# CasparCG Template Push beside the client, when PUSH_BINARY names a build of
+# caspar-push for this arch (packaging/push/).
+if [ -n "${PUSH_BINARY:-}" ]; then
+    SHORT_VERSION="$SHORT_VERSION" BUILD_NUMBER="${BUILD_NUMBER:-}" \
+        "$HERE/../push/make-app.sh" "$ARCH" "$PUSH_BINARY" "$FOLDER" "$NOTICES"
+fi
+
 # Beside the app, as in the C++ dmg: the licence, the change log and a link to
 # /Applications to drag onto.
 for doc in LICENSE CHANGELOG CHANGES.md; do
     if [ -f "$ROOT/$doc" ]; then cp "$ROOT/$doc" "$FOLDER/"; else echo "note: no $doc at the repository root, left out of the dmg"; fi
 done
 if [ -n "${FFMPEG_DIR:-}" ]; then cp "$FFMPEG_DIR/FFMPEG-NOTICE.txt" "$FOLDER/"; fi
+cp "$NOTICES" "$FOLDER/THIRD-PARTY-NOTICES.txt"
 ln -s /Applications "$FOLDER/Applications"
 
 DMG="$OUT/casparcg-client-v$VERSION-macos-$ARCH.dmg"

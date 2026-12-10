@@ -10,15 +10,20 @@ use caspar_common::rundown_timing::{clip_seconds, duration_seconds, over_by, par
 /// A row the bar counts, in play order, with its length in seconds.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Leaf {
+    /// The row.
     pub item: ItemId,
+    /// Its length in seconds.
     pub seconds: f64,
 }
 
 /// The bar's figures for one rundown.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Timing {
+    /// The rows counted, in play order.
     pub leaves: Vec<Leaf>,
+    /// The whole rundown's length.
     pub total_seconds: f64,
+    /// What is left from the selected row.
     pub remaining_seconds: f64,
     /// Each group's worked-out length: the sum of what is in it, whether or
     /// not its own Duration stands for it. Shown on the group's row.
@@ -95,6 +100,34 @@ fn walk(
 /// `recompute`: the leaves, the total and what is left from the current row:
 /// from the first leaf that is it, is inside it, or holds it.
 pub fn compute(tab: &RundownTab, settings: &DisplaySettings) -> Timing {
+    let clock = std::time::Instant::now();
+    let timing = compute_untimed(tab, settings);
+    let took = clock.elapsed().as_millis();
+    if took >= 30 && slow_line_due() {
+        log::debug!(
+            "Rundown timing took {took} ms for {} items",
+            timing.leaves.len()
+        );
+    }
+    timing
+}
+
+/// The original recomputes when the rundown changes; the bar here is
+/// computed every frame it is drawn, so a slow rundown is written at most
+/// once a second rather than on every frame.
+fn slow_line_due() -> bool {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    let due = last.is_none_or(|at| at.elapsed() >= Duration::from_secs(1));
+    if due {
+        *last = Some(Instant::now());
+    }
+    due
+}
+
+fn compute_untimed(tab: &RundownTab, settings: &DisplaySettings) -> Timing {
     let mut timing = Timing::default();
     for item in &tab.items {
         walk(
@@ -261,6 +294,7 @@ mod tests {
         );
     }
 
+    // difference: panel-rundown/timing-bar-recomputes-every-frame-drawn
     #[test]
     fn from_selected_starts_at_the_selected_leaf() {
         let items = || vec![timed(1, 1000), timed(2, 2000), timed(3, 4000)];

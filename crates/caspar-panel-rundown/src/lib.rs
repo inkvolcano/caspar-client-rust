@@ -4,9 +4,12 @@
 //! The rundown's behaviour (autoplay, groups, undo, playout) is
 //! `caspar-rundown`'s; this crate reads it through [`RundownViewModel`] and
 //! answers with [`RundownAction`]s.
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
 
 pub mod animation;
 pub mod format;
+pub mod icons;
 pub mod keys;
 pub mod markers;
 pub mod menus;

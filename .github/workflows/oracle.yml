@@ -10,10 +10,12 @@ on:
     branches: [main]
     paths:
       - "oracle/suites/**"
+      - "packaging/**"
       - ".github/workflows/oracle.yml"
   pull_request:
     paths:
       - "oracle/suites/**"
+      - "packaging/**"
       - ".github/workflows/oracle.yml"
   schedule:
     # Weekly, so a change in the original shows up even when nothing here changes.
@@ -29,6 +31,14 @@ permissions:
 
 env:
   ORIGINAL_REF: ${{ inputs.original_ref || 'main' }}
+
+# A newer push to the same pull request cancels the run it replaces, so the
+# runner queue only holds runs of current code. Runs on main, schedules and
+# dispatches are never cancelled: every merge commit gets a result
+# (docs/testing/flakes.md).
+concurrency:
+  group: oracle-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   linux:
@@ -51,6 +61,9 @@ jobs:
 
       - name: Method-level parity (protocols, core, common)
         run: python3 -I tools/method-parity-audit.py --check original
+
+      - name: Packaging parity (icons, desktop entry, Info.plist, no file types)
+        run: python3 -I packaging/check-parity.py original
 
       - name: Install Qt 6 and the client's build dependencies
         run: |

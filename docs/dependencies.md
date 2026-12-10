@@ -18,7 +18,11 @@ and adds only the features it needs on top of the workspace's. Rules:
 - The workspace entry turns default features off wherever our crates turned
   them off (`chrono`, `criterion`, `eframe`, `futures-util`, `image`,
   `reqwest`, `tokio`, `tokio-tungstenite`), so members can only add features.
-  `eframe` stays `default_fonts, glow, wayland, x11`: `deny.toml` bans wgpu.
+  `eframe` stays `default_fonts, glow, system_fonts, wayland, x11`: `deny.toml`
+  bans wgpu. `system_fonts` is egui's system font provider (fontique over
+  DirectWrite, CoreText or fontconfig, which it dlopens): characters no
+  bundled font has, such as Japanese, Chinese and Korean, come from the
+  system's fallback, as Qt's do (`crates/caspar-ui/tests/cjk_fonts.rs`).
 - `caspar-preview` keeps its own `egui = { version = "0.38", default-features
   = false }` line because inherited dependencies cannot turn defaults off. The
   version must move with the workspace one.
@@ -106,3 +110,34 @@ real wiring lands:
   help menu).
 
 Gate each behind `mock` once caspar-ui stops using it.
+
+## Updates and the MSRV
+
+Dependabot (`.github/dependabot.yml`) opens grouped PRs on Mondays: one for
+minor and patch updates of all crates, one for the egui family (egui,
+eframe, egui_extras, egui_dock and egui's support crates, any update type),
+one for the fuzz crate's own lockfile, and one for GitHub Actions. Major
+updates outside egui come one PR per crate. The digest family (`sha1`,
+`sha2`, `md-5`) is ignored past 0.10, as above. An egui PR is a port: follow
+[upgrading-egui.md](upgrading-egui.md).
+
+The workspace declares its minimum supported Rust in the root `Cargo.toml`
+(`rust-version`, inherited by every crate with `rust-version.workspace =
+true`). It is 1.95 because egui 0.38, egui_dock 0.23 and sysinfo 0.40 need
+it; our own code builds on it too. The `msrv` job in `ci.yml` runs `cargo
+check --workspace --all-targets --locked` on exactly that toolchain, so:
+
+- a dependency update that needs a newer Rust fails `msrv`. Either hold the
+  update or raise `rust-version` in the same PR, with the crate that needs it
+  in the comment above the line;
+- using a language or std feature newer than the MSRV fails it too (clippy's
+  `incompatible_msrv` lint also flags std APIs). Raise the MSRV only when
+  something we need requires it, not to follow stable;
+- a new crate must add `rust-version.workspace = true` next to
+  `edition.workspace = true`.
+
+Tools that are installed rather than built into the client (cargo-machete,
+cargo-about, cargo-fuzz on nightly) are not held to the MSRV.
+
+Check locally with `rustup toolchain install 1.95 --profile minimal` and
+`cargo +1.95 check --workspace --all-targets --locked`.

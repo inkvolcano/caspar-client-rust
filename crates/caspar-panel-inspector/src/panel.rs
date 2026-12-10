@@ -2,8 +2,8 @@
 //! order, shows the ones the selected item uses, and delivers events between
 //! the sections and the rest of the client.
 
-use crate::deps::{InspectorEvent, InspectorHost, ItemKind, LibraryItem};
 use crate::form::{specs, FormSection};
+use crate::host::{InspectorEvent, InspectorHost, ItemKind, LibraryItem};
 use crate::invoke::InvokeSection;
 use crate::output::OutputSection;
 use crate::section::{Ctx, Section, Selection};
@@ -17,6 +17,49 @@ use crate::undo::{take_probed, FieldEvent};
 /// The colour of a section header: rgb(45, 45, 45) behind white.
 pub const HEADER_FILL: egui::Color32 = egui::Color32::from_rgb(45, 45, 45);
 
+/// The colours the theme's stylesheet gives the Inspector's tree
+/// (`#treeWidgetInspector` in each theme's Extended.css). The default is the
+/// Flat theme's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InspectorColors {
+    /// Behind the sections: `background-color`.
+    pub background: egui::Color32,
+    /// Field labels: `#treeWidgetInspector QLabel` `color`.
+    pub label: egui::Color32,
+}
+
+impl Default for InspectorColors {
+    fn default() -> Self {
+        InspectorColors {
+            background: egui::Color32::from_rgb(35, 35, 35),
+            label: egui::Color32::from_rgb(190, 190, 190),
+        }
+    }
+}
+
+/// A section's header row, as the tree's top-level item draws it: a flat
+/// bar the width of the panel, its title on the left in white.
+fn section_header(ui: &mut egui::Ui, title: &str) -> egui::Response {
+    let size = egui::vec2(ui.available_width(), HEADER_HEIGHT);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        painter.rect_filled(rect, 0.0, HEADER_FILL);
+        painter.text(
+            rect.left_center() + egui::vec2(4.0, 0.0),
+            egui::Align2::LEFT_CENTER,
+            title,
+            egui::TextStyle::Body.resolve(ui.style()),
+            egui::Color32::WHITE,
+        );
+    }
+    response
+}
+
+/// The height of a section's header row.
+pub const HEADER_HEIGHT: f32 = 20.0;
+
 /// The multi-select banner's text.
 pub fn multi_select_banner(count: usize) -> String {
     format!(
@@ -27,14 +70,21 @@ pub fn multi_select_banner(count: usize) -> String {
 /// Where each section sits, in display order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SectionId {
+    /// Simple Mode.
     SimpleMode,
+    /// Metadata.
     Metadata,
+    /// Output.
     Output,
+    /// Invoke.
     Invoke,
+    /// Template.
     Template,
+    /// Template settings.
     TemplateSettings,
     /// A section that belongs to one kind of item.
     Kind(ItemKind),
+    /// Embedded transform.
     EmbeddedTransform,
 }
 
@@ -166,6 +216,7 @@ pub struct InspectorPanel {
     collapsed: bool,
     out: Vec<InspectorEvent>,
     probed: Vec<FieldEvent>,
+    colors: InspectorColors,
 }
 
 impl Default for InspectorPanel {
@@ -179,7 +230,9 @@ impl Default for InspectorPanel {
 const MAX_EVENT_ROUNDS: usize = 16;
 
 impl InspectorPanel {
+    /// A panel with nothing selected.
     pub fn new() -> Self {
+        let clock = std::time::Instant::now();
         let mut forms: Vec<Option<FormSection>> = Vec::new();
         let mut form_kinds = Vec::new();
         for spec in specs() {
@@ -240,8 +293,14 @@ impl InspectorPanel {
             collapsed: false,
             out: Vec::new(),
             probed: Vec::new(),
+            colors: InspectorColors::default(),
         };
         panel.show_only(&default_sections());
+        // `InspectorWidget`'s constructor: only a slow build is written.
+        let built = clock.elapsed().as_millis();
+        if built >= 100 {
+            log::debug!("Building the Inspector's sections took {built} ms");
+        }
         panel
     }
 
@@ -260,6 +319,13 @@ impl InspectorPanel {
             .collect()
     }
 
+    /// The theme's colours for the sections; the host sets them when the
+    /// theme changes.
+    pub fn set_colors(&mut self, colors: InspectorColors) {
+        self.colors = colors;
+    }
+
+    /// Whether section `id` is expanded.
     pub fn is_expanded(&self, id: SectionId) -> bool {
         self.entries.iter().any(|e| e.id == id && e.expanded)
     }
@@ -277,18 +343,22 @@ impl InspectorPanel {
         self.collapsed = !self.collapsed;
     }
 
+    /// Whether the panel is collapsed.
     pub fn is_collapsed(&self) -> bool {
         self.collapsed
     }
 
+    /// The selection shown.
     pub fn selection(&self) -> Option<&Selection> {
         self.selection.as_ref()
     }
 
+    /// The Template section.
     pub fn template(&self) -> &TemplateSection {
         &self.template
     }
 
+    /// The Invoke section.
     pub fn invoke(&self) -> &InvokeSection {
         &self.invoke
     }
@@ -379,6 +449,7 @@ impl InspectorPanel {
         self.flush(host);
     }
 
+    /// A Library item was selected.
     pub fn library_item_selected(&mut self, host: &mut dyn InspectorHost, library: &LibraryItem) {
         self.selection = None;
         self.each(host, |s, cx| s.library_item_selected(cx, library));
@@ -386,6 +457,7 @@ impl InspectorPanel {
         self.flush(host);
     }
 
+    /// The rundown has no items.
     pub fn empty_rundown(&mut self, host: &mut dyn InspectorHost) {
         self.selection = None;
         self.each(host, |s, cx| s.empty_rundown(cx));
@@ -400,41 +472,49 @@ impl InspectorPanel {
         self.flush(host);
     }
 
+    /// The selected item's server changed.
     pub fn device_changed(&mut self, host: &mut dyn InspectorHost, device: &str) {
         self.each(host, |s, cx| s.device_changed(cx, device));
         self.flush(host);
     }
 
+    /// The selected item's channel changed.
     pub fn channel_changed(&mut self, host: &mut dyn InspectorHost, channel: i32) {
         self.each(host, |s, cx| s.channel_changed(cx, channel));
         self.flush(host);
     }
 
+    /// The selected item's target changed.
     pub fn target_changed(&mut self, host: &mut dyn InspectorHost, target: &str) {
         self.each(host, |s, cx| s.target_changed(cx, target));
         self.flush(host);
     }
 
+    /// The selected item's label changed.
     pub fn label_changed(&mut self, host: &mut dyn InspectorHost, label: &str) {
         self.each(host, |s, cx| s.label_changed(cx, label));
         self.flush(host);
     }
 
+    /// Media or templates on a server changed.
     pub fn library_changed(&mut self, host: &mut dyn InspectorHost) {
         self.each(host, |s, cx| s.library_changed(cx));
         self.flush(host);
     }
 
+    /// The OSC outputs changed.
     pub fn osc_output_changed(&mut self, host: &mut dyn InspectorHost) {
         self.each(host, |s, cx| s.osc_output_changed(cx));
         self.flush(host);
     }
 
+    /// A trigger bank assignment changed.
     pub fn bank_assignment_changed(&mut self, host: &mut dyn InspectorHost) {
         self.each(host, |s, cx| s.bank_assignment_changed(cx));
         self.flush(host);
     }
 
+    /// The Library filter changed.
     pub fn library_filter_changed(&mut self, host: &mut dyn InspectorHost, filter: &str) {
         self.each(host, |s, cx| s.library_filter_changed(cx, filter));
         self.flush(host);
@@ -443,6 +523,14 @@ impl InspectorPanel {
     /// `showAddTemplateDataDialog`, from the rundown's menu.
     pub fn show_add_template_data_dialog(&mut self) {
         self.template.show_add_dialog();
+    }
+
+    /// Names of Library stored data dropped on the template data table
+    /// (`TemplateDataTreeBaseWidget::dropMimeData`), oldest first. Each is an
+    /// `AddTemplateDataEvent(name, true)` for the host to hand back to
+    /// [`Self::add_template_data`].
+    pub fn take_template_data_drops(&mut self) -> Vec<String> {
+        self.template.take_dropped()
     }
 
     /// `addTemplateData`: a value dropped on the template table.
@@ -478,12 +566,14 @@ impl InspectorPanel {
 
     // ---- drawing ----
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn InspectorHost) {
         let mut toggle = false;
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Inspector").strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.menu_button("\u{2261}", |ui| {
+                    caspar_common::panel_layout_menu::ui::entries(ui, "Inspector");
                     if ui
                         .button(if self.collapsed { "Expand" } else { "Collapse" })
                         .clicked()
@@ -491,7 +581,9 @@ impl InspectorPanel {
                         toggle = true;
                         ui.close();
                     }
-                });
+                })
+                .response
+                .accessible_name("Menu");
             });
         });
         if toggle {
@@ -520,48 +612,54 @@ impl InspectorPanel {
                 });
         }
 
-        egui::ScrollArea::vertical()
-            .id_salt("inspector-sections")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                let Self {
-                    entries,
-                    template,
-                    invoke,
-                    selection,
-                    out,
-                    repository,
-                    ..
-                } = self;
-                let mut cx = Ctx {
-                    host: &mut *host,
-                    selection: selection.as_ref(),
-                    out,
-                };
-                for entry in entries.iter_mut().filter(|e| !e.hidden) {
-                    let header = egui::Button::new(
-                        egui::RichText::new(entry.title).color(egui::Color32::WHITE),
-                    )
-                    .fill(HEADER_FILL)
-                    .min_size(egui::vec2(ui.available_width(), 20.0));
-                    if ui.add(header).clicked() {
-                        entry.expanded = !entry.expanded;
-                    }
-                    if !entry.expanded {
-                        continue;
-                    }
-                    ui.push_id(entry.title, |ui| {
-                        ui.add_enabled_ui(!*repository, |ui| match &mut entry.slot {
-                            Slot::Boxed(section) => section.ui(ui, &mut cx),
-                            Slot::Template => template.ui(ui, &mut cx),
-                            Slot::TemplateSettings => template.settings_ui(ui, &mut cx),
-                            Slot::Invoke => invoke.ui(ui, &mut cx),
-                            Slot::Http(http) => http.ui(ui, &mut cx),
+        let colors = self.colors;
+        egui::Frame::new().fill(colors.background).show(ui, |ui| {
+            ui.visuals_mut().widgets.noninteractive.fg_stroke.color = colors.label;
+            // The sections lay their fields out over this width: what the panel
+            // has, less the scroll bar, whatever a row drew too wide last frame.
+            let width = ui.available_width() - ui.spacing().scroll.allocated_width();
+            egui::ScrollArea::vertical()
+                .id_salt("inspector-sections")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.set_max_width(width);
+                    let right = ui.max_rect().right();
+                    ui.ctx()
+                        .data_mut(|d| d.insert_temp(crate::section::content_right_id(), right));
+                    let Self {
+                        entries,
+                        template,
+                        invoke,
+                        selection,
+                        out,
+                        repository,
+                        ..
+                    } = self;
+                    let mut cx = Ctx {
+                        host: &mut *host,
+                        selection: selection.as_ref(),
+                        out,
+                    };
+                    for entry in entries.iter_mut().filter(|e| !e.hidden) {
+                        if section_header(ui, entry.title).clicked() {
+                            entry.expanded = !entry.expanded;
+                        }
+                        if !entry.expanded {
+                            continue;
+                        }
+                        ui.push_id(entry.title, |ui| {
+                            ui.add_enabled_ui(!*repository, |ui| match &mut entry.slot {
+                                Slot::Boxed(section) => section.ui(ui, &mut cx),
+                                Slot::Template => template.ui(ui, &mut cx),
+                                Slot::TemplateSettings => template.settings_ui(ui, &mut cx),
+                                Slot::Invoke => invoke.ui(ui, &mut cx),
+                                Slot::Http(http) => http.ui(ui, &mut cx),
+                            });
                         });
-                    });
-                    ui.add_space(2.0);
-                }
-            });
+                        ui.add_space(2.0);
+                    }
+                });
+        });
         self.probed.extend(take_probed(ui.ctx()));
         self.flush(host);
     }

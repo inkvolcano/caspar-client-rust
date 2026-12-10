@@ -10,6 +10,7 @@
 
 use std::path::Path;
 
+/// Where templates are previewed: a web view.
 pub trait TemplateView {
     /// `load(QUrl::fromLocalFile(path))`.
     fn load_file(&mut self, path: &Path);
@@ -18,6 +19,7 @@ pub trait TemplateView {
     fn clear(&mut self);
     /// `page()->runJavaScript(script)`.
     fn run_script(&mut self, script: &str);
+    /// Shows or hides the view.
     fn set_visible(&mut self, visible: bool);
     /// Where the view sits in the window, in egui points.
     fn set_bounds(&mut self, rect: egui::Rect);
@@ -27,7 +29,7 @@ pub trait TemplateView {
 }
 
 #[cfg(feature = "webview")]
-pub use self::wry_view::WryTemplateView;
+pub use self::wry_view::{unavailable_reason, web_view_version, WryTemplateView};
 
 #[cfg(feature = "webview")]
 mod wry_view {
@@ -46,17 +48,63 @@ mod wry_view {
         wanted: Option<String>,
     }
 
+    /// The system web view's version, such as `WebView2 131.0.2903.70`, or
+    /// why there is none.
+    pub fn web_view_version() -> Result<String, String> {
+        wry::webview_version().map_err(|e| e.to_string())
+    }
+
+    /// The end of the Preview panel's no-web-view message after
+    /// [`WryTemplateView::new`] failed: on Windows, whether the WebView2
+    /// Runtime is missing (the usual case on a Windows 10 machine that never
+    /// had Edge updated) or present but would not start.
+    pub fn unavailable_reason() -> &'static str {
+        if cfg!(windows) && wry::webview_version().is_err() {
+            crate::preview::NO_WEBVIEW2_RUNTIME
+        } else {
+            crate::preview::WEB_VIEW_FAILED
+        }
+    }
+
+    /// `QWebEngineSettings::ShowScrollBars` off, which wry has no setting
+    /// for: a style sheet, put in before the page's own, that hides every
+    /// scroll bar (the page, and boxes of the template that scroll their own
+    /// content). The page still scrolls; only the bars are gone, as in Qt.
+    /// WebKitGTK otherwise draws an overlay bar on a template's crawl box.
+    pub(super) const NO_SCROLL_BARS: &str = "(function () {\
+        var style = document.createElement('style');\
+        style.id = 'casparcg-preview-no-scroll-bars';\
+        style.textContent = '::-webkit-scrollbar { display: none !important; } \
+            * { scrollbar-width: none !important; }';\
+        var root = document.head || document.documentElement;\
+        if (root) { root.appendChild(style); return; }\
+        new MutationObserver(function (changes, observer) {\
+            if (!document.documentElement) return;\
+            observer.disconnect();\
+            (document.head || document.documentElement).appendChild(style);\
+        }).observe(document, { childList: true });\
+    })();";
+
     impl WryTemplateView {
         /// Make the view inside `window`. On Linux this needs an X11 window
         /// and GTK, which is initialised here.
-        pub fn new(window: &impl raw_window_handle::HasWindowHandle) -> Result<Self, String> {
+        ///
+        /// `data_folder` is where the web view keeps its profile. WebView2
+        /// needs one it can write: by default it uses a folder beside the exe,
+        /// which fails when the client is unpacked under Program Files.
+        pub fn new(
+            window: &impl raw_window_handle::HasWindowHandle,
+            data_folder: Option<std::path::PathBuf>,
+        ) -> Result<Self, String> {
             #[cfg(target_os = "linux")]
             gtk::init().map_err(|e| e.to_string())?;
 
             let (sender, finished) = mpsc::channel();
-            let view = wry::WebViewBuilder::new()
+            let mut context = wry::WebContext::new(data_folder);
+            let view = wry::WebViewBuilder::new_with_web_context(&mut context)
                 .with_background_color((0, 0, 0, 255))
                 .with_visible(false)
+                .with_initialization_script(NO_SCROLL_BARS)
                 .with_on_page_load_handler(move |event, url| {
                     if matches!(event, wry::PageLoadEvent::Finished) {
                         let _ = sender.send(url);
@@ -71,7 +119,20 @@ mod wry_view {
             })
         }
 
-        fn pump(&self) {
+        /// `page()->runJavaScript(script, callback)`: the script's result, as
+        /// JSON text, is handed to `callback` once the page has run it.
+        /// Only the template preview parity harness reads results back.
+        pub fn run_script_with_result(
+            &self,
+            script: &str,
+            callback: impl Fn(String) + Send + 'static,
+        ) {
+            let _ = self.view.evaluate_script_with_callback(script, callback);
+        }
+
+        /// Run the system web view's event loop once (GTK on Linux; nothing
+        /// elsewhere).
+        pub fn pump(&self) {
             #[cfg(target_os = "linux")]
             while gtk::events_pending() {
                 gtk::main_iteration_do(false);

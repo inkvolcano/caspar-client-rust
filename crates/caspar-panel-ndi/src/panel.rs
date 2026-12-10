@@ -13,6 +13,12 @@ pub const PANEL_ID: &str = "NDI";
 /// Where the runtime can be downloaded (the link in [`Notice::RuntimeMissing`]).
 pub const RUNTIME_URL: &str = "https://ndi.video/for-developers/ndi-sdk/";
 
+/// `NdiPanelWidget::startNdi`'s label in a safe start.
+const SAFE_START_HTML: &str = "<div style='color: #ccc; text-align: center; padding: 20px;'><b>NDI is off for this safe start.</b><br><br>Start the client normally to have it back.</div>";
+
+/// `NdiPanelWidget::startNdi`'s label when `NdiManager::initialize()` fails.
+const RUNTIME_MISSING_HTML: &str = "<div style='color: #ccc; text-align: center; padding: 20px;'><b>NDI Runtime not installed</b><br><br>Download the free NDI Runtime from:<br><a href='https://ndi.video/for-developers/ndi-sdk/' style='color: #6af;'>ndi.video/for-developers/ndi-sdk/</a></div>";
+
 /// What the panel shows instead of the grid when NDI does not start. The
 /// C++ puts these in a rich-text label; the parts are kept here word for word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,25 +54,13 @@ impl Notice {
         }
     }
 
-    /// The label's text as the C++ sets it (`Qt::RichText`).
-    pub fn rich_text(self) -> String {
+    /// The label's text as the C++ sets it (`Qt::RichText`), word for
+    /// word. The panel draws it from [`title`](Self::title),
+    /// [`body`](Self::body) and [`link`](Self::link), which are its parts.
+    pub fn rich_text(self) -> &'static str {
         match self {
-            Notice::SafeStart => format!(
-                "<div style='color: #ccc; text-align: center; padding: 20px;'>\
-                 <b>{}</b><br><br>{}</div>",
-                self.title(),
-                self.body()
-            ),
-            Notice::RuntimeMissing => {
-                let (text, href) = self.link().expect("has a link");
-                format!(
-                    "<div style='color: #ccc; text-align: center; padding: 20px;'>\
-                     <b>{}</b><br><br>{}<br>\
-                     <a href='{href}' style='color: #6af;'>{text}</a></div>",
-                    self.title(),
-                    self.body()
-                )
-            }
+            Notice::SafeStart => SAFE_START_HTML,
+            Notice::RuntimeMissing => RUNTIME_MISSING_HTML,
         }
     }
 }
@@ -79,6 +73,7 @@ pub struct PanelRequests {
     pub rebuild_layout: bool,
 }
 
+/// The NDI panel's state: the viewer grid, its layout and the saved configuration (`NdiPanelWidget`), without drawing.
 pub struct NdiPanel {
     backend: Box<dyn NdiBackend>,
     safe_start: bool,
@@ -112,6 +107,7 @@ impl NdiPanel {
         }
     }
 
+    /// Whether [`start`](Self::start) has run.
     pub fn is_started(&self) -> bool {
         self.started
     }
@@ -126,10 +122,12 @@ impl NdiPanel {
         self.notice
     }
 
+    /// The viewers, one per tile.
     pub fn viewers(&self) -> &[NdiViewer] {
         &self.viewers
     }
 
+    /// The viewer in tile `index`, if there is one.
     pub fn viewer_mut(&mut self, index: usize) -> Option<&mut NdiViewer> {
         self.viewers.get_mut(index)
     }
@@ -144,6 +142,7 @@ impl NdiPanel {
         (self.cols, self.rows)
     }
 
+    /// Whether the panel is collapsed to its title bar.
     pub fn is_collapsed(&self) -> bool {
         self.collapsed
     }
@@ -153,6 +152,7 @@ impl NdiPanel {
         &self.pending
     }
 
+    /// Where receivers and sources come from.
     pub fn backend(&mut self) -> &mut dyn NdiBackend {
         self.backend.as_mut()
     }
@@ -362,6 +362,7 @@ impl NdiPanel {
             .collect()
     }
 
+    /// Mutes every viewer and saves the configuration.
     pub fn mute_all(&mut self, config: &mut dyn ConfigStore) {
         for v in &mut self.viewers {
             v.set_muted(true);
@@ -369,6 +370,7 @@ impl NdiPanel {
         self.save_config(config);
     }
 
+    /// Unmutes every viewer and saves the configuration.
     pub fn unmute_all(&mut self, config: &mut dyn ConfigStore) {
         for v in &mut self.viewers {
             v.set_muted(false);

@@ -6,21 +6,36 @@ use crate::effect::{Effect, Scheduler};
 use crate::PlayoutType;
 use caspar_amcp::commands as amcp;
 
+/// The fields of `AudioCommand` this item plays with.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AudioCommand {
+    /// Channel on the server.
     pub channel: i32,
+    /// Video layer on the channel.
     pub videolayer: i32,
+    /// Delay before the item fires.
     pub delay: i32,
+    /// Duration of the item.
     pub duration: i32,
+    /// Whether the item is skipped when the rundown plays.
     pub disabled: bool,
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub trigger_on_next: bool,
+    /// Audio file name.
     pub audio_name: String,
+    /// Transition type (`CUT`, `MIX`, `PUSH`, ...).
     pub transition: String,
+    /// Transition duration, in frames.
     pub transition_duration: i32,
+    /// Tween (easing curve) of the transition.
     pub tween: String,
+    /// Transition direction (`LEFT` or `RIGHT`).
     pub direction: String,
+    /// Whether playback loops.
     pub looping: bool,
+    /// Whether the clip is loaded with `AUTO`, to play when the current one ends.
     pub use_auto: bool,
+    /// MIXER transform applied when the item goes to air.
     pub transform: TransformData,
 }
 
@@ -45,13 +60,17 @@ impl Default for AudioCommand {
     }
 }
 
+/// An audio clip item as it plays out: its command and play state.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Audio {
+    /// The item's command: the settings it plays with.
     pub command: AudioCommand,
+    /// Play state.
     pub state: PlayState,
 }
 
 impl Audio {
+    /// Creates an `Audio` from the given parts.
     pub fn new(command: AudioCommand) -> Self {
         Audio {
             command,
@@ -105,6 +124,7 @@ impl Audio {
         out
     }
 
+    /// Runs the item's stop action and returns the effects to carry out.
     pub fn execute_stop(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::stop(
@@ -116,6 +136,7 @@ impl Audio {
         out
     }
 
+    /// Runs the item's play action and returns the effects to carry out.
     pub fn execute_play(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
         let content = if self.state.loaded {
@@ -134,6 +155,7 @@ impl Audio {
         out
     }
 
+    /// Runs the item's pause action and returns the effects to carry out.
     pub fn execute_pause(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
         layer::pause(
@@ -145,6 +167,7 @@ impl Audio {
         )
     }
 
+    /// Runs the item's load action and returns the effects to carry out.
     pub fn execute_load(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
         let out = ctx.send_each(vec![amcp::load_audio(
@@ -162,10 +185,12 @@ impl Audio {
         out
     }
 
+    /// Runs the item's play preview action and returns the effects to carry out.
     pub fn execute_play_preview(&mut self, ctx: &Context) -> Vec<Effect> {
         ctx.send_preview(|preview| vec![self.play_audio(preview, false)])
     }
 
+    /// Runs the item's clear videolayer action and returns the effects to carry out.
     pub fn execute_clear_videolayer(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::clear_videolayer(
@@ -177,6 +202,7 @@ impl Audio {
         out
     }
 
+    /// Runs the item's clear channel action and returns the effects to carry out.
     pub fn execute_clear_channel(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::clear_channel(ctx, self.command.channel));
@@ -234,6 +260,7 @@ mod tests {
         assert_eq!(a.execute(PlayoutType::Update, &ctx(&t)).len(), 1);
     }
 
+    // difference: playout/still-solid-colour-fade-black-items
     #[test]
     fn pause_resume_and_clears() {
         let t = targets();

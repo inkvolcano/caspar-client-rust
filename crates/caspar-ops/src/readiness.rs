@@ -15,10 +15,12 @@ use std::collections::BTreeMap;
 
 use caspar_common::readiness_rules::{self as rules, Finding, Item, Kind, Server};
 
-use crate::deps::{CommandKind, Devices, ItemId, MissingMedia, Rundown, Sheets, SheetsProject};
+use crate::host::{CommandKind, Devices, ItemId, MissingMedia, Rundown, Sheets, SheetsProject};
 
+/// A sheet read counts as failed after this long.
 pub const SHEET_WAIT_MS: u64 = 20_000;
 
+/// How the list names `kind`.
 pub fn kind_text(kind: Kind) -> &'static str {
     match kind {
         Kind::Server => "Server",
@@ -38,18 +40,23 @@ struct PendingSheet {
 /// One row of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
+    /// What kind of problem.
     pub what: &'static str,
+    /// The item.
     pub item: String,
+    /// What is wrong.
     pub why: String,
     /// The finding's item id, -1 for none: Show is enabled when >= 0.
     pub id: i32,
 }
 
 #[derive(Debug, Default)]
+/// Rundown > Check Before Going Live: servers, locked channels, media and sheets, without the window.
 pub struct Readiness {
     /// The rundown's rows, by the id the findings carry.
     rows: Vec<ItemId>,
     items: Vec<Item>,
+    /// What the check found.
     pub findings: Vec<Finding>,
     not_checked: String,
     pending: BTreeMap<String, PendingSheet>,
@@ -64,6 +71,7 @@ fn sorted_utf16<V>(map: BTreeMap<String, V>) -> Vec<(String, V)> {
 }
 
 impl Readiness {
+    /// A check that has not run.
     pub fn new() -> Self {
         Self::default()
     }
@@ -256,6 +264,7 @@ impl Readiness {
         }
     }
 
+    /// The list, one row per finding.
     pub fn rows(&self) -> Vec<Row> {
         self.findings
             .iter()
@@ -308,7 +317,7 @@ impl Readiness {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::{DeviceInfo, ItemData, SheetConnection, TemplateData};
+    use crate::host::{DeviceInfo, ItemData, SheetConnection, TemplateData};
     use crate::mock::{MockDevices, MockRundown};
 
     struct Missing(bool, Vec<(ItemId, String)>);

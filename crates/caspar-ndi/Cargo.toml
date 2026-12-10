@@ -3,7 +3,9 @@ name = "caspar-ndi"
 description = "NDI source discovery and receiving, with the NDI runtime loaded at run time (port of src/Ndi)"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 repository.workspace = true
 
 [features]
@@ -20,6 +22,7 @@ log = { workspace = true }
 cpal = { workspace = true, optional = true }
 
 [dev-dependencies]
+caspar-log = { path = "../caspar-log" }
 criterion = { workspace = true }
 caspar-perf = { path = "../caspar-perf" }
 

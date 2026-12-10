@@ -71,17 +71,22 @@ pub use base::ItemBase;
 #[derive(Debug, Clone, PartialEq)]
 pub enum ControlEffect {
     /// `GpiManager::getGpiDevice()->trigger(port)`.
-    GpoTrigger { port: i32 },
+    GpoTrigger {
+        /// GPO port to trigger.
+        port: i32,
+    },
     /// `OscSender::send(address, port, path, value, useBundle)`.
     Osc(osc_output::OscSend),
     /// `HttpRequest::sendGet(url, data)`.
     HttpGet {
+        /// URL.
         url: String,
         /// The query items, in order.
         data: Vec<(String, String)>,
     },
     /// `HttpRequest::sendPost(url, data)`.
     HttpPost {
+        /// URL.
         url: String,
         /// The query items, in order; sent as the form body.
         data: Vec<(String, String)>,
@@ -94,18 +99,36 @@ pub enum ControlEffect {
     Statusbar(String),
     /// `HttpResponseLog::logResponse(kind, request, code, text)`.
     LogResponse {
+        /// Kind.
         kind: String,
+        /// Request.
         request: String,
+        /// Code.
         code: i32,
+        /// Text.
         text: String,
     },
     /// `EventManager::fireExecutePlayoutCommandEvent`: the key press the
     /// rundown then handles as if the operator had pressed it.
     ExecutePlayoutCommand(playout_command::PlayoutKey),
     /// `EventManager::fireRundownGoTo(bottom)`.
-    RundownGoTo { bottom: bool },
+    RundownGoTo {
+        /// Whether to go to the bottom (otherwise the top).
+        bottom: bool,
+    },
     /// `EventManager::fireStopAllAutoLoopsEvent`.
     StopAllAutoLoops,
+    /// `EventManager::fireChannelClearedEvent(deviceName, channel,
+    /// videolayer)`, as a Clear Output item fires it after its clear: every
+    /// Auto-Loop on that channel (or layer) of the item's server stops, and
+    /// the Activity panel drops the channel's rows. The server is the
+    /// item's own, which the caller knows.
+    ChannelCleared {
+        /// The cleared channel.
+        channel: i32,
+        /// The cleared layer; -1 for the whole channel.
+        videolayer: i32,
+    },
 }
 
 impl From<ControlEffect> for Effect {

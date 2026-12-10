@@ -86,6 +86,72 @@ fn exit_labels_come_sorted() {
     assert!(r.gateway_exit_labels("9").is_empty());
 }
 
+#[test]
+fn an_entrance_shows_a_button_per_exit_and_lights_the_one_it_takes() {
+    let mut r = build("fg:1>B fg:1<B fg:1<A G[fg:1<C] fg:2>");
+    let entrance = id(&r, "1>B");
+    let noon = 12 * 3600 * 1000;
+    assert_eq!(
+        r.gateway_exit_buttons(entrance, noon),
+        Some((
+            vec!["Exit A".to_string(), "Exit B".into(), "Exit C".into()],
+            "Exit B".to_string()
+        ))
+    );
+    // An exit shows only Return; any other row has no buttons.
+    assert_eq!(
+        r.gateway_exit_buttons(id(&r, "1<A"), noon),
+        Some((Vec::new(), String::new()))
+    );
+    assert_eq!(r.gateway_exit_buttons(id(&r, "G"), noon), None);
+    // With no exit in the rundown, the selected exit is the one button.
+    assert_eq!(
+        r.gateway_exit_buttons(id(&r, "2>"), noon),
+        Some((vec!["Exit A".to_string()], "Exit A".to_string()))
+    );
+
+    // A time condition that holds lights its exit instead.
+    let props = cmd(&mut r, "1>B").gateway.as_mut().unwrap();
+    props.condition_enabled = true;
+    props.condition_operator = 1; // before
+    props.condition_hour = 13;
+    props.condition_exit_label = "Exit C".into();
+    assert_eq!(r.gateway_exit_buttons(entrance, noon).unwrap().1, "Exit C");
+}
+
+#[test]
+fn a_click_on_an_exit_button_changes_the_exit_the_entrance_takes() {
+    let mut r = build("fg:1> fg:1<A fg:1<B");
+    let entrance = id(&r, "1>");
+    assert!(r.select_gateway_exit(entrance, "Exit B"));
+    run(&mut r, &host(), "1>", Play);
+    assert_eq!(label(&r, r.current()), "1<B");
+    // Not on an exit, and not an undo step.
+    assert!(!r.select_gateway_exit(id(&r, "1<A"), "Exit B"));
+    assert!(!r.undo_stack().can_undo());
+}
+
+#[test]
+fn return_on_an_exit_selects_the_entrance_or_asks_the_other_tabs() {
+    let mut r = build("fg:1> a fg:1<A fg:2<A");
+    r.take_effects();
+    r.focus_jump_to_entrance("1");
+    let entrance = id(&r, "1>");
+    assert_eq!(r.current(), Some(entrance));
+    assert_eq!(r.take_effects(), [Effect::ScrollTo { item: entrance }]);
+
+    r.focus_jump_to_entrance("2");
+    assert_eq!(r.current(), Some(entrance));
+    assert_eq!(
+        r.take_effects(),
+        [Effect::CrossTabFocusGateway {
+            gateway_id: "2".into(),
+            from_is_exit: true,
+            exit_label: String::new(),
+        }]
+    );
+}
+
 // ----- focus jumps -----
 
 #[test]
@@ -103,6 +169,33 @@ fn executing_a_focus_gateway_moves_the_selection_and_plays_nothing() {
     // And back from any exit.
     assert!(run(&mut r, &h, "1<B", Stop).is_empty());
     assert_eq!(r.current(), Some(entrance));
+}
+
+#[test]
+fn the_return_button_of_an_exit_goes_back_to_the_entrance() {
+    // handleFocusJumpToEntrance, for an exit of any of the three kinds.
+    for kind in ["fg", "ag", "cg"] {
+        let mut r = build(&format!("{kind}:1> a {kind}:1<A b"));
+        let entrance = id(&r, "1>");
+        r.set_current(Some(id(&r, "b")));
+        r.take_effects();
+        r.focus_jump_to_entrance("1");
+        assert_eq!(r.current(), Some(entrance), "{kind}");
+        assert_eq!(r.take_effects(), [Effect::ScrollTo { item: entrance }]);
+    }
+
+    // No entrance here: another tab is asked, as the exit itself would.
+    let mut r = build("fg:1<A b");
+    r.take_effects();
+    r.focus_jump_to_entrance("1");
+    assert_eq!(
+        r.take_effects(),
+        [Effect::CrossTabFocusGateway {
+            gateway_id: "1".into(),
+            from_is_exit: true,
+            exit_label: String::new(),
+        }]
+    );
 }
 
 #[test]
@@ -184,6 +277,56 @@ fn a_command_gateway_picks_the_exit_by_label_and_falls_back_to_the_first() {
     assert_eq!(run(&mut r, &h, "1>B", Play), ["b:Play"]);
     let mut r = build("cg:1>C cg:1<A a cg:1<B b");
     assert_eq!(run(&mut r, &h, "1>C", Play), ["a:Play"]);
+}
+
+// difference: rundown/command-gateway-leads-back-stops
+#[test]
+fn a_command_gateway_that_leads_back_to_itself_stops_instead_of_overflowing_the_stack() {
+    let h = host();
+    // The row after the exit is the entrance itself, or another entrance
+    // whose exit is followed by the first.
+    for (outline, entrance) in [
+        ("cg:1<A cg:1>", "1>"),
+        ("cg:2<A cg:1> a cg:1<A cg:2>", "1>"),
+    ] {
+        let mut r = build(outline);
+        let row = id(&r, entrance);
+        r.take_effects();
+        assert!(r.execute_command(&h, Play, ActionSource::KeyPress, Some(row), false));
+        let effects = r.take_effects();
+        assert!(executes(&r, &effects).is_empty(), "{outline}");
+        assert!(
+            effects.iter().any(|effect| matches!(
+                effect,
+                Effect::Statusbar { message, error: true, .. }
+                    if message.contains("leads back to itself")
+            )),
+            "{outline}: {effects:?}"
+        );
+        // Nothing is left half followed: the next press acts the same way.
+        assert!(r.following_gateways.is_empty());
+    }
+    // Named by its row, not its id.
+    let mut r = build("cg:1<A cg:1>");
+    let row = id(&r, "1>");
+    r.take_effects();
+    r.execute_command(&h, Play, ActionSource::KeyPress, Some(row), false);
+    assert!(r.take_effects().contains(&Effect::Statusbar {
+        message: "Gateway \"1>\" leads back to itself; stopped".into(),
+        timeout_ms: 3000,
+        error: true,
+    }));
+    // A press after a panic that left a gateway marked as followed is a
+    // fresh press.
+    {
+        let mut r = build("cg:1> cg:1<A b");
+        let entrance = id(&r, "1>");
+        r.following_gateways.push(entrance);
+        assert_eq!(run(&mut r, &h, "1>", Play), ["b:Play"]);
+    }
+    // A chain through two gateways that ends somewhere still plays.
+    let mut r = build("cg:1> cg:1<A cg:2> cg:2<A b");
+    assert_eq!(run(&mut r, &h, "1>", Play), ["b:Play"]);
 }
 
 #[test]

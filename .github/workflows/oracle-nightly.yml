@@ -1,0 +1,180 @@
+# Every night: rebuild every oracle against the latest original client
+# (inkvolcano/casparcg-client main), regenerate the golden files from it, and
+# run the Rust tests against them. A red run means the original's behaviour has
+# moved away from the port (the golden diff is in the run's artefacts and
+# summary) or an oracle no longer builds against it.
+#
+# The original's own test suites run in oracle.yml, not here.
+
+name: Oracle nightly
+
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+    inputs:
+      original_ref:
+        description: "Branch, tag or commit of inkvolcano/casparcg-client to run against"
+        default: main
+  pull_request:
+    paths:
+      - ".github/workflows/oracle-nightly.yml"
+      - "tools/ci/run-oracles.sh"
+
+permissions:
+  contents: read
+  # The golden-drift issue (tools/ci/golden-drift-issue.py).
+  issues: write
+
+# A newer push to the same pull request cancels the run it replaces, so the
+# runner queue only holds runs of current code. Runs on main, schedules and
+# dispatches are never cancelled: every merge commit gets a result
+# (docs/testing/flakes.md).
+concurrency:
+  group: oracle-nightly-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  ORIGINAL_REF: ${{ inputs.original_ref || 'main' }}
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  oracles:
+    runs-on: ubuntu-24.04
+    # The CMake builds of the whole client (smoke, visual_*, *_window) and
+    # the release build of the Rust client (smoke_rust) are most of it.
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the original client
+        uses: actions/checkout@v4
+        with:
+          repository: inkvolcano/casparcg-client
+          ref: ${{ env.ORIGINAL_REF }}
+          path: target/oracle/casparcg-client
+          submodules: true
+          # oracle/db rebuilds a database per release from the original's history,
+          # and the drift issue links the commits since the last golden files.
+          fetch-depth: 0
+          # As in oracle.yml: a read token for the original when it is private.
+          token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
+
+      - name: Install the oracles' dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++ pkg-config git python3 \
+            qt6-base-dev qt6-base-dev-tools qt6-5compat-dev libqt6sql6-sqlite \
+            libboost-dev libboost-thread-dev libboost-chrono-dev \
+            fonts-dejavu-core \
+            libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
+            libgl1-mesa-dev xvfb \
+            sqlite3 tzdata cmake ninja-build ccache \
+            qt6-multimedia-dev qt6-websockets-dev \
+            libvlc-dev libvlccore-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            xdotool imagemagick faketime
+
+      # The oracles call cargo (the differential and reverse ones, smoke_rust),
+      # so the toolchain and cache come first.
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci
+          save-if: false
+
+      # Six oracles build the whole original client with CMake, each in its own
+      # folder with its own hook; ccache compiles each source file once.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: oracle-ccache-${{ github.run_id }}
+          restore-keys: oracle-ccache-
+
+      - name: Run every oracle
+        id: oracles
+        continue-on-error: true
+        env:
+          QT_QPA_PLATFORM: offscreen
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_NOHASHDIR: "1"
+          CCACHE_MAXSIZE: 2G
+        run: tools/ci/run-oracles.sh target/oracle/casparcg-client "$GITHUB_STEP_SUMMARY"
+
+      - name: Golden files changed by the original
+        id: diff
+        run: |
+          git add -A -N
+          git diff --stat -- . ':!target' | tee target/golden.stat
+          git diff --binary -- . ':!target' > target/golden.diff
+          {
+            echo "### Golden-file changes"
+            echo
+            if [ -s target/golden.diff ]; then
+              echo '```'
+              cat target/golden.stat
+              echo '```'
+            else
+              echo "None: the original still produces every committed golden file."
+            fi
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Against the regenerated golden files: does the port still match?
+      - name: Rust tests against the new golden files
+        id: tests
+        continue-on-error: true
+        # Fresh random RRUP streams and GPI scripts each night (seeds
+        # printed in the log).
+        env:
+          RRUP_ORACLE: ${{ github.workspace }}/oracle/build/repository/differential_oracle
+          RRUP_CASES: "5000"
+          # Fresh random GPI box scripts on a pty (item 180): about 1.5 s a case
+          # for oracle and port together, so some 10 minutes.
+          GPI_ORACLE: ${{ github.workspace }}/oracle/build/gpi/differential_oracle
+          GPI_CASES: "400"
+        run: xvfb-run -a cargo test --workspace --all-features --no-fail-fast
+
+      # One open issue labelled golden-drift tracks what the original changed:
+      # opened on new drift, rewritten when the drift changes, left alone when
+      # it is the same as last night, closed once everything matches again.
+      # Only the scheduled run against main, or a manual run against main,
+      # touches the issue; pull requests and other refs get the report in the
+      # run summary instead.
+      - name: Open, update or close the golden-drift issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ (github.event_name == 'pull_request' || env.ORIGINAL_REF != 'main') && '--dry-run' || '' }}
+        run: |
+          python3 -I tools/ci/golden-drift-issue.py $DRY_RUN \
+            --client target/oracle/casparcg-client \
+            --failed-file target/oracle-logs/failed.txt \
+            --tests-outcome "${{ steps.tests.outcome }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --report-out target/golden-drift.md
+          { echo "### Golden-drift report"; echo; cat target/golden-drift.md; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload golden diff and oracle logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oracle-nightly
+          path: |
+            target/golden.diff
+            target/golden.stat
+            target/golden-drift.md
+            target/oracle-logs/
+          if-no-files-found: warn
+
+      - name: Result
+        if: steps.oracles.outcome != 'success' || steps.tests.outcome != 'success'
+        run: |
+          [ "${{ steps.oracles.outcome }}" = success ] || echo "::error::An oracle failed to build or run against casparcg-client ${{ env.ORIGINAL_REF }}."
+          [ "${{ steps.tests.outcome }}" = success ] || echo "::error::The Rust tests no longer match the original's output; see the golden diff artefact."
+          exit 1

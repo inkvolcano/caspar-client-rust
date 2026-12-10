@@ -12,6 +12,7 @@ pub enum CloseEffect {
     CloseTab,
 }
 
+/// What closing a tab does, given the split, the pane's tabs and all tabs.
 pub fn close_effect(split: bool, tabs_in_pane: usize, total_tabs: usize) -> CloseEffect {
     if split && tabs_in_pane <= 1 {
         return CloseEffect::CloseSplit;
@@ -26,11 +27,15 @@ pub fn close_effect(split: bool, tabs_in_pane: usize, total_tabs: usize) -> Clos
 /// only where it applies. Empty shows no menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct TabMenu {
+    /// Move Left is offered.
     pub move_left: bool,
+    /// Move Right is offered.
     pub move_right: bool,
+    /// Move to Other Pane is offered.
     pub move_to_other_pane: bool,
 }
 
+/// The menu for tab `index` of `tab_count`.
 pub fn tab_menu(index: usize, tab_count: usize, split: bool) -> TabMenu {
     TabMenu {
         move_left: tab_count > 1 && index > 0,
@@ -43,6 +48,7 @@ pub fn tab_menu(index: usize, tab_count: usize, split: bool) -> TabMenu {
 mod tests {
     use super::*;
 
+    // difference: panel-rundown/tab-close-buttons
     #[test]
     fn closing() {
         assert_eq!(close_effect(true, 1, 3), CloseEffect::CloseSplit);

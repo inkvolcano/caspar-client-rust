@@ -24,17 +24,26 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{json, Map, Value};
 
-use crate::deps::{ConfigStore, DeviceInfo};
+use crate::host::{ConfigStore, DeviceInfo};
 use crate::rules::qt::{first_section, is_letter_or_number, trimmed};
 use caspar_common::git_blob_sha::git_blob_sha_of;
 use sha1::{Digest, Sha1};
 
+/// Whether this client accepts template pushes (`TemplatePushEnabled`).
 pub fn is_enabled(config: &dyn ConfigStore) -> bool {
     config.get("TemplatePushEnabled") == "true"
 }
 
+/// The token a push must carry (`TemplatePushToken`).
 pub fn token(config: &dyn ConfigStore) -> String {
     trimmed(&config.get("TemplatePushToken")).to_string()
+}
+
+/// A fresh push token, as the Settings dialog's Generate button makes one:
+/// `QUuid::createUuid().toString(QUuid::WithoutBraces)`, a random (version 4)
+/// UUID from the operating system's random source, in lowercase with dashes.
+pub fn new_token() -> String {
+    uuid::Uuid::new_v4().hyphenated().to_string()
 }
 
 /// Where packs live: the configured path, or the template path of the first
@@ -109,37 +118,11 @@ pub fn git_blob_sha(content: &[u8]) -> String {
     git_blob_sha_of(content)
 }
 
-/// `QDir::cleanPath` for '/'-separated paths: no empty or `.` segments, `..`
-/// folded where it can be, no trailing separator.
+/// `QDir::cleanPath`, as Qt 6.4 does it: a `..` that climbs past the root
+/// of an absolute path is kept (`/../a` stays), and an empty path stays
+/// empty. Checked on random paths in `tests/differential.rs`.
 pub fn clean_path(path: &str) -> String {
-    let path = if cfg!(windows) {
-        path.replace('\\', "/")
-    } else {
-        path.to_string()
-    };
-    let absolute = path.starts_with('/');
-    let mut out: Vec<&str> = Vec::new();
-    for part in path.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                if out.last().is_some_and(|l| *l != "..") {
-                    out.pop();
-                } else if !absolute {
-                    out.push("..");
-                }
-            }
-            p => out.push(p),
-        }
-    }
-    let joined = out.join("/");
-    if absolute {
-        format!("/{joined}")
-    } else if joined.is_empty() {
-        ".".to_string()
-    } else {
-        joined
-    }
+    qtcompat::file_info::clean_path(path)
 }
 
 /// `QDir(dir).filePath(name)`.
@@ -315,7 +298,9 @@ pub fn describe_pack(root: &str, pack: &str) -> (Value, bool) {
 /// reason survives all the way to the pusher's log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstallError {
+    /// The HTTP status to answer.
     pub status: u16,
+    /// Why.
     pub message: String,
 }
 
@@ -480,24 +465,29 @@ fn now_ms() -> i64 {
 }
 
 impl Throttle {
+    /// Nobody throttled.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Whether `peer` is locked out now.
     pub fn is_throttled(&self, peer: &str) -> bool {
         self.is_throttled_at(peer, now_ms())
     }
 
+    /// Whether `peer` is locked out at `now_ms`.
     pub fn is_throttled_at(&self, peer: &str, now_ms: i64) -> bool {
         self.attempts
             .get(peer)
             .is_some_and(|a| a.blocked_until > now_ms)
     }
 
+    /// Counts a bad token from `peer` now.
     pub fn note_bad_token(&mut self, peer: &str) {
         self.note_bad_token_at(peer, now_ms());
     }
 
+    /// Counts a bad token from `peer` at `now_ms`.
     pub fn note_bad_token_at(&mut self, peer: &str, now_ms: i64) {
         let attempts = self.attempts.entry(peer.to_string()).or_default();
         attempts.failures += 1;
@@ -524,7 +514,25 @@ pub fn sha1_hex(content: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::MemoryConfig;
+    use crate::host::MemoryConfig;
+
+    #[test]
+    fn new_tokens_are_random_uuids() {
+        let a = new_token();
+        let b = new_token();
+        assert_ne!(a, b, "every press of Generate gives a new token");
+        // QUuid::WithoutBraces: 8-4-4-4-12 lowercase hex, version 4.
+        assert_eq!(a.len(), 36);
+        let parts: Vec<&str> = a.split('-').collect();
+        assert_eq!(
+            parts.iter().map(|p| p.len()).collect::<Vec<_>>(),
+            [8, 4, 4, 4, 12]
+        );
+        assert!(a
+            .chars()
+            .all(|c| c == '-' || c.is_ascii_digit() || ('a'..='f').contains(&c)));
+        assert!(parts[2].starts_with('4'));
+    }
 
     #[test]
     fn settings_and_root() {
@@ -562,11 +570,75 @@ mod tests {
         assert!(!t.is_throttled_at("p", 1000 + BLOCK_MS));
     }
 
+    // difference: ops/template-installer-listings
+    #[test]
+    fn listings_are_sorted_and_skip_hidden_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for path in [
+            "b/z.html",
+            "b/a/y.css",
+            "b/.git/HEAD",
+            "b/.secret",
+            "a/x.html",
+            ".hidden/x",
+        ] {
+            let path = root.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"x").unwrap();
+        }
+        let root = root.to_str().unwrap();
+        let names: Vec<_> = list_packs(root)["packs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["name"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(names, ["a", "b"]);
+        let (pack, found) = describe_pack(root, "b");
+        assert!(found);
+        let paths: Vec<_> = pack["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["path"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(paths, ["a/y.css", "z.html"]);
+        let digests: Vec<_> = pack_digests(root, "b", false).into_keys().collect();
+        assert_eq!(digests, ["a/y.css", "z.html"]);
+    }
+
+    // difference: ops/i-o-error-texts
+    #[cfg(unix)]
+    #[test]
+    fn io_errors_carry_the_std_io_error_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_str().unwrap();
+        // A folder where the file should go: the rename over it fails.
+        fs::create_dir_all(dir.path().join("P/a.html/inside")).unwrap();
+        let err = install_file(root, "P", "a.html", b"x", "").unwrap_err();
+        assert_eq!(err.status, 500);
+        let probe = dir.path().join("probe");
+        fs::write(&probe, b"x").unwrap();
+        let os = fs::rename(&probe, dir.path().join("P/a.html")).unwrap_err();
+        assert_eq!(
+            err.message,
+            format!(
+                "Cannot finish writing {}: {os}",
+                dir.path().join("P/a.html").display()
+            )
+        );
+        assert!(err.message.contains("(os error "), "{}", err.message);
+    }
+
+    // difference: ops/template-installer-clean-path-turned-into
     #[test]
     fn clean_path_as_qt() {
         assert_eq!(clean_path("/a/b/../c//d/./"), "/a/c/d");
-        assert_eq!(clean_path("/../a"), "/a");
+        assert_eq!(clean_path("/../a"), "/../a");
+        assert_eq!(clean_path("/a/b/../../.."), "/..");
         assert_eq!(clean_path("a/../../b"), "../b");
-        assert_eq!(clean_path(""), ".");
+        assert_eq!(clean_path(""), "");
+        assert_eq!(clean_path("a/.."), ".");
     }
 }

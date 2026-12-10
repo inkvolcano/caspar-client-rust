@@ -64,7 +64,18 @@ impl<C: PlayoutSource> Shared<C> {
     fn deliver(&self, events: Vec<Event>) {
         for event in events {
             if let Event::Send { device, command } = &event {
-                self.servers.send(device, command);
+                // One server's write failing must not keep the commands
+                // after it from the other servers.
+                let wrote = caspar_log::crash::catch("the on-air engine's server write", || {
+                    self.servers.send(device, command)
+                });
+                if let Err(caught) = wrote {
+                    let _ = self.events.send(Event::Fault {
+                        item: None,
+                        message: caught.to_string(),
+                    });
+                    continue;
+                }
             }
             let _ = self.events.send(event);
         }
@@ -180,9 +191,23 @@ async fn run<C: PlayoutSource>(shared: Arc<Shared<C>>) {
                 continue;
             }
         }
-        let mut player = shared.lock();
-        let now = shared.now_ms();
-        let events = player.poll(shared.host.as_ref(), shared.servers.as_ref(), now);
-        shared.deliver(events);
+        // The last line of defence: whatever panics in a pass, the task
+        // goes on to the next deadline instead of ending and taking every
+        // timer of the rundown with it. Each timer and each output is
+        // already caught on its own (`Engine::poll_with`, `Player::handle`);
+        // this catches the rest. A timer is out of the queue before it runs,
+        // so the next pass does not run the same one again.
+        let pass = caspar_log::crash::catch("the on-air timers", || {
+            let mut player = shared.lock();
+            let now = shared.now_ms();
+            let events = player.poll(shared.host.as_ref(), shared.servers.as_ref(), now);
+            shared.deliver(events);
+        });
+        if let Err(caught) = pass {
+            let _ = shared.events.send(Event::Fault {
+                item: None,
+                message: caught.to_string(),
+            });
+        }
     }
 }

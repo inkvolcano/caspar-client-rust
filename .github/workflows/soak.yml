@@ -1,0 +1,57 @@
+# Soak test (crates/caspar-soak): the client's core, a looping rundown, OSC
+# at 50 Hz, GPI toggles and Library refreshes against a fake CasparCG server,
+# checking that memory, threads, handles and AMCP latency do not grow.
+# One hour every night; any length by hand. The 8-hour run is
+# crates/caspar-soak/soak.sh on a machine of your own.
+
+name: Soak
+
+on:
+  schedule:
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: "How long to run (e.g. 20m, 1h, 5h; GitHub stops a job at 6h)"
+        default: "1h"
+
+permissions:
+  contents: read
+
+jobs:
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      DURATION: ${{ inputs.duration || '1h' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: soak
+
+      - name: Build
+        run: cargo build --release --locked -p caspar-soak
+
+      - name: Soak for ${{ env.DURATION }}
+        env:
+          # Every frame of the stand-in frame loop over 50 ms, with the part
+          # that ran long (caspar-log watchdog, item 268).
+          CASPARCG_FRAME_WATCHDOG_FILE: soak/long-frames.txt
+        run: >
+          target/release/caspar-soak
+          --duration "$DURATION"
+          --csv soak/samples.csv
+          --summary soak/summary.md
+
+      - name: Job summary
+        if: always()
+        run: cat soak/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: soak-${{ github.run_id }}
+          path: soak/
+          if-no-files-found: ignore

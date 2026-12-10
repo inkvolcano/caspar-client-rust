@@ -16,14 +16,22 @@
 //! holding a lone UTF-16 surrogate (`"\ud800"`) cannot be a Rust `String` and
 //! reads as U+FFFD.
 
+/// A JSON value, as `QJsonValue` holds it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Json {
+    /// `null`.
     Null,
+    /// `true` or `false`.
     Bool(bool),
+    /// A number that fits a 64-bit integer.
     Integer(i64),
+    /// Any other number.
     Double(f64),
+    /// A string.
     String(String),
+    /// An array.
     Array(Vec<Json>),
+    /// An object.
     Object(JsonObject),
 }
 
@@ -34,6 +42,7 @@ pub struct JsonObject {
 }
 
 impl JsonObject {
+    /// Creates a `JsonObject` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -43,10 +52,12 @@ impl JsonObject {
             .binary_search_by(|(k, _)| qtcompat::compare_utf16(k, key))
     }
 
+    /// The entry for the key, if any.
     pub fn get(&self, key: &str) -> Option<&Json> {
         self.position(key).ok().map(|i| &self.entries[i].1)
     }
 
+    /// Whether the key is present.
     pub fn contains(&self, key: &str) -> bool {
         self.position(key).is_ok()
     }
@@ -59,14 +70,17 @@ impl JsonObject {
         }
     }
 
+    /// Iterates over the entries.
     pub fn iter(&self) -> impl Iterator<Item = (&str, &Json)> {
         self.entries.iter().map(|(k, v)| (k.as_str(), v))
     }
 
+    /// Number of entries.
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
+    /// Whether it is empty.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -74,6 +88,7 @@ impl JsonObject {
 
 /// `QJsonValue` accessors, on a value that may be missing (`QJsonValue::Undefined`).
 pub trait JsonValue<'a> {
+    /// The JSON.
     fn json(self) -> Option<&'a Json>;
 
     /// `toString()`: the string, or empty.
@@ -140,6 +155,7 @@ pub trait JsonValue<'a> {
         matches!(self.json(), Some(Json::Integer(_) | Json::Double(_)))
     }
 
+    /// The object.
     fn object(self) -> Option<&'a JsonObject>
     where
         Self: Sized,
@@ -150,6 +166,7 @@ pub trait JsonValue<'a> {
         }
     }
 
+    /// The array.
     fn array(self) -> Option<&'a [Json]>
     where
         Self: Sized,
@@ -189,18 +206,31 @@ fn double_to_int(d: f64) -> Option<i64> {
 /// `QJsonParseError::ParseError`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParseError {
+    /// `QJsonParseError::UnterminatedObject`.
     UnterminatedObject,
+    /// `QJsonParseError::MissingNameSeparator`.
     MissingNameSeparator,
+    /// `QJsonParseError::UnterminatedArray`.
     UnterminatedArray,
+    /// `QJsonParseError::MissingValueSeparator`.
     MissingValueSeparator,
+    /// `QJsonParseError::IllegalValue`.
     IllegalValue,
+    /// `QJsonParseError::TerminationByNumber`.
     TerminationByNumber,
+    /// `QJsonParseError::IllegalNumber`.
     IllegalNumber,
+    /// `QJsonParseError::IllegalEscapeSequence`.
     IllegalEscapeSequence,
+    /// `QJsonParseError::IllegalUTF8String`.
     IllegalUtf8String,
+    /// `QJsonParseError::UnterminatedString`.
     UnterminatedString,
+    /// `QJsonParseError::MissingObject`.
     MissingObject,
+    /// `QJsonParseError::DeepNesting`.
     DeepNesting,
+    /// `QJsonParseError::GarbageAtEnd`.
     GarbageAtEnd,
 }
 
@@ -294,7 +324,8 @@ impl Parser<'_> {
         if self.nesting > NESTING_LIMIT {
             return Err(ParseError::DeepNesting);
         }
-        let mut members: Vec<(String, Json)> = Vec::new();
+        // Each key with whether QString::fromUtf8 dropped a leading BOM from it.
+        let mut members: Vec<((String, bool), Json)> = Vec::new();
         let mut token = self.next_token();
         while token == b'"' {
             members.push(self.parse_member()?);
@@ -312,20 +343,32 @@ impl Parser<'_> {
         }
         self.nesting -= 1;
 
-        // Sorted, and of equal keys the last one stays.
-        members.sort_by(|a, b| qtcompat::compare_utf16(&a.0, &b.0));
-        let mut object = JsonObject::new();
-        for (key, value) in members {
-            match object.entries.last_mut() {
-                Some(last) if last.0 == key => last.1 = value,
-                _ => object.entries.push((key, value)),
+        // Sorted, and of equal keys the last one stays. Qt sorts the key as
+        // it was stored (its UTF-8 bytes, a leading BOM included) but reads it
+        // back with fromUtf8, which drops that BOM.
+        let stored = |(key, bom): &(String, bool)| {
+            if *bom {
+                format!("\u{feff}{key}")
+            } else {
+                key.clone()
             }
+        };
+        members.sort_by(|a, b| qtcompat::compare_utf16(&stored(&a.0), &stored(&b.0)));
+        let mut object = JsonObject::new();
+        let mut last_stored: Option<String> = None;
+        for (key, value) in members {
+            let this = stored(&key);
+            match object.entries.last_mut() {
+                Some(last) if last_stored.as_deref() == Some(this.as_str()) => last.1 = value,
+                _ => object.entries.push((key.0, value)),
+            }
+            last_stored = Some(this);
         }
         Ok(object)
     }
 
-    fn parse_member(&mut self) -> Parsed<(String, Json)> {
-        let key = self.parse_string()?;
+    fn parse_member(&mut self) -> Parsed<((String, bool), Json)> {
+        let key = self.parse_string_bom()?;
         if self.next_token() != b':' {
             return Err(ParseError::MissingNameSeparator);
         }
@@ -458,12 +501,24 @@ impl Parser<'_> {
     }
 
     fn parse_string(&mut self) -> Parsed<String> {
+        Ok(self.parse_string_bom()?.0)
+    }
+
+    /// The string, and whether a leading BOM was dropped from it.
+    fn parse_string_bom(&mut self) -> Parsed<(String, bool)> {
         let mut units: Vec<u16> = Vec::new();
+        let mut escaped = false;
         while let Some(c) = self.peek() {
             if c == b'"' {
                 break;
             }
             let ch = if c == b'\\' {
+                // Qt's first pass stops at the first backslash and steps past
+                // it; a backslash ending the input is an unterminated string.
+                if !escaped && self.at + 1 >= self.json.len() {
+                    return Err(ParseError::UnterminatedString);
+                }
+                escaped = true;
                 self.escape().ok_or(ParseError::IllegalEscapeSequence)?
             } else {
                 self.utf8_char().ok_or(ParseError::IllegalUtf8String)?
@@ -482,7 +537,14 @@ impl Parser<'_> {
         if self.at >= self.json.len() {
             return Err(ParseError::UnterminatedString);
         }
-        Ok(String::from_utf16_lossy(&units))
+        // A string without escapes is kept as its UTF-8 bytes and read back
+        // with QString::fromUtf8, which drops one leading byte order mark.
+        // With an escape it is built as UTF-16 and keeps it.
+        let bom = !escaped && units.first() == Some(&0xFEFF);
+        if bom {
+            units.remove(0);
+        }
+        Ok((String::from_utf16_lossy(&units), bom))
     }
 
     fn escape(&mut self) -> Option<u32> {
@@ -685,6 +747,24 @@ mod tests {
             ("[null]", "[null]"),
             ("{\"a\":nul}", "illegal value"),
             ("\u{feff}[1]", "[1]"),
+            // Qt 6.4 drops one byte order mark opening a string that has no
+            // escape, in values and in keys (found by caspar-preview's
+            // differential test, item 179).
+            ("[\"\u{feff}a\"]", "[\"a\"]"),
+            ("[\"\u{feff}\u{feff}a\"]", "[\"\u{feff}a\"]"),
+            ("[\"\u{feff}\"]", "[\"\"]"),
+            ("[\"a\u{feff}\"]", "[\"a\u{feff}\"]"),
+            ("[\"\u{feff}\\n\"]", "[\"\u{feff}\\n\"]"),
+            ("[\"\\ufeffa\"]", "[\"\u{feff}a\"]"),
+            ("{\"\u{feff}k\":\"\u{feff}v\"}", "{\"k\":\"v\"}"),
+            // Found by the caspar-common differential test (item 168): a key
+            // that lost its BOM still sorts where the BOM put it, and a
+            // backslash ending the input leaves the string unterminated.
+            ("{\"b\":1,\"\u{feff}a\":2,\"[\":3}", "{\"[\":3,\"b\":1,\"a\":2}"),
+            ("[\"A\\", "unterminated string"),
+            ("[\"\\", "unterminated string"),
+            ("[\"A\\u12", "invalid escape sequence"),
+            ("{\"\u{feff}a\":1,\"a\":2}", "{\"a\":2,\"a\":1}"),
             ("[-]", "illegal number"),
             ("[1 2]", "missing value separator"),
             ("[1,]", "object is missing after a comma"),

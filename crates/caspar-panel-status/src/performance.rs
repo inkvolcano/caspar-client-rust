@@ -34,7 +34,9 @@ pub fn percent_text(value: f64) -> String {
 /// One cell: its text and the percentage that colours it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cell {
+    /// The text.
     pub text: String,
+    /// The percentage behind it.
     pub percent: f64,
 }
 
@@ -50,8 +52,11 @@ impl Cell {
 /// The three rows, CPU then memory.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stats {
+    /// The client's CPU and memory.
     pub client: (Cell, Cell),
+    /// The servers' CPU and memory.
     pub server: (Cell, Cell),
+    /// The machine's CPU and memory.
     pub system: (Cell, Cell),
 }
 
@@ -76,11 +81,15 @@ pub fn is_server_process(executable_name: &str, pid: u32, own_pid: u32) -> bool 
 /// whole machine (all cores), `None` until a second reading gives a delta.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Reading {
+    /// This process's CPU.
     pub client_cpu: Option<f64>,
+    /// This process's memory in bytes.
     pub client_memory: u64,
+    /// The machine's CPU.
     pub system_cpu: Option<f64>,
     /// Whole percent of physical memory in use, as Windows' `dwMemoryLoad`.
     pub system_memory_load: u32,
+    /// Physical memory in bytes.
     pub total_memory: u64,
     /// Servers found, with CPU where a delta exists yet.
     pub servers: Vec<(Option<f64>, u64)>,
@@ -170,6 +179,7 @@ impl Default for Sampler {
 }
 
 impl Sampler {
+    /// A sampler with no readings yet.
     pub fn new() -> Self {
         Sampler {
             system: sysinfo::System::new().ok(),
@@ -179,6 +189,7 @@ impl Sampler {
         }
     }
 
+    /// Reads the processes and the machine now.
     pub fn sample(&mut self) -> Reading {
         use sysinfo::{ProcessRefreshKind, ProcessesToUpdate};
         let Some(system) = self.system.as_mut() else {
@@ -243,14 +254,20 @@ impl Sampler {
 /// `SheetsKeyUsage`: reads of one API key in the last minute.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SheetsKeyUsage {
+    /// Digest of the key.
     pub key_id: String,
+    /// The project using it.
     pub project: String,
+    /// Reads by this client.
     pub client_reads: i32,
+    /// Reads by templates.
     pub template_reads: i32,
+    /// Reads other applications reported.
     pub external_reads: i32,
 }
 
 impl SheetsKeyUsage {
+    /// Every read.
     pub fn total(&self) -> i32 {
         self.client_reads + self.template_reads + self.external_reads
     }
@@ -259,11 +276,17 @@ impl SheetsKeyUsage {
 /// One key's meter.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SheetsRow {
+    /// The project's name.
     pub name: String,
+    /// Reads in the last minute.
     pub value: i32,
+    /// The reads per minute allowed.
     pub limit: i32,
+    /// The text shown.
     pub text: String,
+    /// The meter's colour.
     pub colour: Color32,
+    /// The tooltip.
     pub tooltip: String,
 }
 
@@ -276,6 +299,7 @@ pub struct SheetsStrain {
 }
 
 impl SheetsStrain {
+    /// Takes the latest usage against `limit`.
     pub fn update(&mut self, usage: &[SheetsKeyUsage], limit: i32) {
         if usage.is_empty() && self.rows.is_empty() {
             return;
@@ -338,6 +362,7 @@ impl SheetsStrain {
         self.order.iter().filter_map(|k| self.rows.get(k)).collect()
     }
 
+    /// Whether any key has been seen.
     pub fn is_visible(&self) -> bool {
         !self.rows.is_empty()
     }
@@ -345,6 +370,7 @@ impl SheetsStrain {
 
 /// What the Performance panel asks of the rest of the client.
 pub trait PerformanceHost {
+    /// The time now, in milliseconds.
     fn now_ms(&self) -> i64;
     /// `SheetDataResolver::quotaUsageByKey`.
     fn sheets_usage(&self) -> Vec<SheetsKeyUsage>;
@@ -357,14 +383,18 @@ pub trait PerformanceHost {
 /// The Performance panel. Samples only while it is drawn, as the original
 /// polled only while shown.
 pub struct PerformancePanel {
+    /// Whether the panel is collapsed.
     pub collapsed: bool,
+    /// The CPU and memory rows.
     pub stats: Stats,
+    /// The Sheets strain rows.
     pub sheets: SheetsStrain,
     sampler: Option<Sampler>,
     last_poll: Option<i64>,
 }
 
 impl PerformancePanel {
+    /// A panel with no readings.
     pub fn new(collapsed: bool) -> Self {
         PerformancePanel {
             collapsed,
@@ -388,30 +418,32 @@ impl PerformancePanel {
         self.stats = stats_from(&reading);
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn PerformanceHost) {
         self.poll(host);
 
-        ui.horizontal(|ui| {
-            ui.strong("Performance");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                style::menu_button(ui, |ui| {
-                    if ui
-                        .button(if self.collapsed { "Expand" } else { "Collapse" })
-                        .clicked()
-                    {
-                        self.collapsed = !self.collapsed;
-                        host.save_collapsed(self.collapsed);
-                    }
-                });
-            });
+        style::panel_header(ui, "Performance", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "Performance");
+            if ui
+                .button(if self.collapsed { "Expand" } else { "Collapse" })
+                .clicked()
+            {
+                self.collapsed = !self.collapsed;
+                host.save_collapsed(self.collapsed);
+            }
         });
         if self.collapsed {
             return;
         }
 
         let header = |t: &str| RichText::new(t).size(9.0).color(rgba(120, 120, 120, 180));
+        // QGridLayout shares the panel's width out between its three columns
+        // (none has a stretch factor), so CPU and MEM sit over the right
+        // two thirds rather than packed beside the names.
+        let column = ((ui.available_width() - 2.0 * 8.0) / 3.0).max(0.0);
         egui::Grid::new(ui.scope_id().with("performance"))
             .spacing([8.0, 2.0])
+            .min_col_width(column)
             .show(ui, |ui| {
                 ui.label("");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -599,6 +631,7 @@ mod tests {
         );
     }
 
+    // difference: panel-status/performance-figures-every-system
     #[test]
     fn the_sampler_reads_this_machine() {
         let mut sampler = Sampler::new();

@@ -3,7 +3,9 @@ name = "caspar-panel-inspector"
 description = "The Inspector panel: the per-item property editor, ported from src/Widgets/Inspector"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 
 [features]
 # In-memory stand-ins (the `mock` module) for examples and tests; kept out
@@ -12,10 +14,13 @@ license.workspace = true
 mock = []
 
 [dependencies]
-caspar-common = { path = "../caspar-common" }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-commands = { path = "../caspar-commands" }
 caspar-db = { path = "../caspar-db" }
+caspar-panel-library = { path = "../caspar-panel-library", default-features = false }
+caspar-sheets = { path = "../caspar-sheets" }
 egui = { workspace = true }
+log = { workspace = true }
 regex = { workspace = true }
 qtcompat = { path = "../qtcompat" }
 

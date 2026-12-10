@@ -56,42 +56,64 @@ pub enum IntRead {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+/// What editor a row uses and how its value is stored.
 pub enum Kind {
     /// A check box written as `on` / `off`.
     Check {
+        /// Value stored when ticked.
         on: &'static str,
+        /// Value stored when not ticked.
         off: &'static str,
+        /// How the stored value is read back.
         read: Read,
     },
     /// A spin box written as `QString::number`.
     Int {
+        /// Lowest value.
         min: i32,
+        /// Highest value.
         max: i32,
+        /// Step size.
         step: i32,
+        /// Suffix shown after the number.
         suffix: &'static str,
+        /// How the stored value is read back.
         read: IntRead,
     },
     /// `addDoubleSetting`: one decimal, steps of 0.5.
     Double {
+        /// Lowest value.
         min: f64,
+        /// Highest value.
         max: f64,
+        /// Suffix shown after the number.
         suffix: &'static str,
+        /// Value used when unset or invalid.
         default: f64,
     },
     /// A line edit, written trimmed when editing finishes.
-    Text { placeholder: &'static str },
+    Text {
+        /// Placeholder text.
+        placeholder: &'static str,
+    },
     /// A combo box: (shown, stored).
     Combo(&'static [(&'static str, &'static str)]),
     /// A colour swatch with a picker.
     Color {
+        /// Whether the picker offers an alpha channel.
         alpha: bool,
+        /// Colour used when unset.
         default: crate::qt::Argb,
     },
     /// A channel colour slider: integer positions, stored as position / divisor.
     Slider {
+        /// Lowest slider position.
         min: i32,
+        /// Highest slider position.
         max: i32,
+        /// Default slider position.
         default: i32,
+        /// Stored value = position / divisor.
         divisor: f64,
     },
     /// A group title.
@@ -103,14 +125,19 @@ pub enum Kind {
 }
 
 #[derive(Clone, Copy, Debug)]
+/// One row of the Settings dialog.
 pub struct Row {
     /// The configuration key when the row holds one, else a unique name.
     pub id: &'static str,
+    /// The section part (tab) the row belongs to.
     pub part: &'static str,
     /// The group heading the row sits under ("" for none).
     pub group: &'static str,
+    /// Text shown beside the editor.
     pub label: &'static str,
+    /// Tool tip.
     pub tip: &'static str,
+    /// What editor the row uses.
     pub kind: Kind,
     /// `Some(default)` when the row is tagged: changed marks, Reset Section.
     /// The default is replaced by Schema.sql's where it has one.
@@ -251,6 +278,7 @@ pub fn hotkey_defaults() -> Vec<(String, String)> {
     values.into_iter().collect()
 }
 
+/// Log level combo entries: (shown, stored).
 pub const LOG_LEVELS: &[(&str, &str)] = &[
     ("Disable", "-1"),
     ("Info", "0"),
@@ -259,8 +287,10 @@ pub const LOG_LEVELS: &[(&str, &str)] = &[
     ("Debug", "3"),
 ];
 
+/// Serial baud rate combo entries.
 pub const BAUD_RATES: &[(&str, &str)] = &[("9600", "9600"), ("115200", "115200")];
 
+/// Modifier keys that can open the preview on click.
 pub const PREVIEW_MODIFIERS: &[&str] = &["Shift", "Ctrl", "Alt", "None"];
 
 /// The loudness standards: (shown, LUFS). The combo ends in Custom.
@@ -487,11 +517,14 @@ const LK: &str = "Look";
 const SV: &str = "Server Settings";
 const LR: &str = "Live Run Sheet";
 
+/// Duration display format combo entries.
 pub const DURATION_FORMATS: &[(&str, &str)] = &[
     ("Human Readable", "HumanReadable"),
     ("Timecode (HH:MM:SS)", "Timecode"),
 ];
+/// Delay unit combo entries.
 pub const DELAY_UNITS: &[(&str, &str)] = &[("Frames", "Frames"), ("Milliseconds", "Milliseconds")];
+/// Reference image source combo entries.
 pub const REFERENCE_SOURCES: &[(&str, &str)] = &[
     (
         "Automatic: NDI if the channel has an output, else a server still",
@@ -503,15 +536,18 @@ pub const REFERENCE_SOURCES: &[(&str, &str)] = &[
         "server",
     ),
 ];
+/// Server disconnect behaviour combo entries.
 pub const DISCONNECT_MODES: &[(&str, &str)] = &[
     ("Ask before disconnecting", "ask"),
     ("Disconnect at once", "direct"),
     ("Hidden", "hidden"),
 ];
+/// NDI bandwidth combo entries.
 pub const NDI_BANDWIDTHS: &[(&str, &str)] = &[
     ("High (Full Quality)", "high"),
     ("Low (Reduced Quality)", "low"),
 ];
+/// NDI frame rate limit combo entries.
 pub const NDI_FPS_LIMITS: &[(&str, &str)] = &[
     ("Off (Source Rate)", "0"),
     ("30 fps", "30"),
@@ -519,11 +555,14 @@ pub const NDI_FPS_LIMITS: &[(&str, &str)] = &[
     ("10 fps", "10"),
     ("5 fps", "5"),
 ];
+/// NDI scaling combo entries.
 pub const NDI_SCALING: &[(&str, &str)] = &[
     ("Smooth (High Quality)", "smooth"),
     ("Fast (Low CPU)", "fast"),
 ];
+/// Theme combo entries.
 pub const THEMES: &[(&str, &str)] = &[("Curve", "Curve"), ("Flat", "Flat"), ("Light", "Light")];
+/// Panel size mode combo entries.
 pub const SIZE_MODES: &[(&str, &str)] = &[
     ("Fixed", "fixed"),
     ("Resizable", "resizable"),
@@ -545,6 +584,11 @@ pub const ROWS: &[Row] = &[
     check("AutoRefreshLibrary", G, "Library", "Refresh library automatically", "", Read::IsOn, Some("false")),
     int("RefreshLibraryInterval", G, "Library", "Interval:", "", 5, 99, 1, " seconds", IntRead::Clamp(0), Some("60")),
     check("ShowThumbnailTooltip", G, "Library", "Show thumbnail tooltip", "", Read::IsOn, Some("true")),
+    // Not in the C++ client (item 214): off by default, so the window does
+    // what the C++ does unless it is turned on.
+    check("RescanAfterLibraryRefresh", G, "Library", "Rescan after refreshing the library",
+        "After Refresh Library, look for Sheets projects again and, once the lists have arrived,\nmark missing media in the open rundowns again (when that setting is on).",
+        Read::IsOn, Some("false")),
     group("g.database", G, "Database"),
     check("StoreThumbnailsInDatabase", G, "Database", "Store thumbnails in database", "", Read::IsOn, Some("true")),
     custom("DeleteThumbnails", G, "Database", "Delete thumbnails:", ""),
@@ -824,8 +868,11 @@ pub fn header_rows() -> Vec<(String, [String; 3])> {
     rows
 }
 
+/// Default rundown header line colour.
 pub const HEADER_LINE_DEFAULT: Argb = Argb::rgb(70, 115, 195);
+/// Default rundown header block colour.
 pub const HEADER_BLOCK_DEFAULT: Argb = Argb::rgb(70, 115, 195);
+/// Default rundown header text colour.
 pub const HEADER_TEXT_DEFAULT: Argb = Argb::rgb(255, 255, 255);
 
 /// Every tagged setting: (key, built-in default, part). The default is the one
@@ -850,6 +897,7 @@ pub fn tagged() -> Vec<(String, String, &'static str)> {
     tags
 }
 
+/// The catalog row with this id. Panics when there is none.
 pub fn row(id: &str) -> &'static Row {
     ROWS.iter()
         .find(|r| r.id == id)
@@ -884,6 +932,7 @@ mod tests {
         }
     }
 
+    // difference: panel-settings/settings-rows-data
     #[test]
     fn ids_are_unique() {
         let mut seen = std::collections::HashSet::new();
@@ -892,6 +941,7 @@ mod tests {
         }
     }
 
+    // difference: panel-settings/rescan-after-library-refresh-row
     #[test]
     fn tagged_defaults_match_the_original() {
         let tags = tagged();
@@ -912,8 +962,10 @@ mod tests {
         assert_eq!(get("SheetsCacheUrl"), None);
         assert_eq!(get("HotkeyStop"), None);
         assert_eq!(get("PreviewModifier"), None);
-        // 60 in buildNavigation, 34 from the shared helpers, 48 swatches.
-        assert_eq!(tags.len(), 142);
+        // 60 in buildNavigation, 34 from the shared helpers, 48 swatches,
+        // and the Rust-only RescanAfterLibraryRefresh (item 214).
+        assert_eq!(get("RescanAfterLibraryRefresh").as_deref(), Some("false"));
+        assert_eq!(tags.len(), 143);
     }
 
     #[test]

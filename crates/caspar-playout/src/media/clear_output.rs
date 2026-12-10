@@ -4,16 +4,24 @@
 //! the layer scheduler's play calls `execute_clear_videolayer`.
 
 use super::{layer, Context};
+use crate::control::ControlEffect;
 use crate::effect::{Effect, Scheduler};
 use crate::PlayoutType;
 
+/// The fields of `ClearOutputCommand` this item plays with.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClearOutputCommand {
+    /// Channel on the server.
     pub channel: i32,
+    /// Video layer on the channel.
     pub videolayer: i32,
+    /// Delay before the item fires.
     pub delay: i32,
+    /// Duration of the item.
     pub duration: i32,
+    /// Whether the item is skipped when the rundown plays.
     pub disabled: bool,
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub trigger_on_next: bool,
     /// Clear the channel (and its mixer) rather than one layer.
     pub clear_channel: bool,
@@ -33,12 +41,15 @@ impl Default for ClearOutputCommand {
     }
 }
 
+/// A clear-output item (CLEAR of a layer or channel) as it plays out: its command and play state.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ClearOutput {
+    /// The item's command: the settings it plays with.
     pub command: ClearOutputCommand,
 }
 
 impl ClearOutput {
+    /// Creates a `ClearOutput` from the given parts.
     pub fn new(command: ClearOutputCommand) -> Self {
         ClearOutput { command }
     }
@@ -91,10 +102,12 @@ impl ClearOutput {
         }
     }
 
+    /// Runs the item's stop action and returns the effects to carry out.
     pub fn execute_stop(&mut self) -> Vec<Effect> {
         Self::cancel_both()
     }
 
+    /// Runs the item's clear videolayer action and returns the effects to carry out.
     pub fn execute_clear_videolayer(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = Self::cancel_both();
         out.extend(layer::clear_videolayer(
@@ -102,15 +115,24 @@ impl ClearOutput {
             self.command.channel,
             self.command.videolayer,
         ));
+        out.push(Effect::Control(ControlEffect::ChannelCleared {
+            channel: self.command.channel,
+            videolayer: self.command.videolayer,
+        }));
         if ctx.mark_used_items {
             out.push(Effect::MarkUsed);
         }
         out
     }
 
+    /// Runs the item's clear channel action and returns the effects to carry out.
     pub fn execute_clear_channel(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = Self::cancel_both();
         out.extend(layer::clear_channel(ctx, self.command.channel));
+        out.push(Effect::Control(ControlEffect::ChannelCleared {
+            channel: self.command.channel,
+            videolayer: -1,
+        }));
         if ctx.mark_used_items {
             out.push(Effect::MarkUsed);
         }
@@ -185,9 +207,54 @@ mod tests {
             ]
         );
         assert_eq!(out.last().unwrap(), &Effect::MarkUsed);
+        // fireChannelClearedEvent(device, channel, -1) after the clear,
+        // before setUsed.
+        assert_eq!(
+            out[out.len() - 2],
+            Effect::Control(ControlEffect::ChannelCleared {
+                channel: 1,
+                videolayer: -1
+            })
+        );
         assert_eq!(
             lines(&o.execute(PlayoutType::Clear, &c))[0],
             "main: CLEAR 1-10"
         );
+    }
+
+    /// Both clears fire `channelCleared` for their channel (and layer), so
+    /// other items' Auto-Loops there stop; a disabled item fires nothing.
+    #[test]
+    fn clears_fire_channel_cleared() {
+        let t = targets();
+        let mut o = ClearOutput::new(ClearOutputCommand {
+            channel: 2,
+            videolayer: 30,
+            ..Default::default()
+        });
+        let cleared = |out: &[Effect]| -> Vec<(i32, i32)> {
+            out.iter()
+                .filter_map(|e| match e {
+                    Effect::Control(ControlEffect::ChannelCleared {
+                        channel,
+                        videolayer,
+                    }) => Some((*channel, *videolayer)),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(cleared(&o.execute(PlayoutType::Clear, &ctx(&t))), [(2, 30)]);
+        assert_eq!(
+            cleared(&o.execute(PlayoutType::ClearVideoLayer, &ctx(&t))),
+            [(2, 30)]
+        );
+        assert_eq!(
+            cleared(&o.execute(PlayoutType::ClearChannel, &ctx(&t))),
+            [(2, -1)]
+        );
+        assert_eq!(cleared(&o.execute_clear_videolayer(&ctx(&t))), [(2, 30)]);
+        assert_eq!(cleared(&o.execute_clear_channel(&ctx(&t))), [(2, -1)]);
+        o.command.disabled = true;
+        assert!(o.execute(PlayoutType::ClearChannel, &ctx(&t)).is_empty());
     }
 }

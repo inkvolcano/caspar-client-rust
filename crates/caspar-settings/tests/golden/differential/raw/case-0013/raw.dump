@@ -1,0 +1,5 @@
+/=invalid
+group/kakey=string:@lit\u{fffd}\u{fffd}
+groups:|group
+keys:
+status:format

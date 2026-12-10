@@ -200,6 +200,19 @@ fn legacy_shows_the_thumbnail_and_opens_nothing() {
     assert!(rig.panel.content().image().is_none());
 }
 
+// difference: preview/selection-opened-when-panel-next-drawn
+#[test]
+fn a_selection_opens_when_the_panel_is_next_drawn() {
+    let mut rig = rig(&[]);
+    add_thumbnail(&rig, "AMB");
+    rig.panel.library_item_selected(item("STILL", "AMB"));
+    assert!(rig.panel.selection_pending());
+    assert!(rig.panel.content().image().is_none(), "nothing opened yet");
+    rig.panel.show();
+    assert!(!rig.panel.selection_pending());
+    assert!(rig.panel.content().image().is_some());
+}
+
 #[test]
 fn no_selection_clears_nothing_and_opens_nothing() {
     let mut rig = rig(&[]);
@@ -527,6 +540,7 @@ fn templates_switched_off_show_nothing() {
     assert_eq!(rig.panel.content().placeholder(), "");
 }
 
+// difference: preview/web-view-system-s-wry-not
 #[test]
 fn without_a_web_view_the_panel_says_so_plainly() {
     let mut rig = rig(TEMPLATES);
@@ -538,6 +552,25 @@ fn without_a_web_view_the_panel_says_so_plainly() {
         rig.panel.content().placeholder(),
         "Template preview needs the web view, and this client was built without it.\n\nEverything else in this \
          panel works as normal."
+    );
+    assert!(!rig.panel.template_bar_visible());
+}
+
+#[test]
+fn without_the_webview2_runtime_the_panel_says_what_to_install() {
+    // A build with the web view on a Windows machine without WebView2: the
+    // shell reports it, and template and OGraf previews say what is missing.
+    let mut rig = rig(TEMPLATES);
+    rig.panel
+        .set_template_view_unavailable(crate::preview::NO_WEBVIEW2_RUNTIME);
+    assert!(!rig.panel.template_rendering_available());
+    write(&rig, "lower.html", b"<html></html>");
+    rig.panel.library_item_selected(item("TEMPLATE", "lower"));
+    rig.panel.show();
+    assert_eq!(
+        rig.panel.content().placeholder(),
+        "Template preview needs the web view, and this computer has no Microsoft Edge WebView2 Runtime (install \
+         it from Microsoft, then restart the client).\n\nEverything else in this panel works as normal."
     );
     assert!(!rig.panel.template_bar_visible());
 }

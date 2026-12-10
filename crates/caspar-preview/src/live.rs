@@ -6,21 +6,31 @@
 //! handed the port to libVLC; here a [`MediaBackend`] plays it (FFmpeg, see
 //! the README).
 
+// difference: preview/ffmpeg-child-process
+// "Setting VLC_PLUGIN_PATH to: %s" (macOS, LiveWidget.cpp) is never written:
+// there is no libVLC whose plugins need finding.
+
 use crate::media::{AudioTrack, MediaBackend, StreamOptions, StreamPlayer};
 use crate::services::{global, is_panel_collapsed, set_panel_collapsed, Services};
 use crate::widgets::{self, VideoSurface};
+use caspar_common::panel_tabs::{self, TabBar};
 use caspar_common::stream_command;
-use egui::{Sense, Ui, Vec2};
+use egui::Ui;
 use std::sync::Arc;
 
+/// The panel's name for `PanelHelper`.
 pub const PANEL_ID: &str = "Live";
 
 /// One entry of the "Connect to" menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StreamEntry {
+    /// The menu text.
     pub label: String,
+    /// The server's name.
     pub device_name: String,
+    /// The channel.
     pub channel: i32,
+    /// The key (alpha) stream rather than fill.
     pub key: bool,
 }
 
@@ -33,6 +43,7 @@ pub struct LiveDialog {
 }
 
 impl LiveDialog {
+    /// A hidden dialog.
     pub fn new() -> Self {
         Self {
             application_fullscreen: false,
@@ -53,19 +64,23 @@ impl LiveDialog {
         self.hidden = false;
     }
 
+    /// Hides the dialog.
     pub fn hide(&mut self) {
         self.hidden = true;
     }
 
+    /// Whether the dialog is hidden.
     pub fn is_hidden(&self) -> bool {
         self.hidden
     }
 
+    /// Whether the dialog is full screen.
     pub fn is_fullscreen(&self) -> bool {
         self.fullscreen
     }
 }
 
+/// The Live panel: a server channel's stream, in the panel or a window (`LiveWidget`).
 pub struct LivePanel {
     services: Services,
     media: Arc<dyn MediaBackend>,
@@ -88,6 +103,7 @@ pub struct LivePanel {
 }
 
 impl LivePanel {
+    /// A panel over `services`, playing streams through `media`.
     pub fn new(services: Services, media: Arc<dyn MediaBackend>) -> Self {
         let collapsed = is_panel_collapsed(services.settings.as_ref(), PANEL_ID);
         let port = services.settings.get("StreamPort");
@@ -115,18 +131,23 @@ impl LivePanel {
         }
     }
 
+    /// Whether the panel is collapsed.
     pub fn is_collapsed(&self) -> bool {
         self.collapsed
     }
+    /// Whether the stream plays in a window rather than the panel.
     pub fn window_mode(&self) -> bool {
         self.window_mode
     }
+    /// Whether the sound is muted.
     pub fn is_muted(&self) -> bool {
         self.muted
     }
+    /// The UDP port the stream arrives on.
     pub fn stream_port(&self) -> i32 {
         self.stream_port
     }
+    /// The window the stream plays in in window mode.
     pub fn dialog(&self) -> &LiveDialog {
         &self.dialog
     }
@@ -135,6 +156,7 @@ impl LivePanel {
         self.device_channel
             .map(|channel| (self.device_name.as_str(), channel, self.use_key))
     }
+    /// Whether pictures are arriving.
     pub fn is_playing(&self) -> bool {
         self.player.as_ref().is_some_and(|p| p.is_playing())
     }
@@ -318,6 +340,7 @@ impl LivePanel {
         self.player_made = false;
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut Ui) {
         if let Some(frame) = self.player.as_mut().and_then(|p| p.take_frame()) {
             self.surface.set_frame(ui.ctx(), &frame, "caspar-live");
@@ -332,12 +355,14 @@ impl LivePanel {
             return;
         }
 
-        let (rect, _) =
-            ui.allocate_exact_size(ui.available_size().max(Vec2::splat(1.0)), Sense::hover());
-        if self.window_mode {
-            ui.painter().rect_filled(rect, 0.0, egui::Color32::BLACK);
-        } else {
+        // `labelLiveSmall` on the tab page: VLC draws the stream into it; until
+        // it does, and while the stream goes to the Live window, it shows its
+        // style sheet's `StreamNotAvailableSmall.png`, centred.
+        let rect = panel_tabs::pane(ui);
+        if !self.window_mode && (self.player.is_some() || self.surface.has_picture()) {
             self.surface.paint(ui, rect);
+        } else {
+            widgets::stream_not_available(ui, rect);
         }
         if let Some(error) = self.error() {
             ui.painter().text(
@@ -368,48 +393,47 @@ impl LivePanel {
         let tracks = self.audio_track_entries();
         let (muted, window_mode, collapsed) = (self.muted, self.window_mode, self.collapsed);
 
-        ui.horizontal(|ui| {
-            let _ = ui.selectable_label(true, "Live");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                widgets::panel_menu_button(ui, |ui| {
-                    ui.menu_button("Connect to", |ui| {
-                        for entry in &entries {
-                            if ui.button(&entry.label).clicked() {
-                                picked = Some(Picked::Connect(entry.clone()));
-                                ui.close();
-                            }
-                        }
-                        ui.separator();
-                        if ui.button("Disconnect").clicked() {
-                            picked = Some(Picked::Disconnect);
+        // `#tabWidgetLive QTabBar::tab` is transparent, selected or not.
+        TabBar::new(&["Live".to_string()], 0)
+            .plain_selected()
+            .show(ui, |ui| {
+                caspar_common::panel_layout_menu::ui::entries(ui, "Live");
+                ui.menu_button("Connect to", |ui| {
+                    for entry in &entries {
+                        if ui.button(&entry.label).clicked() {
+                            picked = Some(Picked::Connect(entry.clone()));
                             ui.close();
                         }
-                    });
+                    }
                     ui.separator();
-                    ui.menu_button("Audio", |ui| {
-                        ui.menu_button("Audio Track", |ui| {
-                            for (track, current) in &tracks {
-                                if widgets::check_entry(ui, *current, &track.name) {
-                                    picked = Some(Picked::Track(track.id));
-                                }
+                    if ui.button("Disconnect").clicked() {
+                        picked = Some(Picked::Disconnect);
+                        ui.close();
+                    }
+                });
+                ui.separator();
+                ui.menu_button("Audio", |ui| {
+                    ui.menu_button("Audio Track", |ui| {
+                        for (track, current) in &tracks {
+                            if widgets::check_entry(ui, *current, &track.name) {
+                                picked = Some(Picked::Track(track.id));
                             }
-                        });
-                        ui.separator();
-                        if widgets::check_entry(ui, muted, "Mute") {
-                            picked = Some(Picked::Mute(!muted));
                         }
                     });
                     ui.separator();
-                    if widgets::check_entry(ui, window_mode, "Window Mode") {
-                        picked = Some(Picked::WindowMode);
-                    }
-                    ui.separator();
-                    if widgets::expand_collapse_entry(ui, collapsed) {
-                        picked = Some(Picked::ExpandCollapse);
+                    if widgets::check_entry(ui, muted, "Mute") {
+                        picked = Some(Picked::Mute(!muted));
                     }
                 });
+                ui.separator();
+                if widgets::check_entry(ui, window_mode, "Window Mode") {
+                    picked = Some(Picked::WindowMode);
+                }
+                ui.separator();
+                if widgets::expand_collapse_entry(ui, collapsed) {
+                    picked = Some(Picked::ExpandCollapse);
+                }
             });
-        });
 
         match picked {
             Some(Picked::Connect(entry)) => self.connect(&entry),
@@ -483,6 +507,42 @@ mod tests {
                 "Device: Backup, Channel: 1 (Key)",
             ]
         );
+    }
+
+    // difference: preview/server-names-comma-or-colon-work
+    #[test]
+    fn a_server_name_with_a_comma_or_colon_connects_to_that_server() {
+        let (mocks, _, mut panel) = rig();
+        mocks.devices.add("Studio A, Channel: 9", 1, true);
+        let entry = panel
+            .stream_entries()
+            .into_iter()
+            .find(|e| e.label == "Device: Studio A, Channel: 9, Channel: 1 (Key)")
+            .unwrap();
+        mocks.devices.take_sent();
+        panel.connect(&entry);
+        let sent = mocks.devices.take_sent();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, "Studio A, Channel: 9");
+        assert_eq!(panel.connection(), Some(("Studio A, Channel: 9", 1, true)));
+    }
+
+    // difference: preview/mute-survives-reconnect
+    #[test]
+    fn a_ticked_mute_mutes_every_new_player() {
+        let (_, media, mut panel) = rig();
+        let entries = panel.stream_entries();
+        panel.connect(&entries[0]);
+        panel.mute_audio(true);
+        panel.connect(&entries[2]);
+        assert!(
+            media.stream.lock().unwrap().options.as_ref().unwrap().muted,
+            "the new player starts muted"
+        );
+        panel.disconnect_stream();
+        panel.connect(&entries[0]);
+        assert!(media.stream.lock().unwrap().options.as_ref().unwrap().muted);
+        assert!(panel.is_muted());
     }
 
     #[test]

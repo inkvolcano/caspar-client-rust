@@ -17,6 +17,17 @@ pub mod content;
 pub mod files;
 pub mod template_view;
 
+/// The end of the no-web-view message in a build without the `webview`
+/// feature, as the original says without `CASPARCG_HAS_WEBENGINE`.
+const BUILT_WITHOUT_WEB_VIEW: &str = "this client was built without it";
+
+/// The end of the no-web-view message when Windows has no WebView2 Runtime.
+pub const NO_WEBVIEW2_RUNTIME: &str =
+    "this computer has no Microsoft Edge WebView2 Runtime (install it from Microsoft, then restart the client)";
+
+/// The end of the no-web-view message when the system web view would not start.
+pub const WEB_VIEW_FAILED: &str = "the system web view could not be started on this computer";
+
 use self::audio_analyser::{AnalyserEvent, PreviewAudioAnalyser};
 use self::content::PreviewContent;
 use self::template_view::TemplateView;
@@ -28,10 +39,12 @@ use crate::services::{
     Services, Settings,
 };
 use crate::widgets;
+use caspar_common::panel_tabs::{self, TabBar};
 use egui::{Sense, Ui, Vec2};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 
+/// The panel's name for `PanelHelper`.
 pub const PANEL_ID: &str = "Preview";
 
 /// Meters redrawn 25 times a second.
@@ -56,26 +69,32 @@ pub fn legacy_mode(services: &Services) -> bool {
     services.safe_start || config_is_true(services.settings.as_ref(), "PreviewLegacyMode", true)
 }
 
+/// Whether stills are read from the media folder (`PreviewShowStills`).
 pub fn show_stills_from_file(services: &Services) -> bool {
     config_is_true(services.settings.as_ref(), "PreviewShowStills", false)
 }
 
+/// Whether movies are previewed (`PreviewShowMovies`).
 pub fn show_movies(services: &Services) -> bool {
     config_is_true(services.settings.as_ref(), "PreviewShowMovies", false)
 }
 
+/// Whether movies play when selected (`PreviewAutoPlayVideo`).
 pub fn auto_play_video(services: &Services) -> bool {
     config_is_true(services.settings.as_ref(), "PreviewAutoPlayVideo", false)
 }
 
+/// Whether audio meters are shown (`PreviewAudioMeters`).
 pub fn show_audio_meters(services: &Services) -> bool {
     config_is_true(services.settings.as_ref(), "PreviewAudioMeters", false)
 }
 
+/// Whether templates are previewed (`PreviewTemplates`).
 pub fn show_templates(services: &Services) -> bool {
     config_is_true(services.settings.as_ref(), "PreviewTemplates", false)
 }
 
+/// Whether OGraf is on (`OgrafEnabled`).
 pub fn ograf_enabled(services: &Services) -> bool {
     config_is_true(services.settings.as_ref(), "OgrafEnabled", false)
 }
@@ -130,8 +149,10 @@ pub fn ograf_host_page(main: &str, default_data_json: &str) -> String {
 /// previewing a hundred graphics leaves one file per folder.
 pub const OGRAF_HOST_FILE: &str = ".casparcg-ograf-preview.html";
 
+/// The time label with nothing loaded.
 pub const TIME_LABEL_EMPTY: &str = "0:00 / 0:00";
 
+/// The Preview panel: thumbnails, stills, movies and templates of the selected item (`PreviewWidget`).
 pub struct PreviewPanel {
     services: Services,
     media: Arc<dyn MediaBackend>,
@@ -146,6 +167,9 @@ pub struct PreviewPanel {
     content_visible: bool,
 
     template_view: Option<Box<dyn TemplateView>>,
+    /// Why there is no web view, in the words that end "needs the web view,
+    /// and ...". The build has none unless the shell says otherwise.
+    template_view_missing: String,
     template_view_visible: bool,
     template_view_size: Vec2,
     template_page_loaded: bool,
@@ -172,6 +196,7 @@ pub struct PreviewPanel {
 }
 
 impl PreviewPanel {
+    /// A panel over `services`, playing files through `media`.
     pub fn new(services: Services, media: Arc<dyn MediaBackend>) -> Self {
         let collapsed = is_panel_collapsed(services.settings.as_ref(), PANEL_ID);
         Self {
@@ -185,6 +210,7 @@ impl PreviewPanel {
             content: PreviewContent::new(),
             content_visible: true,
             template_view: None,
+            template_view_missing: BUILT_WITHOUT_WEB_VIEW.to_string(),
             template_view_visible: false,
             template_view_size: Vec2::ZERO,
             template_page_loaded: false,
@@ -216,6 +242,15 @@ impl PreviewPanel {
         self.template_view = Some(view);
     }
 
+    /// The build has a web view but this computer could not start it (on
+    /// Windows: no WebView2 Runtime). Templates and OGraf graphics then say
+    /// `why` where a build without the view says it was built without it;
+    /// everything else works as normal, as in the original without WebEngine.
+    pub fn set_template_view_unavailable(&mut self, why: &str) {
+        self.template_view = None;
+        self.template_view_missing = why.to_string();
+    }
+
     /// True when this build can render a template at all.
     pub fn template_rendering_available(&self) -> bool {
         self.template_view.is_some()
@@ -223,27 +258,35 @@ impl PreviewPanel {
 
     // ---- what the panel is showing, for the shell and the tests ------------
 
+    /// What is shown.
     pub fn content(&self) -> &PreviewContent {
         &self.content
     }
+    /// Whether the panel is collapsed.
     pub fn is_collapsed(&self) -> bool {
         self.collapsed
     }
+    /// Whether the play bar is shown.
     pub fn transport_visible(&self) -> bool {
         self.transport_visible
     }
+    /// Whether the template buttons are shown.
     pub fn template_bar_visible(&self) -> bool {
         self.template_bar_visible
     }
+    /// Whether the template view is shown.
     pub fn template_view_visible(&self) -> bool {
         self.template_view_visible
     }
+    /// Whether an OGraf graphic is shown.
     pub fn showing_ograf(&self) -> bool {
         self.showing_ograf
     }
+    /// The OGraf graphic's steps.
     pub fn ograf_step_count(&self) -> i32 {
         self.ograf_step_count
     }
+    /// The time label.
     pub fn time_label(&self) -> &str {
         &self.time_label
     }
@@ -255,9 +298,11 @@ impl PreviewPanel {
     pub fn showing_pause(&self) -> bool {
         self.showing_pause
     }
+    /// Whether a selection waits to be shown.
     pub fn selection_pending(&self) -> bool {
         self.selection_pending
     }
+    /// The meters' levels in dBFS.
     pub fn meter_levels(&self) -> &[f64] {
         &self.meter_levels
     }
@@ -527,10 +572,11 @@ impl PreviewPanel {
     fn load_template(&mut self, file_path: &Path) {
         let Some(view) = self.template_view.as_mut() else {
             self.clear_picture();
-            self.content.set_placeholder(
-                "Template preview needs the web view, and this client was built without it.\n\n\
-                 Everything else in this panel works as normal.",
+            let text = format!(
+                "Template preview needs the web view, and {}.\n\nEverything else in this panel works as normal.",
+                self.template_view_missing
             );
+            self.content.set_placeholder(&text);
             return;
         };
         self.content_visible = false;
@@ -559,10 +605,12 @@ impl PreviewPanel {
     fn load_ograf(&mut self, manifest_path: &str) {
         if self.template_view.is_none() {
             self.clear_picture();
-            self.content.set_placeholder(
-                "Previewing an OGraf graphic needs the web view, and this client was built without it.\n\n\
-                 Everything else in this panel works as normal.",
+            let text = format!(
+                "Previewing an OGraf graphic needs the web view, and {}.\n\nEverything else in this panel works \
+                 as normal.",
+                self.template_view_missing
             );
+            self.content.set_placeholder(&text);
             return;
         }
         let Some(host_path) = self.ograf_host_page(manifest_path) else {
@@ -778,10 +826,12 @@ impl PreviewPanel {
         );
     }
 
+    /// The seek slider was pressed.
     pub fn slider_pressed(&mut self) {
         self.slider_dragging = true;
     }
 
+    /// The seek slider was released: seek there.
     pub fn slider_released(&mut self) {
         self.slider_dragging = false;
         let value = self.seek_value;
@@ -864,6 +914,7 @@ impl PreviewPanel {
         self.run_template_script("try { if (window.play) window.play(); } catch (e) {}");
     }
 
+    /// Next on the template.
     pub fn template_next(&mut self) {
         if self.showing_ograf {
             self.run_template_script("if (window.ografNext) window.ografNext();");
@@ -872,6 +923,7 @@ impl PreviewPanel {
         self.run_template_script("try { if (window.next) window.next(); } catch (e) {}");
     }
 
+    /// Update on the template.
     pub fn template_update(&mut self) {
         if self.showing_ograf {
             self.run_template_script("if (window.ografUpdate) window.ografUpdate();");
@@ -882,6 +934,7 @@ impl PreviewPanel {
         }
     }
 
+    /// Stop on the template.
     pub fn template_stop(&mut self) {
         if self.showing_ograf {
             self.run_template_script("if (window.ografStop) window.ografStop();");
@@ -958,20 +1011,20 @@ impl PreviewPanel {
 
     // ---- drawing ------------------------------------------------------------
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut Ui) {
         self.show();
         self.tick(now_ms());
 
         let mut toggle = false;
-        ui.horizontal(|ui| {
-            let _ = ui.selectable_label(true, "Preview");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let collapsed = self.collapsed;
-                widgets::panel_menu_button(ui, |ui| {
-                    toggle = widgets::expand_collapse_entry(ui, collapsed);
-                });
+        let collapsed = self.collapsed;
+        // `#tabWidgetPreview QTabBar::tab` is transparent, selected or not.
+        TabBar::new(&["Preview".to_string()], 0)
+            .plain_selected()
+            .show(ui, |ui| {
+                caspar_common::panel_layout_menu::ui::entries(ui, "Preview");
+                toggle = widgets::expand_collapse_entry(ui, collapsed);
             });
-        });
         if toggle {
             self.toggle_expand_collapse();
         }
@@ -991,6 +1044,10 @@ impl PreviewPanel {
         } else {
             0.0
         };
+        // The tab page (`#tabWidgetPreview::pane`) holds the content and the
+        // bars inside its 1 px borders.
+        let page = panel_tabs::pane(ui);
+        let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(page));
         let content_size = Vec2::new(
             ui.available_width(),
             (ui.available_height() - bars).max(1.0),
@@ -1040,12 +1097,20 @@ impl PreviewPanel {
                         Icon::Play
                     },
                 );
-                if play.on_hover_text("Play / pause").clicked() {
+                if play
+                    .accessible_name(if self.showing_pause { "Pause" } else { "Play" })
+                    .on_hover_text("Play / pause")
+                    .clicked()
+                {
                     self.play_pause();
                 }
                 let (rect, stop) = ui.allocate_exact_size(Vec2::splat(BAR_HEIGHT), Sense::click());
                 icon_button(ui, rect, &stop, Icon::Stop);
-                if stop.on_hover_text("Stop and rewind").clicked() {
+                if stop
+                    .accessible_name("Stop")
+                    .on_hover_text("Stop and rewind")
+                    .clicked()
+                {
                     self.stop_playback();
                 }
 

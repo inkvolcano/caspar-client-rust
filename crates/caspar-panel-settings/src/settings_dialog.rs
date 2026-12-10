@@ -20,12 +20,13 @@ use egui::{Color32, ComboBox, DragValue, RichText, ScrollArea, Ui};
 
 use crate::appearance::ChannelColor;
 use crate::catalog::{self, IntRead, Kind, Read, Row, SECTIONS};
-use crate::deps::{
-    GpiPortModel, GpoPortModel, LayoutRules, PanelCatalog, PlayoutType, ServiceEvent,
-    SettingsBackend, SettingsServices, SheetsProject, SCOPE_PANEL, SCOPE_SIMPLE,
-};
 use crate::device_dialog::{
     Closed, DeviceDialog, DeviceForm, ImportDeviceDialog, OscOutputDialog, OscOutputForm,
+};
+use crate::host::{
+    GpiPortModel, GpoPortModel, LayoutRules, PanelCatalog, PlayoutType, ServiceEvent,
+    SettingsBackend, SettingsServices, SheetsProject, DEFAULT_STATUS_TIMEOUT_MS, SCOPE_PANEL,
+    SCOPE_SIMPLE,
 };
 use crate::layout_editor::{LayoutEditor, LayoutPresetBar};
 use crate::modal::{Answer, Buttons, Prompt};
@@ -36,6 +37,52 @@ use crate::session::{self, PackItem, SearchHit, Session};
 /// (`*[settingChanged="true"] { color: rgb(110, 170, 255); }`).
 pub const CHANGED_COLOR: Color32 = Color32::from_rgb(110, 170, 255);
 const HELP_COLOR: Color32 = Color32::from_rgb(150, 150, 150);
+/// The line under a group's title (`addSection`).
+const SECTION_LINE_COLOR: Color32 = Color32::from_rgb(70, 115, 195);
+/// The family the shell registers Open Sans Bold under (`caspar_ui::theme::BOLD`).
+const BOLD_FAMILY: &str = "OpenSans-Bold";
+
+/// `addSection`'s title and line, outside a rows grid: some space first
+/// (`space`), the title in bold, and the blue line across the page.
+fn group_heading(ui: &mut Ui, title: &str, space: bool) {
+    if space {
+        ui.add_space(12.0);
+    }
+    ui.label(
+        RichText::new(title)
+            .font(bold_font(ui))
+            .color(group_title_color(ui)),
+    );
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(0.0, 7.0), egui::Sense::hover());
+    ui.painter().hline(
+        rect.left()..=ui.clip_rect().right() - 8.0,
+        rect.center().y,
+        egui::Stroke::new(1.0, SECTION_LINE_COLOR),
+    );
+}
+
+/// `addSection`'s title colour, `rgb(200, 200, 200)`, on the dark themes.
+/// On Light that grey is unreadable (the original has the same fault), so the
+/// theme's strong text colour is used there.
+fn group_title_color(ui: &Ui) -> Color32 {
+    if ui.visuals().dark_mode {
+        Color32::from_rgb(200, 200, 200)
+    } else {
+        ui.visuals().strong_text_color()
+    }
+}
+
+/// Bold body text: Open Sans Bold where the shell's fonts are loaded, else
+/// the body font (tests and the examples run on egui's own fonts).
+fn bold_font(ui: &Ui) -> egui::FontId {
+    let size = egui::TextStyle::Body.resolve(ui.style()).size;
+    let family = egui::FontFamily::Name(BOLD_FAMILY.into());
+    if ui.fonts(|f| f.families().contains(&family)) {
+        egui::FontId::new(size, family)
+    } else {
+        egui::TextStyle::Body.resolve(ui.style())
+    }
+}
 
 /// The line under the pages.
 pub const INFO_LINE: &str = "* takes effect when the client starts again; OK offers to restart it. Blue: changed from \
@@ -46,17 +93,18 @@ pub const INFO_LINE: &str = "* takes effect when the client starts again; OK off
 pub const GPI_ACTIONS: &[&str] = &[
     "Stop",
     "Play",
-    "PlayNow",
-    "Pause/Resume",
+    "Play Now",
+    "Pause / Resume",
     "Load",
     "Next",
     "Update",
     "Invoke",
     "Preview",
     "Clear",
-    "ClearVideoLayer",
-    "ClearChannel",
+    "Clear Video Layer",
+    "Clear Channel",
 ];
+/// GPI edge combo entries.
 pub const EDGES: &[&str] = &["Rising Edge", "Falling Edge"];
 
 /// The device list's columns (SettingsDialog.ui), after the hidden id column
@@ -75,6 +123,7 @@ pub const DEVICE_COLUMNS: &[&str] = &[
     "Preview Channel",
     "Locked Channel",
 ];
+/// OSC output table columns.
 pub const OSC_OUTPUT_COLUMNS: &[&str] = &["Name", "Address", "Port", "Description"];
 
 /// The question the main window asks after Settings closes with settings that
@@ -161,6 +210,20 @@ pub fn slider_stored(position: i32, divisor: f64) -> String {
     qt::number(position as f64 / divisor)
 }
 
+/// `updateGpiDevice`'s `qDebug() <<` line: QDebug puts a space between the
+/// pieces and quotes a QString.
+pub fn log_gpi_device(backend: &dyn SettingsBackend) {
+    let serial_port = backend.config("GpiSerialPort").trim().to_string();
+    let baud_rate = qtcompat::to_int(&backend.config("GpiBaudRate")).unwrap_or(0);
+    log::debug!("GPO Device changed -- Serial port:  \"{serial_port}\"  Baud rate:  {baud_rate}");
+}
+
+/// `updateGpo`'s `qDebug() <<` line, spaced as QDebug spaces it.
+pub fn log_gpo(port: GpoPortModel) {
+    let (gpo, rising_edge, pulse) = (port.port, port.rising_edge, port.pulse_length_millis);
+    log::debug!("GPO  {gpo}  changed -- rising edge:  {rising_edge}  pulse length:  {pulse} ms");
+}
+
 /// What a setting drives besides the database, run after it is written
 /// (the slots and `applied` callbacks of the original).
 pub fn after_write(key: &str, backend: &dyn SettingsBackend, services: &mut dyn SettingsServices) {
@@ -190,7 +253,10 @@ pub fn after_write(key: &str, backend: &dyn SettingsBackend, services: &mut dyn 
             let value = backend.config(key);
             services.set_reference_source(&value);
         }
-        "GpiSerialPort" | "GpiBaudRate" => services.reinitialize_gpi(),
+        "GpiSerialPort" | "GpiBaudRate" => {
+            log_gpi_device(backend);
+            services.reinitialize_gpi();
+        }
         "WebServerAddress" => services.restart_web_server(),
         "CustomizeWidgetHeaders" => services.appearance_changed(),
         _ if key.starts_with("Header") => services.appearance_changed(),
@@ -227,12 +293,19 @@ pub fn osc_port_text(key: &str, typed: &str) -> String {
 /// handlers.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OkFields {
+    /// Text fields, by key.
     pub text: BTreeMap<&'static str, String>,
+    /// Number fields, by key.
     pub int: BTreeMap<&'static str, i32>,
+    /// Check boxes, by key.
     pub check: BTreeMap<&'static str, bool>,
+    /// Relay packs.
     pub relay_packs: Vec<PackItem>,
+    /// Relay packs summary line.
     pub relay_packs_line: String,
+    /// Update source.
     pub update_source: String,
+    /// Panel sizes: (panel, width, height).
     pub panel_sizes: Vec<(String, String, String)>,
 }
 
@@ -245,6 +318,7 @@ pub const SHEETS_INTS: &[(&str, i32, i32, i32, &str, i32)] = &[
 ];
 
 impl OkFields {
+    /// Reads the fields from the backend.
     pub fn load(
         backend: &dyn SettingsBackend,
         services: &dyn SettingsServices,
@@ -431,9 +505,13 @@ pub fn panel_sizing(
 
 /// Everything the dialog reaches, for one frame.
 pub struct Env<'a> {
+    /// The database.
     pub backend: &'a mut dyn SettingsBackend,
+    /// Everything else.
     pub services: &'a mut dyn SettingsServices,
+    /// Layout rules.
     pub rules: &'a dyn LayoutRules,
+    /// Panel catalog.
     pub panels: &'a dyn PanelCatalog,
 }
 
@@ -445,9 +523,12 @@ pub enum Outcome {
     /// OK. `restart` are the startup-only settings changed; `reopen` is the
     /// section to open again on after a Reset Section ("" for none).
     Accepted {
+        /// Startup-only settings changed.
         restart: Vec<String>,
+        /// Section to reopen on ("" for none).
         reopen: String,
     },
+    /// Cancel.
     Cancelled,
 }
 
@@ -465,14 +546,21 @@ enum Child {
     Import(ImportDeviceDialog),
 }
 
+/// The Settings dialog.
 pub struct SettingsDialog {
+    /// Settings at open.
     pub session: Session,
+    /// Selected section.
     pub section: usize,
+    /// Selected part.
     pub part: usize,
+    /// Search text.
     pub search: String,
+    /// Search hits.
     pub hits: Vec<SearchHit>,
     /// The row a search result jumped to, drawn highlighted.
     pub found: Option<String>,
+    /// Values written on OK.
     pub ok_fields: OkFields,
     texts: BTreeMap<String, String>,
     font_size: i32,
@@ -571,10 +659,12 @@ impl SettingsDialog {
         dialog
     }
 
+    /// Name of the selected section.
     pub fn section_name(&self) -> &'static str {
         SECTIONS[self.section].0
     }
 
+    /// Name of the selected part.
     pub fn part_name(&self) -> &'static str {
         let parts = SECTIONS[self.section].1;
         parts[self.part.min(parts.len() - 1)]
@@ -593,6 +683,7 @@ impl SettingsDialog {
         self.found = Some(hit.id.clone());
     }
 
+    /// Sets the search text and finds hits.
     pub fn set_search(&mut self, text: &str, backend: &dyn SettingsBackend) {
         self.search = text.to_string();
         let customize = backend.config("CustomizeWidgetHeaders") == "true";
@@ -687,6 +778,7 @@ impl SettingsDialog {
         env.services.gpi_binding_changed(port.port, action);
     }
 
+    /// Sets a GPO port.
     pub fn set_gpo(&mut self, env: &mut Env, index: usize, rising_edge: bool, pulse: i32) {
         let port = GpoPortModel {
             port: self.gpo[index].port,
@@ -697,6 +789,7 @@ impl SettingsDialog {
             return;
         }
         self.gpo[index] = port;
+        log_gpo(port);
         env.backend.update_gpo_port(port);
         env.services.setup_gpo_port(port.port, pulse, rising_edge);
     }
@@ -709,6 +802,7 @@ impl SettingsDialog {
         }
     }
 
+    /// Removes the selected OSC output.
     pub fn remove_osc_output(&mut self, env: &mut Env) {
         if let Some(id) = self.osc_selected.take() {
             env.backend.delete_osc_output(id);
@@ -784,7 +878,7 @@ impl SettingsDialog {
             (Pending::ClearSheetCache, Answer::Yes) => match env.services.clear_sheet_cache() {
                 Ok(removed) => env.services.status(
                     &format!("Cleared {removed} cached sheet file(s)"),
-                    0,
+                    DEFAULT_STATUS_TIMEOUT_MS,
                     false,
                 ),
                 Err(error) => env.services.status(&error, 8000, true),
@@ -824,7 +918,13 @@ impl SettingsDialog {
         ui.horizontal(|ui| {
             ui.label(RichText::new(self.section_name()).heading());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("OK").clicked() {
+                // "&OK" in the .ui: Qt::NoFocus, so Enter does nothing, and
+                // its mnemonic Alt+O presses it.
+                let alt_o = self.prompt.is_none()
+                    && self.child.is_none()
+                    && self.hotkey_capture.is_none()
+                    && ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::O));
+                if ui.button("OK").clicked() || alt_o {
                     outcome = self.accept(env);
                 }
                 if ui.button("Cancel").clicked()
@@ -857,11 +957,16 @@ impl SettingsDialog {
         }
         ui.separator();
 
-        let bottom = 24.0;
+        // What follows the page: a separator and the info line. Reserving
+        // less than they take made the window a few pixels taller every frame.
+        let bottom = ui.spacing().item_spacing.y * 2.0
+            + 6.0
+            + ui.text_style_height(&egui::TextStyle::Small)
+            + 1.0;
         let height = (ui.available_height() - bottom).max(100.0);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
-                ui.set_width(170.0);
+                ui.set_width(190.0);
                 // The section list scrolls too: eleven sections and the search
                 // box are taller than a short window.
                 ScrollArea::vertical()
@@ -871,6 +976,7 @@ impl SettingsDialog {
                         let mut text = self.search.clone();
                         if ui
                             .add(egui::TextEdit::singleline(&mut text).hint_text("Search settings"))
+                            .accessible_name("Search settings")
                             .changed()
                         {
                             self.set_search(&text, env.backend);
@@ -900,8 +1006,12 @@ impl SettingsDialog {
                             ui.add_enabled(false, egui::Label::new("Nothing matches"));
                             ui.separator();
                         }
+                        // A QListWidget's rows: full width, no gap between them.
+                        ui.spacing_mut().item_spacing.y = 0.0;
                         for (i, (name, _)) in SECTIONS.iter().enumerate() {
-                            if ui.selectable_label(self.section == i, *name).clicked() {
+                            let item = egui::Button::selectable(self.section == i, *name)
+                                .min_size(egui::vec2(ui.available_width(), 17.0));
+                            if ui.add(item).clicked() {
                                 self.section = i;
                                 self.part = 0;
                                 self.found = None;
@@ -963,7 +1073,7 @@ impl SettingsDialog {
                             let error = env.backend.insert_device(&dialog.form.new_model());
                             if !error.is_empty() {
                                 self.prompt = Some((
-                                    Prompt::info(
+                                    Prompt::warning(
                                         "Add Device",
                                         format!("Failed to add device to database.\n\n{error}"),
                                     ),
@@ -1051,6 +1161,10 @@ impl SettingsDialog {
             .num_columns(2)
             .spacing([12.0, 6.0])
             .show(ui, |ui| {
+                // The original's combo boxes are 135 px or wider; egui's
+                // shrink to their text.
+                ui.spacing_mut().combo_width = 135.0;
+                let mut first = true;
                 for row in rows {
                     let disabled = part == "Preview"
                         && legacy
@@ -1064,6 +1178,34 @@ impl SettingsDialog {
                         )
                         || row.id == "PreviewTemplates"
                             && !env.services.template_rendering_available();
+                    if row.kind == Kind::Group {
+                        // `addSection`: 12 px of space before all but the
+                        // first, the title in bold, and a blue line under it
+                        // across the page.
+                        if !first {
+                            ui.allocate_exact_size(egui::vec2(0.0, 6.0), egui::Sense::hover());
+                            ui.end_row();
+                        }
+                        ui.label(
+                            RichText::new(row.label)
+                                .font(bold_font(ui))
+                                .color(group_title_color(ui)),
+                        );
+                        ui.label("");
+                        ui.end_row();
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::vec2(0.0, 1.0), egui::Sense::hover());
+                        ui.painter().hline(
+                            rect.left()..=ui.clip_rect().right() - 8.0,
+                            rect.center().y,
+                            egui::Stroke::new(1.0, SECTION_LINE_COLOR),
+                        );
+                        ui.label("");
+                        ui.end_row();
+                        first = false;
+                        continue;
+                    }
+                    first = false;
                     ui.add_enabled_ui(!disabled, |ui| self.row_label(ui, env, row));
                     ui.add_enabled_ui(!disabled, |ui| self.row_editor(ui, env, row));
                     ui.end_row();
@@ -1103,10 +1245,11 @@ impl SettingsDialog {
 
     fn row_label(&mut self, ui: &mut Ui, env: &mut Env, row: &'static Row) {
         match row.kind {
-            Kind::Group => {
-                ui.label(RichText::new(row.label).strong());
-            }
-            Kind::Check { .. } => {
+            // Drawn by `rows_ui` across the page.
+            Kind::Group => {}
+            // A note: its text is in the editor column only (it was drawn in
+            // both, which also made the dialog wider than its page).
+            Kind::Check { .. } | Kind::Label => {
                 ui.label("");
             }
             Kind::Custom
@@ -1119,7 +1262,12 @@ impl SettingsDialog {
                 if let Some(own) = catalog::label_tip(row.id) {
                     tip = tip.replacen(&catalog::tip(row), own, 1);
                 }
-                let response = ui.label(text);
+                // `addLabel`: right-aligned against the editors.
+                let response = ui
+                    .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(text)
+                    })
+                    .inner;
                 if !tip.is_empty() {
                     response.on_hover_text(tip);
                 }
@@ -1225,6 +1373,7 @@ impl SettingsDialog {
                 }
             }
             Kind::Text { placeholder } => {
+                let placeholder = text_placeholder(env.services, row.id, placeholder);
                 let mut text = self.texts.get(row.id).cloned().unwrap_or_default();
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut text)
@@ -1233,8 +1382,13 @@ impl SettingsDialog {
                 );
                 if response.changed() {
                     self.texts.insert(row.id.to_string(), text.clone());
+                    // Saved on OK only (flushPendingWrites), from what the
+                    // field holds then.
+                    if row.id == "StreamParameters" {
+                        self.ok_fields.text.insert("StreamParameters", text.clone());
+                    }
                 }
-                if response.lost_focus() {
+                if response.lost_focus() && row.id != "StreamParameters" {
                     let value = if matches!(
                         row.id,
                         "OscMonitorPort"
@@ -1282,6 +1436,13 @@ impl SettingsDialog {
             } => {
                 let mut position = self.sliders.get(row.id).copied().unwrap_or(min);
                 ui.horizontal(|ui| {
+                    // The original's slider: about 180 px, a grey groove that
+                    // is filled blue up to the handle. In the themes the
+                    // groove was the window's own colour, so only the handle
+                    // showed.
+                    ui.spacing_mut().slider_width = 180.0;
+                    ui.visuals_mut().slider_trailing_fill = true;
+                    ui.visuals_mut().widgets.inactive.bg_fill = Color32::from_gray(90);
                     if ui
                         .add(egui::Slider::new(&mut position, min..=max).show_value(false))
                         .changed()
@@ -1315,9 +1476,10 @@ impl SettingsDialog {
             "DeleteThumbnails" => {
                 // "&Delete Now!": egui draws no mnemonics.
                 if ui.button("Delete Now!").clicked() {
-                    env.services.status("Deleting thumbnails...", 0, false);
+                    env.services
+                        .status("Deleting thumbnails...", DEFAULT_STATUS_TIMEOUT_MS, false);
                     env.backend.delete_thumbnails();
-                    env.services.status("", 0, false);
+                    env.services.status("", DEFAULT_STATUS_TIMEOUT_MS, false);
                     self.prompt = Some((
                         Prompt::info(
                             "Database",
@@ -1505,6 +1667,9 @@ impl SettingsDialog {
                         }
                     });
                 if let Some(parameters) = chosen {
+                    // The preset goes into the Parameters field, which OK saves.
+                    self.texts
+                        .insert("StreamParameters".to_string(), parameters.clone());
                     self.ok_fields.text.insert("StreamParameters", parameters);
                 }
             }
@@ -1513,6 +1678,31 @@ impl SettingsDialog {
     }
 
     // ── Hand-built pages ────────────────────────────────────
+
+    /// A key pressed while the button of setting `key` says "Press a key...":
+    /// Esc keeps the old value, Backspace clears it, anything else is stored
+    /// as the shortcut rules write it.
+    fn capture_hotkey(
+        &mut self,
+        env: &mut Env,
+        key: &str,
+        k: egui::Key,
+        modifiers: egui::Modifiers,
+    ) {
+        let text = if k == egui::Key::Escape && modifiers.is_none() {
+            env.backend.config(key)
+        } else if k == egui::Key::Backspace && modifiers.is_none() {
+            String::new()
+        } else {
+            env.services.key_sequence_text(modifiers, k)
+        };
+        // A key Qt has no code for is not taken: keep listening.
+        if !text.is_empty() || k == egui::Key::Backspace {
+            env.backend.set_config(key, &text);
+            env.services.hotkeys_changed();
+            self.hotkey_capture = None;
+        }
+    }
 
     fn hotkeys_ui(&mut self, ui: &mut Ui, env: &mut Env) {
         if let Some(key) = self.hotkey_capture.clone() {
@@ -1528,19 +1718,7 @@ impl SettingsDialog {
                 })
             });
             if let Some((k, modifiers)) = pressed {
-                let text = if k == egui::Key::Escape && modifiers.is_none() {
-                    env.backend.config(&key)
-                } else if k == egui::Key::Backspace && modifiers.is_none() {
-                    String::new()
-                } else {
-                    env.services.key_sequence_text(modifiers, k)
-                };
-                // A key Qt has no code for is not taken: keep listening.
-                if !text.is_empty() || k == egui::Key::Backspace {
-                    env.backend.set_config(&key, &text);
-                    env.services.hotkeys_changed();
-                    self.hotkey_capture = None;
-                }
+                self.capture_hotkey(env, &key, k, modifiers);
             }
         }
         egui::Grid::new("hotkeys")
@@ -1553,12 +1731,21 @@ impl SettingsDialog {
                 ui.end_row();
                 for (shown, suffix, _) in catalog::HOTKEYS {
                     ui.label(*shown);
-                    for key in [format!("Hotkey{suffix}"), format!("Hotkey{suffix}Alt")] {
+                    for (key, which) in [
+                        (format!("Hotkey{suffix}"), "Primary Hotkey"),
+                        (format!("Hotkey{suffix}Alt"), "Alternative Hotkey"),
+                    ] {
                         let capturing = self.hotkey_capture.as_deref() == Some(key.as_str());
                         let text = if capturing {
                             "Press a key...".to_string()
                         } else {
                             env.backend.config(&key)
+                        };
+                        // The button shows only the key: say whose key it is.
+                        let name = if text.is_empty() {
+                            format!("{shown} {which}: none")
+                        } else {
+                            format!("{shown} {which}: {text}")
                         };
                         if ui
                             .add(
@@ -1566,6 +1753,7 @@ impl SettingsDialog {
                                     .min_size(egui::vec2(140.0, 0.0))
                                     .selected(capturing),
                             )
+                            .accessible_name(name)
                             .clicked()
                         {
                             self.hotkey_capture = Some(key.clone());
@@ -1779,9 +1967,19 @@ impl SettingsDialog {
     }
 
     fn gpi_ui(&mut self, ui: &mut Ui, env: &mut Env) {
-        ui.label(RichText::new("GPI Input").strong());
+        group_heading(ui, "GPI Device", false);
+        egui::Grid::new("gpi device").num_columns(2).show(ui, |ui| {
+            for id in ["GpiSerialPort", "GpiBaudRate"] {
+                let row = catalog::row(id);
+                self.row_label(ui, env, row);
+                self.row_editor(ui, env, row);
+                ui.end_row();
+            }
+        });
+        group_heading(ui, "GPI Input", true);
         egui::Grid::new("gpi inputs").num_columns(3).show(ui, |ui| {
-            for i in 0..self.gpi.len() {
+            // The original's page has eight inputs (comboBoxAction1-8).
+            for i in 0..self.gpi.len().min(8) {
                 ui.label(format!("GPI Input {}:", i + 1));
                 let port = self.gpi[i];
                 let mut edge = if port.rising_edge { 0 } else { 1 };
@@ -1789,26 +1987,31 @@ impl SettingsDialog {
                     .iter()
                     .position(|p| *p == port.action)
                     .unwrap_or(0);
-                ComboBox::from_id_salt(("gpi edge", i))
-                    .selected_text(EDGES[edge])
-                    .show_ui(ui, |ui| {
-                        for (n, e) in EDGES.iter().enumerate() {
-                            ui.selectable_value(&mut edge, n, *e);
-                        }
-                    });
+                // The action on the left and the edge beside it, as the
+                // original's form places them.
                 ComboBox::from_id_salt(("gpi action", i))
                     .selected_text(GPI_ACTIONS[action])
                     .show_ui(ui, |ui| {
                         for (n, a) in GPI_ACTIONS.iter().enumerate() {
                             ui.selectable_value(&mut action, n, *a);
                         }
-                    });
+                    })
+                    .response
+                    .accessible_name(format!("GPI Input {} Action", i + 1));
+                ComboBox::from_id_salt(("gpi edge", i))
+                    .selected_text(EDGES[edge])
+                    .show_ui(ui, |ui| {
+                        for (n, e) in EDGES.iter().enumerate() {
+                            ui.selectable_value(&mut edge, n, *e);
+                        }
+                    })
+                    .response
+                    .accessible_name(format!("GPI Input {} Edge", i + 1));
                 self.set_gpi(env, i, edge == 0, PlayoutType::ALL[action]);
                 ui.end_row();
             }
         });
-        ui.add_space(8.0);
-        ui.label(RichText::new("GPI Output").strong());
+        group_heading(ui, "GPI Output", true);
         egui::Grid::new("gpo outputs")
             .num_columns(3)
             .show(ui, |ui| {
@@ -1833,16 +2036,6 @@ impl SettingsDialog {
                     ui.end_row();
                 }
             });
-        ui.add_space(8.0);
-        ui.label(RichText::new("GPI Device").strong());
-        egui::Grid::new("gpi device").num_columns(2).show(ui, |ui| {
-            for id in ["GpiSerialPort", "GpiBaudRate"] {
-                let row = catalog::row(id);
-                self.row_label(ui, env, row);
-                self.row_editor(ui, env, row);
-                ui.end_row();
-            }
-        });
     }
 
     fn layout_ui(&mut self, ui: &mut Ui, env: &mut Env) {
@@ -2040,8 +2233,11 @@ impl SettingsDialog {
         if clear {
             let (count, _) = env.services.cached_sheet_count();
             if count == 0 {
-                env.services
-                    .status("The sheet cache is already empty", 0, false);
+                env.services.status(
+                    "The sheet cache is already empty",
+                    DEFAULT_STATUS_TIMEOUT_MS,
+                    false,
+                );
             } else {
                 // setText, then setInformativeText under it.
                 let informative = format!(
@@ -2051,9 +2247,11 @@ impl SettingsDialog {
                 self.prompt = Some((
                     Prompt::question(
                         "Clear Sheet Cache",
-                        format!("Delete {count} cached sheet file(s)?\n\n{informative}"),
+                        format!("Delete {count} cached sheet file(s)?"),
                     )
-                    .with_buttons(Buttons::YesCancel),
+                    .with_informative(informative)
+                    .with_buttons(Buttons::YesCancel)
+                    .with_default(Answer::Cancel),
                     Pending::ClearSheetCache,
                 ));
             }
@@ -2113,7 +2311,7 @@ impl SettingsDialog {
                             project.name,
                             if on { "true" } else { "false" }
                         );
-                        env.services.status(&line, 0, false);
+                        env.services.status(&line, DEFAULT_STATUS_TIMEOUT_MS, false);
                     }
                     Err(error) => env.services.status(&error, 6000, true),
                 }
@@ -2371,6 +2569,18 @@ impl SettingsDialog {
     }
 }
 
+/// A text row's placeholder: the catalog's, except the two server release
+/// rows, whose `addTextSetting` placeholders are `ServerReleases::GITHUB_API`
+/// and `ServerReleases::NIGHTLY_ROOT` (the addresses used when they are
+/// empty).
+pub fn text_placeholder(services: &dyn SettingsServices, id: &str, catalog: &str) -> String {
+    match id {
+        "ServerReleasesUrl" => services.server_releases_api(),
+        "ServerNightliesUrl" => services.server_nightlies_root(),
+        _ => catalog.to_string(),
+    }
+}
+
 /// `spinBoxRelayHeartbeat`: 0 to 10080 minutes, with 0 shown as its special
 /// value text.
 fn heartbeat_spin(value: &mut i32) -> DragValue<'_> {
@@ -2488,6 +2698,27 @@ mod tests {
     }
 
     #[test]
+    fn gpio_changes_are_logged_as_qdebug_spaces_them() {
+        caspar_log::capture::start();
+        let mut backend = MemoryBackend::new();
+        backend.set_config("GpiSerialPort", " COM3 ");
+        backend.set_config("GpiBaudRate", "9600");
+        log_gpi_device(&backend);
+        log_gpo(GpoPortModel {
+            port: 2,
+            rising_edge: true,
+            pulse_length_millis: 100,
+        });
+        assert_eq!(
+            caspar_log::capture::taken(),
+            [
+                "[D] GPO Device changed -- Serial port:  \"COM3\"  Baud rate:  9600",
+                "[D] GPO  2  changed -- rising edge:  true  pulse length:  100 ms",
+            ]
+        );
+    }
+
+    #[test]
     fn check_boxes_read_like_the_original() {
         assert!(!check_value("", "true", "false", Read::IsOn));
         assert!(check_value("", "true", "false", Read::UnsetOrOn));
@@ -2528,6 +2759,7 @@ mod tests {
         assert_eq!(slider_stored(1200, 10.0), "120");
     }
 
+    // difference: panel-settings/osc-input-ports-stream-port-repository
     #[test]
     fn empty_ports_write_their_defaults() {
         assert_eq!(osc_port_text("OscMonitorPort", "  "), "6250");
@@ -2556,6 +2788,7 @@ mod tests {
         );
     }
 
+    // difference: panel-settings/sheetswarmspacingms-set-0-reads-back-1500
     #[test]
     fn ok_fields_fall_back_when_not_above_zero() {
         let mut f = Fixture::new();
@@ -2569,6 +2802,8 @@ mod tests {
         assert!(!fields.check["ShowEmptyPanels"]);
     }
 
+    // difference: panel-settings/first-ok-fresh-database-rebuilds-layout
+    // difference: panel-settings/changing-simple-mode-layout-key-ok
     #[test]
     fn ok_writes_the_ok_only_fields_and_rebuilds_only_for_layout() {
         let mut f = Fixture::new();
@@ -2652,6 +2887,7 @@ mod tests {
         assert_eq!(f.backend.config("UndoHistoryLimit"), "50");
     }
 
+    // difference: panel-settings/dialogs-egui-modals-windows
     #[test]
     fn reset_section_accepts_and_names_the_section() {
         let mut f = Fixture::new();
@@ -2667,6 +2903,39 @@ mod tests {
                 reopen: "Audio".into()
             }
         );
+    }
+
+    // difference: panel-settings/hotkeys-captured-button
+    #[test]
+    fn a_hotkey_button_captures_keeps_on_esc_and_clears_on_backspace() {
+        let mut f = Fixture::new();
+        f.backend.set_config("HotkeyStop", "F9");
+        let mut env = f.env();
+        let mut dialog = SettingsDialog::open(&mut env, "Hotkeys");
+        let none = egui::Modifiers::NONE;
+
+        dialog.hotkey_capture = Some("HotkeyStop".into());
+        dialog.capture_hotkey(&mut env, "HotkeyStop", egui::Key::Escape, none);
+        assert_eq!(env.backend.config("HotkeyStop"), "F9");
+        assert_eq!(dialog.hotkey_capture, None);
+
+        dialog.hotkey_capture = Some("HotkeyStop".into());
+        dialog.capture_hotkey(
+            &mut env,
+            "HotkeyStop",
+            egui::Key::F5,
+            egui::Modifiers::COMMAND,
+        );
+        assert_eq!(
+            env.backend.config("HotkeyStop"),
+            env.services
+                .key_sequence_text(egui::Modifiers::COMMAND, egui::Key::F5)
+        );
+
+        dialog.hotkey_capture = Some("HotkeyStop".into());
+        dialog.capture_hotkey(&mut env, "HotkeyStop", egui::Key::Backspace, none);
+        assert_eq!(env.backend.config("HotkeyStop"), "");
+        assert_eq!(dialog.hotkey_capture, None);
     }
 
     #[test]
@@ -2744,6 +3013,7 @@ mod tests {
         );
     }
 
+    // difference: panel-settings/templates-intro-shown-without-bold-markup
     #[test]
     fn the_intro_loses_its_tags() {
         assert_eq!(
@@ -2783,6 +3053,49 @@ mod tests {
     /// page, the dialog still ends inside the window. (It found two: the
     /// section list did not scroll, and a page with part tabs overran by the
     /// height of the tabs, pushing the info line out of the window.)
+    /// Item 120: every control on every Settings page has a name a screen
+    /// reader can read out.
+    #[test]
+    fn every_settings_page_names_its_controls() {
+        let mut f = Fixture::new();
+        let mut found = Vec::new();
+        for (s, (section, parts)) in SECTIONS.iter().enumerate() {
+            for (p, part) in parts.iter().enumerate() {
+                let mut dialog = SettingsDialog::open(&mut f.env(), section);
+                dialog.section = s;
+                dialog.part = p;
+                let mut env = f.env();
+                let ctx = egui::Context::default();
+                ctx.enable_accesskit();
+                let screen =
+                    egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 4000.0));
+                let mut tree = None;
+                for _ in 0..2 {
+                    let input = egui::RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    };
+                    let mut output = ctx.run_ui(input, |ui| {
+                        let _ = dialog.ui(ui, &mut env);
+                        // As the window does at the end of every frame.
+                        caspar_common::accessible::name_from_neighbours(ui.ctx());
+                    });
+                    output.textures_delta.clear();
+                    tree = output.platform_output.accesskit_update;
+                }
+                for unnamed in caspar_common::accessible::audit(&tree.expect("AccessKit is on")) {
+                    found.push(format!("{section} > {part}: {unnamed:?}"));
+                }
+            }
+        }
+        assert!(
+            found.is_empty(),
+            "{} unnamed controls:\n{}",
+            found.len(),
+            found.join("\n")
+        );
+    }
+
     #[test]
     fn every_settings_page_scrolls_in_a_short_window() {
         const HEIGHT: f32 = 320.0;

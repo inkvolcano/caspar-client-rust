@@ -19,15 +19,20 @@ pub const RECHECK_MS: i64 = 30_000;
 pub const FROZEN_FLASH_MS: i64 = 500;
 /// A stopping process is polled this often, for at most [`STOP_WAIT_MS`].
 pub const STOP_POLL_MS: i64 = 200;
+/// A stop gives up after this long.
 pub const STOP_WAIT_MS: i64 = 10_000;
 
+/// The server name button's tooltip.
 pub const PROCESS_TOOLTIP: &str = "Start, stop or restart this server and its scanner";
 
 /// One configured server with a live device.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerInfo {
+    /// The server's name.
     pub name: String,
+    /// How many channels it has.
     pub channels: i32,
+    /// Whether it is connected.
     pub connected: bool,
     /// The version it reported, empty before it has.
     pub version: String,
@@ -36,44 +41,65 @@ pub struct ServerInfo {
 /// The hosted sheet cache, as `SheetCacheServer` reports it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CacheStatus {
+    /// Whether this client hosts the cache.
     pub enabled: bool,
+    /// Whether it is listening.
     pub listening: bool,
+    /// Whether reads bypass it.
     pub bypassing: bool,
+    /// Its port.
     pub port: i32,
 }
 
 /// The template relay, as `RelayClient` reports it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RelayStatus {
+    /// Whether templates come from a relay.
     pub enabled: bool,
+    /// Whether a check is running.
     pub busy: bool,
+    /// Whether the source is GitHub.
     pub is_github: bool,
     /// Seconds since the last check, `None` when none has run.
     pub seconds_since_last_run: Option<i64>,
+    /// Whether the last check worked.
     pub last_check_ok: bool,
+    /// How the source is described.
     pub source_label: String,
+    /// What the last check did.
     pub last_summary: String,
 }
 
 /// A row's light, text, tooltip and button, worked out from a status.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatusRow {
+    /// The light.
     pub light: Light,
+    /// The text.
     pub label: String,
+    /// The tooltip.
     pub tooltip: String,
+    /// The button's text.
     pub button: String,
+    /// Whether the button can be pressed.
     pub button_enabled: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A status light.
 pub enum Light {
+    /// All good.
     Green,
+    /// Working, or a warning.
     Amber,
+    /// A problem.
     Red,
+    /// Off.
     Grey,
 }
 
 impl Light {
+    /// The light's colour.
     pub fn colour(self) -> Color32 {
         match self {
             Light::Green => style::GREEN,
@@ -183,10 +209,15 @@ pub fn relay_row(status: &RelayStatus) -> Option<StatusRow> {
 /// How a lock button looks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LockLook {
+    /// The text.
     pub text: String,
+    /// The fill.
     pub fill: Color32,
+    /// The text's colour.
     pub text_colour: Color32,
+    /// The border's colour.
     pub border: Color32,
+    /// The font size in points.
     pub font_size: u8,
 }
 
@@ -255,7 +286,9 @@ pub fn lighten(colour: Color32, amount: u8) -> Color32 {
     )
 }
 
+/// The PVW button's colour when none is configured.
 pub const PVW_DEFAULT: Color32 = Color32::from_rgb(200, 150, 0);
+/// The STEP button's colour when none is configured.
 pub const STEP_DEFAULT: Color32 = Color32::from_rgb(100, 60, 160);
 const INACTIVE_FILL: Color32 = rgba(50, 50, 50, 200);
 const INACTIVE_TEXT: Color32 = rgba(100, 100, 100, 200);
@@ -316,26 +349,41 @@ pub fn refusal_text(code: i32, line: &str) -> String {
 /// The per-server menu's actions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProcessAction {
+    /// Start the server.
     StartServer,
+    /// Stop the server.
     StopServer,
+    /// Stop the server, then start it.
     RestartServer,
+    /// Start the scanner.
     StartScanner,
+    /// Stop the scanner.
     StopScanner,
+    /// Stop the scanner, then start it.
     RestartScanner,
 }
 
 /// One line of the per-server menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MenuItem {
+    /// A line of text that cannot be clicked.
     Note(String),
+    /// A process action.
     Action {
+        /// The menu text.
         label: &'static str,
+        /// What it does.
         action: ProcessAction,
+        /// Whether it can be chosen.
         enabled: bool,
     },
+    /// A separator.
     Separator,
+    /// Edit the server's config.
     EditConfig,
+    /// Download a server build.
     Download {
+        /// Whether it can be chosen.
         enabled: bool,
     },
 }
@@ -509,9 +557,13 @@ pub fn process_menu(
 /// The panel's settings, read once at start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerStatusSettings {
+    /// Whether the PVW button is shown.
     pub show_pvw: bool,
+    /// Whether server rows are shown.
     pub show_servers: bool,
+    /// Whether channel lock buttons are shown.
     pub show_channel_locks: bool,
+    /// Whether the STEP button is shown.
     pub show_step: bool,
     /// "hidden", "direct" or "ask".
     pub disconnect_mode: String,
@@ -570,7 +622,9 @@ struct PendingStop {
 /// A message the panel shows in a dialog.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Warning {
+    /// The dialog title.
     pub title: String,
+    /// The message.
     pub text: String,
 }
 
@@ -578,8 +632,11 @@ pub struct Warning {
 /// not.
 #[derive(Debug, Clone, Default)]
 pub struct ServerStatusModel {
+    /// The panel's settings.
     pub settings: ServerStatusSettings,
+    /// Whether the panel is anywhere in the layout.
     pub placed: bool,
+    /// Whether the panel is collapsed.
     pub collapsed: bool,
     media_received: BTreeSet<String>,
     standing: StandingFailures,
@@ -593,6 +650,7 @@ pub struct ServerStatusModel {
 }
 
 impl ServerStatusModel {
+    /// A model with `settings`.
     pub fn new(settings: ServerStatusSettings) -> Self {
         ServerStatusModel {
             settings,
@@ -601,14 +659,17 @@ impl ServerStatusModel {
         }
     }
 
+    /// Whether `server` has sent its media listing.
     pub fn media_received(&self, server: &str) -> bool {
         self.media_received.contains(server)
     }
 
+    /// Whether a process action is running for `server`.
     pub fn is_busy(&self, server: &str) -> bool {
         self.busy.contains_key(server)
     }
 
+    /// What the busy indicator says for `server`.
     pub fn busy_text(&self, server: &str) -> Option<&str> {
         self.busy.get(server).map(String::as_str)
     }
@@ -704,6 +765,7 @@ impl ServerStatusModel {
         (ticks > 0).then_some(ticks % 2 == 1)
     }
 
+    /// Whether frozen outputs make the panel flash.
     pub fn is_flashing(&self) -> bool {
         self.frozen_since.is_some()
     }
@@ -929,6 +991,7 @@ impl ServerStatusModel {
         }
     }
 
+    /// Whether any stop is still being waited for.
     pub fn has_pending_stops(&self) -> bool {
         !self.stops.is_empty()
     }
@@ -967,14 +1030,23 @@ fn start_scanner_if_stopped(control: &dyn ProcessControl, scanner: &str) -> Opti
 /// can be tested with pretend processes. The shell's `SystemProcesses`
 /// (`caspar-ui`) is this machine.
 pub trait ProcessControl {
+    /// Whether servers can be stopped and started here.
     fn supported(&self) -> bool;
+    /// The scanner executable beside a server.
     fn scanner_path_for(&self, server_executable: &str) -> String;
+    /// Running processes with this file name.
     fn running_named(&self, file_name: &str) -> Vec<Running>;
+    /// Ids of processes running this executable.
     fn running_from(&self, executable: &str) -> Vec<u32>;
+    /// Whether two paths name the same file.
     fn same_path(&self, left: &str, right: &str) -> bool;
+    /// Whether a file exists.
     fn is_file(&self, path: &str) -> bool;
+    /// Whether a process is still running.
     fn is_running(&self, pid: u32) -> bool;
+    /// Asks a process to stop; whether that was sent.
     fn terminate(&self, pid: u32) -> bool;
+    /// Starts an executable on its own; whether it started.
     fn start_detached(&self, executable: &str) -> bool;
     /// `QDir::toNativeSeparators`.
     fn native_separators(&self, path: &str) -> String {
@@ -984,35 +1056,55 @@ pub trait ProcessControl {
 
 /// What the Server Status panel asks of the rest of the client.
 pub trait ServerStatusHost {
+    /// The time now, in milliseconds.
     fn now_ms(&self) -> i64;
     /// The configured servers that have a device, in configuration order.
     fn servers(&self) -> Vec<ServerInfo>;
 
+    /// Whether a channel is locked.
     fn is_channel_locked(&self, server: &str, channel: i32) -> bool;
+    /// Whether a channel's lock is timed.
     fn is_timed_lock(&self, server: &str, channel: i32) -> bool;
+    /// Seconds left on a timed lock.
     fn remaining_lock_seconds(&self, server: &str, channel: i32) -> i32;
+    /// Whether a channel is locked on every server.
     fn is_global_locked(&self, channel: i32) -> bool;
+    /// Locks or unlocks a channel.
     fn toggle_channel_lock(&mut self, server: &str, channel: i32);
+    /// Locks a channel for `seconds`.
     fn set_timed_channel_lock(&mut self, server: &str, channel: i32, seconds: i32);
+    /// Locks or unlocks a channel on every server.
     fn toggle_global_channel_lock(&mut self, channel: i32);
 
+    /// Connects to a server.
     fn connect(&mut self, server: &str);
+    /// Disconnects from a server.
     fn disconnect(&mut self, server: &str);
     /// Asks a connected server for a listing again (CLS, TLS, DATA LIST, THUMBNAIL LIST).
     fn refresh_listing(&mut self, server: &str, command: &str);
 
+    /// Whether PVW mode is on.
     fn preview_mode(&self) -> bool;
+    /// Turns PVW mode on or off.
     fn set_preview_mode(&mut self, on: bool);
+    /// Whether the PVW modifier key is held.
     fn preview_modifier_held(&self) -> bool;
+    /// Whether STEP mode is on.
     fn autostep_mode(&self) -> bool;
+    /// Turns STEP mode on or off.
     fn set_autostep_mode(&mut self, on: bool);
     /// The configured PVW and STEP colours (`ColorCache`), when set.
     fn pvw_colour(&self) -> Option<Color32>;
+    /// The configured STEP colour, when set.
     fn step_colour(&self) -> Option<Color32>;
 
+    /// The sheet cache's state.
     fn cache_status(&self) -> CacheStatus;
+    /// Turns the cache bypass on or off.
     fn set_cache_bypassing(&mut self, bypassing: bool);
+    /// The template relay's state.
     fn relay_status(&self) -> RelayStatus;
+    /// Asks the relay to check now.
     fn relay_check_now(&mut self);
 
     /// `FrozenOutputs::frozenChannels`.
@@ -1025,9 +1117,12 @@ pub trait ServerStatusHost {
 
     /// `ServerProcessControl::serverExecutableFor` of the server's configured path.
     fn server_executable(&self, server: &str) -> Option<String>;
+    /// Finds, stops and starts server processes.
     fn process_control(&self) -> &dyn ProcessControl;
 
+    /// Opens the server's config for editing.
     fn open_server_config(&mut self, server: &str);
+    /// Opens the Download CasparCG Server dialog for the server.
     fn open_server_download(&mut self, server: &str);
 }
 
@@ -1053,11 +1148,13 @@ enum Dialog {
 
 /// The Server Status panel.
 pub struct ServerStatusPanel {
+    /// The panel's state.
     pub model: ServerStatusModel,
     dialog: Option<Dialog>,
 }
 
 impl ServerStatusPanel {
+    /// A panel with `settings`.
     pub fn new(settings: ServerStatusSettings) -> Self {
         ServerStatusPanel {
             model: ServerStatusModel::new(settings),
@@ -1136,6 +1233,7 @@ impl ServerStatusPanel {
         }
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn ServerStatusHost) {
         let now = host.now_ms();
         let servers = host.servers();
@@ -1149,22 +1247,18 @@ impl ServerStatusPanel {
             }
         }
 
-        ui.horizontal(|ui| {
-            ui.strong("Server");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                style::menu_button(ui, |ui| {
-                    if ui
-                        .button(if self.model.collapsed {
-                            "Expand"
-                        } else {
-                            "Collapse"
-                        })
-                        .clicked()
-                    {
-                        self.model.collapsed = !self.model.collapsed;
-                    }
-                });
-            });
+        style::panel_header(ui, "Server", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "ServerStatus");
+            if ui
+                .button(if self.model.collapsed {
+                    "Expand"
+                } else {
+                    "Collapse"
+                })
+                .clicked()
+            {
+                self.model.collapsed = !self.model.collapsed;
+            }
         });
 
         if !self.model.collapsed {
@@ -1212,9 +1306,14 @@ impl ServerStatusPanel {
         if settings.show_pvw {
             let on = host.preview_mode();
             let (fill, text) = pvw_look(on, host.preview_modifier_held(), host.pvw_colour());
-            let button = egui::Button::new(RichText::new("PVW").size(10.0).strong().color(text))
-                .fill(fill)
-                .min_size(egui::vec2(ui.available_width(), 24.0));
+            let button = egui::Button::new(
+                RichText::new("PVW")
+                    .size(10.0)
+                    .family(style::bold_family(ui.ctx()))
+                    .color(text),
+            )
+            .fill(fill)
+            .min_size(egui::vec2(ui.available_width(), 24.0));
             if ui.add(button).clicked() {
                 host.set_preview_mode(!on);
             }
@@ -1222,9 +1321,14 @@ impl ServerStatusPanel {
         if settings.show_step {
             let on = host.autostep_mode();
             let (fill, text) = step_look(on, host.step_colour());
-            let button = egui::Button::new(RichText::new("STEP").size(10.0).strong().color(text))
-                .fill(fill)
-                .min_size(egui::vec2(ui.available_width(), 24.0));
+            let button = egui::Button::new(
+                RichText::new("STEP")
+                    .size(10.0)
+                    .family(style::bold_family(ui.ctx()))
+                    .color(text),
+            )
+            .fill(fill)
+            .min_size(egui::vec2(ui.available_width(), 24.0));
             if ui.add(button).clicked() {
                 host.set_autostep_mode(!on);
             }
@@ -1324,7 +1428,7 @@ impl ServerStatusPanel {
                         })
                         .0;
                     crate::icons::paint(ui.painter(), response.rect.shrink(5.0), crate::icons::Icon::Menu, text_colour);
-                    response.on_hover_text(tooltip);
+                    response.accessible_name(tooltip.clone()).on_hover_text(tooltip);
                 });
 
                 if self.model.settings.disconnect_mode != "hidden" {
@@ -1391,6 +1495,10 @@ impl ServerStatusPanel {
                     for ch in 1..=max_channels {
                         ui.vertical_centered(|ui| {
                             ui.spacing_mut().item_spacing.y = 1.0;
+                            // Fixed 28x20 and 28x16 buttons: no taller for
+                            // the theme's interact height.
+                            ui.spacing_mut().interact_size.y = 16.0;
+                            ui.spacing_mut().button_padding = egui::vec2(0.0, 0.0);
                             let locked = host.is_channel_locked(name, ch);
                             let timed = host.is_timed_lock(name, ch);
                             let remaining = host.remaining_lock_seconds(name, ch);
@@ -1401,7 +1509,12 @@ impl ServerStatusPanel {
                                 }
                                 None => (lock_look(locked, timed, remaining), None),
                             };
-                            let mut response = lock_button(ui, &look, egui::vec2(28.0, 20.0));
+                            let mut response = lock_button(
+                                ui,
+                                &look,
+                                egui::vec2(28.0, 20.0),
+                                &format!("{name} channel {ch}"),
+                            );
                             if let Some(tip) = tooltip {
                                 response = response.on_hover_text(tip);
                             }
@@ -1423,9 +1536,10 @@ impl ServerStatusPanel {
                             };
                             let stopwatch = egui::Button::new("")
                                 .fill(fill)
-                                .stroke(egui::Stroke::new(1.0, border))
-                                .min_size(egui::vec2(28.0, 16.0));
-                            let stopwatch = ui.add(stopwatch);
+                                .stroke(egui::Stroke::new(1.0, border));
+                            let stopwatch = ui
+                                .add_sized(egui::vec2(28.0, 16.0), stopwatch)
+                                .accessible_name(format!("{name} channel {ch}: timed lock"));
                             crate::icons::paint(
                                 ui.painter(),
                                 stopwatch.rect.shrink(2.0),
@@ -1449,13 +1563,22 @@ impl ServerStatusPanel {
                     ui.label(
                         RichText::new("All")
                             .size(9.0)
-                            .strong()
+                            .family(style::bold_family(ui.ctx()))
                             .color(rgba(200, 200, 200, 180)),
                     );
                     for ch in 1..=max_channels {
                         let look = lock_look(host.is_global_locked(ch), false, 0);
                         ui.vertical_centered(|ui| {
-                            if lock_button(ui, &look, egui::vec2(28.0, 20.0)).clicked() {
+                            ui.spacing_mut().interact_size.y = 16.0;
+                            ui.spacing_mut().button_padding = egui::vec2(0.0, 0.0);
+                            if lock_button(
+                                ui,
+                                &look,
+                                egui::vec2(28.0, 20.0),
+                                &format!("All servers channel {ch}"),
+                            )
+                            .clicked()
+                            {
                                 host.toggle_global_channel_lock(ch);
                             }
                         });
@@ -1468,12 +1591,15 @@ impl ServerStatusPanel {
     fn dialogs(&mut self, ui: &mut egui::Ui, host: &mut dyn ServerStatusHost) {
         let ctx = ui.ctx().clone();
         if let Some(warning) = self.model.warnings.first().cloned() {
-            let modal = egui::Modal::new(ui.scope_id().with("warning")).show(&ctx, |ui| {
-                ui.heading(&warning.title);
-                ui.label(&warning.text);
-                ui.button("OK").clicked()
-            });
-            if modal.inner || modal.should_close() {
+            // QMessageBox::warning(title, text): OK, Enter and Esc close it.
+            use caspar_common::button_box::MessageSpec;
+            let id = ui.scope_id().with("warning");
+            let w = warning.clone();
+            if caspar_common::dialog::message_box(&ctx, id, || {
+                MessageSpec::warning(w.title, w.text)
+            })
+            .is_some()
+            {
                 self.model.warnings.remove(0);
             }
             return;
@@ -1484,21 +1610,18 @@ impl ServerStatusPanel {
         };
         match dialog {
             Dialog::Confirm { title, text, then } => {
-                let modal = egui::Modal::new(ui.scope_id().with("confirm")).show(&ctx, |ui| {
-                    ui.heading(&title);
-                    ui.label(&text);
-                    ui.horizontal(|ui| {
-                        if ui.button("Yes").clicked() {
-                            return Some(true);
-                        }
-                        if ui.button("No").clicked() {
-                            return Some(false);
-                        }
-                        None
-                    })
-                    .inner
-                });
-                let answer = modal.inner.or(modal.should_close().then_some(false));
+                // QMessageBox::question(title, text, Yes | No); Esc is No.
+                use caspar_common::button_box::{MessageSpec, StandardButton};
+                let id = ui.scope_id().with("confirm");
+                let answer = caspar_common::dialog::message_box(&ctx, id, || {
+                    MessageSpec::question(
+                        title,
+                        text,
+                        &[StandardButton::Yes, StandardButton::No],
+                        None,
+                    )
+                })
+                .map(|a| a.is(StandardButton::Yes));
                 if let Some(yes) = answer {
                     self.dialog = None;
                     if yes {
@@ -1518,18 +1641,22 @@ impl ServerStatusPanel {
                     ui.heading("Timed Channel Lock");
                     ui.label(format!("Lock Ch{channel} for how many minutes?"));
                     ui.add(egui::DragValue::new(&mut minutes).range(1..=120));
-                    ui.horizontal(|ui| {
-                        if ui.button("OK").clicked() {
-                            return Some(true);
-                        }
-                        if ui.button("Cancel").clicked() {
-                            return Some(false);
-                        }
+                    // QInputDialog::getInt: OK | Cancel in the platform's
+                    // order, the spin box has focus, Enter is OK, Esc Cancel.
+                    use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
+                    let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
+                    let r = caspar_common::dialog::ButtonBox::new(&spec)
+                        .field_first(true)
+                        .show(ui);
+                    if r.accepted {
+                        Some(true)
+                    } else if r.rejected {
+                        Some(false)
+                    } else {
                         None
-                    })
-                    .inner
+                    }
                 });
-                match modal.inner.or(modal.should_close().then_some(false)) {
+                match modal.inner {
                     Some(true) => {
                         self.dialog = None;
                         host.set_timed_channel_lock(&server, channel, minutes * 60);
@@ -1548,7 +1675,8 @@ impl ServerStatusPanel {
     }
 }
 
-fn lock_button(ui: &mut egui::Ui, look: &LockLook, size: egui::Vec2) -> egui::Response {
+/// `what` names the server and channel for a screen reader.
+fn lock_button(ui: &mut egui::Ui, look: &LockLook, size: egui::Vec2, what: &str) -> egui::Response {
     let mut chars = look.text.chars();
     let icon = match (chars.next(), chars.next()) {
         (Some(c), None) => crate::icons::Icon::for_glyph(c),
@@ -1562,14 +1690,15 @@ fn lock_button(ui: &mut egui::Ui, look: &LockLook, size: egui::Vec2) -> egui::Re
     let button = egui::Button::new(
         RichText::new(text)
             .size(look.font_size as f32)
-            .strong()
+            .family(style::bold_family(ui.ctx()))
             .color(look.text_colour),
     )
     .fill(look.fill)
     .stroke(egui::Stroke::new(1.0, look.border))
-    .corner_radius(3)
-    .min_size(size);
-    let response = ui.add(button);
+    .corner_radius(3);
+    // Exactly the original's fixed size: egui would grow a button to the
+    // theme's interact height, which made each server's row twice as tall.
+    let response = ui.add_sized(size, button);
     if let Some(icon) = icon {
         crate::icons::paint(
             ui.painter(),
@@ -1578,7 +1707,13 @@ fn lock_button(ui: &mut egui::Ui, look: &LockLook, size: egui::Vec2) -> egui::Re
             look.text_colour,
         );
     }
-    response
+    // The button shows an icon or a count down: say whose lock it is too.
+    let state = match look.text.as_str() {
+        "\u{1F512}" => "locked".to_string(),
+        "\u{1F513}" => "unlocked".to_string(),
+        other => format!("locked, {other}"),
+    };
+    response.accessible_name(format!("{what}: {state}"))
 }
 
 /// A name, a light and a button: returns whether the button was clicked.
@@ -1993,6 +2128,7 @@ mod tests {
         );
     }
 
+    // difference: panel-status/process-menu-actions
     #[test]
     fn confirmations() {
         assert_eq!(confirmation(ProcessAction::StartScanner, "A", SERVER), None);
@@ -2008,6 +2144,7 @@ mod tests {
         );
     }
 
+    // difference: panel-status/no-stand-ins-left
     #[test]
     fn starting_a_server_starts_its_scanner_too() {
         let fake = Fake {

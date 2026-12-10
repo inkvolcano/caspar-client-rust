@@ -9,7 +9,7 @@
 
 use caspar_commands::{Command, CommandBase};
 
-use crate::deps::{KeyValue, Value};
+use crate::host::{KeyValue, Value};
 
 /// caspar-commands keeps its own copy of `KeyValueModel` until it is
 /// reconciled with caspar-db's; the panel works on caspar-db's.

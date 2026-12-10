@@ -27,16 +27,27 @@ use crate::rundown::Rundown;
 
 /// Item type names of the rows these two operations read and write.
 pub mod types {
+    /// Fill.
     pub const FILL: &str = "FILL";
+    /// Opacity.
     pub const OPACITY: &str = "OPACITY";
+    /// Rotation.
     pub const ROTATION: &str = "ROTATION";
+    /// Clip.
     pub const CLIP: &str = "CLIP";
+    /// Crop.
     pub const CROP: &str = "CROP";
+    /// Anchor.
     pub const ANCHOR: &str = "ANCHOR";
+    /// Brightness.
     pub const BRIGHTNESS: &str = "BRIGHTNESS";
+    /// Contrast.
     pub const CONTRAST: &str = "CONTRAST";
+    /// Saturation.
     pub const SATURATION: &str = "SATURATION";
+    /// Volume.
     pub const VOLUME: &str = "VOLUME";
+    /// Commit.
     pub const COMMIT: &str = "COMMIT";
 
     /// The types whose command carries a `TransformData`
@@ -55,34 +66,59 @@ pub mod types {
 /// the ten Absorb understands; the fields are `TransformData`'s.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Transform {
+    /// `MIXER FILL`.
     Fill {
+        /// Horizontal position.
         x: f32,
+        /// Vertical position.
         y: f32,
+        /// Horizontal scale.
         scale_x: f32,
+        /// Vertical scale.
         scale_y: f32,
+        /// Whether mipmapping is on.
         mipmap: bool,
     },
+    /// `MIXER OPACITY`.
     Opacity(f32),
+    /// `MIXER ROTATION`.
     Rotation(f32),
+    /// `MIXER CLIP`.
     Clip {
+        /// Horizontal position.
         x: f32,
+        /// Vertical position.
         y: f32,
+        /// Width.
         width: f32,
+        /// Height.
         height: f32,
     },
+    /// `MIXER CROP`.
     Crop {
+        /// Left edge.
         left: f32,
+        /// Top edge.
         top: f32,
+        /// Right edge.
         right: f32,
+        /// Bottom edge.
         bottom: f32,
     },
+    /// `MIXER ANCHOR`.
     Anchor {
+        /// Horizontal position.
         x: f32,
+        /// Vertical position.
         y: f32,
     },
+    /// `MIXER BRIGHTNESS`.
     Brightness(f32),
+    /// `MIXER CONTRAST`.
     Contrast(f32),
+    /// `MIXER SATURATION`.
     Saturation(f32),
+    /// `MIXER VOLUME`.
     Volume(f32),
 }
 

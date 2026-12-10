@@ -17,8 +17,11 @@ use crate::model::RepositoryChange;
 /// `RrupDevice::RrupDeviceCommand`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RrupCommand {
+    /// Not a command it knows.
     None,
+    /// `ADD`.
     Add,
+    /// `REMOVE`.
     Remove,
 }
 
@@ -44,6 +47,7 @@ pub struct RrupParser {
 }
 
 impl RrupParser {
+    /// Creates a `RrupParser` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -58,6 +62,12 @@ impl RrupParser {
             self.fragments.drain(..pos + 4);
         }
         responses
+    }
+
+    /// Whether part of a message is waiting for more bytes: text without its
+    /// terminating empty line, or a UTF-8 sequence cut off by the last read.
+    pub fn holds_partial(&self) -> bool {
+        !self.fragments.is_empty() || self.decoder.has_pending()
     }
 
     /// Drop a partial message (used when a new connection starts).
@@ -75,6 +85,7 @@ fn trimmed(s: &str) -> String {
 /// What `RepositoryDevice::sendNotification` makes of one message.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Notification {
+    /// A story changed.
     Changed(RepositoryChange),
     /// Not ADD or REMOVE: the original ignores it.
     Ignored,
@@ -84,6 +95,7 @@ pub enum Notification {
     Malformed,
 }
 
+/// What one message from the repository server says.
 pub fn notification(response: &str) -> Notification {
     let lines: Vec<&str> = response.split("\r\n").collect();
     match translate_command(lines[0]) {
@@ -130,6 +142,7 @@ mod tests {
         assert_eq!(out, vec!["ADD\r\n42\r\n<xml>ü</xml>", "REMOVE\r\n7"]);
     }
 
+    // difference: repository/malformed-add-or-remove-skipped
     #[test]
     fn add_and_remove_become_changes() {
         assert_eq!(
@@ -145,6 +158,23 @@ mod tests {
         assert_eq!(notification("REMOVE"), Notification::Malformed);
     }
 
+    // difference: repository/each-connection-decoded-new-stream
+    #[test]
+    fn a_new_connection_drops_its_own_byte_order_mark() {
+        let mut p = RrupParser::new();
+        assert_eq!(
+            p.feed("\u{FEFF}REMOVE\r\n1\r\n\r\n".as_bytes()),
+            ["REMOVE\r\n1"]
+        );
+        // The connection drops; the next one starts with a mark as well.
+        p.clear();
+        assert_eq!(
+            p.feed("\u{FEFF}REMOVE\r\n2\r\n\r\n".as_bytes()),
+            ["REMOVE\r\n2"]
+        );
+    }
+
+    // difference: repository/subscribe-does-not-re-substitute-1
     #[test]
     fn writes_trimmed_lines() {
         assert_eq!(

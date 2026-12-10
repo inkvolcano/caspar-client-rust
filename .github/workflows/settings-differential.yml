@@ -1,0 +1,154 @@
+# Random differential test of the settings formats against Qt (work item 171):
+# random QSettings trees and hand-edited INI files through caspar-settings and
+# through Qt's own QSettings (oracle/settings/differential/). See
+# crates/caspar-settings/tests/differential_formats.rs.
+#
+# Linux runs the INI format (Qt 6.4, as the oracles) with the fixed seed and a
+# new one per run; Windows and macOS run the native format (registry, plist).
+# A failure prints SETTINGS_DIFF_SEED; replay it with workflow_dispatch.
+
+name: Settings differential
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/caspar-settings/**"
+      - "crates/qtcompat/**"
+      - "oracle/settings/**"
+      - ".github/workflows/settings-differential.yml"
+  pull_request:
+    paths:
+      - "crates/caspar-settings/**"
+      - "crates/qtcompat/**"
+      - "oracle/settings/**"
+      - ".github/workflows/settings-differential.yml"
+  schedule:
+    # Weekly, with a fresh seed.
+    - cron: "41 4 * * 2"
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "SETTINGS_DIFF_SEED to replay (empty: a new one)"
+        default: ""
+      cases:
+        description: "Cases per kind"
+        default: "2000"
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request cancels the run it replaces, so the
+# runner queue only holds runs of current code. Runs on main, schedules and
+# dispatches are never cancelled: every merge commit gets a result
+# (docs/testing/flakes.md).
+concurrency:
+  group: settings-differential-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ini:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6.4
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++ cmake qt6-base-dev
+
+      - name: Build Qt's side
+        run: |
+          cmake -S oracle/settings/differential -B oracle/build/differential -DCMAKE_BUILD_TYPE=Release
+          cmake --build oracle/build/differential
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Fixed seed (171)
+        env:
+          SETTINGS_DIFF_QT: ${{ github.workspace }}/oracle/build/differential/settings_differential
+          SETTINGS_DIFF_OUT: ${{ github.workspace }}/oracle/build/differential-out/fixed
+        run: cargo test -p caspar-settings --test differential_formats -- --ignored
+
+      - name: New seed
+        env:
+          SETTINGS_DIFF_QT: ${{ github.workspace }}/oracle/build/differential/settings_differential
+          SETTINGS_DIFF_OUT: ${{ github.workspace }}/oracle/build/differential-out/random
+          SETTINGS_DIFF_SEED: ${{ inputs.seed || github.run_id }}
+          SETTINGS_DIFF_CASES: ${{ inputs.cases || '2000' }}
+        run: |
+          echo "SETTINGS_DIFF_SEED=$SETTINGS_DIFF_SEED"
+          cargo test -p caspar-settings --test differential_formats -- --ignored random_trees_match_qt random_raw_files_match_qt
+
+      - name: Upload the failing cases
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: settings-differential-linux
+          path: oracle/build/differential-out/
+          if-no-files-found: ignore
+
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.5.3"
+          cache: true
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+
+      - name: Build Qt's side
+        shell: bash
+        run: |
+          cmake -S oracle/settings/differential -B oracle/build/differential -DCMAKE_BUILD_TYPE=Release
+          cmake --build oracle/build/differential --config Release
+          exe=$(find oracle/build/differential -type f \( -name settings_differential.exe -o -name settings_differential \) | head -n1)
+          if [ "$RUNNER_OS" = Windows ]; then
+            windeployqt "$exe" > /dev/null
+          fi
+          echo "SETTINGS_DIFF_QT=$PWD/$exe" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Native format, fixed seed and a new one
+        shell: bash
+        env:
+          SETTINGS_DIFF_OUT: ${{ github.workspace }}/oracle/build/differential-out
+          SETTINGS_DIFF_TAG: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          cargo test -p caspar-settings --test differential_formats -- --ignored --exact random_trees_match_qt_native
+          SETTINGS_DIFF_SEED=${{ inputs.seed || github.run_id }} SETTINGS_DIFF_TAG=$SETTINGS_DIFF_TAG-b \
+            cargo test -p caspar-settings --test differential_formats -- --ignored --exact random_trees_match_qt_native
+
+      - name: Remove the test settings
+        if: always()
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            reg delete 'HKCU\Software\CasparCG' //f > /dev/null 2>&1 || true
+          else
+            for f in ~/Library/Preferences/com.casparcg.DiffTest-*.plist; do
+              [ -e "$f" ] && defaults delete "${f%.plist}" || true
+              rm -f "$f"
+            done
+          fi
+
+      - name: Upload the failing cases
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: settings-differential-${{ runner.os }}
+          path: oracle/build/differential-out/
+          if-no-files-found: ignore

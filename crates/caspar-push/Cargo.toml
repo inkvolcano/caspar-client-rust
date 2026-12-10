@@ -1,8 +1,10 @@
 [package]
 name = "caspar-push"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 description = "CasparCG Template Push: send template packs to clients, relays and repositories"
 
 [lib]
@@ -16,7 +18,7 @@ path = "src/main.rs"
 base64 = { workspace = true }
 chrono = { workspace = true }
 eframe = { workspace = true }
-caspar-common = { path = "../caspar-common" }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-settings = { path = "../caspar-settings" }
 qtcompat = { path = "../qtcompat" }
 rfd = { workspace = true }

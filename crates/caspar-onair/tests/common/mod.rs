@@ -73,6 +73,33 @@ impl RundownCommand for TestCommand {
     fn dropdown_index(&self) -> i32 {
         self.basic.dropdown_index()
     }
+    fn auto_loop(&self) -> Option<(bool, i32)> {
+        match &self.play {
+            Some(PlayItem::Movie(m)) => Some((m.command.auto_loop, m.command.auto_loop_delay)),
+            Some(PlayItem::Still(s)) => Some((s.command.auto_loop, s.command.auto_loop_delay)),
+            Some(PlayItem::Template(t)) => Some((t.command.auto_loop, t.command.auto_loop_delay)),
+            Some(PlayItem::Group(g)) => Some((g.auto_loop, g.auto_loop_delay)),
+            _ => None,
+        }
+    }
+    fn set_auto_loop(&mut self, on: bool) {
+        match &mut self.play {
+            Some(PlayItem::Movie(m)) => m.command.auto_loop = on,
+            Some(PlayItem::Still(s)) => s.command.auto_loop = on,
+            Some(PlayItem::Template(t)) => t.command.auto_loop = on,
+            Some(PlayItem::Group(g)) => g.auto_loop = on,
+            _ => {}
+        }
+    }
+    fn set_auto_loop_delay(&mut self, seconds: i32) {
+        match &mut self.play {
+            Some(PlayItem::Movie(m)) => m.command.auto_loop_delay = seconds,
+            Some(PlayItem::Still(s)) => s.command.auto_loop_delay = seconds,
+            Some(PlayItem::Template(t)) => t.command.auto_loop_delay = seconds,
+            Some(PlayItem::Group(g)) => g.auto_loop_delay = seconds,
+            _ => {}
+        }
+    }
     fn gateway(&self) -> Option<&GatewayProps> {
         self.basic.gateway()
     }
@@ -275,4 +302,54 @@ impl Host for FakeHost {
     fn time_of_day_ms(&self) -> u32 {
         12 * 3600 * 1000
     }
+}
+
+/// [`FakeHost`] with a preview channel on every server.
+pub struct PreviewHost(pub i32);
+
+impl Host for PreviewHost {
+    fn preview_channel(&self, _: &str) -> i32 {
+        self.0
+    }
+    fn is_channel_locked(&self, device: &str, channel: i32) -> bool {
+        FakeHost.is_channel_locked(device, channel)
+    }
+    fn in_library(&self, device: &str, name: &str) -> bool {
+        FakeHost.in_library(device, name)
+    }
+    fn is_caspar_device(&self, device: &str) -> bool {
+        FakeHost.is_caspar_device(device)
+    }
+    fn show_last_action(&self) -> bool {
+        FakeHost.show_last_action()
+    }
+    fn active_indicator_per_channel(&self) -> bool {
+        FakeHost.active_indicator_per_channel()
+    }
+    fn autostep_mode(&self) -> bool {
+        FakeHost.autostep_mode()
+    }
+    fn time_of_day_ms(&self) -> u32 {
+        FakeHost.time_of_day_ms()
+    }
+}
+
+/// A Clear Output row; `tune` adjusts its command.
+pub fn clear_output(
+    label: &str,
+    tune: impl FnOnce(&mut caspar_playout::media::clear_output::ClearOutputCommand),
+) -> Item<TestCommand> {
+    let mut command = caspar_playout::media::clear_output::ClearOutputCommand::default();
+    tune(&mut command);
+    let basic = BasicCommand {
+        channel: command.channel,
+        videolayer: command.videolayer,
+        ..BasicCommand::default()
+    };
+    row(
+        "CLEAROUTPUT",
+        label,
+        basic,
+        caspar_playout::media::clear_output::ClearOutput::new(command).into(),
+    )
 }

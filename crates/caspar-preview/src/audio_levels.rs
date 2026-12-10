@@ -6,18 +6,25 @@ use crate::loudness_monitor::LoudnessMonitors;
 use crate::loudness_readout::{self, LoudnessReadout};
 use crate::services::{global, is_panel_collapsed, now_ms, set_panel_collapsed, Services};
 use crate::widgets;
+use caspar_common::panel_tabs::{self, TabBar};
 use egui::Ui;
 use std::sync::Arc;
 
+/// The panel's name for `PanelHelper`.
 pub const PANEL_ID: &str = "AudioLevels";
 const METERS_PER_CHANNEL: i32 = 8;
 
 /// One tab: a server channel.
 pub struct Tab {
+    /// The tab's label.
     pub label: String,
+    /// The server's name.
     pub device_name: String,
+    /// The channel.
     pub channel: i32,
+    /// One meter per audio channel.
     pub meters: Vec<AudioMeter>,
+    /// The loudness readout, when loudness is shown.
     pub readout: Option<LoudnessReadout>,
 }
 
@@ -39,6 +46,7 @@ pub fn tab_labels(models: &[crate::services::DeviceModel]) -> Vec<(String, Strin
     labels
 }
 
+/// The Audio Levels panel: one tab of meters per server channel (`AudioLevelsWidget`).
 pub struct AudioLevelsPanel {
     services: Services,
     monitors: Arc<LoudnessMonitors>,
@@ -49,6 +57,7 @@ pub struct AudioLevelsPanel {
 }
 
 impl AudioLevelsPanel {
+    /// A panel over `services`, with a tab per channel of every server.
     pub fn new(services: Services, monitors: Arc<LoudnessMonitors>) -> Self {
         let collapsed = is_panel_collapsed(services.settings.as_ref(), PANEL_ID);
         let generation = services.devices.generation();
@@ -64,10 +73,12 @@ impl AudioLevelsPanel {
         panel
     }
 
+    /// The tabs.
     pub fn tabs(&self) -> &[Tab] {
         &self.tabs
     }
 
+    /// Whether the panel is collapsed.
     pub fn is_collapsed(&self) -> bool {
         self.collapsed
     }
@@ -139,26 +150,20 @@ impl AudioLevelsPanel {
         }
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut Ui) {
         self.pump();
 
         let mut toggle = false;
-        ui.horizontal(|ui| {
-            for (index, tab) in self.tabs.iter().enumerate() {
-                if ui
-                    .selectable_label(index == self.current, &tab.label)
-                    .clicked()
-                {
-                    self.current = index;
-                }
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let collapsed = self.collapsed;
-                widgets::panel_menu_button(ui, |ui| {
-                    toggle = widgets::expand_collapse_entry(ui, collapsed);
-                });
-            });
+        let collapsed = self.collapsed;
+        let labels: Vec<String> = self.tabs.iter().map(|t| t.label.clone()).collect();
+        let bar = TabBar::new(&labels, self.current).show(ui, |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "AudioLevels");
+            toggle = widgets::expand_collapse_entry(ui, collapsed);
         });
+        if let Some(index) = bar.clicked {
+            self.current = index;
+        }
         if toggle {
             self.toggle_expand_collapse();
         }
@@ -166,6 +171,12 @@ impl AudioLevelsPanel {
             return;
         }
 
+        // The tab page: `#tabWidgetAudioLevels::pane` around the page widget
+        // `rebuildTabs` makes, which has the window's background.
+        let page = panel_tabs::pane(ui);
+        ui.painter()
+            .rect_filled(page, 0.0, panel_tabs::colors(ui.ctx()).window);
+        let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(page));
         let Some(tab) = self.tabs.get_mut(self.current) else {
             return;
         };
@@ -174,7 +185,10 @@ impl AudioLevelsPanel {
         }
         // Margins of 4, no spacing, the row centred between two stretches.
         let row = audio_meter::SIZE.x * tab.meters.len() as f32 + loudness_readout::WIDTH;
-        ui.add_space(4.0);
+        // The fixed-size meters sit in the middle of the row's height, as
+        // QHBoxLayout places them.
+        let free = (ui.available_height() - 8.0 - audio_meter::SIZE.y).max(0.0);
+        ui.add_space(4.0 + (free / 2.0).floor());
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.add_space(((ui.available_width() - row) / 2.0).max(4.0));

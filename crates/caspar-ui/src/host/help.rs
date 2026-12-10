@@ -24,14 +24,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use caspar_db::Database;
-use caspar_panel_settings::deps::SettingsBackend;
+use caspar_panel_settings::host::SettingsBackend;
 use caspar_panel_settings::info_dialogs::{self, BuildInfo, WhatsNewDialog};
 use caspar_panel_settings::mock::MemoryBackend;
 use caspar_panel_status::log_viewer::{LogViewer, LogViewerHost};
 use caspar_panel_status::server_status::ProcessControl;
 use caspar_updater::bug_report::BugReportEnv;
 use caspar_updater::client_update::{ClientUpdater, UpdaterEnv};
-use caspar_updater::deps::{ClientFacts, Device, Devices, Settings};
+use caspar_updater::host::{ClientFacts, DeviceModel, Devices, Settings};
 use caspar_updater::http::{Http, ReqwestHttp};
 use caspar_updater::process_control::Running;
 use caspar_updater::process_control::{self as pc, Processes};
@@ -64,6 +64,7 @@ pub const CHANGES_HTML: &str = include_str!("../../../../docs/user/CHANGES.html"
 /// What the window has to do after [`Help::ui`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
+    /// Nothing.
     None,
     /// An updater or restore script waits for this process to end.
     Quit,
@@ -83,10 +84,15 @@ pub struct Help {
     watcher: Arc<ServerReleaseWatcher>,
     /// The What's New window (`HideWhatsNew` is read when it opens).
     pub whats_new: Option<WhatsNewDialog>,
+    /// Help > View Help is open.
     pub view_help: bool,
+    /// Help > About is open.
     pub about: bool,
+    /// Check for Updates, when open.
     pub update: Option<UpdateDialog>,
+    /// The log viewer, when open.
     pub log: Option<LogViewer>,
+    /// The bug report window, when open.
     pub bug_report: Option<BugReportDialog>,
     /// One per server, by name, in the order they were opened.
     pub server_downloads: Vec<ServerDownloadDialog>,
@@ -136,7 +142,8 @@ impl Help {
                 Box::new(MemoryBackend::new()),
             ),
         };
-        let facts: Arc<dyn ClientFacts> = Arc::new(SettingsFacts(settings.clone()));
+        let relay = services.map(|s| s.relay().client().clone());
+        let facts: Arc<dyn ClientFacts> = Arc::new(SettingsFacts(settings.clone(), relay));
         let watcher = ServerReleaseWatcher::new(settings.clone(), http.clone());
         if services.is_some() {
             // `MainWindow` starts the watcher with the window; it waits a
@@ -299,12 +306,7 @@ impl Help {
         if self.about {
             let mut open = true;
             let mut ok = false;
-            let info = BuildInfo::current(
-                version::MAJOR,
-                version::MINOR,
-                version::REVISION,
-                version::DATABASE_VERSION,
-            );
+            let info = about_info();
             egui::Window::new("About CasparCG Client")
                 .collapsible(false)
                 .resizable(false)
@@ -329,8 +331,9 @@ impl Help {
         }
         if let Some(dialog) = self.update.as_mut() {
             let mut action = Action::None;
-            // No title-bar close: the dialog's own Close says no to a
-            // download in progress.
+            // No title-bar close: the dialog's own Close (or dropping it)
+            // stops a download in progress, as closing the C++ dialog
+            // aborts its reply.
             egui::Window::new(UpdateDialog::title())
                 .collapsible(false)
                 .default_width(620.0)
@@ -415,15 +418,31 @@ pub fn updater_version() -> (i32, i32, i32, i32) {
     )
 }
 
-/// The first line of the bug report's about.txt.
+/// The first line of the bug report's about.txt (`MainWindow::collectBugReport`):
+/// `"CasparCG Client 2.3.1 build 322 (<commit>)"`.
 pub fn version_line() -> String {
     format!(
-        "CasparCG Client {}.{}.{} build {}",
+        "CasparCG Client {}.{}.{} build {} ({})",
         version::MAJOR,
         version::MINOR,
         version::REVISION,
-        version::DEV_BUILD_ID
+        version::DEV_BUILD_ID,
+        version::BUILD_VERSION
     )
+}
+
+/// What the About box shows: the version, and the commit and its date
+/// (`BUILD_VERSION`, `BUILD_TIMESTAMP`) as the C++ About box does.
+pub fn about_info() -> BuildInfo {
+    let mut info = BuildInfo::current(
+        version::MAJOR,
+        version::MINOR,
+        version::REVISION,
+        version::DATABASE_VERSION,
+    );
+    info.build_timestamp = version::BUILD_TIMESTAMP.to_string();
+    info.build_revision = version::BUILD_VERSION.to_string();
+    info
 }
 
 struct LogHost;
@@ -477,36 +496,23 @@ impl Settings for MemorySettings {
     }
 }
 
-fn device_from_db(m: caspar_db::DeviceModel) -> Device {
-    Device {
-        name: m.name,
-        address: m.address,
-        port: m.port,
-        version: m.version,
-        template_path: m.template_path,
-        media_path: m.media_path,
-        server_path: m.server_path,
-    }
-}
-
 /// The Device table and the device manager.
 pub struct CoreDevices {
+    /// The database.
     pub database: Arc<Database>,
+    /// The server connections.
     pub servers: caspar_core::DeviceManager,
+    /// Where background work runs.
     pub handle: tokio::runtime::Handle,
 }
 
 impl Devices for CoreDevices {
-    fn all(&self) -> Vec<Device> {
-        self.database
-            .get_devices()
-            .into_iter()
-            .map(device_from_db)
-            .collect()
+    fn all(&self) -> Vec<DeviceModel> {
+        self.database.get_devices()
     }
-    fn by_name(&self, name: &str) -> Option<Device> {
+    fn by_name(&self, name: &str) -> Option<DeviceModel> {
         let model = self.database.get_device_by_name(name);
-        (!model.name.is_empty()).then(|| device_from_db(model))
+        (!model.name.is_empty()).then_some(model)
     }
     fn set_server_path(&self, name: &str, path: &str) {
         let mut model = self.database.get_device_by_name(name);
@@ -532,7 +538,7 @@ impl Devices for CoreDevices {
 pub struct NoDevices;
 
 impl Devices for NoDevices {
-    fn all(&self) -> Vec<Device> {
+    fn all(&self) -> Vec<DeviceModel> {
         Vec::new()
     }
     fn set_server_path(&self, _: &str, _: &str) {}
@@ -540,9 +546,27 @@ impl Devices for NoDevices {
 }
 
 /// What the bug report says about the client, read from the settings the
-/// owning parts read. The relay's last poll is "never" until the relay runs
-/// in the shell.
-pub struct SettingsFacts(pub Arc<dyn Settings>);
+/// owning parts read, and the running relay client's last poll (when the
+/// window has one).
+pub struct SettingsFacts(
+    pub Arc<dyn Settings>,
+    pub Option<caspar_sheets::relay::RelayClient>,
+);
+
+/// The updater's settings as the relay's, for `RelayClient`'s readers.
+struct RelaySettings<'a>(&'a dyn Settings);
+
+impl caspar_sheets::Settings for RelaySettings<'_> {
+    fn get(&self, name: &str) -> String {
+        self.0.get(name)
+    }
+    fn set(&self, name: &str, value: &str) {
+        self.0.set(name, value)
+    }
+    fn devices(&self) -> Vec<caspar_sheets::Device> {
+        Vec::new()
+    }
+}
 
 impl SettingsFacts {
     fn on(&self, name: &str) -> bool {
@@ -573,25 +597,23 @@ impl ClientFacts for SettingsFacts {
         self.on("OgrafEnabled")
     }
     fn relay_enabled(&self) -> bool {
-        self.on("RelayEnabled")
+        caspar_sheets::relay::is_enabled(&RelaySettings(&*self.0))
     }
     fn relay_url(&self) -> String {
-        self.0.get("RelayUrl").trim().to_string()
+        caspar_sheets::relay::url(&RelaySettings(&*self.0))
     }
     fn relay_source_label(&self) -> String {
-        self.relay_url()
+        caspar_sheets::relay::source_label(&RelaySettings(&*self.0))
     }
     fn relay_pack_filter(&self) -> Vec<String> {
-        self.0
-            .get("RelayPacks")
-            .split(',')
-            .map(str::trim)
-            .filter(|p| !p.is_empty())
-            .map(str::to_string)
-            .collect()
+        caspar_sheets::relay::pack_filter(&RelaySettings(&*self.0))
     }
+    /// `RelayClient::getInstance().lastSummary()`: empty before a poll.
     fn relay_last_summary(&self) -> String {
-        "never".to_string()
+        self.1
+            .as_ref()
+            .map(caspar_sheets::relay::RelayClient::last_summary)
+            .unwrap_or_default()
     }
     fn template_push_enabled(&self) -> bool {
         self.on("TemplatePushEnabled")
@@ -647,12 +669,43 @@ impl ProcessControl for SystemProcesses {
 mod tests {
     use super::*;
 
+    /// The tag a release of this build gets (release.yml checks it), the
+    /// last C++ build's tag, and what each client makes of the other.
     #[test]
-    fn version_matches_the_title() {
-        assert_eq!(updater_version(), (2, 3, 1, 321));
-        assert_eq!(version_line(), "CasparCG Client 2.3.1 build 321");
+    fn the_updater_orders_cpp_and_rust_builds_both_ways() {
+        use caspar_common::client_release::{self as cr, Direction};
+        let (major, minor, revision, build) = updater_version();
+        let rust = cr::parse(&format!("v{major}.{minor}.{revision}-{build}"));
+        let cpp = cr::parse(&format!("v2.3.1-{}", version::LAST_CPP_BUILD));
+        // A C++ venue is offered this build as an update...
+        assert_eq!(cr::direction_of(&rust, &cpp), Direction::Upgrade);
+        // ...and once on it, sees the C++ build as a rollback.
+        assert_eq!(cr::direction_of(&cpp, &rust), Direction::Rollback);
+        // The running version the updater reads parses to the same build.
+        let running = cr::parse(&format!("{major}.{minor}.{revision} build {build}"));
+        assert_eq!(cr::direction_of(&rust, &running), Direction::Same);
     }
 
+    #[test]
+    fn version_matches_the_title() {
+        assert_eq!(updater_version(), (2, 3, 1, 322));
+        assert_eq!(
+            version_line(),
+            format!(
+                "CasparCG Client 2.3.1 build 322 ({})",
+                version::BUILD_VERSION
+            )
+        );
+        let about = about_info().lines();
+        assert_eq!(about[0], "CasparCG Client 2.3.1");
+        assert_eq!(about[2], format!("Built on {}", version::BUILD_TIMESTAMP));
+        assert_eq!(
+            about[3],
+            format!("From revision {}", version::BUILD_VERSION)
+        );
+    }
+
+    // difference: ui/what-s-new-reads-change-list
     #[test]
     fn changes_html_is_built_in_and_shown() {
         let dialog = WhatsNewDialog::new(&MemoryBackend::new(), Some(CHANGES_HTML));
@@ -663,17 +716,23 @@ mod tests {
         );
     }
 
+    // difference: ui/bug-report-s-about-txt-reads
     #[test]
     fn facts_read_the_settings() {
         let settings: Arc<dyn Settings> = Arc::new(MemorySettings::default());
         settings.set("PreviewLegacyMode", "true");
         settings.set("RelayPacks", "news, sport,,");
         settings.set("RelayUrl", " https://relay.example/ ");
-        let facts = SettingsFacts(settings);
+        let facts = SettingsFacts(settings.clone(), None);
         assert!(facts.preview_legacy());
         assert!(!facts.preview_movies());
         assert_eq!(facts.relay_pack_filter(), ["news", "sport"]);
         assert_eq!(facts.relay_url(), "https://relay.example/");
+        assert_eq!(facts.relay_source_label(), "https://relay.example/");
+        assert_eq!(facts.relay_last_summary(), "");
+        settings.set("RelayUrl", "GitHub:owner/repo@main");
+        assert_eq!(facts.relay_source_label(), "github.com/owner/repo (main)");
+        assert!(facts.toolkit_version().starts_with("egui "));
     }
 
     #[test]
@@ -685,6 +744,7 @@ mod tests {
         assert!(control.running_from("").is_empty());
     }
 
+    // difference: ui/help-windows-not-modal
     #[test]
     fn commands_open_their_windows_once() {
         let ctx = egui::Context::default();
@@ -723,6 +783,7 @@ mod tests {
         assert!(help.any_open());
     }
 
+    // difference: ui/what-s-new-reads-change-list
     #[test]
     fn whats_new_on_startup_follows_the_tick() {
         let mut help = Help::new(None);

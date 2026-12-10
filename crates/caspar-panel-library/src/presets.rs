@@ -46,21 +46,27 @@ pub struct PresetDialog {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// How the Save Preset dialog closed.
 pub enum PresetDialogResult {
+    /// OK with this name.
     Accepted(String),
+    /// Cancelled.
     Rejected,
 }
 
 impl PresetDialog {
+    /// A closed dialog.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Opens the dialog with an empty name.
     pub fn open(&mut self) {
         self.name.clear();
         self.open = true;
     }
 
+    /// Whether the dialog is showing.
     pub fn is_open(&self) -> bool {
         self.open
     }
@@ -70,6 +76,7 @@ impl PresetDialog {
         &self.name
     }
 
+    /// Sets the name field.
     pub fn set_name(&mut self, name: &str) {
         self.name = name.to_string();
     }
@@ -83,6 +90,7 @@ impl PresetDialog {
         Some(PresetDialogResult::Accepted(self.name.clone()))
     }
 
+    /// `reject()`: closes without a name.
     pub fn reject(&mut self) -> PresetDialogResult {
         self.open = false;
         PresetDialogResult::Rejected
@@ -113,20 +121,20 @@ impl PresetDialog {
                         );
                     }
                     response.request_focus();
-                    if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                        result = self.accept();
-                    }
                 });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("OK").clicked() {
-                        result = self.accept();
-                    }
-                });
+                // "&OK" is Qt::NoFocus in PresetDialog.ui, so the dialog has no
+                // default button: Enter in the name does nothing, Alt+O and a
+                // click accept, Esc rejects.
+                let row = caspar_common::button_box::FixedRow::new()
+                    .stretch()
+                    .no_focus_button("&OK");
+                let r = caspar_common::dialog::fixed_row(ui, &row, &|_| true, true, true);
+                if r.clicked.is_some() {
+                    result = self.accept();
+                } else if r.rejected {
+                    result = Some(self.reject());
+                }
             });
-
-        if result.is_none() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            result = Some(self.reject());
-        }
         result
     }
 }

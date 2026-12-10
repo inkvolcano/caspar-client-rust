@@ -70,7 +70,9 @@ impl PlayoutTypeExt for PlayoutType {
 /// `Action::ActionType`: what asked for a command to run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionSource {
+    /// A key press.
     KeyPress,
+    /// A GPI pulse.
     GpiPulse,
 }
 
@@ -101,6 +103,7 @@ mod tests {
         );
     }
 
+    // difference: rundown/play-now-logged-play
     #[test]
     fn play_now_is_logged_as_play() {
         assert_eq!(PlayoutType::PlayNow.action_name(), "Play");

@@ -1,0 +1,22 @@
+[package]
+name = "caspar-soak"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Soak test: the client's core, on-air engine, OSC, GPI and library against a fake CasparCG server for hours, checking memory, threads, handles and AMCP latency do not grow"
+
+[dependencies]
+caspar-commands = { path = "../caspar-commands" }
+caspar-core = { path = "../caspar-core" }
+caspar-db = { path = "../caspar-db" }
+caspar-gpi = { path = "../caspar-gpi" }
+caspar-log = { path = "../caspar-log" }
+caspar-onair = { path = "../caspar-onair" }
+caspar-osc = { path = "../caspar-osc" }
+caspar-rundown = { path = "../caspar-rundown" }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "net", "io-util", "macros"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }

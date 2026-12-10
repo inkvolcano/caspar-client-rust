@@ -19,6 +19,7 @@ fn up(connected: bool) -> ConnectionEvent {
     ConnectionEvent::Device(DeviceEvent::ConnectionStateChanged { connected })
 }
 
+// difference: amcp/commands-written-while-server-disconnected-dropped
 #[tokio::test]
 async fn commands_go_out_trimmed_with_crlf_and_replies_come_back() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -130,4 +131,30 @@ async fn a_disconnect_is_reported_even_without_a_connection() {
     let (connection, mut events) = AmcpConnection::spawn("127.0.0.1", 1);
     connection.disconnect();
     assert_eq!(next(&mut events).await, up(false));
+}
+
+// difference: amcp/disconnect-cancels-pending-reconnect
+#[tokio::test]
+async fn a_disconnect_cancels_the_pending_reconnect() {
+    // A closed port: the connection keeps retrying every 100 ms.
+    let port = {
+        let probe = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        probe.local_addr().unwrap().port()
+    };
+    let (connection, mut events) =
+        AmcpConnection::spawn_with_interval("127.0.0.1", port, Duration::from_millis(100));
+    connection.connect();
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    connection.disconnect();
+    assert_eq!(next(&mut events).await, up(false));
+
+    // The server comes up; the original's timer would still connect to it.
+    let listener = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
+    assert!(
+        timeout(Duration::from_millis(600), listener.accept())
+            .await
+            .is_err(),
+        "no attempt after Disconnect"
+    );
+    assert!(events.try_recv().is_err());
 }

@@ -13,7 +13,8 @@ use std::path::PathBuf;
 
 /// `QDir::homePath()`, with `/` separators as Qt gives it.
 ///
-/// Unix: `$HOME`, or `/` when it is empty or unset. Windows: Qt asks for the
+/// Unix: `$HOME` cleaned (`QDir::cleanPath`: no `//`, `.` or `..`, no
+/// trailing `/`), or `/` when it is empty or unset. Windows: Qt asks for the
 /// user profile directory, which is what `%USERPROFILE%` holds; failing that
 /// `%HOMEDRIVE%%HOMEPATH%`, then `%HOME%`, then the root of the system drive.
 pub fn home_path() -> String {
@@ -42,15 +43,11 @@ pub fn home_path() -> String {
     }
     #[cfg(not(windows))]
     {
+        // qfilesystemengine_unix.cpp: `QDir::cleanPath($HOME)`, or the root
+        // when it is empty or unset. Checked against Qt by
+        // caspar-rundown-io/tests/names.rs (`home` cases).
         match std::env::var_os("HOME") {
-            Some(h) if !h.is_empty() => {
-                let h = h.to_string_lossy().into_owned();
-                if h.len() > 1 {
-                    h.trim_end_matches('/').to_string()
-                } else {
-                    h
-                }
-            }
+            Some(h) if !h.is_empty() => qtcompat::file_info::clean_path(&h.to_string_lossy()),
             _ => "/".to_string(),
         }
     }
@@ -76,6 +73,7 @@ impl DataFolder {
         }
     }
 
+    /// The root.
     pub fn root(&self) -> &PathBuf {
         &self.root
     }

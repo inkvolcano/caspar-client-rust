@@ -58,6 +58,7 @@ pub struct DailyLog {
 }
 
 impl DailyLog {
+    /// Creates a `DailyLog` from the given parts.
     pub fn new(folder: PathBuf) -> Self {
         DailyLog {
             folder,
@@ -67,6 +68,7 @@ impl DailyLog {
         }
     }
 
+    /// The folder.
     pub fn folder(&self) -> &Path {
         &self.folder
     }
@@ -154,6 +156,7 @@ mod tests {
         );
     }
 
+    // difference: log/retention-nothing-pruned-until-logdays-setting
     #[test]
     fn pruned_at_midnight_once_the_setting_is_known() {
         let dir = tempfile::tempdir().unwrap();

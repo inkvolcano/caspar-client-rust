@@ -130,10 +130,14 @@ pub struct NdiApi {
     _library: Option<libloading::Library>,
 }
 
-// SAFETY: the table is immutable once returned and the NDI SDK documents its
-// functions as callable from any thread (instances are not shared between
-// threads by this crate except where the SDK allows it).
+// SAFETY: `table` is only ever read, through `table()`, and the struct it
+// points to is never written after `NDIlib_v5_load` returns it. The SDK
+// documents its global functions as thread-safe; per-instance handles (finder,
+// receiver) never leave the thread that made them in this crate. The library
+// is kept loaded for as long as any `NdiApi` lives (`_library`), so the
+// pointer stays valid on whichever thread drops the last one.
 unsafe impl Send for NdiApi {}
+// SAFETY: as for `Send`: shared access is read-only.
 unsafe impl Sync for NdiApi {}
 
 impl fmt::Debug for NdiApi {
@@ -150,14 +154,19 @@ type LoadFn = unsafe extern "C" fn() -> *const NdiLibV5;
 impl NdiApi {
     /// Load the runtime at `path`, resolve `NDIlib_v5_load` and call it.
     pub fn load(path: &Path) -> Result<NdiApi, LoadError> {
-        // SAFETY: loading a library runs its initialisers. This is the NDI
-        // runtime the user installed or bundled, as in the C++ client.
+        // SAFETY: loading a library runs its initialisers, which Rust cannot
+        // check. `path` is the NDI runtime from the locations the C++ client
+        // also loads it from (the user's install or the bundled copy), so its
+        // initialisers are the ones NDI documents as safe to run.
         let library = unsafe { libloading::Library::new(path) }.map_err(|e| LoadError::Load {
             path: path.to_path_buf(),
             message: e.to_string(),
         })?;
 
-        // SAFETY: the symbol has this signature in Processing.NDI.DynamicLoad.h.
+        // SAFETY: `NDIlib_v5_load` is declared `const NDIlib_v5* (void)` in
+        // Processing.NDI.DynamicLoad.h, which is `LoadFn`. The symbol is called
+        // while `library` is loaded, and the table it returns lives in the
+        // library, which `NdiApi` keeps loaded.
         let table = unsafe {
             let load: libloading::Symbol<LoadFn> = library
                 .get(b"NDIlib_v5_load\0")
@@ -182,7 +191,8 @@ impl NdiApi {
     /// # Safety
     ///
     /// Every non-null slot must be a function with the signature the SDK
-    /// gives it, callable from any thread.
+    /// gives it, callable from any thread, and behaving as the SDK documents
+    /// (strings and frames it returns valid until given back).
     pub unsafe fn from_static(table: &'static NdiLibV5) -> Result<NdiApi, LoadError> {
         let api = NdiApi {
             table,
@@ -194,7 +204,9 @@ impl NdiApi {
 
     /// The function table.
     pub fn table(&self) -> &NdiLibV5 {
-        // SAFETY: non-null (checked when made) and valid while the library is.
+        // SAFETY: `table` is non-null (checked in `load`; a reference in
+        // `from_static`), points to a table that is never written, and lives
+        // as long as the library `self` keeps loaded (or forever).
         unsafe { &*self.table }
     }
 
@@ -202,11 +214,13 @@ impl NdiApi {
     pub fn version(&self) -> String {
         match self.table().version {
             Some(version) => {
-                // SAFETY: the SDK returns a static NUL-terminated string.
+                // SAFETY: `version` is `const char* (void)` in the table.
                 let ptr: *const c_char = unsafe { version() };
                 if ptr.is_null() {
                     String::new()
                 } else {
+                    // SAFETY: non-null, and the SDK returns a NUL-terminated
+                    // string that lives as long as the library.
                     unsafe { CStr::from_ptr(ptr) }
                         .to_string_lossy()
                         .into_owned()
@@ -299,6 +313,7 @@ mod tests {
         );
     }
 
+    // difference: ndi/loads-on-every-platform
     #[test]
     fn elsewhere_the_system_loader_is_asked_for_the_library() {
         assert_eq!(

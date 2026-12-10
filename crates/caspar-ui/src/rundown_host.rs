@@ -9,7 +9,9 @@ use crate::config::Config;
 
 /// [`Host`] over the running core and the window's settings.
 pub struct CoreRundownHost<'a> {
+    /// The running client.
     pub core: &'a ClientCore,
+    /// The window's settings.
     pub config: &'a Config,
 }
 
@@ -45,6 +47,49 @@ impl Host for CoreRundownHost<'_> {
 
     fn autostep_mode(&self) -> bool {
         self.core.events.autostep_mode()
+    }
+
+    fn time_of_day_ms(&self) -> u32 {
+        use chrono::Timelike;
+        let now = chrono::Local::now().time();
+        now.num_seconds_from_midnight() * 1000 + now.nanosecond() / 1_000_000 % 1000
+    }
+}
+
+/// [`Host`] for a window without a running client (the examples, tests):
+/// no servers, nothing locked, the window's settings.
+pub struct IdleRundownHost<'a> {
+    /// The window's settings.
+    pub config: &'a Config,
+}
+
+impl Host for IdleRundownHost<'_> {
+    fn preview_channel(&self, _device: &str) -> i32 {
+        0
+    }
+
+    fn is_channel_locked(&self, _device: &str, _channel: i32) -> bool {
+        false
+    }
+
+    fn in_library(&self, _device: &str, _name: &str) -> bool {
+        true
+    }
+
+    fn is_caspar_device(&self, _device: &str) -> bool {
+        false
+    }
+
+    fn show_last_action(&self) -> bool {
+        self.config.get("ShowLastAction") == "true"
+    }
+
+    fn active_indicator_per_channel(&self) -> bool {
+        self.config.get("ActiveIndicatorPerChannel") != "false"
+    }
+
+    fn autostep_mode(&self) -> bool {
+        false
     }
 
     fn time_of_day_ms(&self) -> u32 {

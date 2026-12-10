@@ -7,16 +7,22 @@
 /// `left + width - 1`, `bottom()` is `top + height - 1`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ScreenRect {
+    /// Left edge.
     pub left: i32,
+    /// Top edge.
     pub top: i32,
+    /// Width.
     pub width: i32,
+    /// Height.
     pub height: i32,
 }
 
 impl ScreenRect {
+    /// The first x past the right edge.
     pub fn right(&self) -> i32 {
         self.left + self.width - 1
     }
+    /// The first y past the bottom edge.
     pub fn bottom(&self) -> i32 {
         self.top + self.height - 1
     }

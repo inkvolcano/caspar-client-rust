@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `CropCommand`: the settings of a MIXER CROP item in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CropCommand {
     pub(crate) base: CommandBase,
@@ -31,74 +32,89 @@ impl Default for CropCommand {
 }
 
 impl CropCommand {
+    /// Creates a `CropCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The left edge.
     pub fn left(&self) -> f32 {
         self.left
     }
 
+    /// The top edge.
     pub fn top(&self) -> f32 {
         self.top
     }
 
+    /// The right edge.
     pub fn right(&self) -> f32 {
         self.right
     }
 
+    /// The bottom edge.
     pub fn bottom(&self) -> f32 {
         self.bottom
     }
 
+    /// The transition duration, in frames.
     pub fn transition_duration(&self) -> i32 {
         self.transition_duration
     }
 
+    /// The tween (easing curve) of the transition.
     pub fn tween(&self) -> &str {
         &self.tween
     }
 
+    /// Whether the MIXER change waits for a `MIXER COMMIT`.
     pub fn defer(&self) -> bool {
         self.defer
     }
 
+    /// Sets the left edge.
     pub fn set_left(&mut self, value: f32) {
         self.left = value;
         self.base.signals.emit("leftChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the top edge.
     pub fn set_top(&mut self, value: f32) {
         self.top = value;
         self.base.signals.emit("topChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the right edge.
     pub fn set_right(&mut self, value: f32) {
         self.right = value;
         self.base.signals.emit("rightChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the bottom edge.
     pub fn set_bottom(&mut self, value: f32) {
         self.bottom = value;
         self.base.signals.emit("bottomChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the transition duration, in frames.
     pub fn set_transition_duration(&mut self, value: i32) {
         self.transition_duration = value;
         self.base.signals.emit("transitionDurationChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the tween (easing curve) of the transition.
     pub fn set_tween(&mut self, value: &str) {
         self.tween = value.to_string();
         self.base.signals.emit("tweenChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the MIXER change waits for a `MIXER COMMIT`.
     pub fn set_defer(&mut self, value: bool) {
         self.defer = value;
         self.base.signals.emit("deferChanged");

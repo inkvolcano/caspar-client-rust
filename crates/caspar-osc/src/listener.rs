@@ -33,7 +33,9 @@ use crate::value::OscValue;
 /// One OSC event: the path the registry dispatches on, and its arguments.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OscEvent {
+    /// Path.
     pub path: String,
+    /// Arguments.
     pub arguments: Vec<OscValue>,
 }
 
@@ -42,6 +44,7 @@ pub struct OscEvent {
 /// dropped as malformed.
 pub const RECEIVE_BUFFER_SIZE: usize = 4098;
 
+/// Default monitor batch interval.
 pub const DEFAULT_MONITOR_BATCH_INTERVAL: Duration = Duration::from_millis(200);
 
 /// What a zero batch interval becomes in [`bind_monitor`].
@@ -114,6 +117,7 @@ pub struct ControlListener {
 }
 
 impl ControlListener {
+    /// Creates a `ControlListener` from the given parts.
     pub fn new(port: u16) -> Self {
         Self { port }
     }
@@ -169,6 +173,7 @@ pub struct MonitorListener {
 }
 
 impl MonitorListener {
+    /// Creates a `MonitorListener` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -202,6 +207,7 @@ impl MonitorListener {
             .collect()
     }
 
+    /// Whether it is empty.
     pub fn is_empty(&self) -> bool {
         self.events.is_empty()
     }
@@ -225,6 +231,7 @@ impl ListenerHandle {
         self.local_addr
     }
 
+    /// Stops listening: dropping the listener ends its task.
     pub fn stop(self) {}
 }
 
@@ -232,6 +239,27 @@ impl Drop for ListenerHandle {
     fn drop(&mut self) {
         self.task.abort();
     }
+}
+
+/// `OscThread::run`: the listener's loop, with the original's backstop. A
+/// panic that escapes it ends OSC input (as an exception ended the C++
+/// thread) and is logged with the original's line; the client carries on.
+pub async fn osc_thread(body: impl std::future::Future<Output = ()>) {
+    use futures_util::FutureExt;
+    if let Err(payload) = std::panic::AssertUnwindSafe(body).catch_unwind().await {
+        match panic_text(payload.as_ref()) {
+            Some(what) => log::debug!("OSC thread stopped on an unhandled exception: {what}"),
+            None => log::debug!("OSC thread stopped on an unknown exception"),
+        }
+    }
+}
+
+/// `e.what()`: the panic's message, when it has one.
+fn panic_text(payload: &(dyn std::any::Any + Send)) -> Option<&str> {
+    payload
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
 }
 
 /// `UdpSocket` + `SetAllowReuse(true)` + `Bind(0.0.0.0:port)`.
@@ -276,7 +304,7 @@ pub fn bind_control(port: u16, events: UnboundedSender<OscEvent>) -> io::Result<
         local_addr.port()
     );
     let listener = ControlListener::new(local_addr.port());
-    let task = tokio::spawn(async move {
+    let task = tokio::spawn(osc_thread(async move {
         let mut buffer = vec![0u8; RECEIVE_BUFFER_SIZE];
         loop {
             let Some((data, from)) = receive(&socket, &mut buffer).await else {
@@ -288,7 +316,7 @@ pub fn bind_control(port: u16, events: UnboundedSender<OscEvent>) -> io::Result<
                 }
             }
         }
-    });
+    }));
     Ok(ListenerHandle::new(local_addr, task))
 }
 
@@ -310,7 +338,7 @@ pub fn bind_monitor(
     // (or negative) is possible. Qt's singleShot(0) then flushes on every
     // event-loop pass; tokio's interval panics on zero, so 1 ms stands in.
     let batch_interval = batch_interval.max(MINIMUM_BATCH_INTERVAL);
-    let task = tokio::spawn(async move {
+    let task = tokio::spawn(osc_thread(async move {
         let mut listener = MonitorListener::new();
         let mut buffer = vec![0u8; RECEIVE_BUFFER_SIZE];
         // QTimer::singleShot re-armed after each batch.
@@ -333,6 +361,6 @@ pub fn bind_monitor(
                 }
             }
         }
-    });
+    }));
     Ok(ListenerHandle::new(local_addr, task))
 }

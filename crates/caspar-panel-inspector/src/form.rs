@@ -10,27 +10,32 @@
 //! and writes `float(spin) / 100`; a row tied to the channel's resolution
 //! writes `float(spin) / width`. See [`crate::qt`].
 
-use crate::deps::{InspectorEvent, ItemId, ItemKind, ListKind, Value};
+use crate::host::{InspectorEvent, ItemId, ItemKind, ListKind, Value};
 use crate::qt::{bound, int_from_float_arg, round_decimals};
 use crate::section::{self, Ctx, Section, FIREBRICK};
 
 /// Where a combo box's items come from.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Items {
+    /// A database list.
     Db(ListKind),
+    /// A fixed list.
     Fixed(&'static [&'static str]),
 }
 
 /// Which side of the channel's format a resolution row is measured against.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Axis {
+    /// The format's width.
     Width,
+    /// The format's height.
     Height,
 }
 
 /// When an "Auto play" tick is live.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gate {
+    /// Always live.
     Always,
     /// Movie and still: enabled only when `EnableOscInputControl` is on; off, it
     /// is disabled and shown unticked.
@@ -42,72 +47,117 @@ pub enum Gate {
 /// One row of a section.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Row {
+    /// A combo box.
     Combo {
+        /// The row's label.
         label: &'static str,
+        /// The property it edits.
         prop: &'static str,
+        /// Where its entries come from.
         items: Items,
+        /// Changes apply to every selected item.
         multi: bool,
+        /// A change fires a preview.
         preview: bool,
     },
     /// `offset` is added for display and taken off when written (the GPO port
     /// is 0-based in the command and 1-based on screen).
     Spin {
+        /// The row's label.
         label: &'static str,
+        /// The property it edits.
         prop: &'static str,
+        /// The smallest value.
         min: i32,
+        /// The largest value.
         max: i32,
+        /// The unit, for the delay/duration unit setting.
         unit: &'static str,
+        /// Text after the number.
         suffix: &'static str,
+        /// Added for display.
         offset: i32,
+        /// Changes apply to every selected item.
         multi: bool,
+        /// A change fires a preview.
         preview: bool,
+        /// Read from the item on selection.
         load: bool,
     },
+    /// A tick box.
     Check {
+        /// The row's label.
         label: &'static str,
+        /// The property it edits.
         prop: &'static str,
+        /// Changes apply to every selected item.
         multi: bool,
+        /// When it is live.
         gate: Gate,
+        /// Read from the item on selection.
         load: bool,
     },
     /// Slider and spin box over a 0..max percentage of a ratio. `via_double`:
     /// the C++ divides by `100.0`, a double, before narrowing to float.
     Ratio {
+        /// The row's label.
         label: &'static str,
+        /// The property it edits.
         prop: &'static str,
+        /// The largest percentage.
         max: i32,
+        /// Divide through a double, as the C++ does.
         via_double: bool,
     },
     /// The rotation pair: slider in hundredths of a degree, spin box in degrees.
     Rotation {
+        /// The row's label.
         label: &'static str,
+        /// The property it edits.
         prop: &'static str,
     },
     /// Slider and spin box in pixels of the channel's format, stored as a ratio.
     /// The range is `lo..hi` times the resolution once the format is known;
     /// before that it is the widgets' own default range.
     Scaled {
+        /// The row's label.
         label: &'static str,
+        /// The property it edits.
         prop: &'static str,
+        /// Which side of the format it is measured against.
         axis: Axis,
+        /// The low end, in resolutions.
         lo: i32,
+        /// The high end, in resolutions.
         hi: i32,
+        /// The widgets' range before the format is known.
         default_max: i32,
     },
+    /// A line edit.
     Text {
+        /// The row's label.
         label: &'static str,
+        /// The property it edits.
         prop: &'static str,
+        /// The border turns red while it is empty.
         warn_empty: bool,
+        /// Placeholder text.
         hint: &'static str,
+        /// The tooltip.
         tooltip: &'static str,
     },
     /// A line edit with a colour button beside it (solid colour).
     Color {
+        /// The row's label.
         label: &'static str,
+        /// The property it edits.
         prop: &'static str,
     },
     /// "Auto-Loop": a tick and a delay in seconds (1..3600).
-    AutoLoop { multi: bool },
+    AutoLoop {
+        /// Changes apply to every selected item.
+        multi: bool,
+    },
 }
 
 impl Row {
@@ -129,6 +179,7 @@ impl Row {
 /// What makes a form differ from plain load-and-write.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quirk {
+    /// Nothing special.
     None,
     /// Rows measured against the channel's format; follows device and channel changes.
     Resolution,
@@ -145,8 +196,11 @@ pub enum Quirk {
 /// One section built from rows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FormSpec {
+    /// The item kind it is for.
     pub kind: ItemKind,
+    /// Its rows, in order.
     pub rows: Vec<Row>,
+    /// What else it does.
     pub quirk: Quirk,
 }
 
@@ -924,6 +978,7 @@ pub fn file_recorder_codec(codec: &str, output: &str) -> Option<(String, &'stati
 }
 
 impl FormSection {
+    /// A section built from `spec`.
     pub fn new(spec: FormSpec) -> Self {
         let state = spec
             .rows
@@ -983,6 +1038,7 @@ impl FormSection {
         }
     }
 
+    /// The item kind it is for.
     pub fn kind(&self) -> ItemKind {
         self.spec.kind
     }
@@ -1115,6 +1171,27 @@ impl FormSection {
         }
     }
 
+    /// The Auto-Loop row's box (`switch`) or delay spin box.
+    fn write_auto_loop(&mut self, cx: &mut Ctx, i: usize, switch: bool) {
+        let Some(item) = cx.alive(self.item) else {
+            return;
+        };
+        let Row::AutoLoop { multi } = self.spec.rows[i] else {
+            return;
+        };
+        let st = &self.state[i];
+        let (prop, value) = if switch {
+            ("autoLoop", Value::Bool(st.on))
+        } else {
+            ("autoLoopDelay", Value::Int(st.int))
+        };
+        if multi {
+            cx.apply(item, prop, value);
+        } else {
+            cx.set(item, prop, value);
+        }
+    }
+
     fn write(&mut self, cx: &mut Ctx, i: usize) {
         let Some(item) = cx.alive(self.item) else {
             return;
@@ -1190,25 +1267,24 @@ impl FormSection {
             Row::Text { prop, .. } | Row::Color { prop, .. } => {
                 cx.set(item, prop, Value::Text(st.text))
             }
-            Row::AutoLoop { multi } => {
-                set(cx, "autoLoop", Value::Bool(st.on), multi);
-                set(cx, "autoLoopDelay", Value::Int(st.int), multi);
-            }
+            Row::AutoLoop { .. } => self.write_auto_loop(cx, i, true),
             Row::Rotation { .. } => {}
         }
     }
 
-    fn row_ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx, i: usize) {
+    fn row_ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx, i: usize, layout: &section::FormLayout) {
         let row = self.spec.rows[i].clone();
         let id = (self.spec.kind, i);
         let enabled_base = self.state[i].enabled;
         let mut changed = false;
+        let (mut switch_changed, mut delay_changed) = (false, false);
         match &row {
             Row::Combo { .. } => {
                 let st = &mut self.state[i];
                 let items = st.items.clone();
-                changed = section::combo(ui, id, &items, &mut st.index, enabled_base).is_some();
-                ui.label("");
+                changed = layout.wide(ui, |ui| {
+                    section::combo(ui, id, &items, &mut st.index, enabled_base).is_some()
+                });
             }
             Row::Spin { unit, suffix, .. } => {
                 let mut enabled = enabled_base;
@@ -1224,8 +1300,15 @@ impl FormSection {
                     });
                 }
                 let st = &mut self.state[i];
-                changed = section::spin(ui, &mut st.int, st.min, st.max, suffix, enabled);
-                ui.label(*unit);
+                let spin = |ui: &mut egui::Ui| {
+                    section::spin(ui, &mut st.int, st.min, st.max, suffix, enabled)
+                };
+                if unit.is_empty() {
+                    changed = layout.wide(ui, spin);
+                } else {
+                    changed = layout.field(ui, spin);
+                    ui.label(*unit);
+                }
             }
             Row::Check { label, .. } => {
                 let st = &mut self.state[i];
@@ -1238,24 +1321,31 @@ impl FormSection {
                 } else {
                     changed = section::check(ui, &mut st.on, "", st.enabled);
                 }
-                ui.label("");
             }
             Row::Ratio { .. } | Row::Scaled { .. } => {
                 let st = &mut self.state[i];
-                ui.horizontal(|ui| {
+                layout.wide(ui, |ui| {
+                    let (slider_w, spin_w) = slider_split(ui, layout.field_w + layout.unit_span);
+                    ui.spacing_mut().slider_width = slider_w;
                     changed |= section::slider(ui, &mut st.int, st.min, st.max, true);
+                    section::field_of_width(ui, spin_w, |ui| {
+                        changed |= section::spin(ui, &mut st.int, st.min, st.max, "", true);
+                    });
                 });
-                changed |= section::spin(ui, &mut st.int, st.min, st.max, "", true);
             }
             Row::Rotation { prop, .. } => {
                 let st = &mut self.state[i];
                 let mut slider_moved = false;
                 let mut spin_moved = false;
-                ui.horizontal(|ui| {
+                layout.wide(ui, |ui| {
+                    let (slider_w, spin_w) = slider_split(ui, layout.field_w + layout.unit_span);
+                    ui.spacing_mut().slider_width = slider_w;
                     slider_moved = section::slider(ui, &mut st.int, st.min, st.max, true);
+                    section::field_of_width(ui, spin_w, |ui| {
+                        spin_moved =
+                            section::double_spin(ui, &mut st.float, -360.0, 360.0, 2, 0.1, "");
+                    });
                 });
-                spin_moved = spin_moved
-                    || section::double_spin(ui, &mut st.float, -360.0, 360.0, 2, 0.1, "");
                 if let Some(item) = cx.alive(self.item) {
                     if slider_moved {
                         cx.set(item, prop, Value::Float(st.int as f32 / 100.0));
@@ -1288,18 +1378,24 @@ impl FormSection {
                 } else {
                     tooltip.to_string()
                 };
-                let response = section::line_edit(ui, &mut st.text, true, warn, hint);
+                let response = layout.wide(ui, |ui| {
+                    section::line_edit(ui, &mut st.text, true, warn, hint)
+                });
                 let response = if tip.is_empty() {
                     response
                 } else {
                     response.on_hover_text(tip)
                 };
                 changed = response.changed();
-                ui.label("");
             }
             Row::Color { .. } => {
                 let st = &mut self.state[i];
-                changed = section::line_edit(ui, &mut st.text, true, None, "").changed();
+                let button_w = ui.spacing().interact_size.x;
+                let edit_w =
+                    layout.field_w + layout.unit_span - button_w - ui.spacing().item_spacing.x;
+                changed = section::field_of_width(ui, edit_w, |ui| {
+                    section::line_edit(ui, &mut st.text, true, None, "").changed()
+                });
                 let (a, r, g, b) =
                     crate::qt::parse_argb_hex(&st.text).unwrap_or((255, 255, 255, 255));
                 let mut colour = egui::Color32::from_rgba_unmultiplied(r, g, b, a);
@@ -1317,15 +1413,29 @@ impl FormSection {
             }
             Row::AutoLoop { .. } => {
                 let st = &mut self.state[i];
-                ui.horizontal(|ui| {
-                    changed |= section::check(ui, &mut st.on, "", true);
-                    changed |= section::spin(ui, &mut st.int, st.min, st.max, " sec", true);
+                layout.wide(ui, |ui| {
+                    switch_changed = section::check(ui, &mut st.on, "", true);
+                    // What the tick box really took (it is at least the field's height).
+                    let rest = ui.available_width();
+                    section::field_of_width(ui, rest, |ui| {
+                        delay_changed =
+                            section::spin(ui, &mut st.int, st.min, st.max, " sec", true);
+                    });
                 });
-                ui.label("");
             }
         }
         if changed && !matches!(row, Row::Rotation { .. }) {
             self.write(cx, i);
+        }
+        // The box and the delay are two slots in the C++ widget
+        // (`autoLoopChanged` / `autoLoopDelayChanged`): each writes only its
+        // own property, so a new delay never sets the switch again (which
+        // would restart a running loop's countdown).
+        if switch_changed {
+            self.write_auto_loop(cx, i, true);
+        }
+        if delay_changed {
+            self.write_auto_loop(cx, i, false);
         }
     }
 }
@@ -1433,31 +1543,55 @@ impl Section for FormSection {
                 .map(|s| s.is_empty())
                 .unwrap_or(true)
         };
-        egui::Grid::new(("form", self.spec.kind))
-            .num_columns(3)
-            .striped(false)
-            .show(ui, |ui| {
-                for i in 0..self.spec.rows.len() {
-                    if !self.state[i].visible {
-                        continue;
-                    }
-                    let row = &self.spec.rows[i];
-                    let label_enabled = self.state[i].enabled;
+        let shown = || {
+            self.spec
+                .rows
+                .iter()
+                .zip(&self.state)
+                .filter(|(_, st)| st.visible)
+                .map(|(row, _)| row)
+        };
+        let unit_w = shown()
+            .map(|row| match row {
+                Row::Spin { unit, .. } => section::text_width(ui, unit),
+                _ => 0.0,
+            })
+            .fold(0.0, f32::max);
+        let layout = section::FormLayout::new(ui, shown().map(|row| row.label()), unit_w);
+        // Rows rather than an egui Grid: a row without a unit stretches over
+        // the unit column, as the .ui files' fields do.
+        ui.vertical(|ui| {
+            for i in 0..self.spec.rows.len() {
+                if !self.state[i].visible {
+                    continue;
+                }
+                let label = self.spec.rows[i].label();
+                let label_enabled = self.state[i].enabled;
+                ui.horizontal(|ui| {
                     if output_warn && i == 0 {
-                        ui.colored_label(FIREBRICK, row.label());
-                    } else if let Some(tip) = label_tip(self.spec.kind, row.label()) {
-                        ui.add_enabled(label_enabled, egui::Label::new(row.label()))
+                        layout.label(ui, egui::RichText::new(label).color(FIREBRICK), true);
+                    } else if let Some(tip) = label_tip(self.spec.kind, label) {
+                        layout
+                            .label(ui, label, label_enabled)
                             .on_hover_text(tip)
                             .on_disabled_hover_text(tip);
                     } else {
-                        section::label(ui, row.label(), label_enabled);
+                        layout.label(ui, label, label_enabled);
                     }
-                    self.row_ui(ui, cx, i);
-                    ui.end_row();
-                }
-            });
+                    self.row_ui(ui, cx, i, &layout);
+                });
+            }
+        });
         let _ = InspectorEvent::Preview;
     }
+}
+
+/// A slider and the spin box beside it sharing a field `width` wide: the
+/// spin box as wide as the .ui files make it, the slider the rest.
+fn slider_split(ui: &egui::Ui, width: f32) -> (f32, f32) {
+    let spin_w = 64.0;
+    let slider_w = (width - spin_w - ui.spacing().item_spacing.x).max(40.0);
+    (slider_w, spin_w)
 }
 
 /// The tooltip a field label carries in the .ui file, where it has one.
@@ -1522,5 +1656,152 @@ mod tests {
         assert!(text.starts_with("Item Control\n/control/#UID#/stop\n"));
         assert!(text.contains("\n\nRundown Control\n/control/up\n/control/down\n"));
         assert!(text.ends_with("/control/playnowifchannel"));
+    }
+
+    fn fill_section() -> FormSection {
+        FormSection::new(
+            specs()
+                .into_iter()
+                .find(|s| s.kind == ItemKind::Fill)
+                .unwrap(),
+        )
+    }
+
+    /// Runs `f` with a context for `selection` on `host`.
+    fn with_cx<R>(
+        host: &mut crate::mock::MockHost,
+        selection: &crate::section::Selection,
+        f: impl FnOnce(&mut Ctx) -> R,
+    ) -> R {
+        let mut out = Vec::new();
+        let mut cx = Ctx {
+            host,
+            selection: Some(selection),
+            out: &mut out,
+        };
+        f(&mut cx)
+    }
+
+    // difference: panel-inspector/out-range-channel-lookups-guarded
+    #[test]
+    fn a_channel_past_the_servers_formats_is_no_format() {
+        let mut host = crate::mock::MockHost::new();
+        // Studio has two channels; the item is on channel 5.
+        let id = host.add(
+            ItemKind::Fill,
+            "FILL",
+            "f",
+            &[
+                ("channel", Value::Int(5)),
+                ("positionX", Value::Float(0.25)),
+            ],
+        );
+        let selection = host.select(id);
+        let mut section = fill_section();
+        with_cx(&mut host, &selection, |cx| {
+            assert_eq!(FormSection::resolution(cx, "Studio", 5), Some(None));
+            assert_eq!(FormSection::resolution(cx, "Studio", 0), Some(None));
+            assert_eq!(FormSection::resolution(cx, "Nowhere", 1), None);
+            section.rundown_item_selected(cx);
+            section.device_changed(cx, "Studio");
+        });
+        // No format: the rows are not measured.
+        assert_eq!((section.width, section.height), (0, 0));
+    }
+
+    // difference: panel-inspector/devicechanged-no-longer-leaves-signals-blocked
+    #[test]
+    fn an_unknown_server_does_not_leave_the_section_dead() {
+        let mut host = crate::mock::MockHost::new();
+        let id = host.add(
+            ItemKind::Fill,
+            "FILL",
+            "f",
+            &[("useMipmap", Value::Bool(true))],
+        );
+        host.devices[1].channel_formats = "720p5000".into();
+        let selection = host.select(id);
+        let mut section = fill_section();
+        with_cx(&mut host, &selection, |cx| {
+            section.rundown_item_selected(cx);
+            assert_eq!((section.width, section.height), (1920, 1080));
+            cx.set(id, "useMipmap", Value::Bool(false));
+            section.device_changed(cx, "Nowhere");
+            // The other rows still reloaded.
+            let mipmap = section
+                .spec
+                .rows
+                .iter()
+                .position(|r| r.label() == "Use Mipmapping")
+                .unwrap();
+            assert!(!section.state[mipmap].on);
+            // And the section still follows the next change.
+            section.device_changed(cx, "Backup");
+            assert_eq!((section.width, section.height), (1280, 720));
+        });
+    }
+
+    // difference: panel-inspector/resolution-0-writes-inf-into-width
+    #[test]
+    fn a_resolution_of_zero_writes_inf() {
+        let mut host = crate::mock::MockHost::new();
+        let id = host.add(ItemKind::Fill, "FILL", "f", &[("channel", Value::Int(9))]);
+        let selection = host.select(id);
+        let mut section = fill_section();
+        with_cx(&mut host, &selection, |cx| {
+            section.rundown_item_selected(cx);
+            assert_eq!(section.width, 0);
+            section.state[0].int = 100;
+            section.write(cx, 0);
+        });
+        use crate::host::InspectorHost;
+        assert_eq!(host.get(id, "positionX"), Value::Float(f32::INFINITY));
+    }
+
+    // difference: panel-inspector/solidcolor-fadetoblack-never-load-use-auto
+    #[test]
+    fn solid_colour_and_fade_to_black_never_load_use_auto() {
+        for kind in [ItemKind::SolidColor, ItemKind::FadeToBlack] {
+            let mut host = crate::mock::MockHost::new();
+            let id = host.add(kind, "", "x", &[("useAuto", Value::Bool(true))]);
+            let selection = host.select(id);
+            let mut section =
+                FormSection::new(specs().into_iter().find(|s| s.kind == kind).unwrap());
+            let row = section
+                .spec
+                .rows
+                .iter()
+                .position(|r| r.label() == "Use auto")
+                .unwrap();
+            with_cx(&mut host, &selection, |cx| {
+                section.rundown_item_selected(cx)
+            });
+            assert!(!section.state[row].on, "{kind:?}");
+        }
+        // Other kinds load it.
+        let mut host = crate::mock::MockHost::new();
+        let id = host.add(
+            ItemKind::Still,
+            "STILL",
+            "x",
+            &[("useAuto", Value::Bool(true))],
+        );
+        let selection = host.select(id);
+        let mut section = FormSection::new(
+            specs()
+                .into_iter()
+                .find(|s| s.kind == ItemKind::Still)
+                .unwrap(),
+        );
+        let row = section
+            .spec
+            .rows
+            .iter()
+            .position(|r| r.label() == "Use auto")
+            .unwrap();
+        with_cx(&mut host, &selection, |cx| {
+            section.rundown_item_selected(cx)
+        });
+        assert!(section.state[row].on);
     }
 }

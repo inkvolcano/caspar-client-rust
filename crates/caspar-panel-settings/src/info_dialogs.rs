@@ -5,19 +5,26 @@
 
 use egui::{RichText, Ui};
 
-use crate::deps::SettingsBackend;
+use crate::host::SettingsBackend;
 
 /// What the About dialog shows about this build.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BuildInfo {
+    /// Major version.
     pub major: u32,
+    /// Minor version.
     pub minor: u32,
+    /// Revision.
     pub revision: u32,
+    /// Build time stamp.
     pub build_timestamp: String,
+    /// Build revision.
     pub build_revision: String,
+    /// Database version.
     pub database_version: String,
     /// The toolkit line: the original names its Qt; this names egui.
     pub toolkit: String,
+    /// Pointer width in bits.
     pub pointer_bits: u32,
 }
 
@@ -55,8 +62,17 @@ impl BuildInfo {
     }
 }
 
+/// Where the About dialog's licence link goes.
 pub const LICENSE_URL: &str = "https://raw.githubusercontent.com/CasparCG/Client/main/LICENSE";
+/// Where the About dialog's website link goes.
 pub const WEBSITE_URL: &str = "http://casparcg.com/";
+
+/// The trademark line NDI's licence asks for in an application's About box,
+/// with the link to ndi.video it asks for beside it. The original's About box
+/// has neither (DIFFERENCES.md).
+pub const NDI_TRADEMARK: &str = "NDI® is a registered trademark of Vizrt NDI AB.";
+/// Where [`NDI_TRADEMARK`] links to.
+pub const NDI_URL: &str = "https://ndi.video/";
 
 /// The About window's title, for the host's window (`AboutDialog.ui`).
 pub const ABOUT_TITLE: &str = "About";
@@ -82,8 +98,25 @@ pub fn about_ui(ui: &mut Ui, info: &BuildInfo) -> bool {
         ui.hyperlink_to("casparcg.com", WEBSITE_URL);
         ui.label(".");
     });
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.label(format!("{NDI_TRADEMARK} See "));
+        ui.hyperlink_to("ndi.video", NDI_URL);
+        ui.label(".");
+    });
     ui.add_space(8.0);
-    ui.button("OK").clicked()
+    ok_row(ui)
+}
+
+/// The `.ui` dialogs' lone OK: right-aligned, `Qt::NoFocus` (so Enter does
+/// nothing), Alt+O presses it and Esc closes the dialog. True when closed.
+pub fn ok_row(ui: &mut Ui) -> bool {
+    let row = caspar_common::button_box::FixedRow::new()
+        .stretch()
+        .no_focus_button("&OK");
+    let r = caspar_common::dialog::fixed_row(ui, &row, &|_| true, true, false);
+    r.clicked.is_some() || r.rejected
 }
 
 /// The keys the Help dialog lists, as the original's text.
@@ -101,7 +134,7 @@ pub fn help_ui(ui: &mut Ui) -> bool {
                     .font(egui::TextStyle::Monospace),
             );
         });
-    ui.button("OK").clicked()
+    ok_row(ui)
 }
 
 // ── What's New ───────────────────────────────────────────────
@@ -109,15 +142,103 @@ pub fn help_ui(ui: &mut Ui) -> bool {
 /// A block of the change list as the egui view draws it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Block {
+    /// A heading of this level.
     Heading(u8, String),
+    /// A paragraph.
     Paragraph(String),
+    /// A list item.
     Item(String),
+}
+
+/// A run of a block's text: plain, or a link to `href`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Span {
+    /// The text, whitespace simplified as in the block.
+    pub text: String,
+    /// Where the run links to: `#id` in the change list or a web address.
+    pub href: Option<String>,
+}
+
+/// The change list parsed for the What's New window.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ChangeList {
+    /// The blocks, in order.
+    pub blocks: Vec<Block>,
+    /// Each block's text in runs, only for blocks that hold a link (empty
+    /// for the rest, which are drawn as one label).
+    pub spans: Vec<Vec<Span>>,
+    /// `id`/`name` attribute -> the block it marks (the next block that
+    /// starts at or after the tag carrying it).
+    pub anchors: std::collections::HashMap<String, usize>,
+}
+
+impl ChangeList {
+    /// The block an in-page link such as `#rust-client` goes to.
+    pub fn target(&self, href: &str) -> Option<usize> {
+        self.anchors.get(href.strip_prefix('#')?).copied()
+    }
 }
 
 /// The change list (CHANGES.html) in blocks egui can draw: headings,
 /// paragraphs and list items, with every other tag dropped and entities
 /// decoded. The original shows the HTML in a QTextBrowser.
 pub fn html_blocks(html: &str) -> Vec<Block> {
+    change_list(html).blocks
+}
+
+/// The value of attribute `name` in a tag's inside (`a href="x"`), as
+/// written (not lower-cased).
+fn attribute(tag: &str, name: &str) -> Option<String> {
+    let lower = tag.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(at) = lower[from..].find(name).map(|i| i + from) {
+        from = at + name.len();
+        let before_ok = at > 0 && lower.as_bytes()[at - 1].is_ascii_whitespace();
+        let rest = lower[from..].trim_start();
+        if !before_ok || !rest.starts_with('=') {
+            continue;
+        }
+        let value_at = tag.len() - rest.len() + 1;
+        let value = tag[value_at..].trim_start();
+        let (quote, body) = match value.chars().next() {
+            Some(q @ ('"' | '\'')) => (Some(q), &value[1..]),
+            _ => (None, value),
+        };
+        let end = match quote {
+            Some(q) => body.find(q).unwrap_or(body.len()),
+            None => body
+                .find(|c: char| c.is_ascii_whitespace() || c == '/')
+                .unwrap_or(body.len()),
+        };
+        return Some(decode_entities(&body[..end]));
+    }
+    None
+}
+
+/// Whitespace runs to one space, keeping one at either end if there was
+/// one, so runs joined together read as the simplified whole.
+fn collapse(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut space = false;
+    for c in text.chars() {
+        if qtcompat::qchar::is_space(c) {
+            space = true;
+        } else {
+            if space {
+                out.push(' ');
+                space = false;
+            }
+            out.push(c);
+        }
+    }
+    if space {
+        out.push(' ');
+    }
+    out
+}
+
+/// [`html_blocks`] with the links and anchors kept, for the window.
+pub fn change_list(html: &str) -> ChangeList {
     let body = match (html.find("<body"), html.rfind("</body>")) {
         (Some(start), Some(end)) if start < end => {
             let open_end = html[start..]
@@ -128,34 +249,74 @@ pub fn html_blocks(html: &str) -> Vec<Block> {
         }
         _ => html,
     };
-    let mut blocks = Vec::new();
+    let mut list = ChangeList::default();
+    let mut pending_ids: Vec<String> = Vec::new();
     let mut current: Option<(u8, String)> = None; // (kind: 0 p, 1-6 h, 9 li)
-    let mut text = String::new();
+                                                  // The block's raw text in runs; a run with an href is a link.
+    let mut runs: Vec<(String, Option<String>)> = vec![(String::new(), None)];
     let mut rest = body;
-    let flush = |blocks: &mut Vec<Block>, kind: Option<u8>, text: &mut String| {
-        let line = crate::qt::simplified(&decode_entities(text));
-        text.clear();
+    let flush = |list: &mut ChangeList,
+                 pending_ids: &mut Vec<String>,
+                 kind: Option<u8>,
+                 runs: &mut Vec<(String, Option<String>)>| {
+        let taken = std::mem::replace(runs, vec![(String::new(), None)]);
+        let whole: String = taken.iter().map(|(t, _)| t.as_str()).collect();
+        let line = crate::qt::simplified(&decode_entities(&whole));
         if line.is_empty() {
             return;
         }
-        blocks.push(match kind {
+        let mut spans = Vec::new();
+        if taken
+            .iter()
+            .any(|(t, h)| h.is_some() && !t.trim().is_empty())
+        {
+            for (text, href) in &taken {
+                let text = collapse(&decode_entities(text));
+                if text.is_empty() {
+                    continue;
+                }
+                match spans.last_mut() {
+                    Some(Span {
+                        text: last,
+                        href: h,
+                    }) if *h == *href => last.push_str(&text),
+                    _ => spans.push(Span {
+                        text,
+                        href: href.clone(),
+                    }),
+                }
+            }
+            if let Some(first) = spans.first_mut() {
+                first.text = first.text.trim_start().to_string();
+            }
+            if let Some(last) = spans.last_mut() {
+                last.text = last.text.trim_end().to_string();
+            }
+            spans.retain(|s| !s.text.is_empty());
+        }
+        let index = list.blocks.len();
+        for id in pending_ids.drain(..) {
+            list.anchors.entry(id).or_insert(index);
+        }
+        list.blocks.push(match kind {
             Some(h @ 1..=6) => Block::Heading(h, line),
             Some(9) => Block::Item(line),
             _ => Block::Paragraph(line),
         });
+        list.spans.push(spans);
     };
     while !rest.is_empty() {
         if let Some(stripped) = rest.strip_prefix('<') {
             let end = stripped.find('>').map(|i| i + 1).unwrap_or(stripped.len());
-            let tag = stripped[..end.saturating_sub(1)]
-                .trim()
-                .to_ascii_lowercase();
+            let inside = stripped[..end.saturating_sub(1)].trim();
+            let tag = inside.to_ascii_lowercase();
             rest = &stripped[end.min(stripped.len())..];
             let name: String = tag
                 .trim_start_matches('/')
                 .chars()
                 .take_while(|c| c.is_ascii_alphanumeric())
                 .collect();
+            let closing = tag.starts_with('/');
             let kind = match name.as_str() {
                 "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
                     Some(name[1..].parse::<u8>().unwrap_or(3))
@@ -165,21 +326,48 @@ pub fn html_blocks(html: &str) -> Vec<Block> {
                 _ => None,
             };
             if let Some(kind) = kind {
-                flush(&mut blocks, current.as_ref().map(|c| c.0), &mut text);
-                current = if tag.starts_with('/') || name == "br" {
+                flush(
+                    &mut list,
+                    &mut pending_ids,
+                    current.as_ref().map(|c| c.0),
+                    &mut runs,
+                );
+                current = if closing || name == "br" {
                     None
                 } else {
                     Some((kind, String::new()))
                 };
             }
+            if !closing {
+                for attr in ["id", "name"] {
+                    if let Some(id) = attribute(inside, attr) {
+                        pending_ids.push(id);
+                    }
+                }
+            }
+            if name == "a" {
+                let href = if closing {
+                    None
+                } else {
+                    attribute(inside, "href")
+                };
+                runs.push((String::new(), href));
+            }
             continue;
         }
         let next = rest.find('<').unwrap_or(rest.len());
-        text.push_str(&rest[..next]);
+        if let Some(run) = runs.last_mut() {
+            run.0.push_str(&rest[..next]);
+        }
         rest = &rest[next..];
     }
-    flush(&mut blocks, current.map(|c| c.0), &mut text);
-    blocks
+    flush(&mut list, &mut pending_ids, current.map(|c| c.0), &mut runs);
+    // An id after the last block marks the end.
+    let last = list.blocks.len().saturating_sub(1);
+    for id in pending_ids {
+        list.anchors.entry(id).or_insert(last);
+    }
+    list
 }
 
 fn decode_entities(text: &str) -> String {
@@ -228,8 +416,19 @@ fn decode_entities(text: &str) -> String {
 
 /// The What's New window: the change list and "Don't show on startup".
 pub struct WhatsNewDialog {
+    /// Whether "hide on startup" is ticked.
     pub hide_on_startup: bool,
+    /// The change list.
     pub blocks: Vec<Block>,
+    /// Each block's height at a width, measured once, so a frame lays out
+    /// only the blocks in view. The list is long (CHANGES.html is over
+    /// 300 KB): laying all of it out every frame kept about 50 MB of text
+    /// layouts alive while the window was open (tests/leaks).
+    heights: Option<(f32, Vec<f32>)>,
+    /// The blocks' links and the anchors in-page links go to.
+    links: ChangeList,
+    /// A block an in-page link was clicked to, scrolled to next frame.
+    jump: Option<usize>,
 }
 
 impl WhatsNewDialog {
@@ -238,14 +437,46 @@ impl WhatsNewDialog {
 
     /// `html` is CHANGES.html, or `None` when it could not be read.
     pub fn new(backend: &dyn SettingsBackend, html: Option<&str>) -> Self {
-        let blocks = match html {
-            Some(html) => html_blocks(html),
-            None => vec![Block::Paragraph("Could not load changes.".into())],
+        let mut links = match html {
+            Some(html) => change_list(html),
+            None => ChangeList {
+                blocks: vec![Block::Paragraph("Could not load changes.".into())],
+                spans: vec![Vec::new()],
+                ..ChangeList::default()
+            },
         };
+        let blocks = std::mem::take(&mut links.blocks);
         WhatsNewDialog {
             hide_on_startup: backend.config("HideWhatsNew") == "true",
             blocks,
+            heights: None,
+            links,
+            jump: None,
         }
+    }
+
+    /// Follows a link in the list: an in-page one (`#id`) scrolls to its
+    /// block, as the original's QTextBrowser does; a web address opens in the
+    /// browser. Returns false for an in-page link with no such anchor.
+    pub fn follow(&mut self, ctx: &egui::Context, href: &str) -> bool {
+        if href.starts_with('#') {
+            match self.links.target(href) {
+                Some(index) => {
+                    self.jump = Some(index);
+                    ctx.request_repaint();
+                    true
+                }
+                None => false,
+            }
+        } else {
+            ctx.open_url(egui::OpenUrl::new_tab(href));
+            true
+        }
+    }
+
+    /// The block an in-page link goes to (`#rust-client`), if any.
+    pub fn anchor(&self, href: &str) -> Option<usize> {
+        self.links.target(href)
     }
 
     /// `showOnStartupIfEnabled`.
@@ -279,31 +510,126 @@ impl WhatsNewDialog {
         if ok {
             self.accept(backend);
         }
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            for block in &self.blocks {
-                match block {
-                    Block::Heading(level, text) => {
-                        let size = match level {
-                            1 => 22.0,
-                            2 => 18.0,
-                            _ => 15.0,
-                        };
-                        ui.add_space(6.0);
-                        ui.label(RichText::new(text).strong().size(size));
-                    }
-                    Block::Paragraph(text) => {
-                        ui.label(text);
-                    }
-                    Block::Item(text) => {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label("\u{2022}");
-                            ui.label(text);
-                        });
+        let blocks = &self.blocks;
+        let spans = &self.links.spans;
+        let mut clicked: Option<String> = None;
+        let mut scroll = egui::ScrollArea::vertical();
+        if let (Some(index), Some((_, measured))) = (self.jump, self.heights.as_ref()) {
+            let gap = ui.spacing().item_spacing.y;
+            let offset: f32 = measured.iter().take(index).map(|h| h + gap).sum();
+            scroll = scroll.vertical_scroll_offset(offset);
+            self.jump = None;
+        }
+        let heights = &mut self.heights;
+        scroll.show_viewport(ui, |ui, viewport| {
+            let width = ui.available_width();
+            let gap = ui.spacing().item_spacing.y;
+            let origin = ui.max_rect().min;
+            if heights.as_ref().is_none_or(|(at, _)| *at != width) {
+                // Each block laid out once, unseen, for its height.
+                let measured = blocks
+                    .iter()
+                    .enumerate()
+                    .map(|(i, block)| {
+                        let rect =
+                            egui::Rect::from_min_size(origin, egui::vec2(width, f32::INFINITY));
+                        let mut child =
+                            ui.new_child(egui::UiBuilder::new().max_rect(rect).invisible());
+                        let runs = spans.get(i).map(Vec::as_slice).unwrap_or(&[]);
+                        draw_block(&mut child, block, runs);
+                        child.min_rect().height()
+                    })
+                    .collect();
+                *heights = Some((width, measured));
+            }
+            let Some((_, heights)) = heights.as_ref() else {
+                return;
+            };
+            let mut top = 0.0;
+            for (i, (block, height)) in blocks.iter().zip(heights).enumerate() {
+                let bottom = top + height;
+                if bottom >= viewport.min.y && top <= viewport.max.y {
+                    let rect = egui::Rect::from_min_size(
+                        origin + egui::vec2(0.0, top),
+                        egui::vec2(width, *height),
+                    );
+                    let runs = spans.get(i).map(Vec::as_slice).unwrap_or(&[]);
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                        if let Some(href) = draw_block(ui, block, runs) {
+                            clicked = Some(href);
+                        }
+                    });
+                }
+                top = bottom + gap;
+            }
+            // The whole list's height, so the scroll bar is right.
+            ui.expand_to_include_rect(egui::Rect::from_min_size(
+                origin,
+                egui::vec2(width, (top - gap).max(0.0)),
+            ));
+        });
+        if let Some(href) = clicked {
+            let ctx = ui.ctx().clone();
+            self.follow(&ctx, &href);
+        }
+        ok
+    }
+}
+
+/// A block's text: one label, or its runs with the links clickable. Gives
+/// the href of a link clicked this frame.
+fn draw_text(ui: &mut Ui, text: RichText, runs: &[Span]) -> Option<String> {
+    if runs.is_empty() {
+        ui.label(text);
+        return None;
+    }
+    let mut clicked = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        for run in runs {
+            match &run.href {
+                Some(href) => {
+                    let link = ui.link(run.text.as_str());
+                    let link = if href.starts_with('#') {
+                        link
+                    } else {
+                        link.on_hover_text(href.as_str())
+                    };
+                    if link.clicked() {
+                        clicked = Some(href.clone());
                     }
                 }
+                None => {
+                    ui.label(run.text.as_str());
+                }
             }
-        });
-        ok
+        }
+    });
+    clicked
+}
+
+/// One block of the change list; the href of a link clicked in it.
+fn draw_block(ui: &mut Ui, block: &Block, runs: &[Span]) -> Option<String> {
+    match block {
+        Block::Heading(level, text) => {
+            let size = match level {
+                1 => 22.0,
+                2 => 18.0,
+                _ => 15.0,
+            };
+            ui.add_space(6.0);
+            ui.label(RichText::new(text).strong().size(size));
+            None
+        }
+        Block::Paragraph(text) => draw_text(ui, RichText::new(text), runs),
+        Block::Item(text) => {
+            let mut clicked = None;
+            ui.horizontal_wrapped(|ui| {
+                ui.label("\u{2022}");
+                clicked = draw_text(ui, RichText::new(text), runs);
+            });
+            clicked
+        }
     }
 }
 
@@ -349,6 +675,7 @@ pub const ICONS: [&str; 36] = [
     "\u{1f4cd}",
     "\u{1f3af}",
 ];
+/// Icons in each row of the picker.
 pub const ICONS_PER_ROW: usize = 6;
 /// The custom field's `setMaxLength(4)`: four UTF-16 units.
 pub const CUSTOM_MAX_LENGTH: usize = 4;
@@ -358,11 +685,15 @@ pub const CUSTOM_MAX_LENGTH: usize = 4;
 pub enum IconChoice {
     /// The icon, trimmed; empty for none.
     Chosen(String),
+    /// Cancelled.
     Cancelled,
 }
 
+/// The Simple Mode icon picker.
 pub struct SimpleIconDialog {
+    /// The icon set when the dialog opened.
     pub current: String,
+    /// The custom icon text.
     pub custom: String,
 }
 
@@ -384,6 +715,7 @@ impl SimpleIconDialog {
     /// The window title, for the host's window.
     pub const TITLE: &'static str = "Select Icon";
 
+    /// A picker opened on the current icon.
     pub fn new(current_icon: &str) -> Self {
         SimpleIconDialog {
             current: current_icon.to_string(),
@@ -396,6 +728,7 @@ impl SimpleIconDialog {
         self.custom.trim().to_string()
     }
 
+    /// Draws the dialog; `Some` when it closed.
     pub fn ui(&mut self, ui: &mut Ui) -> Option<IconChoice> {
         let mut choice = None;
         egui::Grid::new("icon grid")
@@ -435,14 +768,19 @@ impl SimpleIconDialog {
                 choice = Some(IconChoice::Chosen(String::new()));
             }
         });
-        ui.horizontal(|ui| {
-            if ui.button("OK").clicked() {
-                choice = Some(IconChoice::Chosen(self.icon()));
-            }
-            if ui.button("Cancel").clicked() {
-                choice = Some(IconChoice::Cancelled);
-            }
-        });
+        // SimpleIconDialog: QDialogButtonBox(Ok | Cancel), the custom field first.
+        let spec = caspar_common::button_box::ButtonBoxSpec::new(&[
+            caspar_common::button_box::StandardButton::Ok,
+            caspar_common::button_box::StandardButton::Cancel,
+        ]);
+        let r = caspar_common::dialog::ButtonBox::new(&spec)
+            .field_first(true)
+            .show(ui);
+        if r.accepted {
+            choice = Some(IconChoice::Chosen(self.icon()));
+        } else if r.rejected {
+            choice = Some(IconChoice::Cancelled);
+        }
         choice
     }
 }
@@ -452,6 +790,7 @@ mod tests {
     use super::*;
     use crate::mock::MemoryBackend;
 
+    // difference: panel-settings/about-says-based-egui-where-original
     #[test]
     fn about_lines_follow_the_original() {
         let info = BuildInfo {
@@ -474,6 +813,17 @@ mod tests {
                 "Database revision 262".to_string(),
             ]
         );
+    }
+
+    // difference: panel-settings/about-adds-line-under-casparcg-com
+    #[test]
+    fn about_carries_the_ndi_trademark_line() {
+        // The wording NDI's SDK licence prescribes, and the link it asks for.
+        assert_eq!(
+            NDI_TRADEMARK,
+            "NDI\u{ae} is a registered trademark of Vizrt NDI AB."
+        );
+        assert_eq!(NDI_URL, "https://ndi.video/");
     }
 
     #[test]
@@ -500,6 +850,7 @@ mod tests {
         assert!(WhatsNewDialog::new(&backend, Some("")).hide_on_startup);
     }
 
+    // difference: panel-settings/what-s-new-renders-release-notes
     #[test]
     fn change_list_html_becomes_blocks() {
         let html = "<html><head><title>x</title></head><body><h1>Changes</h1>\n<h2>Build 316</h2><ul><li>Reset Section &amp; restart notes</li>\n<li>Search &mdash; every row</li></ul><p>Plain <b>bold</b>\ntext&#33;</p></body></html>";
@@ -513,6 +864,101 @@ mod tests {
                 Block::Paragraph("Plain bold text!".into()),
             ]
         );
+    }
+
+    #[test]
+    fn change_list_keeps_links_and_anchors() {
+        let html = "<body><div class=\"toc\"><b>Contents</b>\n<a href=\"#rust-client\">The Rust Client</a><br>\n<a href=\"#later\">Later</a></div>\n<h2 id=\"rust-client\">The Rust Client</h2>\n<p>See <a href=\"https://github.com/CasparCG/client/issues/271\">#271</a> and\n<a href=\"#later\">below</a>.</p><a name=\"later\"></a><h3>Later</h3></body>";
+        let list = change_list(html);
+        assert_eq!(
+            list.blocks,
+            vec![
+                Block::Paragraph("Contents The Rust Client".into()),
+                Block::Paragraph("Later".into()),
+                Block::Heading(2, "The Rust Client".into()),
+                Block::Paragraph("See #271 and below.".into()),
+                Block::Heading(3, "Later".into()),
+            ]
+        );
+        let link = |text: &str, href: &str| Span {
+            text: text.into(),
+            href: Some(href.into()),
+        };
+        let plain = |text: &str| Span {
+            text: text.into(),
+            href: None,
+        };
+        assert_eq!(
+            list.spans[0],
+            vec![plain("Contents "), link("The Rust Client", "#rust-client")]
+        );
+        assert_eq!(list.spans[1], vec![link("Later", "#later")]);
+        assert!(list.spans[2].is_empty(), "no link, one label");
+        assert_eq!(
+            list.spans[3],
+            vec![
+                plain("See "),
+                // Upper case kept: web addresses are case-sensitive.
+                link("#271", "https://github.com/CasparCG/client/issues/271"),
+                plain(" and "),
+                link("below", "#later"),
+                plain("."),
+            ]
+        );
+        assert_eq!(list.target("#rust-client"), Some(2));
+        assert_eq!(list.target("#later"), Some(4));
+        assert_eq!(list.target("#nowhere"), None);
+        assert_eq!(list.target("rust-client"), None);
+    }
+
+    #[test]
+    fn every_in_page_link_of_the_shipped_change_list_lands() {
+        let html = include_str!("../../../docs/user/CHANGES.html");
+        let dialog = WhatsNewDialog::new(&MemoryBackend::new(), Some(html));
+        let mut links = 0;
+        for runs in &dialog.links.spans {
+            for href in runs.iter().filter_map(|r| r.href.as_deref()) {
+                links += 1;
+                if href.starts_with('#') {
+                    assert!(dialog.anchor(href).is_some(), "{href} goes nowhere");
+                } else {
+                    assert!(href.starts_with("https://"), "{href}");
+                }
+            }
+        }
+        assert!(links > 100, "only {links} links found");
+        // The contents' first line goes to the Rust client's section.
+        let at = dialog.anchor("#rust-client").unwrap();
+        assert_eq!(
+            dialog.blocks[at],
+            Block::Heading(2, "The Rust Client".into())
+        );
+    }
+
+    // difference: panel-settings/what-s-new-renders-release-notes
+    #[test]
+    fn following_a_link_scrolls_or_opens() {
+        let ctx = egui::Context::default();
+        let html = "<body><p><a href=\"#b\">to b</a> <a href=\"https://ndi.video/\">ndi</a></p><h2 id=\"b\">B</h2></body>";
+        let mut dialog = WhatsNewDialog::new(&MemoryBackend::new(), Some(html));
+        assert!(dialog.follow(&ctx, "#b"));
+        assert_eq!(dialog.jump, Some(1));
+        assert!(!dialog.follow(&ctx, "#missing"));
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let ctx = ui.ctx().clone();
+            dialog.follow(&ctx, "https://ndi.video/");
+        });
+        out.textures_delta.clear();
+        let opened: Vec<&str> = out
+            .platform_output
+            .commands
+            .iter()
+            .filter_map(|c| match c {
+                egui::OutputCommand::OpenUrl(u) => Some(u.url.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(opened, ["https://ndi.video/"]);
     }
 
     #[test]

@@ -135,7 +135,12 @@ fn changes_wait_until_they_are_applied() {
 
     pick(&mut r, "a");
     r.take_effects();
+    caspar_log::capture::start();
     r.apply_repository_changes();
+    assert_eq!(
+        caspar_log::capture::taken(),
+        ["[D] Apply repository changes"]
+    );
     // The added items are for the selected story, so they keep waiting.
     assert_eq!(outline(&r), "a b");
     assert!(r.has_repository_changes());
@@ -331,6 +336,7 @@ mod item_control {
         assert_eq!(bank_of_uid("bank+3"), None);
     }
 
+    // difference: rundown/osc-triggers-single-rows-trigger-banks
     #[test]
     fn each_type_answers_what_its_widget_subscribed() {
         use PlayoutType::*;
@@ -364,6 +370,7 @@ mod item_control {
         }
     }
 
+    // difference: rundown/osc-triggers-single-rows-trigger-banks
     #[test]
     fn a_row_plays_on_its_own_address_and_logs_it() {
         let mut r = build("m:a s:b");
@@ -421,6 +428,7 @@ mod item_control {
         assert_eq!(r.tree().command(a).channel_override, 0);
     }
 
+    // difference: rundown/osc-triggers-single-rows-trigger-banks
     #[test]
     fn a_disabled_row_still_fires_as_its_widget_did() {
         let mut r = build("m:a");
@@ -491,6 +499,7 @@ mod item_control {
         assert_eq!(logs(&effects), ["Play (OSC)|b|srv|1|10"]);
     }
 
+    // difference: rundown/osc-triggers-single-rows-trigger-banks
     #[test]
     fn a_bank_checks_the_lock_before_clearing_the_override() {
         let mut r = build("m:a");
@@ -509,4 +518,20 @@ mod item_control {
         assert!(r.take_effects().is_empty());
         assert!(!r.bank_remote_trigger(&h, a, PlayoutType::Play, Some(0)));
     }
+}
+
+// difference: rundown/repository-change-whose-items-have-no
+#[test]
+fn a_change_without_a_story_waits_while_nothing_is_selected() {
+    let mut r = stories();
+    r.add_repository_change(add("", "n"));
+    r.apply_repository_changes();
+    // Nothing selected reads as the empty story, which is the change's.
+    assert_eq!(outline(&r), "a b c");
+    assert!(r.has_repository_changes());
+
+    pick(&mut r, "a");
+    r.apply_repository_changes();
+    assert!(!r.has_repository_changes());
+    assert!(outline(&r).contains('n'), "{}", outline(&r));
 }

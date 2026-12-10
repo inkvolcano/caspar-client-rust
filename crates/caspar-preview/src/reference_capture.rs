@@ -21,8 +21,11 @@ const STILL_POLL_MS: i64 = 200;
 /// none; and, with a picture, how it was taken.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Captured {
+    /// The picture as a `data:` URI, or empty.
     pub picture: String,
+    /// Why there is none, or empty.
     pub problem: String,
+    /// How it was taken.
     pub how: String,
 }
 
@@ -56,6 +59,7 @@ pub fn channel_for(services: &Services, device_name: &str, item_channel: i32) ->
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// What a channel's config says about its NDI output.
 pub struct DeclaredNdi {
     /// The config could be read at all.
     pub config_read: bool,
@@ -140,6 +144,7 @@ enum Stage {
     Done(Option<Captured>),
 }
 
+/// Takes a reference picture of a channel: from its NDI output, else a still the server prints.
 pub struct ReferenceCapture {
     services: Services,
     device_name: String,
@@ -514,6 +519,7 @@ mod tests {
         assert!(mocks.devices.take_sent().is_empty());
     }
 
+    // difference: preview/reference-images-png-files-written-image
     #[test]
     fn ndi_gives_the_first_frame_of_the_channels_output() {
         let mocks = with_server("");
@@ -538,10 +544,8 @@ mod tests {
             })),
         );
         let answer = capture.poll(1200).expect("the frame is the answer");
-        assert!(
-            answer.picture.starts_with("data:image/png;base64,")
-                || answer.picture.starts_with("data:image/jpeg;base64,")
-        );
+        // Written by the `image` crate: a PNG, as the original's QImage gave.
+        assert!(answer.picture.starts_with("data:image/png;base64,"));
         assert_eq!(answer.how, "NDI, PLAYOUT (Channel 2)");
         let back = reference_image::decode(&answer.picture).unwrap();
         assert_eq!(

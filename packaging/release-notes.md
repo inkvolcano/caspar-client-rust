@@ -4,7 +4,7 @@
 
 Verified against SHA256SUMS.txt either way.
 
-`casparcg-client-<tag>-symbols.zip` holds the Windows build's .pdb, for reading a crash dump from a venue. It is not a client and the updater never picks it.
+`casparcg-client-<tag>-symbols.zip` (the Windows build's .pdb) and the `-symbols.tar.xz` files (the macOS and Linux builds' debug info) are for reading a crash report from a venue with `cargo xtask symbolicate`. They are not clients and the updater never picks them.
 
 `server-php.zip` is the relay and the sheet cache, for a web host rather than a venue machine. Only needed if you want the estate view; templates and updates work without it. Deploy every file in it, the dotfiles included.
 

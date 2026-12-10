@@ -12,9 +12,10 @@
 //! * When any server is removed the list is rebuilt with "All" *and every
 //!   server* checked, and the text in the box is cleared until the next pick.
 
-use crate::deps::DeviceModel;
+use crate::view_model::DeviceModel;
 
 #[derive(Debug, Clone, PartialEq)]
+/// The server filter box: "All" plus one checkable entry per server.
 pub struct DeviceFilter {
     /// `(text, checked)`; entry 0 is "All".
     items: Vec<(String, bool)>,
@@ -31,6 +32,7 @@ impl Default for DeviceFilter {
 }
 
 impl DeviceFilter {
+    /// A filter with only "All", checked.
     pub fn new() -> Self {
         DeviceFilter {
             items: vec![("All".to_string(), true)],
@@ -39,14 +41,17 @@ impl DeviceFilter {
         }
     }
 
+    /// The entries as (text, checked); entry 0 is "All".
     pub fn items(&self) -> &[(String, bool)] {
         &self.items
     }
 
+    /// What the closed box shows.
     pub fn text(&self) -> &str {
         &self.text
     }
 
+    /// Whether a specific server is picked (the orange border).
     pub fn highlighted(&self) -> bool {
         self.highlighted
     }
@@ -152,6 +157,7 @@ mod tests {
         assert!(filter.device_filter(lookup).is_empty());
     }
 
+    // difference: panel-library/when-any-server-removed-device-filter
     #[test]
     fn a_connected_server_joins_unchecked_and_a_shadow_does_not_join() {
         let mut filter = with_two();
@@ -216,6 +222,7 @@ mod tests {
         assert_eq!(filter.text(), "All");
     }
 
+    // difference: panel-library/when-any-server-removed-device-filter
     #[test]
     fn a_removal_rebuilds_with_everything_checked_and_clears_the_text() {
         let mut filter = with_two();
@@ -226,6 +233,7 @@ mod tests {
         assert_eq!(filter.device_filter(lookup), ["10.0.0.2"]);
     }
 
+    // difference: panel-library/device-filter-name-device-manager-no
     #[test]
     fn an_unknown_name_is_skipped() {
         let mut filter = DeviceFilter::new();

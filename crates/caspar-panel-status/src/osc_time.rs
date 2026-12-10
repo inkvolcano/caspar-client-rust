@@ -4,7 +4,7 @@
 //! The row feeds it with the setters as OSC arrives; when updates stop for
 //! half a second (and the clip is not paused) it resets itself.
 
-use egui::{Color32, RichText};
+use egui::Color32;
 
 /// `Osc::DEFAULT_TIME`.
 pub const DEFAULT_TIME: &str = "00:00:00:00";
@@ -27,7 +27,9 @@ pub fn zero_time(use_drop_frame_notation: bool) -> String {
 /// range is ignored (unless the range is 0..0), and `reset` leaving it empty.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Progress {
+    /// The range's start.
     pub minimum: i32,
+    /// The range's end.
     pub maximum: i32,
     /// `None` after `reset()`: nothing drawn.
     pub value: Option<i32>,
@@ -44,6 +46,7 @@ impl Default for Progress {
 }
 
 impl Progress {
+    /// `setRange`.
     pub fn set_range(&mut self, minimum: i32, maximum: i32) {
         self.minimum = minimum;
         self.maximum = maximum.max(minimum);
@@ -54,6 +57,7 @@ impl Progress {
         }
     }
 
+    /// `setValue`: ignored outside the range.
     pub fn set_value(&mut self, value: i32) {
         if (value > self.maximum || value < self.minimum)
             && (self.maximum != 0 || self.minimum != 0)
@@ -63,10 +67,12 @@ impl Progress {
         self.value = Some(value);
     }
 
+    /// `reset`: nothing drawn.
     pub fn reset(&mut self) {
         self.value = None;
     }
 
+    /// How full the bar is, 0 to 1.
     pub fn fraction(&self) -> f32 {
         match self.value {
             Some(v) if self.maximum > self.minimum => {
@@ -80,17 +86,29 @@ impl Progress {
 /// The OSC time display of one rundown row.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OscTime {
+    /// Whether timecodes use drop-frame notation.
     pub use_drop_frame_notation: bool,
+    /// Whether the in and out points are hidden by setting.
     pub disable_in_out_points: bool,
+    /// Whether the display is shown.
     pub visible: bool,
+    /// Whether the progress bar is shown.
     pub progress_visible: bool,
+    /// Whether the in and out points are shown.
     pub in_out_visible: bool,
+    /// The time shown.
     pub time_text: String,
+    /// The in point.
     pub in_text: String,
+    /// The out point.
     pub out_text: String,
+    /// The progress bar.
     pub progress: Progress,
+    /// Whether the row records.
     pub recording: bool,
+    /// Whether the row only records (no bar, no in and out).
     pub record_only: bool,
+    /// Compact view: the bar alone.
     pub compact: bool,
     fps: f64,
     timestamp: i64,
@@ -130,20 +148,29 @@ impl OscTime {
         caspar_common::timecode::from_seconds(seconds, self.fps, self.use_drop_frame_notation)
     }
 
+    /// `setRecording`.
     pub fn set_recording(&mut self, enabled: bool) {
         self.recording = enabled;
     }
 
+    /// `setRecordOnly`: hides the bar and the in and out points.
     pub fn set_record_only(&mut self, enabled: bool) {
         self.record_only = enabled;
         self.in_out_visible = !enabled;
         self.progress_visible = !enabled;
     }
 
+    /// The frame rate times are counted in; zero when not playing.
+    pub fn fps(&self) -> f64 {
+        self.fps
+    }
+
+    /// Sets the frame rate times are counted in.
     pub fn set_frames_per_second(&mut self, fps: f64) {
         self.fps = fps;
     }
 
+    /// `reset`: back to the start time, unless paused.
     pub fn reset(&mut self) {
         if self.paused {
             return;
@@ -160,6 +187,7 @@ impl OscTime {
         }
     }
 
+    /// Sets the time shown from the server's current time.
     pub fn set_time(&mut self, current_time: f64, now: i64) {
         if self.fps == 0.0 {
             return;
@@ -174,6 +202,7 @@ impl OscTime {
         }
     }
 
+    /// `setStartTime`: what is shown before playing; `reverse` counts down.
     pub fn set_start_time(&mut self, start_time: &str, reverse: bool) {
         if start_time.is_empty() {
             return;
@@ -188,6 +217,7 @@ impl OscTime {
         self.visible = true;
     }
 
+    /// Sets the in and out points.
     pub fn set_in_out_time(&mut self, in_time: f64, out_time: f64) {
         if self.fps == 0.0 {
             return;
@@ -199,6 +229,7 @@ impl OscTime {
             .set_range((in_time * self.fps) as i32, (out_time * self.fps) as i32);
     }
 
+    /// Moves the progress bar.
     pub fn set_progress(&mut self, current_time: f64) {
         if self.fps == 0.0 {
             return;
@@ -208,6 +239,7 @@ impl OscTime {
         self.progress.set_value((current_time * self.fps) as i32);
     }
 
+    /// `setPaused`.
     pub fn set_paused(&mut self, paused: bool) {
         if self.fps == 0.0 {
             return;
@@ -244,37 +276,85 @@ impl OscTime {
         self.check_at = Some(now + CHECK_MS);
     }
 
+    /// Whether [`tick`](Self::tick) has work to do.
     pub fn needs_ticks(&self) -> bool {
         self.check_at.is_some()
     }
 
+    /// Draws the display for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, now: i64) {
         self.tick(now);
         if !self.visible {
             return;
         }
-        ui.vertical(|ui| {
-            if !self.compact {
-                let colour = if self.recording {
-                    Color32::RED
-                } else {
-                    ui.visuals().text_color()
-                };
-                ui.horizontal(|ui| {
-                    if self.in_out_visible {
-                        ui.label(RichText::new(&self.in_text).size(10.0).monospace());
-                    }
-                    ui.label(RichText::new(&self.time_text).monospace().color(colour));
-                    if self.in_out_visible {
-                        ui.label(RichText::new(&self.out_text).size(10.0).monospace());
-                    }
-                });
+        // OscTimeWidget.ui places its children by hand in a 220x31 widget:
+        // the progress bar 89x24 at (64, 3) (11 px high in compact view),
+        // the time centred over it in an 81x20 label at (68, 5), the in and
+        // out points in 67x16 labels at (2, 8) and (151, 8). Extended.css:
+        // 13 px time, 11 px light grey points, a 1 px lime border and a
+        // green chunk.
+        let height = if self.compact { 11.0 } else { 31.0 };
+        let (rect, _) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width().max(220.0), height),
+            egui::Sense::hover(),
+        );
+        let painter = ui.painter_at(rect);
+        let at = |x: f32, y: f32, w: f32, h: f32| {
+            egui::Rect::from_min_size(rect.min + egui::vec2(x, y), egui::vec2(w, h))
+        };
+        if self.progress_visible && !self.record_only {
+            let bar = if self.compact {
+                at(64.0, 0.0, 89.0, 11.0)
+            } else {
+                at(64.0, 3.0, 89.0, 24.0)
+            };
+            painter.rect_filled(bar, 0.0, ui.visuals().extreme_bg_color);
+            let inner = bar.shrink(1.0);
+            let fraction = self.progress.fraction().clamp(0.0, 1.0);
+            if fraction > 0.0 {
+                let mut chunk = inner;
+                chunk.set_width(inner.width() * fraction);
+                painter.rect_filled(chunk, 0.0, Color32::from_rgb(0, 128, 0));
             }
-            if self.progress_visible && !self.record_only {
-                let height = if self.compact { 11.0 } else { 24.0 };
-                ui.add(egui::ProgressBar::new(self.progress.fraction()).desired_height(height));
+            painter.rect_stroke(
+                bar.shrink(0.5),
+                0.0,
+                egui::Stroke::new(1.0, Color32::from_rgb(0, 255, 0)),
+                egui::StrokeKind::Middle,
+            );
+        }
+        if !self.compact {
+            let colour = if self.recording {
+                Color32::RED
+            } else {
+                ui.visuals().text_color()
+            };
+            painter.text(
+                at(68.0, 5.0, 81.0, 20.0).center(),
+                egui::Align2::CENTER_CENTER,
+                &self.time_text,
+                egui::FontId::proportional(13.0),
+                colour,
+            );
+            if self.in_out_visible && !self.record_only {
+                let points = egui::FontId::proportional(11.0);
+                let grey = Color32::from_rgb(190, 190, 190);
+                painter.text(
+                    at(2.0, 8.0, 67.0, 16.0).left_center(),
+                    egui::Align2::LEFT_CENTER,
+                    &self.in_text,
+                    points.clone(),
+                    grey,
+                );
+                painter.text(
+                    at(151.0, 8.0, 67.0, 16.0).right_center(),
+                    egui::Align2::RIGHT_CENTER,
+                    &self.out_text,
+                    points,
+                    grey,
+                );
             }
-        });
+        }
         if self.needs_ticks() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(CHECK_MS as u64));

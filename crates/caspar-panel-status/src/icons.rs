@@ -5,16 +5,27 @@
 use egui::{pos2, vec2, Color32, Painter, Pos2, Rect, Shape, Stroke};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// An icon the panels draw in place of an emoji glyph.
 pub enum Icon {
+    /// ≡, the panel menu.
     Menu,
+    /// A closed lock.
     Lock,
+    /// An open lock.
     Unlock,
+    /// A stopwatch.
     Stopwatch,
+    /// The loop arrow.
     Loop,
+    /// Pause.
     Pause,
+    /// An up arrow.
     Up,
+    /// A down arrow.
     Down,
+    /// A picture (the item has a reference image).
     Picture,
+    /// A pencil (the item has a note).
     Pencil,
 }
 
@@ -189,6 +200,7 @@ pub fn glyphs(ui: &mut egui::Ui, text: &str, size: f32, colour: Color32) {
 
 #[cfg(test)]
 mod tests {
+    // difference: panel-status/symbols-drawn-not-typed
     #[test]
     fn every_glyph_of_the_original_has_an_icon() {
         for c in

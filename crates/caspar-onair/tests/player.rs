@@ -6,13 +6,19 @@ mod common;
 use caspar_onair::{Event, Output, Player};
 use caspar_playout::control::stop_auto_loops::StopAutoLoopsItem;
 use caspar_playout::control::ItemBase;
-use caspar_rundown::{ActionSource, Effect, Item, ItemId, PlayoutType, Rundown, TriggerBanks};
+use caspar_rundown::{
+    ActionSource, Effect, Item, ItemId, PasteOptions, Place, PlayoutType, Rundown, RundownCommand,
+    TriggerBanks,
+};
 use common::*;
 
 type Timeline = Vec<(u64, String)>;
 
 struct Stage {
     player: Player<TestCommand>,
+    /// The client side the rundown asks; no preview channels unless a test
+    /// says otherwise.
+    host: Box<dyn caspar_rundown::Host>,
     env: FakeEnv,
     now: u64,
     /// Every command, as "device: text", with the time it was sent.
@@ -25,6 +31,7 @@ impl Stage {
     fn new(env: FakeEnv) -> Self {
         Stage {
             player: Player::new(Rundown::new(TriggerBanks::new())),
+            host: Box::new(FakeHost),
             env,
             now: 0,
             sent: Vec::new(),
@@ -55,7 +62,7 @@ impl Stage {
 
     fn press(&mut self, playout: PlayoutType, item: ItemId) {
         let events = self.player.execute(
-            &FakeHost,
+            &*self.host,
             &self.env,
             self.now,
             playout,
@@ -70,7 +77,7 @@ impl Stage {
     fn run_until(&mut self, until: u64) {
         while let Some(due) = self.player.next_deadline().filter(|&due| due <= until) {
             self.now = self.now.max(due);
-            let events = self.player.poll(&FakeHost, &self.env, self.now);
+            let events = self.player.poll(&*self.host, &self.env, self.now);
             self.record(events);
         }
         self.now = until;
@@ -100,6 +107,7 @@ fn timeline(entries: &[(u64, &str)]) -> Timeline {
 
 const PLAY_A: &str = "PLAY 1-10 \"a\" CUT 0 Linear RIGHT   ";
 
+// difference: onair/delay-0-not-now
 #[test]
 fn a_group_schedules_all_its_items_and_then_they_play_in_rundown_order() {
     let mut stage = Stage::new(FakeEnv::new().with_shadow("backup", true));
@@ -136,6 +144,8 @@ fn a_group_schedules_all_its_items_and_then_they_play_in_rundown_order() {
     assert_eq!(stage.player.next_deadline(), None);
 }
 
+// difference: onair/every-command-offered-every-shadow
+// difference: onair/servers-settings-read-again-every-command
 #[test]
 fn only_connected_servers_are_sent_to_and_a_shadow_does_not_need_the_primary() {
     let env = FakeEnv::new()
@@ -168,6 +178,7 @@ fn only_connected_servers_are_sent_to_and_a_shadow_does_not_need_the_primary() {
     );
 }
 
+// difference: onair/every-command-offered-every-shadow
 #[test]
 fn a_server_that_is_its_own_shadow_gets_every_command_twice() {
     let mut stage = Stage::new(FakeEnv::new().with_shadow(SERVER, true));
@@ -182,6 +193,8 @@ fn a_server_that_is_its_own_shadow_gets_every_command_twice() {
     );
 }
 
+// difference: onair/stop-due-delay-duration-after-item
+// difference: onair/frames-converted-channel-s-rate-truncated
 #[test]
 fn delay_and_duration_are_counted_in_frames_of_the_items_channel() {
     let mut stage = Stage::new(FakeEnv::new().frames());
@@ -213,6 +226,7 @@ fn delay_and_duration_are_counted_in_frames_of_the_items_channel() {
     );
 }
 
+// difference: onair/scheduler-reads-delaytype-durationunit-when-called
 #[test]
 fn the_units_are_read_when_the_item_is_scheduled() {
     let mut stage = Stage::new(FakeEnv::new());
@@ -285,6 +299,7 @@ fn playing_again_restarts_the_delay_and_drops_the_old_stop() {
     );
 }
 
+// difference: onair/cleardelayedcommands-differs-per-item-type
 #[test]
 fn clear_delayed_commands_drops_what_was_waiting_and_sends_nothing() {
     let mut stage = Stage::new(FakeEnv::new());
@@ -321,6 +336,62 @@ fn a_row_that_is_removed_takes_its_timers_with_it() {
         stage.take_sent(),
         timeline(&[(500, "main: PLAY 1-10 \"b\" CUT 0 Linear RIGHT   ")])
     );
+}
+
+/// A drag that moves rows pastes copies at the drop and then removes the
+/// dragged rows. The removed row's loop must not keep playing.
+#[test]
+fn a_row_moved_by_drag_takes_its_auto_loop_with_it() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(
+        None,
+        movie("a", |c| {
+            c.auto_loop = true;
+            c.auto_loop_delay = 2;
+        }),
+    );
+    stage.add(None, movie("b", |_| {}));
+    stage.press(PlayoutType::PlayNow, a);
+    stage.run_until(1000);
+    assert!(stage.player.engine().auto_loop_active(a));
+
+    let rundown = stage.player.rundown_mut();
+    rundown.select(Some(a), &[a]);
+    let clip = rundown.copy_selected_items();
+    let dragged = rundown.selected().to_vec();
+    rundown.paste(&clip.items, Place::AfterCurrent, PasteOptions::default());
+    rundown.remove_dragged_rows(&dragged);
+    let events = stage.player.settle(&FakeHost, &stage.env, 1000);
+    assert!(events.contains(&Event::Rundown(Effect::StructureChanged)));
+    assert!(!stage.player.engine().contains(a));
+
+    stage.run_until(20_000);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[(0, &format!("main: {PLAY_A}"))])
+    );
+    assert_eq!(stage.player.next_deadline(), None);
+}
+
+/// Reload and Versions Put Back empty the rundown with `remove_all_items`.
+/// A Duration STOP that was waiting must not fire afterwards.
+#[test]
+fn removing_all_items_drops_a_pending_duration_stop() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(None, movie("a", |c| c.duration = 500));
+    stage.press(PlayoutType::Play, a);
+    stage.run_until(100);
+    stage.player.rundown_mut().remove_all_items();
+    let events = stage.player.settle(&FakeHost, &stage.env, 100);
+    assert!(events.contains(&Event::Rundown(Effect::StructureChanged)));
+    assert!(!stage.player.engine().contains(a));
+
+    stage.run_until(5000);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[(0, &format!("main: {PLAY_A}"))])
+    );
+    assert_eq!(stage.player.next_deadline(), None);
 }
 
 #[test]
@@ -367,6 +438,7 @@ fn stills_with_autoplay_hand_over_when_their_duration_ends() {
     assert_eq!(stage.player.next_deadline(), None);
 }
 
+// difference: onair/timer-started-another-timer-s-slot
 #[test]
 fn a_hand_over_schedules_the_next_item_for_the_next_pass_of_the_same_moment() {
     let mut stage = Stage::new(FakeEnv::new());
@@ -480,6 +552,7 @@ fn movies_with_autoplay_follow_what_the_server_reports() {
     );
 }
 
+// difference: onair/auto-loop-ticks-exactly-once-second
 #[test]
 fn an_auto_loop_plays_the_item_again_every_delay_until_it_is_stopped() {
     let mut stage = Stage::new(FakeEnv::new());
@@ -519,6 +592,119 @@ fn an_auto_loop_plays_the_item_again_every_delay_until_it_is_stopped() {
     assert_eq!(stage.player.next_deadline(), None);
 }
 
+/// DIFFERENCES.md, "An Auto-Loop starts when the item is played, not when
+/// the rundown is opened": a row read with Auto-Loop on stays silent until
+/// it is played. The original starts looping it while the file opens
+/// (known C++ issue #55).
+#[test]
+fn a_row_read_with_auto_loop_on_waits_for_play() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(
+        None,
+        movie("a", |c| {
+            c.auto_loop = true;
+            c.auto_loop_delay = 1;
+        }),
+    );
+    stage.run_until(5000);
+    assert_eq!(stage.take_sent(), timeline(&[]));
+    assert!(!stage.player.engine().auto_loop_active(a));
+}
+
+/// The rundown's context menu: Enable Auto-Loop on a row that is not
+/// playing starts its countdown at once (`autoLoopChanged` ->
+/// `restartCountdown`); a new delay is taken at the next restart; switching
+/// it off stops the countdown.
+// difference: onair/auto-loop-ticks-exactly-once-second
+#[test]
+fn the_context_menus_auto_loop_entries_reach_the_rows_loop() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(None, movie("a", |c| c.auto_loop_delay = 2));
+    stage.player.rundown_mut().select(Some(a), &[a]);
+
+    stage.player.rundown_mut().set_selected_auto_loop(true);
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    assert!(stage.player.engine().auto_loop_active(a));
+    stage.run_until(2500);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[(2000, &format!("main: {PLAY_A}"))])
+    );
+
+    // Every 5 seconds: the running count goes on, the next one is 5 s.
+    stage.player.rundown_mut().set_selected_auto_loop_delay(5);
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    stage.run_until(9500);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[
+            (4000, &format!("main: {PLAY_A}")),
+            (9000, &format!("main: {PLAY_A}")),
+        ])
+    );
+
+    stage.player.rundown_mut().set_selected_auto_loop(false);
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    assert!(!stage.player.engine().auto_loop_active(a));
+    stage.run_until(30_000);
+    assert_eq!(stage.take_sent(), []);
+    assert_eq!(stage.countdowns().last(), Some(&(9500, 0, false)));
+}
+
+/// Enable Auto-Loop over a row whose loop is running and a row whose box is
+/// ticked but whose loop was stopped: the running countdown goes on as it
+/// was, the stopped loop starts (`restartCountdown`, as in the C++).
+// difference: onair/running-auto-loop-not-restarted
+#[test]
+fn enable_auto_loop_starts_stopped_loops_and_leaves_running_ones() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(None, movie("a", |c| c.auto_loop_delay = 2));
+    stage.player.rundown_mut().select(Some(a), &[a]);
+    stage.player.rundown_mut().set_selected_auto_loop(true);
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    stage.run_until(1500);
+
+    // Again, half way through the count: the next fire stays at 2000.
+    stage.player.rundown_mut().set_selected_auto_loop(true);
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    assert!(stage.player.engine().auto_loop_active(a));
+    stage.run_until(4500);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[
+            (2000, &format!("main: {PLAY_A}")),
+            (4000, &format!("main: {PLAY_A}")),
+        ])
+    );
+
+    // Stop ends the loop and leaves the box ticked.
+    stage.press(PlayoutType::Stop, a);
+    stage.run_until(5000);
+    stage.take_sent();
+    assert!(!stage.player.engine().auto_loop_active(a));
+    assert_eq!(
+        stage.player.rundown().tree().command(a).auto_loop(),
+        Some((true, 2))
+    );
+
+    // Enable Auto-Loop on it: the loop starts again.
+    stage.player.rundown_mut().set_selected_auto_loop(true);
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    assert!(stage.player.engine().auto_loop_active(a));
+    stage.run_until(7500);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[(7000, &format!("main: {PLAY_A}"))])
+    );
+}
+
+// difference: onair/stop-from-duration-timer-does-not
 #[test]
 fn a_duration_stop_does_not_end_the_loop() {
     let mut stage = Stage::new(FakeEnv::new());
@@ -620,6 +806,260 @@ fn clearing_a_channel_stops_the_loops_on_it() {
     stage.press(PlayoutType::ClearChannel, plain);
     assert!(!stage.player.engine().auto_loop_active(a));
     assert!(stage.player.engine().auto_loop_active(other));
+}
+
+/// `RundownClearOutputWidget::executeClearChannel` /
+/// `executeClearVideolayer` fire `channelCleared`: a Clear Output row stops
+/// the Auto-Loops on its channel (or layer) of its server, and the event
+/// goes on to the other rundowns and the Activity panel.
+#[test]
+fn a_clear_output_row_stops_the_loops_on_its_channel() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(
+        None,
+        movie("a", |c| {
+            c.auto_loop = true;
+            c.auto_loop_delay = 1;
+        }),
+    );
+    let layer20 = stage.add(
+        None,
+        movie("b", |c| {
+            c.videolayer = 20;
+            c.auto_loop = true;
+            c.auto_loop_delay = 1;
+        }),
+    );
+    let other = stage.add(
+        None,
+        movie("n", |c| {
+            c.channel = 2;
+            c.auto_loop = true;
+            c.auto_loop_delay = 1;
+        }),
+    );
+    let clear_layer = stage.add(
+        None,
+        clear_output("clear layer", |c| {
+            c.channel = 1;
+            c.videolayer = 10;
+            c.clear_channel = false;
+        }),
+    );
+    let clear_channel = stage.add(
+        None,
+        clear_output("clear channel", |c| {
+            c.channel = 1;
+            c.clear_channel = true;
+        }),
+    );
+    for row in [a, layer20, other] {
+        stage.press(PlayoutType::PlayNow, row);
+    }
+    stage.take_sent();
+    stage.now = 100;
+
+    // Clears layer 1-10 only.
+    stage.press(PlayoutType::Play, clear_layer);
+    stage.run_until(100);
+    assert_eq!(stage.take_sent(), timeline(&[(100, "main: CLEAR 1-10")]));
+    assert!(!stage.player.engine().auto_loop_active(a));
+    assert!(stage.player.engine().auto_loop_active(layer20));
+    assert!(stage.player.engine().auto_loop_active(other));
+    let cleared = |stage: &Stage| -> Vec<(String, i32, i32)> {
+        stage
+            .other
+            .iter()
+            .filter_map(|(_, event)| match event {
+                Event::Rundown(Effect::ChannelCleared {
+                    device,
+                    channel,
+                    videolayer,
+                }) => Some((device.clone(), *channel, *videolayer)),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(cleared(&stage), [("main".to_string(), 1, 10)]);
+
+    // Clears the whole of channel 1.
+    stage.press(PlayoutType::Play, clear_channel);
+    stage.run_until(200);
+    assert!(!stage.player.engine().auto_loop_active(layer20));
+    assert!(stage.player.engine().auto_loop_active(other));
+    assert_eq!(
+        cleared(&stage),
+        [("main".to_string(), 1, 10), ("main".to_string(), 1, -1)]
+    );
+    stage.take_sent();
+    stage.run_until(5000);
+    assert!(stage
+        .take_sent()
+        .iter()
+        .all(|(_, line)| line.contains("\"n\"")));
+}
+
+/// A group's Auto-Loop replays through `executeRundownItem`, which is
+/// `executeCommand(Play, KeyPress, item, true)`: `allowPreview` is true, so
+/// it goes to the preview channel only while `shouldPreviewRedirect()`
+/// holds (PVW toggle, preview modifier), and to program otherwise.
+#[test]
+fn a_groups_auto_loop_replays_on_program_unless_preview_is_asked() {
+    let mut stage = Stage::new(FakeEnv::new());
+    stage.host = Box::new(PreviewHost(9));
+    let g = stage.add(
+        None,
+        group("G", |_, item| {
+            item.auto_loop = true;
+            item.auto_loop_delay = 3;
+        }),
+    );
+    let a = stage.add(Some(g), movie("a", |_| {}));
+    stage.press(PlayoutType::Play, g);
+    stage.run_until(3500);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[
+            (0, &format!("main: {PLAY_A}")),
+            (3000, &format!("main: {PLAY_A}")),
+        ])
+    );
+    // The replay left the rows on program (`clearChannelOverride`); it used
+    // to set the preview channel's override on them.
+    assert_eq!(stage.player.rundown().tree().command(a).channel(), 1);
+    assert_eq!(stage.player.rundown().tree().command(g).channel(), 1);
+
+    // The PVW toggle is on (or the modifier held) when the loop runs out:
+    // the replay takes the preview channel (`setChannelOverride(9)`).
+    stage.player.set_preview_redirect(true);
+    stage.run_until(6500);
+    assert_eq!(stage.player.rundown().tree().command(a).channel(), 9);
+}
+
+/// Ctrl+D (`toggleDisableSelectedItems`) on a looping row: `disabledChanged`
+/// reaches its widget, whose `setRundownDisabled(true)` stops the loop.
+#[test]
+fn disabling_a_looping_row_stops_its_loop() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(
+        None,
+        movie("a", |c| {
+            c.auto_loop = true;
+            c.auto_loop_delay = 1;
+        }),
+    );
+    stage.press(PlayoutType::PlayNow, a);
+    stage.take_sent();
+    assert!(stage.player.engine().auto_loop_active(a));
+    stage.now = 500;
+    stage.player.rundown_mut().select(Some(a), &[a]);
+    stage.player.rundown_mut().toggle_disable_selected_items();
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    assert!(stage.player.rundown().tree().command(a).disabled());
+    assert!(!stage.player.engine().auto_loop_active(a));
+    assert_eq!(stage.countdowns().last(), Some(&(500, 0, false)));
+    stage.run_until(5000);
+    assert_eq!(stage.take_sent(), []);
+
+    // Enabling it again does not restart anything.
+    stage.player.rundown_mut().toggle_disable_selected_items();
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    assert!(!stage.player.engine().auto_loop_active(a));
+}
+
+/// Ctrl+D on a looping group: `RundownGroupWidget::setRundownDisabled`
+/// stops the group's loop and cascades `setRundownDisabled(true)` to its
+/// rows, whose loops stop too; their own Disabled flag is left alone.
+#[test]
+fn disabling_a_looping_group_stops_its_loop_and_its_rows_loops() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let g = stage.add(
+        None,
+        group("G", |_, item| {
+            item.auto_loop = true;
+            item.auto_loop_delay = 3;
+        }),
+    );
+    let a = stage.add(
+        Some(g),
+        movie("a", |c| {
+            c.auto_loop = true;
+            c.auto_loop_delay = 1;
+        }),
+    );
+    stage.press(PlayoutType::Play, g);
+    stage.run_until(500);
+    stage.take_sent();
+    assert!(stage.player.engine().auto_loop_active(g));
+    assert!(stage.player.engine().auto_loop_active(a));
+
+    stage.player.rundown_mut().select(Some(g), &[g]);
+    stage.player.rundown_mut().toggle_disable_selected_items();
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    assert!(!stage.player.engine().auto_loop_active(g));
+    assert!(!stage.player.engine().auto_loop_active(a));
+    assert!(!stage.player.rundown().tree().command(a).disabled());
+    stage.run_until(20_000);
+    assert_eq!(stage.take_sent(), []);
+}
+
+/// `RundownGroupWidget`'s `channelCleared` handler: a group's loop stops
+/// when the channel matches and the clear is the whole channel or the
+/// group's own layer (the code, not its "match on channel only" comment).
+#[test]
+fn a_layer_clear_stops_a_groups_loop_only_on_its_own_layer() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let g = stage.add(
+        None,
+        group("G", |basic, item| {
+            basic.channel = 1;
+            basic.videolayer = 10;
+            item.auto_loop = true;
+            item.auto_loop_delay = 3;
+        }),
+    );
+    stage.add(Some(g), movie("a", |_| {}));
+    stage.press(PlayoutType::Play, g);
+    stage.run_until(500);
+    assert!(stage.player.engine().auto_loop_active(g));
+
+    stage.player.channel_cleared("main", 1, 20);
+    assert!(stage.player.engine().auto_loop_active(g));
+    stage.player.channel_cleared("main", 2, -1);
+    assert!(stage.player.engine().auto_loop_active(g));
+    stage.player.channel_cleared("main", 1, 10);
+    assert!(!stage.player.engine().auto_loop_active(g));
+
+    stage.press(PlayoutType::Play, g);
+    stage.run_until(1000);
+    assert!(stage.player.engine().auto_loop_active(g));
+    stage.player.channel_cleared("main", 1, -1);
+    assert!(!stage.player.engine().auto_loop_active(g));
+}
+
+/// The group's handler also stops on `stopAllAutoLoops`.
+#[test]
+fn stop_all_auto_loops_stops_a_groups_loop() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let g = stage.add(
+        None,
+        group("G", |_, item| {
+            item.auto_loop = true;
+            item.auto_loop_delay = 3;
+        }),
+    );
+    stage.add(Some(g), movie("a", |_| {}));
+    stage.press(PlayoutType::Play, g);
+    stage.run_until(500);
+    stage.take_sent();
+    assert!(stage.player.engine().auto_loop_active(g));
+    stage.player.stop_all_auto_loops();
+    assert!(!stage.player.engine().auto_loop_active(g));
+    stage.run_until(20_000);
+    assert_eq!(stage.take_sent(), []);
 }
 
 #[test]
@@ -738,4 +1178,146 @@ fn a_pending_invoke_override_is_used_once() {
             (100, "main: CG 1-20 INVOKE 1 \"label\""),
         ])
     );
+}
+
+// difference: onair/frozen-clips-follow-item-s-own
+#[test]
+fn a_playing_clip_whose_time_stands_still_is_frozen() {
+    use caspar_onair::MovieOscMessage as M;
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(None, movie("a", |_| {}));
+    let time = |stage: &mut Stage, time: f64| {
+        let events = stage.player.movie_osc(
+            &FakeHost,
+            &stage.env,
+            stage.now,
+            a,
+            M::Time { time, total: 60.0 },
+        );
+        stage.record(events);
+    };
+    let frozen = |stage: &Stage| -> Vec<(u64, bool)> {
+        stage
+            .other
+            .iter()
+            .filter_map(|(at, event)| match event {
+                Event::Item(Output::Frozen { on, channel, .. }) => {
+                    assert_eq!(*channel, 1);
+                    Some((*at, *on))
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let name = |stage: &mut Stage, file: &str| {
+        let events =
+            stage
+                .player
+                .movie_osc(&FakeHost, &stage.env, stage.now, a, M::Name(file.into()));
+        stage.record(events);
+    };
+    stage.press(PlayoutType::Play, a);
+    // Times count once the layer names this item's file.
+    stage.run_until(500);
+    time(&mut stage, 0.5);
+    stage.run_until(4000);
+    assert_eq!(frozen(&stage), []);
+    name(&mut stage, "A.MOV");
+    stage.run_until(1000);
+    time(&mut stage, 1.0);
+    stage.run_until(2000);
+    time(&mut stage, 2.0);
+    // The time stops at 2.0: frozen three seconds after it last moved.
+    stage.run_until(4999);
+    assert_eq!(frozen(&stage), []);
+    stage.run_until(5000);
+    assert_eq!(frozen(&stage), [(5000, true)]);
+    // The same time again changes nothing; it moving clears it at once.
+    stage.run_until(6500);
+    time(&mut stage, 2.0);
+    assert_eq!(frozen(&stage), [(5000, true)]);
+    stage.run_until(7000);
+    time(&mut stage, 2.04);
+    assert_eq!(frozen(&stage), [(5000, true), (7000, false)]);
+
+    // Another file on the layer: this row is not what stands still there.
+    stage.run_until(11_000);
+    assert_eq!(
+        frozen(&stage),
+        [(5000, true), (7000, false), (10_000, true)]
+    );
+    name(&mut stage, "other.mov");
+    assert_eq!(
+        frozen(&stage),
+        [(5000, true), (7000, false), (10_000, true), (11_000, false)]
+    );
+    time(&mut stage, 5.0);
+    stage.run_until(20_000);
+    assert_eq!(frozen(&stage).len(), 4);
+    name(&mut stage, "a.mov");
+    time(&mut stage, 2.08);
+
+    // Paused: the time standing still is not a freeze.
+    stage.press(PlayoutType::PauseResume, a);
+    stage.run_until(40_000);
+    assert_eq!(frozen(&stage).len(), 4);
+}
+
+#[test]
+fn the_frozen_clip_alarm_time_comes_from_settings() {
+    assert_eq!(caspar_onair::env::frozen_after_ms(""), 3000);
+    assert_eq!(caspar_onair::env::frozen_after_ms("0"), 3000);
+    assert_eq!(caspar_onair::env::frozen_after_ms("7"), 7000);
+    assert_eq!(caspar_onair::env::frozen_after_ms("x"), 3000);
+}
+
+// difference: onair/servers-settings-read-again-every-command
+#[test]
+fn a_shadow_that_connects_between_play_and_stop_gets_the_stop() {
+    let mut stage = Stage::new(FakeEnv::new().with_shadow("backup", false));
+    let a = stage.add(
+        None,
+        movie("a", |c| {
+            c.delay = 100;
+            c.duration = 300;
+        }),
+    );
+    stage.press(PlayoutType::Play, a);
+    stage.run_until(200);
+    stage.env.targets.borrow_mut().shadows[0].connected = true;
+    stage.run_until(5000);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[
+            (100, &format!("main: {PLAY_A}")),
+            (400, "main: STOP 1-10"),
+            (400, "backup: STOP 1-10"),
+        ])
+    );
+}
+
+// difference: onair/removed-row-sends-no-loop-ended
+#[test]
+fn a_removed_row_with_a_running_loop_sends_no_loop_ended() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(
+        None,
+        movie("a", |c| {
+            c.auto_loop = true;
+            c.auto_loop_delay = 3;
+        }),
+    );
+    stage.press(PlayoutType::PlayNow, a);
+    stage.run_until(1500);
+    let before = stage.countdowns();
+    stage.take_sent();
+    assert!(before.last().is_some_and(|&(_, _, active)| active));
+    stage.player.rundown_mut().select(Some(a), &[a]);
+    stage.player.rundown_mut().remove_selected_items();
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    stage.run_until(10_000);
+    // No countdown at all after the removal, not even an inactive one.
+    assert_eq!(stage.countdowns(), before);
+    assert_eq!(stage.take_sent(), []);
 }

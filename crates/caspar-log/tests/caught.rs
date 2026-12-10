@@ -9,6 +9,8 @@ fn failing_panel() {
     let _ = items[items.len() + 3];
 }
 
+// difference: log/panic-does-not-end-client-itself
+// difference: log/place-panics-again-written-short
 #[test]
 fn a_caught_panic_is_a_c_entry_and_repeats_are_short() {
     let home = tempfile::tempdir().unwrap();
@@ -28,18 +30,28 @@ fn a_caught_panic_is_a_c_entry_and_repeats_are_short() {
             .starts_with("crates/caspar-log/tests/caught.rs:"));
     }
     let _ = std::panic::take_hook();
+    // The full report is written on the reporter thread.
+    crash::flush();
 
     let text = std::fs::read_to_string(logger.path().unwrap()).unwrap();
     let entries = caspar_common::log_lines::parse(&text);
     assert_eq!(entries.len(), 3, "{text}");
     assert!(entries.iter().all(|e| e.level == 'C'), "{text}");
-    assert!(entries[0].text.contains("\nstack backtrace:\n"));
-    assert!(entries[0]
+    let full: Vec<_> = entries
+        .iter()
+        .filter(|e| e.text.contains("\nstack backtrace:\n"))
+        .collect();
+    assert_eq!(full.len(), 1, "{text}");
+    assert!(full[0]
         .text
         .ends_with("\nCaught in the Library panel; the client keeps running."));
-    assert!(entries[1]
-        .text
-        .contains(" again (2 times): index out of bounds"));
-    assert!(entries[1].text.ends_with("(caught in the Library panel)"));
-    assert!(entries[2].text.contains(" again (4 times): "));
+    let again: Vec<&str> = entries
+        .iter()
+        .filter(|e| e.text.contains(" again ("))
+        .map(|e| e.text.as_str())
+        .collect();
+    assert_eq!(again.len(), 2, "{text}");
+    assert!(again[0].contains(" again (2 times): index out of bounds"));
+    assert!(again[0].ends_with("(caught in the Library panel)"));
+    assert!(again[1].contains(" again (4 times): "));
 }

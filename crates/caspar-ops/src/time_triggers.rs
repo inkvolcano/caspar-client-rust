@@ -12,15 +12,17 @@
 
 use std::collections::HashMap;
 
-use chrono::{NaiveDateTime, Timelike};
+use chrono::{DateTime, Local, TimeZone, Timelike};
 
-use crate::deps::{status, ItemId, OpsEvent, PlayoutType, Rundown};
+use crate::host::{status, ItemId, OpsEvent, PlayoutType, Rundown};
 use caspar_common::time_trigger_rules as rules;
 
 /// The badge on a row with a "Fire at" time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Badge {
+    /// The text.
     pub text: String,
+    /// The tooltip.
     pub tooltip: String,
     /// Armed and not disabled: drawn in the warm colour, otherwise grey.
     pub lit: bool,
@@ -37,21 +39,36 @@ impl Badge {
     }
 }
 
-#[derive(Debug, Default)]
-pub struct TimeTriggers {
+/// Fires items at their "Fire at" time once armed.
+///
+/// The clock is the zone's (`Local` in the client): looks are compared as
+/// real instants, so a daylight-saving change is one second like any other.
+#[derive(Debug)]
+pub struct TimeTriggers<Tz: TimeZone = Local> {
     armed: bool,
-    last_look: Option<NaiveDateTime>,
+    last_look: Option<DateTime<Tz>>,
     /// By rundown (its index in the list the shell passes) and row.
     badges: HashMap<(usize, ItemId), Badge>,
 }
 
-impl TimeTriggers {
+impl<Tz: TimeZone> Default for TimeTriggers<Tz> {
+    fn default() -> Self {
+        Self {
+            armed: false,
+            last_look: None,
+            badges: HashMap::new(),
+        }
+    }
+}
+
+impl<Tz: TimeZone> TimeTriggers<Tz> {
+    /// Disarmed, with no badges.
     pub fn new() -> Self {
         Self::default()
     }
 
     /// How long to wait before the first tick, so ticks land on the second.
-    pub fn first_delay(now: NaiveDateTime) -> std::time::Duration {
+    pub fn first_delay(now: impl Timelike) -> std::time::Duration {
         let ms = now.nanosecond() / 1_000_000;
         std::time::Duration::from_millis(1000 - ms.min(999) as u64)
     }
@@ -59,22 +76,24 @@ impl TimeTriggers {
     /// The first tick: from here on the clock is looked at every second.
     pub fn start(
         &mut self,
-        now: NaiveDateTime,
+        now: DateTime<Tz>,
         rundowns: &mut [&mut dyn Rundown],
         events: &mut Vec<OpsEvent>,
     ) {
-        self.last_look = Some(now);
+        self.last_look = Some(now.clone());
         self.tick(now, rundowns, events);
     }
 
+    /// Whether triggers are armed.
     pub fn is_armed(&self) -> bool {
         self.armed
     }
 
+    /// Arms or disarms the triggers.
     pub fn set_armed(
         &mut self,
         on: bool,
-        now: NaiveDateTime,
+        now: DateTime<Tz>,
         rundowns: &mut [&mut dyn Rundown],
         events: &mut Vec<OpsEvent>,
     ) {
@@ -82,7 +101,7 @@ impl TimeTriggers {
             return;
         }
         self.armed = on;
-        self.last_look = Some(now);
+        self.last_look = Some(now.clone());
         events.push(OpsEvent::Status {
             text: if on {
                 "Time triggers ARMED: items with a Fire at time play when it comes".into()
@@ -100,14 +119,14 @@ impl TimeTriggers {
         self.badges.get(&(rundown, item))
     }
 
+    /// Looks at the clock and fires every item whose time has passed since the last look.
     pub fn tick(
         &mut self,
-        now: NaiveDateTime,
+        now: DateTime<Tz>,
         rundowns: &mut [&mut dyn Rundown],
         events: &mut Vec<OpsEvent>,
     ) {
-        let previous = self.last_look;
-        self.last_look = Some(now);
+        let previous = self.last_look.replace(now.clone());
 
         for (index, rundown) in rundowns.iter_mut().enumerate() {
             for item in rundown.breadth_first() {
@@ -121,7 +140,7 @@ impl TimeTriggers {
                 };
                 let disabled = data.disabled;
                 let time = at.format("%H:%M:%S").to_string();
-                let mut text = format!("\u{23f0} {time}  {}", rules::countdown(Some(at), now));
+                let mut text = format!("\u{23f0} {time}  {}", rules::countdown(Some(at), &now));
                 if disabled {
                     text += "  (disabled)";
                 } else if !self.armed {
@@ -144,7 +163,7 @@ impl TimeTriggers {
                     },
                 );
 
-                if self.armed && !disabled && rules::due(Some(at), previous, now) {
+                if self.armed && !disabled && rules::due(Some(at), previous.as_ref(), &now) {
                     log::info!("Time trigger: {label} at {time}");
                     // As if Play were pressed - never redirected to preview by a
                     // key that happens to be held at that moment.
@@ -169,15 +188,17 @@ impl TimeTriggers {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::ItemData;
+    use crate::host::ItemData;
     use crate::mock::MockRundown;
-    use chrono::NaiveDate;
+    use chrono::{NaiveDate, Utc};
 
-    fn at(h: u32, m: u32, s: u32) -> NaiveDateTime {
-        NaiveDate::from_ymd_opt(2026, 12, 10)
-            .unwrap()
-            .and_hms_opt(h, m, s)
-            .unwrap()
+    fn at(h: u32, m: u32, s: u32) -> DateTime<Utc> {
+        Utc.from_utc_datetime(
+            &NaiveDate::from_ymd_opt(2026, 12, 10)
+                .unwrap()
+                .and_hms_opt(h, m, s)
+                .unwrap(),
+        )
     }
 
     fn rundown() -> (MockRundown, ItemId, ItemId) {
@@ -209,6 +230,7 @@ mod tests {
         (r, a, b)
     }
 
+    // difference: ops/time-trigger-badges-watch-folder-gone
     #[test]
     fn badges_show_time_and_countdown_and_why_not() {
         let (mut r, a, b) = rundown();
@@ -273,6 +295,6 @@ mod tests {
     #[test]
     fn first_tick_lands_on_the_second() {
         let now = at(1, 2, 3) + chrono::Duration::milliseconds(250);
-        assert_eq!(TimeTriggers::first_delay(now).as_millis(), 750);
+        assert_eq!(TimeTriggers::<Utc>::first_delay(now).as_millis(), 750);
     }
 }

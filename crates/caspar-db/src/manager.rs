@@ -38,10 +38,18 @@ pub struct SqlError {
     pub stage: Stage,
 }
 
+/// Where a statement failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
+    /// While it was prepared.
     Prepare,
+    /// While it was run.
     Step,
+    /// A statement with placeholders that SQLite would not prepare (a table or
+    /// column that is not there). Qt's `prepare()` fails, and `exec()` then
+    /// counts the query's placeholders against a statement that has none and
+    /// reports only "Parameter count mismatch", without SQLite's message.
+    Bind,
 }
 
 impl SqlError {
@@ -50,6 +58,7 @@ impl SqlError {
         let driver = match self.stage {
             Stage::Prepare => "Unable to execute statement",
             Stage::Step => "Unable to fetch row",
+            Stage::Bind => return "Parameter count mismatch".to_string(),
         };
         if self.message.is_empty() {
             driver.to_string()
@@ -97,7 +106,9 @@ fn exec(conn: &Connection, query: &str, params: Params<'_>) -> Result<usize, Sql
         message: sqlite_message(&error),
         stage,
     };
-    let mut statement = conn.prepare(query).map_err(|e| fail(e, Stage::Prepare))?;
+    let mut statement = conn
+        .prepare(query)
+        .map_err(|e| fail(e, prepare_stage(params)))?;
     for (name, value) in params {
         // A parameter the statement does not have is ignored, as Qt ignored a
         // bindValue with no matching placeholder.
@@ -111,6 +122,17 @@ fn exec(conn: &Connection, query: &str, params: Params<'_>) -> Result<usize, Sql
         Ok(_) => Ok(conn.changes() as usize),
         Err(rusqlite::Error::ExecuteReturnedResults) => Ok(0),
         Err(error) => Err(fail(error, Stage::Step)),
+    }
+}
+
+/// How a statement that would not prepare failed in Qt: a query with
+/// placeholders went through `QSqlQuery::prepare`, one without through
+/// `exec(QString)` (checked against Qt 6.4 by oracle/db_differential).
+fn prepare_stage(params: Params<'_>) -> Stage {
+    if params.is_empty() {
+        Stage::Prepare
+    } else {
+        Stage::Bind
     }
 }
 
@@ -144,7 +166,7 @@ fn try_select<T>(
     };
     let mut statement = conn
         .prepare(query)
-        .map_err(|e| (fail(e, Stage::Prepare), Vec::new()))?;
+        .map_err(|e| (fail(e, prepare_stage(params)), Vec::new()))?;
     for (name, value) in params {
         if let Ok(Some(index)) = statement.parameter_index(name) {
             statement
@@ -321,8 +343,15 @@ pub struct Database {
 
 impl Database {
     /// Opens (or creates) the database file. Call [`Database::initialize`] next.
+    ///
+    /// On Windows a path near or past `MAX_PATH` (a profile folder deep in a
+    /// share, say) is handed to SQLite in its `\\?\` form, which SQLite
+    /// passes to Windows unchanged and which has no length limit. The C++
+    /// client's Qt SQLite driver could not open such a database at all.
     pub fn open(path: impl AsRef<Path>) -> rusqlite::Result<Self> {
-        Ok(Self::from_connection(Connection::open(path)?))
+        Ok(Self::from_connection(Connection::open(sqlite_path(
+            path.as_ref(),
+        ))?))
     }
 
     /// Wraps a connection that is already open, such as an in-memory one.
@@ -369,6 +398,10 @@ impl Database {
     pub fn initialize(&self) -> Result<(), SqlError> {
         let mut inner = self.lock();
 
+        // QSqlDatabase::tables(): a file that is not a database, is damaged
+        // or is locked by another program answers no tables at all, without a
+        // word, and the client goes on to create the schema in it. That is
+        // where it fails, with the message below (oracle/failure_modes).
         let tables: i64 = inner
             .conn
             .query_row(
@@ -376,11 +409,7 @@ impl Database {
                 [],
                 |row| row.get(0),
             )
-            .map_err(|e| SqlError {
-                query: "tables()".into(),
-                message: sqlite_message(&e),
-                stage: Stage::Step,
-            })?;
+            .unwrap_or(0);
 
         if tables == 0 {
             inner.create_database()?;
@@ -442,9 +471,10 @@ impl Database {
             &[(":Value", &model.value), (":Name", &model.name)],
         );
         let updated = result.is_ok();
-        // numRowsAffected() is sqlite3_changes(), which a failed statement
-        // leaves at the previous statement's count.
-        let affected = inner.conn.changes();
+        // QSqlQuery::numRowsAffected() is -1 once exec() has failed (the
+        // query is not active), so a failed update (a locked database) never
+        // goes on to insert (oracle/failure_modes, db-locked-write).
+        let affected = result.map_or(-1, |changes| changes as i64);
 
         if affected == 0 {
             match exec(
@@ -531,12 +561,13 @@ impl Database {
         let inner = self.lock();
         let conn = &inner.conn;
         transaction(conn);
-        let _ = log_exec(
+        let updated = log_exec(
             conn,
             "UPDATE LayoutPreset SET Data = :Data WHERE Scope = :Scope AND Name = :Name COLLATE NOCASE",
             &[(":Data", &data), (":Scope", &scope), (":Name", &name)],
         );
-        if conn.changes() == 0 {
+        // numRowsAffected() is -1 after a failed exec(): no insert then.
+        if updated == Ok(0) {
             let _ = log_exec(
                 conn,
                 "INSERT INTO LayoutPreset (Name, Scope, Data) VALUES(:Name, :Scope, :Data)",
@@ -571,15 +602,16 @@ impl Database {
     }
 
     /// `insertOpenRecent`: adds a path and drops the oldest past ten. A path
-    /// already in the list is refused by the table's UNIQUE constraint (and
-    /// logged), as it was.
+    /// already in the list stays where it is, as in the original, but
+    /// quietly: the original leaves it to the table's UNIQUE constraint,
+    /// which logs a critical line each time (DIFFERENCES.md).
     pub fn insert_open_recent(&self, path: &str) {
         let inner = self.lock();
         let conn = &inner.conn;
         transaction(conn);
         let _ = log_exec(
             conn,
-            "INSERT INTO OpenRecent (Value) VALUES(:Value)",
+            "INSERT OR IGNORE INTO OpenRecent (Value) VALUES(:Value)",
             &[(":Value", &path)],
         );
         let count = select(conn, "SELECT Count(*) FROM OpenRecent", &[], |row| {
@@ -1343,7 +1375,7 @@ impl Database {
                     ],
                 );
             } else {
-                let _ = log_exec(
+                let inserted = log_exec(
                     conn,
                     "INSERT INTO Thumbnail (Data, Timestamp, Size) VALUES(:Data, :Timestamp, :Size)",
                     &[
@@ -1352,7 +1384,12 @@ impl Database {
                         (":Size", &model.size),
                     ],
                 );
-                let last_insert_id = conn.last_insert_rowid() as i32;
+                // QSqlQuery::lastInsertId() is an invalid QVariant (0) after a
+                // failed exec, not the connection's previous insert.
+                let last_insert_id = match inserted {
+                    Ok(_) => conn.last_insert_rowid() as i32,
+                    Err(_) => 0,
+                };
                 let _ = log_exec(
                     conn,
                     "UPDATE Library SET ThumbnailId = :ThumbnailId WHERE Id = :Id",
@@ -1400,6 +1437,20 @@ impl Database {
     }
 }
 
+/// Where the C++ called `qFatal` on a failed query while creating or
+/// upgrading the database (DatabaseManager.cpp:96, 104, 115, 132, 187, 198):
+/// the same text, at error level, and [`Database::initialize`] returns the
+/// error instead of ending the process. The failed script is rolled back and
+/// the window stays up to say so (caspar-core's `open_database`).
+// difference: db/failed-setup-query-is-not-fatal
+fn failed_setup_query(error: &SqlError) {
+    log::error!(
+        "Failed to execute sql query: {}, Error: {}",
+        error.query,
+        error.text()
+    );
+}
+
 impl Inner {
     fn clear_caches(&mut self) {
         self.settings_loaded = false;
@@ -1415,7 +1466,7 @@ impl Inner {
 
         let fatal = |error: SqlError| {
             rollback(conn);
-            log::error!("{error}");
+            failed_setup_query(&error);
             error
         };
 
@@ -1460,7 +1511,7 @@ impl Inner {
             |row| int(row, 2),
         )
         .map_err(|(error, _)| {
-            log::error!("{error}");
+            failed_setup_query(&error);
             error
         })?;
         let mut version = rows.first().copied().unwrap_or(0);
@@ -1490,7 +1541,7 @@ impl Inner {
                         // script that did not apply would leave a database the
                         // code believes is newer than it is.
                         rollback(conn);
-                        log::error!("{error}");
+                        failed_setup_query(&error);
                         return Err(error);
                     }
                 }
@@ -1501,7 +1552,7 @@ impl Inner {
                     &[(":Value", &number)],
                 ) {
                     rollback(conn);
-                    log::error!("{error}");
+                    failed_setup_query(&error);
                     return Err(error);
                 }
 
@@ -1514,18 +1565,35 @@ impl Inner {
     }
 
     /// The safety net the C++ added for databases that missed a migration:
-    /// Device.TemplatePath, MediaPath and ServerPath, added if missing.
+    /// Device.TemplatePath, MediaPath and ServerPath, added if missing, each
+    /// with the original's two log lines.
     fn ensure_device_paths(&mut self) {
         let columns = select(&self.conn, "PRAGMA table_info(Device)", &[], |row| {
             text(row, 1)
         });
-        for column in ["TemplatePath", "MediaPath", "ServerPath"] {
-            if !columns.iter().any(|c| c == column) {
-                log::warn!("Device.{column} column missing - adding it now");
-                let query = format!("ALTER TABLE Device ADD COLUMN {column} TEXT DEFAULT ''");
-                if let Err(error) = exec(&self.conn, &query, &[]) {
-                    log::error!("Failed to add {column} column: {}", error.text());
-                }
+        let has = |name: &str| columns.iter().any(|c| c == name);
+        let add = |column: &str| {
+            let query = format!("ALTER TABLE Device ADD COLUMN {column} TEXT DEFAULT ''");
+            exec(&self.conn, &query, &[])
+                .err()
+                .map(|error| error.text())
+        };
+        if !has("TemplatePath") {
+            log::warn!("Device.TemplatePath column missing - adding it now");
+            if let Some(error) = add("TemplatePath") {
+                log::error!("Failed to add TemplatePath column: {error}");
+            }
+        }
+        if !has("MediaPath") {
+            log::warn!("Device.MediaPath column missing - adding it now");
+            if let Some(error) = add("MediaPath") {
+                log::error!("Failed to add MediaPath column: {error}");
+            }
+        }
+        if !has("ServerPath") {
+            log::warn!("Device.ServerPath column missing - adding it now");
+            if let Some(error) = add("ServerPath") {
+                log::error!("Failed to add ServerPath column: {error}");
             }
         }
     }
@@ -1664,4 +1732,30 @@ impl Inner {
         }
         commit(conn);
     }
+}
+
+/// The path SQLite is given for `path`: see [`Database::open`].
+#[cfg(windows)]
+fn sqlite_path(path: &Path) -> std::path::PathBuf {
+    // Well under 260: Windows refuses a folder past 248 (MAX_PATH less an
+    // 8.3 name), and SQLite adds "-journal" and "-wal" to the name.
+    if path.as_os_str().len() < 240 {
+        return path.to_path_buf();
+    }
+    let Ok(absolute) = std::path::absolute(path) else {
+        return path.to_path_buf();
+    };
+    let text = absolute.to_string_lossy();
+    if text.starts_with(r"\\?\") || text.starts_with(r"\\.\") {
+        absolute
+    } else if let Some(share) = text.strip_prefix(r"\\") {
+        format!(r"\\?\UNC\{share}").into()
+    } else {
+        format!(r"\\?\{text}").into()
+    }
+}
+
+#[cfg(not(windows))]
+fn sqlite_path(path: &Path) -> std::path::PathBuf {
+    path.to_path_buf()
 }

@@ -8,15 +8,17 @@
   data-URI shape as one the C++ client stores, but the JPEG/PNG bytes come from
   a different encoder and the downscale uses a triangle filter rather than Qt's
   smooth transformation. Pictures written by either client read in both, and
-  the hover HTML around them is byte-identical (checked by the oracle).
+  the hover HTML around them is byte-identical (checked by the oracle). <!-- difference: common/reference-images-encoded-image-crate-not -->
 - **A lone UTF-16 surrogate in JSON reads as U+FFFD** (`qt_json`). Qt keeps
   `"\ud800"` as that code unit; a Rust `String` cannot hold one. Everything else
   about Qt's JSON reader and compact writer (lenient escapes, sorted keys, last
   duplicate wins, integer/double split, number formatting, error wording) is
-  ported and checked against Qt 6.4.2.
+  ported and checked against Qt 6.4.2. <!-- difference: common/lone-utf-16-surrogate-json-reads -->
 - **`%N` inside names is not re-substituted** (as everywhere in the port): NDI
   source names, presenter URLs and template data are formatted directly rather
-  than through chained `QString::arg`.
+  than through chained `QString::arg`. The same goes for the server name in the
+  reference capture messages and the transition, tween and direction words of
+  the NDI Input command (caspar-preview's differential test skips those cases). <!-- difference: common/n-inside-names-not-re-substituted -->
 
 ## Batch C (app, layout, release and server config rules)
 
@@ -28,15 +30,15 @@ and every output matches.
   `server_releases::unique_folder`). The original builds the download record
   and the "name (2)" folder with chained `QString::arg`, so a tag, asset or
   folder name holding `%1` would have it replaced by the next field. The port
-  writes each field as it is.
+  writes each field as it is. <!-- difference: common/n-inside-fields-not-re-substituted -->
 - **Equal keys keep their input order** where the original uses `std::sort`
   (dump files by date, builds by date, release notes by version, nightly
   branches). `std::sort` leaves ties in an unspecified order; the port's sort
-  is stable. `ServerConfigSchema::check` used `std::stable_sort` and is the same.
+  is stable. `ServerConfigSchema::check` used `std::stable_sort` and is the same. <!-- difference: common/equal-keys-keep-their-input-order -->
 - **Half a surrogate pair becomes U+FFFD** (`layout_preset::sanitise_name`).
   Cutting a name at 60 UTF-16 units can split an emoji; Qt keeps the high half,
   which a Rust `String` cannot hold. Qt writes that half as U+FFFD when it saves
-  the name as UTF-8, so the stored text is the same.
+  the name as UTF-8, so the stored text is the same. <!-- difference: common/half-surrogate-pair-becomes-u-fffd -->
 - **The config reader is a re-implementation of `QXmlStreamReader`, not a
   port of its generated parser** (`xml_stream.rs`, used by
   `server_config_xml::parse`). Well-formed files read the same, and every
@@ -44,7 +46,7 @@ and every output matches.
   plus 600 with a character dropped) gives Qt's error text and line number.
   For damage the oracle does not cover, the message can be worded differently
   from Qt's (Qt lists the tokens its LALR tables expected). Entities declared in
-  an internal DTD subset are expanded as plain text, never re-read as markup.
+  an internal DTD subset are expanded as plain text, never re-read as markup. <!-- difference: common/config-reader-re-implementation-qxmlstreamreader-not -->
 - **Server config whitespace in values survives a save**
   (`server_config_xml::escape_text`, `escape_attribute`). The original writes
   a tab, line feed or carriage return in an attribute, and a carriage return
@@ -54,7 +56,7 @@ and every output matches.
   it. The port writes them as character references, so `write(parse(x))` is
   stable. Found by the `server_config_xml` fuzz target; the oracle record for
   it is listed in `tests/oracle_batch_c.rs` (`DELIBERATE_XML`). C++ note:
-  docs/known-issues-in-cpp-client.md #31.
+  docs/known-issues-in-cpp-client.md #31. <!-- difference: common/server-config-whitespace-values-survives-save -->
 - **Server config namespaces survive a save** (`server_config_xml::parse`,
   `Node::prefix`). The original builds each node from `QXmlStreamReader::name()`
   (the local name) and `attributes()` (which leaves out `xmlns` and
@@ -64,6 +66,55 @@ and every output matches.
   order) and writes the element prefix back; lookups still go by local name,
   as before. Found by the `server_config_xml` fuzz target; the oracle record is
   listed in `tests/oracle_batch_c.rs` (`DELIBERATE_XML`). C++ note:
-  docs/known-issues-in-cpp-client.md #32.
+  docs/known-issues-in-cpp-client.md #32. <!-- difference: common/server-config-namespaces-survive-save -->
 - **An invalid `QDateTime` is `None`** (`startup_guard`, `server_releases`):
-  same decisions, different representation.
+  same decisions, different representation. <!-- difference: common/invalid-qdatetime-none -->
+
+## Stamps in the skipped hour (item 146)
+
+`rundown_versions::version_time`, `media_listing::date_from` and
+`startup_guard::parse_marker` return the wall time a stamp names as a
+`NaiveDateTime`. When that wall time falls in the local spring-forward gap,
+`QDateTime::fromString` is invalid, so the original drops the rundown version
+from the list, shows no date for the media file, and reads the start marker
+as undated. The port keeps the wall time. The client's own clock never writes
+such a stamp; only a file from another time zone (or a server whose clock is
+in one) can carry it. `crates/caspar-ui/tests/locale_time.rs` checks that
+these are the only stamps where the two differ.
+
+## Found by the random differential check (item 168)
+
+`tests/differential.rs` replays about 23,500 random inputs through the
+original (`oracle/common_differential/build.sh`). Fixed on the way: Qt JSON
+key order for a key opening with a BOM and a backslash ending the input;
+server config XML now refuses control characters, U+FFFE/U+FFFF and
+references to them, scans names to the next delimiter as Qt does (so
+`<a{b>` is "Invalid XML name."), takes `<!DOCTYPE` inside and after the root
+element, checks repeated attributes after the whole tag, and words the `<`,
+`<!`, `</`, `<?` and XML declaration errors as Qt does. What is left:
+
+- **Server config error wording** (`server_config_xml::parse`). On a
+  malformed file both refuse, and a file both accept is written back the
+  same, but for rarer malformations (a `<` inside the XML declaration's
+  values, a broken character or entity reference, a name with a stray
+  control character) the message or line is not Qt's: Qt's messages come
+  from its generated LALR grammar, which the hand-written reader only
+  follows for the common cases. 47 of the 2,000 random documents; the test
+  fails if that number grows. <!-- difference: common/server-config-error-wording -->
+- **An infinite length** (`rundown_timing::format_length`). `qRound64(inf)`
+  is undefined behaviour in C++; x86 builds of the original show `0:00`,
+  the port shows the saturated number of hours. No length the client reads
+  is infinite. <!-- difference: common/format-length-infinite -->
+- **The as-run line after a refused command** is not compared: the client
+  writes one only after `AsRun::fromCommand` accepted the command
+  (AsRunLogWriter.cpp:69); the oracle also calls `csvLine` with the
+  half-filled entry a refusal leaves. <!-- difference: common/as-run-line-refused-command-not-compared -->
+
+## Programs the client owns (`child_process.rs`)
+
+- **Letting go of a running program waits 20 ms at most.** `~QProcess` kills
+  the program and waits up to 30 s for it on the thread that deletes it,
+  which for a Shell Command row or the preview is the GUI thread.
+  `TrackedChild` kills it, waits `DROP_WAIT` (20 ms), and leaves the rest of
+  the wait to a `child-reaper` thread; the program stays tracked, so the
+  quit sequence still waits for it. <!-- difference: common/tracked-child-drop-waits-briefly -->

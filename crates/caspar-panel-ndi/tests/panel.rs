@@ -152,6 +152,7 @@ fn a_missing_runtime_says_where_to_get_it() {
     assert_eq!(cfg.len(), 1);
 }
 
+// difference: panel-ndi/notice-markup
 #[test]
 fn notices_are_the_originals_word_for_word() {
     // The label texts as NdiPanelWidget::startNdi sets them.
@@ -172,6 +173,28 @@ fn notices_are_the_originals_word_for_word() {
             "<b>NDI is off for this safe start.</b><br><br>Start the client normally to have it back.</div>"
         )
     );
+}
+
+#[test]
+fn the_drawn_parts_are_the_notice_texts_pieces() {
+    // The panel draws title, body and link as egui labels; each must be the
+    // HTML's own text, in the HTML's order.
+    for notice in [Notice::SafeStart, Notice::RuntimeMissing] {
+        let html = notice.rich_text();
+        let title = html
+            .find(&format!("<b>{}</b>", notice.title()))
+            .expect("title");
+        let body = html
+            .find(&format!("<br><br>{}", notice.body()))
+            .expect("body");
+        assert!(title < body, "{notice:?}");
+        if let Some((text, href)) = notice.link() {
+            let link = html
+                .find(&format!("<a href='{href}' style='color: #6af;'>{text}</a>"))
+                .expect("link");
+            assert!(body < link);
+        }
+    }
 }
 
 #[test]
@@ -444,6 +467,7 @@ fn the_source_menu_checks_the_current_source() {
     assert_eq!(checked, [("A", false), ("B", true)]);
 }
 
+// difference: panel-ndi/heights
 #[test]
 fn collapsing_is_saved_and_rebuilds_a_spanned_panel() {
     let fake = Fake::available();

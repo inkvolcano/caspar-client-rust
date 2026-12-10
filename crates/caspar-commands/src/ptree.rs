@@ -20,7 +20,9 @@ use std::fmt;
 /// `<xmlattr>` child and comments `<xmlcomment>` children, as in Boost.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Ptree {
+    /// Data.
     pub data: String,
+    /// Child items.
     pub children: Vec<(String, Ptree)>,
 }
 
@@ -28,7 +30,12 @@ pub struct Ptree {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PtreeError {
     /// `xml_parser_error`: the message and the 1-based line it was found on.
-    Parse { message: String, line: usize },
+    Parse {
+        /// The parser's message.
+        message: String,
+        /// 1-based line of the error.
+        line: usize,
+    },
     /// `ptree_bad_path`.
     NoSuchNode(String),
     /// `ptree_bad_data`; the type is named as GCC's `typeid().name()` does.
@@ -53,6 +60,7 @@ impl fmt::Display for PtreeError {
 impl std::error::Error for PtreeError {}
 
 impl Ptree {
+    /// Creates a `Ptree` with the original's defaults.
     pub fn new() -> Self {
         Ptree::default()
     }
@@ -73,17 +81,19 @@ impl Ptree {
             .ok_or_else(|| PtreeError::NoSuchNode(key.to_string()))
     }
 
-    /// `pt.get(key, L"default")`: the text as it is.
+    /// `QString::fromStdWString(pt.get(key, L"default"))`, as every string
+    /// the client reads is taken: the text as Boost read it, less one leading
+    /// U+FEFF (see [`from_std_wstring`]).
     pub fn get_str(&self, key: &str, default: &str) -> String {
         match self.child(key) {
-            Some(child) => child.data.clone(),
+            Some(child) => from_std_wstring(&child.data),
             None => default.to_string(),
         }
     }
 
-    /// `pt.get<std::wstring>(key)`.
+    /// `QString::fromStdWString(pt.get<std::wstring>(key))`.
     pub fn try_str(&self, key: &str) -> Result<String, PtreeError> {
-        Ok(self.get_child(key)?.data.clone())
+        Ok(from_std_wstring(&self.get_child(key)?.data))
     }
 
     /// `pt.get(key, int)`: the default when missing or not an int.
@@ -98,22 +108,26 @@ impl Ptree {
         parse_i32(&self.get_child(key)?.data).ok_or(PtreeError::BadData("i"))
     }
 
+    /// The boolean at `key`, or `default` when it is missing or not a boolean.
     pub fn get_bool(&self, key: &str, default: bool) -> bool {
         self.child(key)
             .and_then(|c| parse_bool(&c.data))
             .unwrap_or(default)
     }
 
+    /// The boolean at `key`, or an error when it is missing or not a boolean.
     pub fn try_bool(&self, key: &str) -> Result<bool, PtreeError> {
         parse_bool(&self.get_child(key)?.data).ok_or(PtreeError::BadData("b"))
     }
 
+    /// The `f32` at `key`, or `default` when it is missing or not a number.
     pub fn get_f32(&self, key: &str, default: f32) -> f32 {
         self.child(key)
             .and_then(|c| parse_f32(&c.data))
             .unwrap_or(default)
     }
 
+    /// The `f64` at `key`, or `default` when it is missing or not a number.
     pub fn get_f64(&self, key: &str, default: f64) -> f64 {
         self.child(key)
             .and_then(|c| parse_f64(&c.data))
@@ -174,6 +188,14 @@ fn extract_integer(chars: &[char], start: usize) -> (usize, Option<i128>) {
         return (pos, None);
     }
     (pos, Some(if negative { -value } else { value }))
+}
+
+/// `QString::fromStdWString`: Qt decodes the wide string as UTF-32 (UTF-16
+/// where `wchar_t` is 16 bits) with a decoder that drops one leading byte
+/// order mark, so a value that starts with U+FEFF loses it (one only). Found
+/// by the rundown XML differential test (item 166); checked on Qt 6.4.2.
+pub fn from_std_wstring(data: &str) -> String {
+    data.strip_prefix('\u{FEFF}').unwrap_or(data).to_string()
 }
 
 /// `get<int>`: whitespace around it allowed, nothing else.
@@ -368,7 +390,16 @@ struct Node {
 
 struct Parser {
     buf: Vec<u32>,
+    /// Elements open at the current position.
+    depth: usize,
 }
+
+/// How deep elements may nest. A rundown nests about ten levels; RapidXML has
+/// no limit and recurses once per level, so a few hundred kilobytes of nested
+/// tags overflowed the stack and aborted the client (the original crashes the
+/// same way). Deeper input is an error, which also keeps building the tree and
+/// dropping it bounded.
+pub const MAX_DEPTH: usize = 256;
 
 type Fail = (String, usize);
 
@@ -623,6 +654,16 @@ impl Parser {
     }
 
     fn parse_element(&mut self, text: &mut usize) -> Result<Node, Fail> {
+        if self.depth >= MAX_DEPTH {
+            return fail("elements nested too deeply", *text);
+        }
+        self.depth += 1;
+        let element = self.parse_element_at_depth(text);
+        self.depth -= 1;
+        element
+    }
+
+    fn parse_element_at_depth(&mut self, text: &mut usize) -> Result<Node, Fail> {
         let n = *text;
         *text = self.skip(*text, is_node_name);
         if *text == n {
@@ -793,7 +834,7 @@ pub fn read_xml(text: &str) -> Result<Ptree, PtreeError> {
     let mut buf: Vec<u32> = text.chars().map(|c| c as u32).collect();
     // The terminator, and room for the lookahead RapidXML does past it.
     buf.extend_from_slice(&[0; 9]);
-    let mut parser = Parser { buf };
+    let mut parser = Parser { buf, depth: 0 };
     match parser.parse_document() {
         Ok(nodes) => {
             let mut root = Ptree::new();
@@ -811,6 +852,23 @@ pub fn read_xml(text: &str) -> Result<Ptree, PtreeError> {
                 + 1;
             Err(PtreeError::Parse { message, line })
         }
+    }
+}
+
+#[cfg(test)]
+mod depth_tests {
+    use super::*;
+
+    // difference: commands/xml-nesting-limit
+    #[test]
+    fn deeply_nested_elements_are_an_error_not_a_stack_overflow() {
+        let nested =
+            |levels: usize| format!("{}{}", "<item>".repeat(levels), "</item>".repeat(levels));
+        assert!(read_xml(&nested(MAX_DEPTH)).is_ok());
+        let error = read_xml(&nested(MAX_DEPTH + 1)).unwrap_err();
+        assert!(error.to_string().contains("nested too deeply"), "{error}");
+        // Far past what overflowed an 8 MB stack before.
+        assert!(read_xml(&nested(100_000)).is_err());
     }
 }
 

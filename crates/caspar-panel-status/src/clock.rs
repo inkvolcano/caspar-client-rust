@@ -144,13 +144,21 @@ pub fn timezone_menu() -> Vec<(String, String)> {
 /// The clock panel's settings.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClockSettings {
+    /// The first clock's time zone.
     pub zone1: Zone,
+    /// The second clock's time zone.
     pub zone2: Zone,
+    /// Whether two clocks are shown.
     pub dual: bool,
+    /// Whether two clocks are stacked rather than side by side.
     pub stacked: bool,
+    /// Whether zone labels are shown.
     pub show_labels: bool,
+    /// The first clock's colour.
     pub colour1: Color32,
+    /// The second clock's colour.
     pub colour2: Color32,
+    /// The text shadow's colour.
     pub shadow: Color32,
 }
 
@@ -195,18 +203,24 @@ impl ClockSettings {
 
 /// What the Clock panel asks of the rest of the client.
 pub trait ClockHost {
+    /// The time now.
     fn now_utc(&self) -> DateTime<Utc>;
+    /// Saves setting `name` as `value`.
     fn save_setting(&mut self, name: &str, value: &str);
+    /// Saves whether the panel is collapsed.
     fn save_collapsed(&mut self, collapsed: bool);
 }
 
 /// The Clock panel.
 pub struct ClockPanel {
+    /// The panel's settings.
     pub settings: ClockSettings,
+    /// Whether the panel is collapsed.
     pub collapsed: bool,
 }
 
 impl ClockPanel {
+    /// A panel with `settings`.
     pub fn new(settings: ClockSettings, collapsed: bool) -> Self {
         ClockPanel {
             settings,
@@ -240,23 +254,20 @@ impl ClockPanel {
         }
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn ClockHost) {
-        ui.horizontal(|ui| {
-            ui.strong("Clock");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                style::menu_button(ui, |ui| {
-                    ui.menu_button("Clock 1 Timezone", |ui| self.zone_menu(ui, host, 1));
-                    ui.menu_button("Clock 2 Timezone", |ui| self.zone_menu(ui, host, 2));
-                    ui.separator();
-                    if ui
-                        .button(if self.collapsed { "Expand" } else { "Collapse" })
-                        .clicked()
-                    {
-                        self.collapsed = !self.collapsed;
-                        host.save_collapsed(self.collapsed);
-                    }
-                });
-            });
+        style::panel_header(ui, "Clock", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "Clock");
+            ui.menu_button("Clock 1 Timezone", |ui| self.zone_menu(ui, host, 1));
+            ui.menu_button("Clock 2 Timezone", |ui| self.zone_menu(ui, host, 2));
+            ui.separator();
+            if ui
+                .button(if self.collapsed { "Expand" } else { "Collapse" })
+                .clicked()
+            {
+                self.collapsed = !self.collapsed;
+                host.save_collapsed(self.collapsed);
+            }
         });
         if self.collapsed {
             return;
@@ -274,14 +285,7 @@ impl ClockPanel {
                             .color(rgba(140, 140, 140, 200)),
                     );
                 }
-                let (h, m, sec) = zone.time_at(now);
-                lcd::readout(
-                    ui,
-                    egui::vec2(130.0, 52.0),
-                    &format!("{h:02}:{m:02}:{sec:02}"),
-                    colour,
-                    Some(("88:88:88", s.shadow)),
-                );
+                lcd::clock_card(ui, zone.time_at(now), colour, s.shadow);
             });
         };
 
@@ -291,9 +295,29 @@ impl ClockPanel {
                 card(ui, s.zone2, s.colour2);
             }
         } else {
-            ui.columns(2, |columns| {
-                card(&mut columns[0], s.zone1, s.colour1);
-                card(&mut columns[1], s.zone2, s.colour2);
+            // card1 | 1 px divider "color: rgba(60, 60, 60, 180)" | card2,
+            // the cards sharing the width (stretch 1 each), each frame centred.
+            let half = ((ui.available_width() - 1.0) / 2.0).max(130.0);
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                let first = ui
+                    .allocate_ui(egui::vec2(half, 0.0), |ui| {
+                        ui.set_width(half);
+                        card(ui, s.zone1, s.colour1)
+                    })
+                    .response
+                    .rect;
+                let (line, _) =
+                    ui.allocate_exact_size(egui::vec2(1.0, first.height()), egui::Sense::hover());
+                ui.painter().vline(
+                    line.center().x,
+                    line.y_range(),
+                    egui::Stroke::new(1.0, rgba(60, 60, 60, 180)),
+                );
+                ui.allocate_ui(egui::vec2(half, 0.0), |ui| {
+                    ui.set_width(half);
+                    card(ui, s.zone2, s.colour2)
+                });
             });
         }
 
@@ -331,6 +355,7 @@ mod tests {
         }
     }
 
+    // difference: panel-status/unknown-stored-time-zones
     #[test]
     fn stored_zones() {
         assert_eq!(Zone::clock1(""), Zone::Local);

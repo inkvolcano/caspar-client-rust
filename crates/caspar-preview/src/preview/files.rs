@@ -5,12 +5,15 @@
 use crate::media::Frame;
 use std::path::{Path, PathBuf};
 
+/// Extensions tried for a movie.
 pub const VIDEO_EXTENSIONS: [&str; 11] = [
     ".mov", ".mp4", ".mxf", ".avi", ".mkv", ".wmv", ".webm", ".mpg", ".mpeg", ".ts", ".m4v",
 ];
+/// Extensions tried for a still.
 pub const IMAGE_EXTENSIONS: [&str; 9] = [
     ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".tga",
 ];
+/// Extensions tried for a template.
 pub const TEMPLATE_EXTENSIONS: [&str; 2] = [".html", ".htm"];
 
 /// The file in `root` that a CasparCG media name means: the name with any of
@@ -43,10 +46,12 @@ fn resolve_in(root: &str, media_name: &str, extensions: &[&str]) -> Option<PathB
     Some(std::path::absolute(&path).unwrap_or(path))
 }
 
+/// The movie file `media_name` in `media_path`, if one is there.
 pub fn resolve_media_file(media_path: &str, media_name: &str) -> Option<PathBuf> {
     resolve_in(media_path, media_name, &VIDEO_EXTENSIONS)
 }
 
+/// The still file `media_name` in `media_path`, if one is there.
 pub fn resolve_image_file(media_path: &str, media_name: &str) -> Option<PathBuf> {
     resolve_in(media_path, media_name, &IMAGE_EXTENSIONS)
 }
@@ -143,6 +148,22 @@ mod tests {
         assert!(resolve_media_file(&root, "missing").is_none());
         assert!(resolve_media_file(&root, "nowhere/clip").is_none());
         assert!(resolve_media_file("", "AMB").is_none());
+    }
+
+    // difference: preview/media-names-or-matched-literally
+    #[test]
+    fn wildcard_characters_in_a_name_are_matched_literally() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_string_lossy().into_owned();
+        touch(dir.path(), "clip [v2].mov");
+        touch(dir.path(), "clipA.mov");
+        assert!(resolve_media_file(&root, "clip [v2]")
+            .unwrap()
+            .ends_with("clip [v2].mov"));
+        // As wildcards these would find clipA.mov.
+        assert!(resolve_media_file(&root, "clip?").is_none());
+        assert!(resolve_media_file(&root, "clip*").is_none());
+        assert!(resolve_media_file(&root, "clip[A]").is_none());
     }
 
     #[test]

@@ -231,9 +231,40 @@ impl<C: RundownCommand> Workspace<C> {
 
     // ----- reading -----
 
+    /// Whether [`Workspace::take_out`] has anything to give.
+    pub fn has_out(&self) -> bool {
+        !self.out.is_empty()
+    }
+
+    /// The id of the last gateway into another tab still waiting for
+    /// [`Workspace::pump`], if any: a rundown reached it outside the on-air
+    /// layer (a GPI pulse, an edit) and its effects were collected.
+    pub fn pending_gateway(&self) -> Option<&str> {
+        self.cross_tab
+            .iter()
+            .rev()
+            .find_map(|(_, effect)| match effect {
+                Effect::CrossTabGateway { gateway_id, .. }
+                | Effect::CrossTabGatewayRelay { gateway_id, .. }
+                | Effect::CrossTabFocusGateway { gateway_id, .. } => Some(gateway_id.as_str()),
+                _ => None,
+            })
+    }
+
     /// Everything asked of the outside since the last call, oldest first.
     pub fn take_out(&mut self) -> Vec<Out> {
         std::mem::take(&mut self.out)
+    }
+
+    /// The clipboard the rundowns copy to and paste from
+    /// (`QApplication::clipboard()`), for the window's other panels.
+    pub fn clipboard(&mut self) -> &mut dyn SystemClipboard {
+        self.clipboard.as_mut()
+    }
+
+    /// The text on [`Workspace::clipboard`].
+    pub fn clipboard_text(&self) -> String {
+        self.clipboard.text()
     }
 
     /// The tabs of a pane, in tab order. Empty for a pane that is not there.
@@ -271,6 +302,12 @@ impl<C: RundownCommand> Workspace<C> {
 
     pub fn tab(&self, tab: TabId) -> Option<&Tab<C>> {
         self.tabs.get(&tab)
+    }
+
+    /// Every tab, for changing all rundowns at once (clone groups, remote
+    /// triggers). In no particular order: see [`Workspace::tab_order`].
+    pub fn tabs_mut(&mut self) -> impl Iterator<Item = &mut Tab<C>> {
+        self.tabs.values_mut()
     }
 
     pub fn tab_mut(&mut self, tab: TabId) -> Option<&mut Tab<C>> {
@@ -813,11 +850,27 @@ impl<C: RundownCommand> Workspace<C> {
     /// The second half of `deleteTabFromPane`, once the rundown was saved or
     /// knowingly abandoned: the tab is deleted and the New and Open entries
     /// are enabled again.
+    ///
+    /// The last tab of all stays, as `tabCloseRequested` and `closeRundown`
+    /// keep it: two close requests answered one after the other (two tabs,
+    /// both asked about before either prompt was answered) would otherwise
+    /// leave a window with no rundown, which everything that plays rows
+    /// expects to have.
     pub fn finish_close(&mut self, tab: TabId) {
         let Some((pane, index)) = self.locate(tab) else {
             return;
         };
+        if self.total_tab_count() <= 1 {
+            return;
+        }
         self.remove_tab(pane, index);
+        // A pane is never left empty: the original closes the split instead
+        // of a pane's last tab (`closeRundown`, `tabCloseRequested`), and a
+        // close that reaches here some other way (a prompt answered for that
+        // tab) ends the split the same way.
+        if self.is_split() && self.bar(pane).map_or(0, TabBar::count) == 0 {
+            self.close_split_view();
+        }
         if let Some(mut closed) = self.tabs.remove(&tab) {
             // The rows go with the widget: their trigger banks are free again.
             closed.rundown.remove_all_items();
@@ -1199,7 +1252,19 @@ impl<C: RundownCommand> Workspace<C> {
         let Some(tab) = self.tabs.get_mut(&id) else {
             return;
         };
-        for effect in tab.rundown.take_effects() {
+        let effects = tab.rundown.take_effects();
+        self.rundown_effects(id, effects);
+    }
+
+    /// Effects of a tab's rundown that somebody else took off it first (the
+    /// on-air layer takes the playout ones and hands the rest here): the
+    /// workspace answers its own, keeps the cross-tab gateways for
+    /// [`Workspace::pump`] and hands on the others as [`Out::Rundown`].
+    pub fn rundown_effects(&mut self, id: TabId, effects: Vec<Effect>) {
+        if !self.tabs.contains_key(&id) {
+            return;
+        }
+        for effect in effects {
             match effect {
                 Effect::AllowRemoteTriggering { enabled } => {
                     self.fire(AllowRemoteTriggeringEvent::new(enabled));

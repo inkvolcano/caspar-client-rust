@@ -24,34 +24,68 @@ pub fn next_sequence() -> u64 {
     SEQUENCE.fetch_add(1, Ordering::Relaxed)
 }
 
+/// The Qt signals a command emits, queued by name for the owner to collect.
 #[derive(Debug, Default)]
 pub struct Signals {
     blocked: bool,
     pending: Vec<&'static str>,
     sequence: Vec<u64>,
+    /// For each pending signal, what [`Signals::emit_linked`] said about the
+    /// clone group id at that moment; `None` for a plain [`Signals::emit`].
+    linked: Vec<Option<bool>>,
 }
 
 impl Signals {
+    /// Queues signal `name`, unless signals are blocked.
     pub fn emit(&mut self, name: &'static str) {
         if !self.blocked {
             self.pending.push(name);
             self.sequence.push(next_sequence());
+            self.linked.push(None);
+        }
+    }
+
+    /// [`Signals::emit`] for `cloneGroupIdChanged`, noting whether the
+    /// command has a clone group id from now on. A listener that only sees
+    /// the queue later can then tell which of the signals before and after
+    /// it were emitted while the command was linked, as the original's
+    /// listener (`setupCloneSupport`) tells by reading the id at once.
+    pub fn emit_linked(&mut self, name: &'static str, linked: bool) {
+        if !self.blocked {
+            self.pending.push(name);
+            self.sequence.push(next_sequence());
+            self.linked.push(Some(linked));
         }
     }
 
     /// Everything emitted since the last take, oldest first.
     pub fn take(&mut self) -> Vec<&'static str> {
         self.sequence.clear();
+        self.linked.clear();
         std::mem::take(&mut self.pending)
     }
 
     /// Like [`Signals::take`], each signal with the number it drew from
     /// [`next_sequence`] when it was emitted.
     pub fn take_in_sequence(&mut self) -> Vec<(u64, &'static str)> {
+        self.linked.clear();
         let sequence = std::mem::take(&mut self.sequence);
         sequence
             .into_iter()
             .zip(std::mem::take(&mut self.pending))
+            .collect()
+    }
+
+    /// Like [`Signals::take_in_sequence`], each signal also with what
+    /// [`Signals::emit_linked`] noted for it (`None` for the others).
+    pub fn take_in_sequence_linked(&mut self) -> Vec<(u64, &'static str, Option<bool>)> {
+        let sequence = std::mem::take(&mut self.sequence);
+        let linked = std::mem::take(&mut self.linked);
+        sequence
+            .into_iter()
+            .zip(std::mem::take(&mut self.pending))
+            .zip(linked)
+            .map(|((n, name), linked)| (n, name, linked))
             .collect()
     }
 
@@ -65,6 +99,7 @@ impl Signals {
         self.blocked = blocked;
     }
 
+    /// Whether signals are blocked (`QObject::signalsBlocked`).
     pub fn blocked(&self) -> bool {
         self.blocked
     }

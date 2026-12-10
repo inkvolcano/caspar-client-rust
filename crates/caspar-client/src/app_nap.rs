@@ -37,8 +37,11 @@ impl AppNap {
 impl Drop for AppNap {
     /// `AppNap::~AppNap`: ends the activity.
     fn drop(&mut self) {
-        // SAFETY: `activity` is the token `beginActivityWithOptions:reason:`
-        // returned, which is the type `endActivity:` takes.
+        // SAFETY: `endActivity:` is unsafe only because it takes any
+        // NSObject; it must be a token `beginActivityWithOptions:reason:`
+        // returned and not yet ended. `activity` is exactly that: it is set
+        // only in `new`, is private, and this is the one place it is ended,
+        // once, as the guard drops.
         unsafe { NSProcessInfo::processInfo().endActivity(&self.activity) };
     }
 }

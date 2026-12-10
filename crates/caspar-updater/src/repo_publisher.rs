@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
-use crate::deps::{Settings, TemplateSource};
+use crate::host::{Settings, TemplateSource};
 use crate::http::{self, Http, Request};
 use crate::json::{json_bool, json_str};
 use crate::platform;
@@ -35,10 +35,12 @@ pub fn qt_compact_json(value: &Value) -> String {
     serde_json::to_string(value).unwrap_or_default()
 }
 
+/// Whether this client publishes templates to the repository (`RelayMaster`).
 pub fn is_master(settings: &dyn Settings) -> bool {
     settings.get("RelayMaster") == "true"
 }
 
+/// The token used to publish (`RelayPushToken`).
 pub fn push_token(settings: &dyn Settings) -> String {
     settings.get("RelayPushToken").trim().to_string()
 }
@@ -46,15 +48,18 @@ pub fn push_token(settings: &dyn Settings) -> String {
 /// One file that would go.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Change {
+    /// The pack the file is in.
     pub pack: String,
     /// Relative to the pack, forward slashes.
     pub path: String,
     /// Git blob sha of the local bytes.
     pub sha: String,
+    /// Whether the repository does not have the file yet.
     pub is_new: bool,
 }
 
 impl Change {
+    /// The file's path in the repository: `pack/path`.
     pub fn repo_path(&self) -> String {
         format!("{}/{}", self.pack, self.path)
     }
@@ -102,6 +107,7 @@ pub fn plan(
     changes
 }
 
+/// Publishes changed template files to the GitHub template repository in one commit (`RepoPublisher`).
 pub struct RepoPublisher {
     settings: Arc<dyn Settings>,
     source: Arc<dyn TemplateSource>,
@@ -120,14 +126,18 @@ pub struct RepoPublisher {
 /// `planned(files, problem)`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Planned {
+    /// The repository paths that would change.
     pub files: Vec<String>,
+    /// Why nothing can be published, or empty.
     pub problem: String,
 }
 
 /// `pushed(ok, summary)`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pushed {
+    /// Whether the commit landed.
     pub ok: bool,
+    /// What happened, for the log.
     pub summary: String,
 }
 
@@ -139,6 +149,7 @@ fn refused(problem: &str) -> Planned {
 }
 
 impl RepoPublisher {
+    /// A publisher reporting each step to `progress`.
     pub fn new(
         settings: Arc<dyn Settings>,
         source: Arc<dyn TemplateSource>,
@@ -159,10 +170,12 @@ impl RepoPublisher {
         }
     }
 
+    /// Whether a plan or push is running.
     pub fn is_busy(&self) -> bool {
         self.busy
     }
 
+    /// The repository paths the last plan found.
     pub fn planned_files(&self) -> Vec<String> {
         self.changes.iter().map(Change::repo_path).collect()
     }

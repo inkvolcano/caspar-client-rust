@@ -1,0 +1,217 @@
+# Windows matrix (work item 148): the release package on each Windows a venue
+# runs, with and without the WebView2 Runtime, plus a native ARM64 build check.
+#
+# GitHub has no Windows 10 or Windows 11 x64 desktop runners, so each row runs
+# on the closest hosted image (docs/windows-matrix.md has the reasoning):
+#
+#   windows-2022     Windows Server 2022, build 20348: the Windows 10 (21H2) code base
+#   windows-2025     Windows Server 2025, build 26100: the Windows 11 24H2 code base
+#   windows-11-arm   Windows 11 ARM64 itself; the x64 package runs under emulation (Prism)
+#
+# Each row runs the packaged-build smoke test (tests/smoke, work item 118) twice:
+# with the WebView2 Runtime present (installed if the image lacks it), and with
+# it absent (WEBVIEW2_BROWSER_EXECUTABLE_FOLDER pointing at an empty folder, which
+# the WebView2 loader obeys as if no runtime were installed). Absent, the client
+# must still start, connect, open the rundown and close cleanly, and log why the
+# Preview panel has no template view, as the C++ client works without WebEngine.
+name: windows-matrix
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Mondays 04:30 UTC: runner images change under us, not only our code.
+    - cron: "30 4 * * 1"
+  pull_request:
+    paths:
+      - .github/workflows/windows-matrix.yml
+      - crates/caspar-preview/src/preview/template_view.rs
+      - crates/caspar-ui/src/host/preview.rs
+
+# A newer push to the same pull request cancels the run it replaces, so the
+# runner queue only holds runs of current code. Runs on main, schedules and
+# dispatches are never cancelled: every merge commit gets a result
+# (docs/testing/flakes.md).
+concurrency:
+  group: windows-matrix-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  MESA_DIST_WIN: "26.0.3"
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: crates/caspar-ui/src/shell.rs
+      - id: v
+        run: |
+          v() { sed -n "s/^ *pub const $1: [^=]*= \"\{0,1\}\([0-9]*\)\"\{0,1\};/\1/p" crates/caspar-ui/src/shell.rs; }
+          echo "version=$(v MAJOR).$(v MINOR).$(v REVISION)-$(v DEV_BUILD_ID)" >> "$GITHUB_OUTPUT"
+
+  # The same x64 package release.yml publishes, built and packaged once.
+  package:
+    needs: version
+    uses: ./.github/workflows/release-windows.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+    secrets: inherit
+
+  smoke:
+    needs: package
+    name: smoke (${{ matrix.os }}, WebView2 ${{ matrix.webview2 }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+        webview2: [present, absent]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests/smoke
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-windows
+          path: dist
+
+      - name: Machine
+        shell: pwsh
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          Write-Host "$($os.Caption) $($os.Version) build $($os.BuildNumber), $env:PROCESSOR_ARCHITECTURE"
+          "## ${{ matrix.os }}: $($os.Caption) build $($os.BuildNumber) ($env:PROCESSOR_ARCHITECTURE), WebView2 ${{ matrix.webview2 }}" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Unpack
+        id: unpack
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem dist -Filter *-windows.zip | Select-Object -First 1
+          $into = Join-Path $env:RUNNER_TEMP "Program Files\CasparCG"
+          Expand-Archive $zip.FullName -DestinationPath $into
+          $exe = Get-ChildItem $into -Recurse -Filter casparcg-client.exe | Select-Object -First 1
+          "exe=$($exe.FullName)" >> $env:GITHUB_OUTPUT
+
+      # The runner has no GPU. x64 Mesa beside the x64 exe, also on ARM64
+      # where the exe runs emulated. Never shipped.
+      - name: Software OpenGL
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $mesa = Join-Path $env:RUNNER_TEMP "mesa"
+          gh release download $env:MESA_DIST_WIN --repo pal1000/mesa-dist-win --pattern "mesa3d-*-release-msvc.7z" --dir $mesa
+          $archive = Get-ChildItem $mesa -Filter *.7z | Select-Object -First 1
+          7z x $archive.FullName "-o$mesa\x" "x64\*.dll" -y | Out-Null
+          $dir = Split-Path "${{ steps.unpack.outputs.exe }}"
+          foreach ($dll in "opengl32.dll", "libgallium_wgl.dll", "libglapi.dll") {
+            $from = Join-Path "$mesa\x\x64" $dll
+            if (Test-Path $from) { Copy-Item $from $dir; Write-Host "copied $dll" }
+          }
+          if (-not (Test-Path (Join-Path $dir "opengl32.dll"))) { throw "no opengl32.dll in $($archive.Name)" }
+
+      # WebView2 Runtime: what the image has, installed when the row wants it
+      # and the image lacks it (as a venue would from Microsoft), hidden when
+      # the row wants it absent.
+      - name: WebView2 Runtime (${{ matrix.webview2 }})
+        shell: pwsh
+        run: |
+          function Get-WebView2 {
+            foreach ($key in "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
+                             "HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
+                             "HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}") {
+              $pv = (Get-ItemProperty $key -ErrorAction SilentlyContinue).pv
+              if ($pv -and $pv -ne "0.0.0.0") { return $pv }
+            }
+            return $null
+          }
+          $have = Get-WebView2
+          Write-Host "WebView2 Runtime on the image: $(if ($have) { $have } else { 'none' })"
+          if ("${{ matrix.webview2 }}" -eq "present") {
+            if (-not $have) {
+              $boot = Join-Path $env:RUNNER_TEMP "MicrosoftEdgeWebview2Setup.exe"
+              Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile $boot
+              $p = Start-Process $boot -ArgumentList "/silent", "/install" -Wait -PassThru
+              Write-Host "bootstrapper exited with $($p.ExitCode)"
+              $have = Get-WebView2
+              if (-not $have) { throw "the WebView2 Runtime did not install" }
+            }
+            "WebView2 Runtime $have" >> $env:GITHUB_STEP_SUMMARY
+          } else {
+            # The loader treats this as the only place a runtime may be.
+            $empty = Join-Path $env:RUNNER_TEMP "no-webview2"
+            New-Item -ItemType Directory $empty -Force | Out-Null
+            "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER=$empty" >> $env:GITHUB_ENV
+            "WebView2 Runtime hidden (image has $(if ($have) { $have } else { 'none' }))" >> $env:GITHUB_STEP_SUMMARY
+          }
+
+      - name: Smoke test
+        shell: pwsh
+        env:
+          GALLIUM_DRIVER: llvmpipe
+        run: python tests/smoke/smoke.py "${{ steps.unpack.outputs.exe }}" --work "$env:RUNNER_TEMP\smoke"
+
+      # What the Preview panel got. Present: a web view, its profile in
+      # ~/.CasparCG/Client/WebView2 and nothing beside the exe. Absent: the
+      # client says so in the log and carries on (the smoke test passed).
+      - name: Template preview web view
+        shell: pwsh
+        run: |
+          $client = Join-Path $env:RUNNER_TEMP "smoke\home\.CasparCG\Client"
+          $log = Get-Content (Join-Path $client "Logs\Client_*.log") -Raw
+          $made = [regex]::Matches($log, "Web view for template previews: .*") | ForEach-Object { $_.Value.Trim() }
+          $none = [regex]::Matches($log, "No web view for template previews: .*") | ForEach-Object { $_.Value.Trim() }
+          Write-Host "made: $($made -join ' | ')"
+          Write-Host "none: $($none -join ' | ')"
+          $exeDir = Split-Path "${{ steps.unpack.outputs.exe }}"
+          $beside = Get-ChildItem $exeDir -Directory -Filter "*.WebView2" -ErrorAction SilentlyContinue
+          if ($beside) { throw "WebView2 wrote its profile beside the exe ($($beside.FullName)); not writable under Program Files" }
+          if ("${{ matrix.webview2 }}" -eq "present") {
+            if ($none) { throw "the WebView2 Runtime is installed but the client made no web view: $($none[0])" }
+            if (-not $made) { throw "the log does not say the web view was made" }
+            if (-not (Test-Path (Join-Path $client "WebView2"))) { throw "no WebView2 profile in $client" }
+            "Web view: $($made[0])" >> $env:GITHUB_STEP_SUMMARY
+          } else {
+            if ($made) { throw "a web view was made with the runtime hidden: $($made[0])" }
+            if (-not $none) { throw "the log does not say why there is no web view" }
+            "No web view, as expected: $($none[0])" >> $env:GITHUB_STEP_SUMMARY
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-${{ matrix.os }}-webview2-${{ matrix.webview2 }}
+          path: ${{ runner.temp }}/smoke
+          if-no-files-found: ignore
+
+  # Not shipped (docs/windows-matrix.md): keeps a native ARM64 build possible
+  # and tells us when it stops being. Informational, does not fail the run.
+  arm64-native:
+    runs-on: windows-11-arm
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-arm64-native
+      - name: Build (aarch64-pc-windows-msvc)
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo build --release --locked -p caspar-client --features release
+
+      # A GUI exe prints nothing; check what it was built for instead.
+      - name: Check the exe
+        shell: pwsh
+        run: |
+          $exe = Get-Item "target\release\caspar-client.exe"
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe | Select-Object -First 1
+          $machine = & $dumpbin.FullName /nologo /headers $exe.FullName | Select-String "machine \(" | Select-Object -First 1
+          Write-Host "$($exe.Length) bytes, $machine"
+          if ("$machine" -notmatch "ARM64") { throw "not an ARM64 exe: $machine" }
+          "Native ARM64 build: OK, $([math]::Round($exe.Length / 1MB, 1)) MB" >> $env:GITHUB_STEP_SUMMARY

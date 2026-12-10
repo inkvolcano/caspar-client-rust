@@ -2,8 +2,8 @@
 //! tab to `gpiTriggered` itself), runs the action bound to that input, and
 //! only items with "Allow GPI" act on it.
 
-use caspar_core::deps::{GpiPortModel, PlayoutType};
 use caspar_core::gpi_runtime::GpiEvent;
+use caspar_core::interfaces::{GpiPortModel, PlayoutType};
 use caspar_core::{GpiBindings, GpiCommand, GpiOutputFields, GpiRuntime, GpiUpdate};
 use caspar_rundown::basic::make;
 use caspar_rundown::playout_engine::Host;
@@ -171,7 +171,7 @@ fn a_gpi_output_item_sends_a_trigger_to_the_box() {
 
 #[test]
 fn the_settings_gpi_tab_reaches_the_box_and_the_bindings() {
-    use caspar_panel_settings::deps::{PlayoutType as SettingsPlayout, SettingsServices};
+    use caspar_panel_settings::host::{PlayoutType as SettingsPlayout, SettingsServices};
     use caspar_ui::settings_host::CoreServices;
     use std::sync::Arc;
 
@@ -201,5 +201,22 @@ fn the_settings_gpi_tab_reaches_the_box_and_the_bindings() {
 
     services.gpi_binding_changed(1, SettingsPlayout::Next);
     assert_eq!(services.gpi_bindings, [(1, PlayoutType::Next)]);
-    assert!(services.pending.poll().is_empty());
+}
+
+// difference: ui/gpi-box-closes-when-worker-s
+#[test]
+fn the_gpi_worker_ends_when_its_last_handle_is_let_go() {
+    use tokio::sync::mpsc::error::TryRecvError;
+    let mut f = fake();
+    // The Settings dialog still holds a handle: the box stays open.
+    let settings = f.gpi.handle();
+    drop(f.gpi);
+    assert_eq!(f.commands.try_recv().err(), Some(TryRecvError::Empty));
+    // The last one goes (Stage::Gpi drops both): the worker's command channel
+    // closes, so it ends and the port with it, with no close call.
+    drop(settings);
+    assert_eq!(
+        f.commands.try_recv().err(),
+        Some(TryRecvError::Disconnected)
+    );
 }

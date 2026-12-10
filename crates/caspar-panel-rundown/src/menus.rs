@@ -15,6 +15,7 @@ pub const TOOLS_LIBRARY: &[(&str, &str)] = &[
     ("Video", "MOVIE"),
 ];
 
+/// The Tools > Mixer submenu: label and item type.
 pub const TOOLS_MIXER: &[(&str, &str)] = &[
     ("Anchor Point", "ANCHOR"),
     ("Blend Mode", "BLENDMODE"),
@@ -69,67 +70,133 @@ pub const TOOLS_OTHER: &[(&str, &str)] = &[
 /// What the row context menu asks for.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ContextCommand {
+    /// Tools > add an item of this type.
     AddItem(&'static str),
+    /// Group.
     Group,
+    /// Ungroup.
     Ungroup,
+    /// Mark as Used.
     MarkAsUsed,
+    /// Mark as Unused.
     MarkAsUnused,
+    /// Mark All as Used.
     MarkAllAsUsed,
+    /// Mark All as Unused.
     MarkAllAsUnused,
+    /// Copy Item Properties.
     CopyProperties,
+    /// Paste Item Properties.
     PasteProperties,
+    /// Paste Item Properties Without Data.
     PastePropertiesNoData,
+    /// Create Linked Clone.
     CreateLinkedClone,
+    /// Unlink Clone.
     UnlinkClone,
+    /// Absorb Transforms.
     AbsorbTransforms,
+    /// Extract Transforms.
     ExtractTransforms,
+    /// Add Gateway Exit.
     AddGatewayExit,
     /// The colour to set; empty is Reset.
     Colorize(&'static str),
+    /// Auto-Loop on or off.
     SetAutoLoop(bool),
-    /// 5, 10, 30 or 60 seconds.
+    /// 5, 10, 30 or 60 seconds, or the Custom Delay... dialog's number
+    /// (the panel asks for it itself, as `QInputDialog::getInt`).
     SetAutoLoopDelay(i32),
-    /// Custom Delay...: the model asks for the number.
-    CustomAutoLoopDelay,
+    /// Save as Preset.
     SaveAsPreset,
+    /// Remove.
     Remove,
 }
 
 /// The state of the context menu for the selection it opens on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContextMenuState {
+    /// Tools is enabled.
     pub tools: bool,
+    /// Group is enabled.
     pub group: bool,
+    /// Ungroup is enabled.
     pub ungroup: bool,
+    /// The mark entries are enabled.
     pub mark: bool,
+    /// Copy Item Properties is enabled.
     pub copy_properties: bool,
+    /// Paste Item Properties is enabled.
     pub paste_properties: bool,
+    /// Paste Item Properties Without Data is enabled.
     pub paste_properties_no_data: bool,
+    /// Create Linked Clone is enabled.
     pub create_linked_clone: bool,
+    /// Unlink Clone is enabled.
     pub unlink_clone: bool,
     /// Clone entries are hidden, not just disabled, on a gateway.
     pub clone_entries_visible: bool,
+    /// Add Gateway Exit is shown.
     pub add_gateway_exit_visible: bool,
+    /// Colorize is enabled.
     pub colorize: bool,
     /// The colour ticked on the Colorize menu: the single selected row's.
     pub checked_color: Option<&'static str>,
+    /// The Auto-Loop submenu is shown.
     pub auto_loop_visible: bool,
+    /// Auto-Loop is ticked.
     pub auto_loop_enabled: bool,
+    /// The delay ticked, in seconds.
     pub auto_loop_delay: i32,
+    /// Save as Preset is enabled.
     pub save_as_preset: bool,
+    /// Remove is enabled.
     pub remove: bool,
 }
 
-/// The types the Auto-Loop submenu applies to.
+/// The types the Auto-Loop submenu applies to
+/// (`forEachSelectedAutoLoopCommand`: movie, still, template and group
+/// commands).
 pub fn has_auto_loop(item_type: &str) -> bool {
-    matches!(item_type, "MOVIE" | "STILL" | "TEMPLATE")
+    matches!(item_type, "MOVIE" | "STILL" | "TEMPLATE" | "GROUP")
+}
+
+/// The Auto-Loop submenu's delay entries (`actionAutoLoopDelay5` ..
+/// `actionAutoLoopDelay60`): seconds and text. The one matching the first
+/// selected row's delay is ticked.
+pub const AUTO_LOOP_DELAYS: [(i32, &str); 4] = [
+    (5, "Every 5 seconds"),
+    (10, "Every 10 seconds"),
+    (30, "Every 30 seconds"),
+    (60, "Every 60 seconds"),
+];
+
+/// The Custom Delay... dialog: `QInputDialog::getInt(this, "Auto-Loop
+/// Delay", "Seconds between fires:", seed, 1, 3600, 1)`.
+pub mod custom_delay {
+    /// The window title.
+    pub const TITLE: &str = "Auto-Loop Delay";
+    /// The label over the number.
+    pub const LABEL: &str = "Seconds between fires:";
+    /// The smallest number the dialog takes.
+    pub const MIN: i32 = 1;
+    /// The largest.
+    pub const MAX: i32 = 3600;
+
+    /// The number the dialog starts at: the seed, held to the range as
+    /// QSpinBox holds it.
+    pub fn start(seed: i32) -> i32 {
+        seed.clamp(MIN, MAX)
+    }
 }
 
 /// What the original reads off a row for its menu; the model supplies the
 /// auto-loop settings, which the view does not otherwise need.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AutoLoop {
+    /// Whether the item auto-loops.
     pub enabled: bool,
+    /// The delay between loops, in seconds.
     pub delay: i32,
 }
 
@@ -289,28 +356,51 @@ pub fn context_menu_state(
 /// What the panel's dropdown menu asks for.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RundownCommand {
+    /// New.
     New,
+    /// Open.
     Open,
+    /// Open from Repository.
     OpenFromRepository,
+    /// Open Recent > this path.
     OpenRecent(String),
+    /// Open Recent > Clear.
     ClearRecent,
+    /// Save.
     Save,
+    /// Save As.
     SaveAs,
+    /// Mark as Used.
     MarkAsUsed,
+    /// Mark as Unused.
     MarkAsUnused,
+    /// Mark All as Used.
     MarkAllAsUsed,
+    /// Mark All as Unused.
     MarkAllAsUnused,
+    /// Copy Item Properties.
     CopyItemProperties,
+    /// Paste Item Properties.
     PasteItemProperties,
+    /// Paste Item Properties Without Data.
     PasteItemPropertiesNoData,
+    /// Compact View on or off.
     CompactView(bool),
+    /// Allow Remote Triggering on or off.
     AllowRemoteTriggering(bool),
+    /// Lock on or off.
     Lock(bool),
+    /// Insert Repository Changes.
     InsertRepositoryChanges,
+    /// Reload.
     Reload,
+    /// Close.
     Close,
+    /// Split Horizontally.
     SplitHorizontal,
+    /// Split Vertically.
     SplitVertical,
+    /// Close Split.
     CloseSplit,
 }
 
@@ -374,6 +464,7 @@ mod tests {
         assert!(!state(&[13]).group, "depth two");
     }
 
+    // difference: panel-rundown/colorize-item-save-preset-remove-follow
     #[test]
     fn nothing_selected_disables_the_item_entries() {
         let s = state(&[]);
@@ -388,6 +479,7 @@ mod tests {
         tab.repository = true;
         let s = context_menu_state(&tab, |_| None);
         assert!(!s.tools && !s.remove && !s.paste_properties);
+        assert!(!s.colorize && !s.save_as_preset);
         assert!(s.mark && s.copy_properties, "reading is still allowed");
     }
 
@@ -402,6 +494,23 @@ mod tests {
         let s = context_menu_state(&tab, |_| None);
         assert_eq!(s.checked_color, Some("Dark Green"));
         assert!(!state(&[1, 2]).create_linked_clone, "multiple selection");
+    }
+
+    #[test]
+    fn groups_have_the_auto_loop_submenu_and_gateways_do_not() {
+        assert!(state(&[10]).auto_loop_visible);
+        assert!(!state(&[2]).auto_loop_visible);
+        let s = state(&[11]);
+        assert!(s.auto_loop_visible);
+        assert!(!s.auto_loop_enabled);
+        assert_eq!(s.auto_loop_delay, 5);
+    }
+
+    #[test]
+    fn the_custom_delay_starts_inside_its_range() {
+        assert_eq!(custom_delay::start(0), 1);
+        assert_eq!(custom_delay::start(30), 30);
+        assert_eq!(custom_delay::start(99_999), 3600);
     }
 
     #[test]

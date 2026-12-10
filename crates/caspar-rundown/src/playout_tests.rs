@@ -418,6 +418,7 @@ fn a_top_level_autoplay_movie_is_played_directly_and_is_a_chain_of_one() {
     assert_eq!(queues(&r).len(), 2);
 }
 
+// difference: rundown/template-autoplay-group-played-group-not
 #[test]
 fn play_on_an_autoplay_group_starts_the_first_and_queues_the_rest() {
     let mut r = build("a:G[am:x am:y s:z t:w p]");
@@ -528,6 +529,7 @@ fn play_on_a_row_of_an_autoplay_group_chains_from_that_row() {
 
 // ----- autoplay: advancing -----
 
+// difference: rundown/end-chain-autoplay-tint-removed-while
 #[test]
 fn movies_follow_each_other_and_the_chain_ends() {
     let mut r = build("a:G[am:x am:y am:z]");
@@ -727,6 +729,20 @@ fn an_exit_above_its_entrance_loops_only_over_something_playable() {
     assert_eq!(queues(&r), [["m", "1>", "y"]]);
 }
 
+// difference: rundown/autoplay-gateway-circle-skipped
+#[test]
+fn entrances_that_lead_round_in_a_circle_do_not_freeze_the_hand_over() {
+    // 1> jumps to after 1<A, which is 2>; 2> jumps back above 1>, and the
+    // movie between is jumped over each time. The original looped here for
+    // ever; the entrance met a second time is stepped over.
+    let mut r = build("a:G[am:x ag:2<A ag:1> am:m ag:1<A ag:2>]");
+    let h = host();
+    run(&mut r, &h, "G", Play);
+    assert_eq!(report(&mut r, &h, "x"), ["m:Play"]);
+    assert_eq!(queues(&r), [["m", "1<A", "2>"]]);
+}
+
+// difference: rundown/template-autoplay-group-played-group-not
 #[test]
 fn a_queue_rebuilt_after_a_gateway_takes_templates_and_inner_groups() {
     let mut r = build("a:G[am:x ag:1> ag:1<A t:w H[am:p] K(am:q) n]");
@@ -807,6 +823,7 @@ fn stop_on_a_running_group_stops_its_rows_and_empties_the_queue() {
     assert_eq!(r.current_auto_play(), None);
 }
 
+// difference: rundown/removed-moved-rows-forgotten-autoplay-completely
 #[test]
 fn an_item_taken_out_of_a_queue_is_forgotten() {
     let mut r = build("a:G[am:x am:y] b");
@@ -823,6 +840,7 @@ fn an_item_taken_out_of_a_queue_is_forgotten() {
     assert!(r.current_playing().is_empty());
 }
 
+// difference: rundown/removed-moved-rows-forgotten-autoplay-completely
 #[test]
 fn removing_a_group_drops_its_queue() {
     let mut r = build("a:G[am:x am:y] b");
@@ -992,4 +1010,23 @@ fn a_triggered_bank_takes_the_last_fired_mark_of_its_channel() {
     r.bank_triggered(&legacy, 5);
     assert!(!active(&r, "c"));
     assert_eq!(r.current_playing().len(), 1);
+}
+
+// difference: rundown/movie-followed-gateway-not-asked-report
+#[test]
+fn a_movie_followed_by_a_gateway_is_not_asked_to_report_at_its_end() {
+    // A still after the gateway's exit would make a movie wait for its end;
+    // behind a gateway it is played as soon as the movie reports its start.
+    let mut r = build("am:x ag:1> am:skipped ag:1<A s:y");
+    let h = host();
+    run(&mut r, &h, "x", Play);
+    let x = id(&r, "x");
+    r.take_effects();
+    r.auto_play_item(&h, x);
+    let effects = r.take_effects();
+    assert!(
+        !effects.contains(&Effect::RequestEndOfClip { item: x }),
+        "{effects:?}"
+    );
+    assert_eq!(executes(&r, &effects), ["y:Play"]);
 }

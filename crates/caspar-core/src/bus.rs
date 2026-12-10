@@ -50,6 +50,7 @@ impl<T> fmt::Debug for Bus<T> {
 }
 
 impl<T: Clone> Bus<T> {
+    /// Creates a `Bus` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -94,6 +95,11 @@ impl<T: Clone> Bus<T> {
                 Err(_) => false,
             }
         });
+        drop(slots);
+        if delivered > 0 {
+            // A queued Qt signal wakes the event loop; this wakes the window.
+            crate::wake::wake();
+        }
         delivered
     }
 
@@ -154,6 +160,7 @@ impl<T> Subscription<T> {
         self.receiver.len()
     }
 
+    /// Whether it is empty.
     pub fn is_empty(&self) -> bool {
         self.receiver.is_empty()
     }
@@ -163,6 +170,7 @@ impl<T> Subscription<T> {
 mod tests {
     use super::*;
 
+    // difference: core/signals-queued-not-called
     #[test]
     fn every_subscriber_gets_every_event_in_order() {
         let bus = Bus::new();

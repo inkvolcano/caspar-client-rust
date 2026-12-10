@@ -46,11 +46,24 @@ impl<C: RundownCommand> Workspace<C> {
             .collect()
     }
 
+    /// Collects what every rundown did since the last call, without
+    /// following gateways into other tabs (those wait for
+    /// [`Workspace::pump`]): after rows were changed or executed directly
+    /// on a tab's rundown, this brings their effects out in
+    /// [`Workspace::take_out`].
+    pub fn collect_effects(&mut self) {
+        for tab in self.tab_order() {
+            self.drain_effects(tab);
+        }
+    }
+
     /// Collects what every rundown did since the last call and answers the
     /// gateways that lead to another tab. Call it after anything that may
     /// have executed a row: a key, a GPI pulse, an OSC control, a timer.
     /// `host` is the same one the rundowns are executed with.
     pub fn pump(&mut self, host: &dyn Host) {
+        // The last gateway answered, for the warning when a chain is cut.
+        let mut last = String::new();
         for _ in 0..MAX_ROUNDS {
             for tab in self.tab_order() {
                 self.drain_effects(tab);
@@ -59,6 +72,12 @@ impl<C: RundownCommand> Workspace<C> {
                 return;
             }
             for (sender, effect) in std::mem::take(&mut self.cross_tab) {
+                if let Effect::CrossTabGateway { gateway_id, .. }
+                | Effect::CrossTabGatewayRelay { gateway_id, .. }
+                | Effect::CrossTabFocusGateway { gateway_id, .. } = &effect
+                {
+                    last.clone_from(gateway_id);
+                }
                 match effect {
                     Effect::CrossTabGateway {
                         gateway_id,
@@ -96,7 +115,17 @@ impl<C: RundownCommand> Workspace<C> {
                 }
             }
         }
-        tracing::warn!("Cross-tab gateways keep leading into each other; chain cut");
+        // The original recursed until it crashed; say which gateway, so
+        // whoever built the loop can find it.
+        tracing::warn!(
+            "Cross-tab gateways keep leading into each other; chain cut at gateway \"{last}\""
+        );
+        // The last round's answers left the next hand-over on a rundown;
+        // taken now and dropped, or the next pump would carry the chain on
+        // (and cut it again, every frame). Their other effects still go out.
+        for tab in self.tab_order() {
+            self.drain_effects(tab);
+        }
         self.cross_tab.clear();
         self.deferred.clear();
     }

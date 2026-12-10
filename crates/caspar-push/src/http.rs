@@ -8,14 +8,20 @@ use std::io::Read;
 use std::time::Duration;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// An HTTP request, as the push tool builds it.
 pub struct Request {
+    /// The method, such as `GET` or `PUT`.
     pub method: String,
+    /// The full URL.
     pub url: String,
+    /// Headers in the order set.
     pub headers: Vec<(String, String)>,
+    /// The body, if there is one.
     pub body: Option<Vec<u8>>,
 }
 
 impl Request {
+    /// A `method` request to `url` with no headers and no body.
     pub fn new(method: &str, url: impl Into<String>) -> Self {
         Self {
             method: method.to_string(),
@@ -39,6 +45,7 @@ impl Request {
         }
     }
 
+    /// The value of header `name`, matched without case.
     pub fn get_header(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
@@ -46,6 +53,7 @@ impl Request {
             .map(|(_, v)| v.as_str())
     }
 
+    /// Adds the target's authorisation headers.
     pub fn authorised(mut self, target: &crate::target::PushTarget) -> Self {
         for (name, value) in target.auth_headers() {
             self.header(name, value);
@@ -53,6 +61,7 @@ impl Request {
         self
     }
 
+    /// Sets the body and its `Content-Type`.
     pub fn with_body(mut self, content_type: &str, body: Vec<u8>) -> Self {
         self.header("Content-Type", content_type);
         self.body = Some(body);
@@ -61,13 +70,17 @@ impl Request {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// What came back for a [`Request`].
 pub struct Reply {
     /// `HttpStatusCodeAttribute`: 0 when no HTTP answer came at all.
     pub status: u16,
+    /// The HTTP reason phrase.
     pub reason: String,
+    /// The response body.
     pub body: Vec<u8>,
     /// Set when the transfer itself failed: no connection, a timeout.
     pub transport_error: Option<String>,
+    /// The URL the request went to, for error messages.
     pub url: String,
 }
 
@@ -93,7 +106,9 @@ impl Reply {
     }
 }
 
+/// Sends requests: the real network, or a script in tests.
 pub trait Http: Send + Sync {
+    /// Sends `request` and waits for the whole reply.
     fn send(&self, request: Request) -> Reply;
 }
 
@@ -109,6 +124,7 @@ impl Default for Network {
 }
 
 impl Network {
+    /// A client with the original's 20 s inactivity timeout.
     pub fn new() -> Self {
         // An INACTIVITY timeout rather than a deadline, as the original's
         // setTransferTimeout(20000): a transfer still delivering bytes is left
@@ -213,5 +229,39 @@ fn transport_message(transport: &ureq::Transport, url: &str) -> String {
             url.split(':').next().unwrap_or("")
         ),
         _ => transport.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // difference: push/errorstring-wording
+    #[test]
+    fn failures_are_worded_as_qt_words_them() {
+        let refused = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = refused.local_addr().unwrap().port();
+        drop(refused);
+        let reply = Network::new().send(Request::new("GET", format!("http://127.0.0.1:{port}/")));
+        assert_eq!(reply.status, 0);
+        assert_eq!(reply.error_string(), "Connection refused");
+
+        let reply = Network::new().send(Request::new("GET", "http://no-such-host.invalid/"));
+        assert_eq!(reply.error_string(), "Host no-such-host.invalid not found");
+
+        let reply = Reply {
+            status: 503,
+            reason: "Service Unavailable".into(),
+            url: "http://r/x".into(),
+            ..Reply::default()
+        };
+        assert_eq!(
+            reply.error_string(),
+            "Error transferring http://r/x - server replied: Service Unavailable"
+        );
+        assert_eq!(
+            io_message(&std::io::Error::from(std::io::ErrorKind::TimedOut)),
+            "Operation canceled"
+        );
     }
 }

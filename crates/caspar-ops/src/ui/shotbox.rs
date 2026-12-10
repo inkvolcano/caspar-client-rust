@@ -5,50 +5,86 @@
 
 use egui::{Align, Button, Frame, Layout, RichText, Sense, Stroke, Ui, Vec2};
 
-use super::{badge_text, channel_color, rgba};
-use crate::deps::{ConfigStore, Devices, OpsEvent, PlayoutType};
+use super::{badge_text, channel_color, chip, rgba};
+use crate::host::{ConfigStore, Devices, OpsEvent, PlayoutType};
 use crate::shotbox::{label_of, ItemFactory, ShotPlayout, Shotbox};
 
 /// `Panel::DEFAULT_SHOTBOX_HEIGHT` and `COMPACT_SHOTBOX_HEIGHT`.
 pub const DEFAULT_HEIGHT: f32 = 300.0;
+/// The panel's collapsed height.
 pub const COMPACT_HEIGHT: f32 = 25.0;
 const ROW_HEIGHT: f32 = 30.0;
+/// `button->setFixedSize(30, 24)` on Play, Stop and Next. The theme's
+/// `QPushButton` rule can overrule it: see [`ShotboxPanel::button_size`].
+pub const BUTTON_SIZE: Vec2 = Vec2::new(30.0, 24.0);
+
+/// The size Qt gives a Shotbox button under a stylesheet whose
+/// `QPushButton` rule has `min-width` / `max-height` (content box, in px).
+/// The row's own style sets `padding: 0` and a 1 px border, and a style
+/// sheet's minimum and maximum win over `setFixedSize`: the Flat theme's
+/// `min-width: 55px; max-height: 14px` makes the buttons 57 x 16, while the
+/// Curve theme sets neither and keeps 30 x 24.
+pub fn button_size(min_width: Option<f32>, max_height: Option<f32>) -> Vec2 {
+    Vec2::new(
+        min_width.map_or(BUTTON_SIZE.x, |w| (w + 2.0).max(BUTTON_SIZE.x)),
+        max_height.map_or(BUTTON_SIZE.y, |h| h + 2.0),
+    )
+}
 
 /// What the panel acts through.
 pub struct ShotboxContext<'a> {
+    /// The settings.
     pub config: &'a mut dyn ConfigStore,
+    /// Builds and saves items.
     pub factory: &'a dyn ItemFactory,
+    /// Fires items.
     pub playout: &'a mut dyn ShotPlayout,
+    /// The servers.
     pub devices: &'a dyn Devices,
     /// Preview mode, or the preview modifier held now.
     pub preview: bool,
+    /// Events for the shell.
     pub events: &'a mut Vec<OpsEvent>,
 }
 
-#[derive(Default)]
+/// The Shotbox panel.
 pub struct ShotboxPanel {
+    /// The Shotbox.
     pub shotbox: Shotbox,
+    /// Whether the panel is collapsed.
     pub collapsed: bool,
+    /// Play, Stop and Next's size under the client's theme ([`button_size`]).
+    pub button_size: Vec2,
     confirm_clear: bool,
+}
+
+impl Default for ShotboxPanel {
+    fn default() -> Self {
+        Self::new(Shotbox::default(), false)
+    }
 }
 
 #[derive(Clone, Copy)]
 struct RowDrag(usize);
 
 impl ShotboxPanel {
+    /// A panel over `shotbox`.
     pub fn new(shotbox: Shotbox, collapsed: bool) -> Self {
         Self {
             shotbox,
             collapsed,
+            button_size: BUTTON_SIZE,
             confirm_clear: false,
         }
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut Ui, cx: &mut ShotboxContext<'_>) {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Shotbox").strong());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.menu_button("\u{2261}", |ui| {
+                    caspar_common::panel_layout_menu::ui::entries(ui, "Shotbox");
                     if ui.button("Clear Shotbox...").clicked() {
                         self.confirm_clear = self.shotbox.clear_question().is_some();
                         ui.close();
@@ -61,24 +97,29 @@ impl ShotboxPanel {
                         self.collapsed = !self.collapsed;
                         ui.close();
                     }
-                });
+                })
+                .response
+                .accessible_name("Menu");
             });
         });
         if self.confirm_clear {
             if let Some(question) = self.shotbox.clear_question() {
-                let mut answer = None;
-                egui::Modal::new(egui::Id::unique("shotbox-clear")).show(ui.ctx(), |ui| {
-                    ui.heading("Clear Shotbox");
-                    ui.label(question);
-                    ui.horizontal(|ui| {
-                        if ui.button("Yes").clicked() {
-                            answer = Some(true);
-                        }
-                        if ui.button("No").clicked() {
-                            answer = Some(false);
-                        }
-                    });
-                });
+                // QMessageBox::question(Yes | No): Yes is first in focus order
+                // on Windows/KDE, No on macOS/GNOME; Esc presses No.
+                use caspar_common::button_box::{MessageSpec, StandardButton};
+                let answer = caspar_common::dialog::message_box(
+                    ui.ctx(),
+                    egui::Id::unique("shotbox-clear"),
+                    || {
+                        MessageSpec::question(
+                            "Clear Shotbox",
+                            question,
+                            &[StandardButton::Yes, StandardButton::No],
+                            None,
+                        )
+                    },
+                )
+                .map(|a| a.is(StandardButton::Yes));
                 if let Some(yes) = answer {
                     if yes {
                         self.shotbox.clear(cx.playout, cx.config, cx.factory);
@@ -104,6 +145,9 @@ impl ShotboxPanel {
             return;
         }
 
+        // The page's rows: 2 px apart (`rowsLayout->setSpacing(2)`).
+        ui.spacing_mut().item_spacing.y = 2.0;
+        let button = self.button_size;
         let mut fire: Option<(usize, PlayoutType)> = None;
         let mut remove: Option<usize> = None;
         let mut moved: Option<(usize, usize)> = None;
@@ -120,24 +164,46 @@ impl ShotboxPanel {
                 .corner_radius(3.0)
                 .inner_margin(egui::Margin::symmetric(4, 2))
                 .show(ui, |ui| {
-                    ui.set_min_height(ROW_HEIGHT - 4.0);
+                    // 30 px in all: 1 px border and 2 px margins round 24.
+                    ui.set_min_height(ROW_HEIGHT - 6.0);
                     ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        ui.spacing_mut().interact_size.y = button.y;
+                        ui.spacing_mut().button_padding = Vec2::ZERO;
                         let badge = badge_text(row.data.base_channel, row.data.videolayer);
-                        ui.add_sized(
-                            Vec2::new(55.0, 20.0),
-                            Button::new(RichText::new(badge).size(10.0).strong().color(egui::Color32::WHITE))
-                                .fill(channel_color(row.data.base_channel))
-                                .sense(Sense::hover()),
-                        );
+                        // A 55 px label: 10 px bold white on the channel
+                        // colour, 3 px corners, no border.
+                        chip(ui, Vec2::new(55.0, ROW_HEIGHT - 6.0), channel_color(row.data.base_channel), &badge, 10.0, egui::Color32::WHITE);
                         let shown = if row.data.note.is_empty() { label.clone() } else { format!("\u{1F4DD} {label}") };
-                        ui.label(shown).on_hover_text(format!("{} on {}", row.data.item_type, row.data.device_name));
+                        // The label takes what the buttons leave and is cut
+                        // there (`QSizePolicy::Ignored`).
+                        let buttons = 3.0 * button.x + 3.0 * 4.0;
+                        let width = (ui.available_width() - buttons).max(0.0);
+                        ui.allocate_ui_with_layout(
+                            Vec2::new(width, ROW_HEIGHT - 6.0),
+                            Layout::left_to_right(Align::Center),
+                            |ui| {
+                                ui.set_width(width);
+                                ui.add(egui::Label::new(shown).truncate())
+                                    .on_hover_text(format!("{} on {}", row.data.item_type, row.data.device_name));
+                            },
+                        );
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             for (glyph, tip, kind) in [
                                 ("\u{23ED}", "Next - does what the item's own Next does, and nothing for an item without one", PlayoutType::Next),
                                 ("\u{25A0}", "Stop", PlayoutType::Stop),
                                 ("\u{25B6}", "Play", PlayoutType::Play),
                             ] {
-                                if ui.add_sized(Vec2::new(30.0, 24.0), Button::new(glyph)).on_hover_text(tip).clicked() {
+                                if ui
+                                    .add_sized(
+                                        button,
+                                        // The row's own QPushButton style.
+                                        Button::new(RichText::new(glyph).size(11.0).color(rgba(220, 220, 220, 230)))
+                                            .fill(rgba(60, 60, 60, 200))
+                                            .stroke(Stroke::new(1.0, rgba(80, 80, 80, 200)))
+                                            .corner_radius(3.0)
+                                            .min_size(button),
+                                    ).on_hover_text(tip).clicked() {
                                     fire = Some((i, kind));
                                 }
                             }

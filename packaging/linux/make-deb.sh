@@ -6,7 +6,9 @@
 #   /usr/bin/casparcg-client
 #   /usr/share/applications/casparcg-client.desktop
 #   /usr/share/icons/casparcg-client/CasparCG.png
-#   /usr/lib/casparcg-client/ffmpeg, ffprobe     with FFMPEG_DIR (packaging/ffmpeg/fetch.sh's
+#   /usr/bin/casparcg-template-push        with PUSH_BINARY set (packaging/push/)
+#   /usr/share/doc/casparcg-client/THIRD-PARTY-NOTICES.txt
+#   /usr/lib/casparcg-client/ffmpeg, ffprobe     with FFMPEG_DIR (packaging/ffmpeg/build.sh's
 #                                                output); not in /usr/bin, where they would
 #                                                collide with the distribution's ffmpeg package.
 #                                                caspar-preview looks in ../lib/casparcg-client
@@ -15,12 +17,19 @@
 #
 # Writes <out-dir>/casparcg-client-v<version>-linux-amd64.deb (out-dir defaults
 # to target/package). DEB_MAINTAINER overrides the Maintainer field.
+# THIRD_PARTY_NOTICES names the notices file (packaging/notices); without it the
+# script generates one, which needs cargo-about.
 set -euo pipefail
+# Directories the script creates go into the package as they are: never
+# group- or world-writable, whatever umask the caller (a container) has.
+umask 022
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 # shellcheck source=../version.sh
 . "$HERE/../version.sh"
+# shellcheck source=../notices/resolve.sh
+. "$HERE/../notices/resolve.sh"
 
 parse_version "${1:?usage: make-deb.sh <version> <binary> [out-dir]}"
 BINARY="${2:?binary missing}"
@@ -31,6 +40,7 @@ ARCH="$(dpkg --print-architecture)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 PKG="$WORK/pkg"
+resolve_notices "$WORK"
 
 install -D -m 755 "$BINARY" "$PKG/usr/bin/casparcg-client"
 strip --strip-unneeded "$PKG/usr/bin/casparcg-client"
@@ -54,6 +64,7 @@ License: $FFMPEG_LICENSE
 else
     echo "note: FFMPEG_DIR not set, so no FFmpeg in the deb: previews need ffmpeg on the PATH"
 fi
+install -D -m 644 "$NOTICES" "$PKG/usr/share/doc/casparcg-client/THIRD-PARTY-NOTICES.txt"
 install -D -m 644 /dev/stdin "$PKG/usr/share/doc/casparcg-client/copyright" <<COPYRIGHT
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: caspar-client-rust
@@ -63,16 +74,26 @@ Files: *
 License: GPL-3
  On Debian systems the full text of the GNU General Public License version 3
  is in /usr/share/common-licenses/GPL-3.
+ .
+ The executable is built from Rust crates under their own GPLv3-compatible
+ licences, and embeds fonts under theirs. Every one, with its full text, is in
+ /usr/share/doc/casparcg-client/THIRD-PARTY-NOTICES.txt.
 $FFMPEG_COPYRIGHT
 COPYRIGHT
 
-# Libraries the binary links against, as dpkg-shlibdeps finds them, plus the
+# CasparCG Template Push, beside the client, when PUSH_BINARY names a build of
+# caspar-push (packaging/push/).
+if [ -n "${PUSH_BINARY:-}" ]; then
+    "$HERE/../push/add-to-deb.sh" "$PUSH_BINARY" "$PKG"
+fi
+
+# Libraries the binaries link against, as dpkg-shlibdeps finds them, plus the
 # ones winit and glow open at run time (dlopen), which no linker sees: X11 and
 # its extensions, xkbcommon and OpenGL. Without them the deb installs and the
 # window never opens.
 mkdir -p "$WORK/shlibs/debian"
 printf 'Source: casparcg-client\n\nPackage: casparcg-client\nArchitecture: any\n' > "$WORK/shlibs/debian/control"
-SCANNED=("$PKG/usr/bin/casparcg-client")
+SCANNED=("$PKG"/usr/bin/*)
 for tool in ffmpeg ffprobe; do
     [ -f "$PKG/usr/lib/casparcg-client/$tool" ] && SCANNED+=("$PKG/usr/lib/casparcg-client/$tool")
 done

@@ -22,6 +22,7 @@ pub struct ScheduleUnits {
 }
 
 impl ScheduleUnits {
+    /// Creates a `ScheduleUnits` from the given parts.
     pub fn new(delay_unit: &str, duration_unit: &str) -> Self {
         ScheduleUnits {
             delay_unit: delay_unit.into(),
@@ -33,6 +34,7 @@ impl ScheduleUnits {
 /// Timer intervals in milliseconds from now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Intervals {
+    /// Until the item plays.
     pub play: i32,
     /// Only when the duration came out above zero.
     pub stop: Option<i32>,
@@ -115,6 +117,7 @@ mod tests {
         assert_eq!(play_and_stop(10, 0, 25, &frames()).stop, None);
     }
 
+    // difference: playout/gpi-osc-http-shell-playout-command
     #[test]
     fn frames_without_a_rate_fire_at_once() {
         assert_eq!(

@@ -14,6 +14,7 @@
 //! - indented output uses four spaces, puts an empty object or array on two
 //!   lines (`{\n}`), and ends with a newline; compact output has no newline.
 
+use caspar_common::qt_json::Json;
 use serde_json::{Map, Number, Value};
 use std::cmp::Ordering;
 
@@ -275,32 +276,42 @@ pub fn to_bool(value: Option<&Value>) -> bool {
     matches!(value, Some(Value::Bool(true)))
 }
 
-/// `QJsonDocument::fromJson(...).object()`: an object, or empty for anything else.
+/// `QJsonDocument::fromJson`: the document's object or array, or `None` when Qt
+/// would not read it.
 ///
-/// Qt's parser takes raw control characters inside strings; serde_json does
-/// not, so they are escaped first.
-pub fn parse_object(bytes: &[u8]) -> Map<String, Value> {
-    let mut lenient = Vec::with_capacity(bytes.len());
-    let (mut in_string, mut escaped) = (false, false);
-    for &b in bytes {
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else if b == b'\\' {
-                escaped = true;
-            } else if b == b'"' {
-                in_string = false;
-            } else if b < 0x20 {
-                lenient.extend_from_slice(format!("\\u{b:04x}").as_bytes());
-                continue;
-            }
-        } else if b == b'"' {
-            in_string = true;
-        }
-        lenient.push(b);
+/// Read by `caspar_common::qt_json`, the port of Qt 6.4's own parser, because
+/// serde_json reads differently where sheet data goes (all found by the random
+/// sheets cases, item 176): it refuses raw control characters inside strings
+/// and lone surrogates (Qt takes both), keeps a byte order mark that starts a
+/// string (Qt's fast path drops it), refuses a document starting with one, and
+/// can round a long decimal to the neighbouring double.
+pub fn parse(bytes: &[u8]) -> Option<Value> {
+    caspar_common::qt_json::parse(bytes)
+        .ok()
+        .map(|json| to_value(&json))
+}
+
+fn to_value(json: &Json) -> Value {
+    match json {
+        Json::Null => Value::Null,
+        Json::Bool(b) => Value::Bool(*b),
+        Json::Integer(i) => Value::from(*i),
+        Json::Double(d) => Number::from_f64(*d).map_or(Value::Null, Value::Number),
+        Json::String(s) => Value::String(s.clone()),
+        Json::Array(items) => Value::Array(items.iter().map(to_value).collect()),
+        Json::Object(object) => Value::Object(
+            object
+                .iter()
+                .map(|(k, v)| (k.to_string(), to_value(v)))
+                .collect(),
+        ),
     }
-    match serde_json::from_slice::<Value>(&lenient) {
-        Ok(Value::Object(map)) => map,
+}
+
+/// `QJsonDocument::fromJson(...).object()`: an object, or empty for anything else.
+pub fn parse_object(bytes: &[u8]) -> Map<String, Value> {
+    match parse(bytes) {
+        Some(Value::Object(map)) => map,
         _ => Map::new(),
     }
 }

@@ -9,7 +9,8 @@
 //! flow (which tabs to ask about, in what order) lives with the rundown file
 //! I/O (item 49).
 
-use egui::{Align2, Context, Key, RichText, Sense, Vec2};
+use caspar_common::button_box::{Icon, MessageSpec, StandardButton};
+use egui::Context;
 
 /// Which prompt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,11 +57,14 @@ pub enum Answer {
 /// One open prompt.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnsavedPrompt {
+    /// What is being asked.
     pub kind: PromptKind,
+    /// The tab's title.
     pub tab_text: String,
 }
 
 impl UnsavedPrompt {
+    /// A prompt of `kind` about the tab titled `tab_text`.
     pub fn new(kind: PromptKind, tab_text: impl Into<String>) -> Self {
         UnsavedPrompt {
             kind,
@@ -68,78 +72,43 @@ impl UnsavedPrompt {
         }
     }
 
-    /// Draws the box over everything, centred; returns the answer once one
-    /// is given. Enter presses Yes (QMessageBox's default button) and Escape
-    /// presses Cancel (its escape button).
-    pub fn show(&self, ctx: &Context) -> Option<Answer> {
-        let mut answer = ctx.input(|i| {
-            if i.key_pressed(Key::Escape) {
-                Some(Answer::Cancel)
-            } else if i.key_pressed(Key::Enter) {
-                Some(Answer::Save)
-            } else {
-                None
-            }
-        });
-        egui::Window::new(self.kind.title())
-            .id(egui::Id::NULL.with(("caspar-unsaved-prompt", self.kind.title())))
-            .collapsible(false)
-            .resizable(false)
-            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
-            .order(egui::Order::Foreground)
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("\u{26a0}").size(28.0));
-                    ui.add(egui::Label::new(self.kind.text(&self.tab_text)).wrap());
-                });
-                ui.add_space(8.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    // Right to left: Cancel, No, Yes appear as Yes No Cancel.
-                    for (label, value) in [
-                        ("Cancel", Answer::Cancel),
-                        ("No", Answer::Discard),
-                        ("Yes", Answer::Save),
-                    ] {
-                        if no_focus_button(ui, label).clicked() {
-                            answer = Some(value);
-                        }
-                    }
-                });
-            });
-        answer
+    /// The message box as `QMessageBox` builds it: the Attention picture
+    /// (a warning icon), Yes | No | Cancel in the platform's order, every
+    /// button `Qt::NoFocus`. With no focusable button and no accept-role
+    /// button the box has no default, so Enter does nothing; Esc presses
+    /// Cancel (checked against Qt by caspar-common's dialogs oracle).
+    pub fn spec(&self) -> MessageSpec {
+        MessageSpec::new(self.kind.title())
+            .icon(Icon::Warning)
+            .text(self.kind.text(&self.tab_text))
+            .standard_buttons(&[
+                StandardButton::Yes,
+                StandardButton::No,
+                StandardButton::Cancel,
+            ])
+            .no_focus()
     }
-}
 
-/// A push button that is never a Tab stop (`setFocusPolicy(Qt::NoFocus)`).
-fn no_focus_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    let padding = ui.spacing().button_padding;
-    let galley = egui::WidgetText::from(label).into_galley(
-        ui,
-        Some(egui::TextWrapMode::Extend),
-        f32::INFINITY,
-        egui::TextStyle::Button,
-    );
-    let size = (galley.size() + padding * 2.0).max(Vec2::new(75.0, ui.spacing().interact_size.y));
-    let (rect, response) = ui.allocate_exact_size(size, Sense::CLICK);
-    let visuals = ui.style().interact(&response);
-    ui.painter().rect(
-        rect,
-        visuals.corner_radius,
-        visuals.weak_bg_fill,
-        visuals.bg_stroke,
-        egui::StrokeKind::Inside,
-    );
-    ui.painter().galley(
-        rect.center() - galley.size() / 2.0,
-        galley,
-        visuals.text_color(),
-    );
-    response
+    /// Draws the prompt; `Some` once it is answered.
+    pub fn show(&self, ctx: &Context) -> Option<Answer> {
+        let id = egui::Id::NULL.with((
+            "caspar-unsaved-prompt",
+            self.kind.title(),
+            self.tab_text.as_str(),
+        ));
+        let answer = caspar_common::dialog::message_box(ctx, id, || self.spec())?;
+        Some(match answer.standard {
+            Some(StandardButton::Yes) => Answer::Save,
+            Some(StandardButton::No) => Answer::Discard,
+            _ => Answer::Cancel,
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui::{Key, Vec2};
 
     #[test]
     fn texts_match_the_original() {
@@ -184,5 +153,31 @@ mod tests {
             out.textures_delta.clear();
         }
         assert_eq!(ctx.memory(|m| m.focused()), None);
+    }
+
+    #[test]
+    fn enter_does_nothing_and_the_order_follows_the_platform() {
+        use caspar_common::button_box::{ButtonLayout, Slot};
+        let mut spec = UnsavedPrompt::new(PromptKind::CloseRundown, "a").spec();
+        spec.layout = ButtonLayout::Win;
+        let settled = spec.settle();
+        assert_eq!(settled.keys.enter, None);
+        assert_eq!(settled.buttons[settled.escape.unwrap()].text, "Cancel");
+        let texts: Vec<_> = settled
+            .slots
+            .iter()
+            .filter_map(|s| match s {
+                Slot::Button(i) => Some(settled.buttons[*i].text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(texts, ["Yes", "No", "Cancel"]);
+        spec.layout = ButtonLayout::Mac;
+        let settled = spec.settle();
+        let first = settled.slots.iter().find_map(|s| match s {
+            Slot::Button(i) => Some(settled.buttons[*i].text.clone()),
+            _ => None,
+        });
+        assert_eq!(first.as_deref(), Some("Cancel"));
     }
 }

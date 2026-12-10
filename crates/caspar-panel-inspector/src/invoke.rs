@@ -1,6 +1,6 @@
 //! `InspectorInvokeWidget`: the CG INVOKE rows of a template item.
 
-use crate::deps::{
+use crate::host::{
     InspectorEvent, ItemId, ItemKind, LibraryItem, PlayoutType, TemplateScanRead, Value,
 };
 use crate::section::{Ctx, Section};
@@ -10,13 +10,16 @@ use crate::template_logic::discover_functions;
 /// One invoke row: the function, and the operator label Simple Mode shows.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InvokeRow {
+    /// The template function.
     pub function: String,
+    /// The label Simple Mode shows.
     pub label: String,
 }
 
 /// The rows and the F7 choice, without any drawing, so the rules can be tested.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InvokeRows {
+    /// The rows, in order.
     pub rows: Vec<InvokeRow>,
     /// The checked F7 button; `None` only while there are no rows.
     pub hotkey: Option<usize>,
@@ -34,6 +37,7 @@ impl InvokeRows {
         }
     }
 
+    /// Removes every row.
     pub fn clear(&mut self) {
         self.rows.clear();
         self.hotkey = None;
@@ -97,14 +101,17 @@ pub struct InvokeSection {
 }
 
 impl InvokeSection {
+    /// An empty section.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The rows and the F7 choice.
     pub fn rows(&self) -> &InvokeRows {
         &self.rows
     }
 
+    /// Whether editing is locked.
     pub fn is_locked(&self) -> bool {
         self.lock
     }
@@ -181,6 +188,12 @@ impl InvokeSection {
         cx.set(item, "invokeHotkeyIndex", Value::Int(hotkey));
     }
 
+    /// The + button: an empty row. Not written to the item until a row's
+    /// text changes, as in the C++.
+    fn add_row(&mut self) {
+        self.rows.add("", "");
+    }
+
     fn small_button(
         ui: &mut egui::Ui,
         text: &str,
@@ -255,8 +268,7 @@ impl Section for InvokeSection {
                     changed = true;
                 }
                 if Self::small_button(ui, "+", egui::vec2(40.0, 20.0), false).on_hover_text("Add invoke row").clicked() {
-                    // Not written to the item until a row's text changes, as in the C++.
-                    self.rows.add("", "");
+                    self.add_row();
                 }
                 let discover = Self::small_button(ui, "Discover Functions", egui::vec2(0.0, 20.0), false).on_hover_text(
                     "Scan the template HTML for its functions and offer them as dropdown choices in the Function column",
@@ -297,7 +309,7 @@ impl Section for InvokeSection {
                     changed |= edit.changed();
                     if !self.discovered.is_empty() {
                         let popup_id = ui.make_persistent_id(("invoke-functions", i));
-                        let arrow = ui.small_button("\u{25be}");
+                        let arrow = ui.small_button("\u{25be}").accessible_name("Functions the template offers");
                         crate::undo::probe(ui, &arrow);
                         egui::Popup::menu(&arrow).id(popup_id).show(|ui| {
                             for function in &self.discovered {
@@ -433,5 +445,75 @@ mod tests {
             (vec!["a".into(), "b".into()], vec!["A".into(), "".into()], 1)
         );
         assert_eq!(InvokeRows::default().to_command().2, 0);
+    }
+
+    fn selected(host: &mut crate::mock::MockHost) -> crate::section::Selection {
+        let id = host.add_template();
+        host.select(id)
+    }
+
+    // difference: panel-inspector/new-invoke-row-not-written-item
+    #[test]
+    fn a_new_row_is_written_only_when_a_rows_text_changes() {
+        use crate::host::InspectorHost;
+        let mut host = crate::mock::MockHost::new();
+        let selection = selected(&mut host);
+        let mut section = InvokeSection::new();
+        let mut out = Vec::new();
+        let mut cx = Ctx {
+            host: &mut host,
+            selection: Some(&selection),
+            out: &mut out,
+        };
+        section.rundown_item_selected(&mut cx);
+        section.add_row();
+        assert_eq!(section.rows().rows.len(), 2);
+        assert_eq!(
+            cx.get(selection.item, "invokes"),
+            Value::TextList(vec!["show".into()])
+        );
+        // A row's text changes: everything is written, the new row too.
+        section.rows.rows[1].function = "hide".into();
+        section.sync(&mut cx);
+        assert_eq!(
+            host.get(selection.item, "invokes"),
+            Value::TextList(vec!["show".into(), "hide".into()])
+        );
+    }
+
+    // difference: panel-inspector/invoke-function-column-text-box-dropdown
+    #[test]
+    fn the_function_column_is_a_text_box_with_a_dropdown_arrow() {
+        let mut host = crate::mock::MockHost::new();
+        let selection = selected(&mut host);
+        let mut section = InvokeSection::new();
+        let ctx = egui::Context::default();
+        let mut texts = Vec::new();
+        for frame in 0..2 {
+            let mut out = Vec::new();
+            let mut cx = Ctx {
+                host: &mut host,
+                selection: Some(&selection),
+                out: &mut out,
+            };
+            if frame == 0 {
+                section.rundown_item_selected(&mut cx);
+                section.import_invokes(&mut cx);
+                assert_eq!(section.discovered, ["show", "hide"]);
+            }
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| section.ui(ui, &mut cx));
+            output.textures_delta.clear();
+            texts = output
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    egui::Shape::Text(t) => Some(t.galley.text().to_string()),
+                    _ => None,
+                })
+                .collect();
+        }
+        // The function is free text, with the arrow beside it.
+        assert!(texts.iter().any(|t| t == "show"), "{texts:?}");
+        assert!(texts.iter().any(|t| t == "\u{25be}"), "{texts:?}");
     }
 }

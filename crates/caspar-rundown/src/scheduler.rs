@@ -10,7 +10,9 @@
 /// `DurationUnit` settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TimeUnit {
+    /// Frames of the channel's video format.
     Frames,
+    /// Milliseconds.
     Milliseconds,
 }
 
@@ -56,6 +58,7 @@ pub fn to_milliseconds(value: i32, unit: TimeUnit, frames_per_second: f64) -> i3
 /// When to play and when to stop, in milliseconds from now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Schedule {
+    /// Play after milliseconds.
     pub play_after_ms: i32,
     /// `None` when the item has no duration: it plays until something else
     /// stops it.
@@ -70,6 +73,14 @@ pub fn play_and_stop(
     duration_unit: TimeUnit,
     frames_per_second: f64,
 ) -> Schedule {
+    if (frames_per_second as i32) <= 0 {
+        if delay_unit == TimeUnit::Frames {
+            log::error!("When delay type is frames, fps must be specified");
+        }
+        if duration_unit == TimeUnit::Frames {
+            log::error!("When duration unit is frames, fps must be specified");
+        }
+    }
     let delay_ms = to_milliseconds(delay, delay_unit, frames_per_second);
     let duration_ms = to_milliseconds(duration, duration_unit, frames_per_second);
     Schedule {
@@ -80,14 +91,20 @@ pub fn play_and_stop(
 
 /// `scheduleUpdate`: how long to wait before an update is sent.
 pub fn update(delay: i32, delay_unit: TimeUnit, frames_per_second: f64) -> i32 {
+    if delay_unit == TimeUnit::Frames && (frames_per_second as i32) <= 0 {
+        log::error!("When delay type is frames, fps must be specified");
+    }
     to_milliseconds(delay, delay_unit, frames_per_second)
 }
 
 /// What a scheduler has come due.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Due {
+    /// The delay has passed: play.
     Play,
+    /// The duration has passed: stop.
     Stop,
+    /// The update delay has passed: send the update.
     Update,
 }
 
@@ -101,6 +118,7 @@ pub struct ItemScheduler {
 }
 
 impl ItemScheduler {
+    /// Creates an `ItemScheduler` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -124,6 +142,7 @@ impl ItemScheduler {
         *self = ItemScheduler::default();
     }
 
+    /// Whether it is idle.
     pub fn is_idle(&self) -> bool {
         self.play_at.is_none() && self.stop_at.is_none() && self.update_at.is_none()
     }
@@ -177,6 +196,7 @@ mod tests {
         assert_eq!(frames_to_milliseconds(2, 30.0), 66);
     }
 
+    // difference: rundown/itemscheduler-truncates-frame-rate-whole-number
     #[test]
     fn a_fractional_frame_rate_is_truncated_first() {
         // 30 frames at "29.97" is timed at 29 fps.
@@ -189,6 +209,30 @@ mod tests {
     fn frames_without_a_frame_rate_are_nothing() {
         assert_eq!(to_milliseconds(30, TimeUnit::Frames, 0.0), 0);
         assert_eq!(to_milliseconds(30, TimeUnit::Milliseconds, 0.0), 30);
+    }
+
+    #[test]
+    fn frames_without_a_frame_rate_say_so_as_the_original() {
+        caspar_log::capture::start();
+        let none = play_and_stop(10, 20, TimeUnit::Frames, TimeUnit::Frames, 0.5);
+        assert_eq!(
+            none,
+            Schedule {
+                play_after_ms: 0,
+                stop_after_ms: None
+            }
+        );
+        update(10, TimeUnit::Frames, 0.0);
+        play_and_stop(10, 20, TimeUnit::Milliseconds, TimeUnit::Milliseconds, 0.0);
+        play_and_stop(10, 20, TimeUnit::Frames, TimeUnit::Frames, 25.0);
+        assert_eq!(
+            caspar_log::capture::taken(),
+            [
+                "[C] When delay type is frames, fps must be specified",
+                "[C] When duration unit is frames, fps must be specified",
+                "[C] When delay type is frames, fps must be specified",
+            ]
+        );
     }
 
     #[test]

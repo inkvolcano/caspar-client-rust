@@ -7,7 +7,7 @@
 //! Inspector instead:
 //!
 //! - work on a field starts with a click on it, or with the first key that can
-//!   change it ([`crate::deps::inspector_undo_rules`]). The active rundown is
+//!   change it ([`crate::host::inspector_undo_rules`]). The active rundown is
 //!   captured then;
 //! - it ends when work starts on another field, another item is selected, a
 //!   rundown operation starts, or Undo or Redo is asked for. If the rundown
@@ -20,7 +20,7 @@
 //! rule that a list's popup or a dialog opened from a field still counts as
 //! that field.
 
-use crate::deps::inspector_undo_rules::{key_can_edit, Key};
+use crate::host::inspector_undo_rules::{key_can_edit, Key};
 
 /// A rundown the undo step belongs to. Stands in for `RundownTreeBaseWidget*`.
 pub type TreeId = u64;
@@ -47,12 +47,23 @@ pub trait UndoTarget {
 pub enum FieldEvent {
     /// A mouse press on a field. `popup_open` is true when a menu or a combo
     /// box's list was open, whose presses belong to the field that opened it.
-    Press { field: egui::Id, popup_open: bool },
+    Press {
+        /// The field.
+        field: egui::Id,
+        /// A menu or combo list was open.
+        popup_open: bool,
+    },
     /// A key pressed while a field had the focus.
-    Key { field: egui::Id, key: Key },
+    Key {
+        /// The field.
+        field: egui::Id,
+        /// The key.
+        key: Key,
+    },
 }
 
 #[derive(Debug, Default)]
+/// The Inspector's undo: one rundown snapshot step per field edit.
 pub struct InspectorUndo {
     tree: Option<TreeId>,
     field: Option<egui::Id>,
@@ -60,14 +71,17 @@ pub struct InspectorUndo {
 }
 
 impl InspectorUndo {
+    /// Nothing pending.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Whether an edit step is waiting to be recorded.
     pub fn is_pending(&self) -> bool {
         self.pending
     }
 
+    /// The field being edited.
     pub fn field(&self) -> Option<egui::Id> {
         self.field
     }
@@ -222,7 +236,7 @@ pub fn is_undo_or_redo(ctx: &egui::Context) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::inspector_undo_rules::key;
+    use crate::host::inspector_undo_rules::key;
 
     #[derive(Default)]
     struct Rundown {
@@ -274,6 +288,7 @@ mod tests {
         }
     }
 
+    // difference: panel-inspector/undo-finds-field-probes-not-event
     #[test]
     fn one_step_per_field() {
         let mut target = rundown();
@@ -315,6 +330,7 @@ mod tests {
         assert!(!undo.is_pending());
     }
 
+    // difference: panel-inspector/undo-finds-field-probes-not-event
     #[test]
     fn presses_in_an_open_popup_belong_to_the_field_that_opened_it() {
         let mut target = rundown();
@@ -331,6 +347,7 @@ mod tests {
         assert!(target.steps.is_empty());
     }
 
+    // difference: panel-inspector/rundown-keeps-undo-capture-not-watcher
     #[test]
     fn undo_records_the_gesture_first() {
         let mut target = rundown();

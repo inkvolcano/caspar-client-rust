@@ -14,7 +14,7 @@ use egui::{Color32, RichText};
 
 use crate::bug_report::{self, BugReportEnv, Shown};
 use crate::client_update::{self, CheckReply, ClientUpdater, Confirm, DownloadOutcome, Said};
-use crate::deps::{ClientFacts, Devices};
+use crate::host::{ClientFacts, Devices};
 use crate::platform;
 use crate::process_control::{self, Processes};
 use crate::server_download::{self, InstallOutcome, Listing, Row, ServerDownload};
@@ -22,6 +22,7 @@ use crate::server_download::{self, InstallOutcome, Listing, Row, ServerDownload}
 /// What the shell should do after a frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    /// Nothing.
     None,
     /// Close the dialog.
     Close,
@@ -43,8 +44,9 @@ fn said(ui: &mut egui::Ui, said: &Said) {
     );
 }
 
-/// A yes/no question over the dialog, as QMessageBox::question.
-fn question(
+/// A confirmation over the dialog: `QMessageBox` with the Question icon and
+/// Cancel | OK, Cancel the default, OK renamed to `ok` (Install, Put Back).
+fn confirm(
     ctx: &egui::Context,
     id: &str,
     title: &str,
@@ -52,25 +54,37 @@ fn question(
     informative: &str,
     ok: &str,
 ) -> Option<bool> {
-    let mut answer = None;
-    egui::Modal::new(egui::Id::unique(id)).show(ctx, |ui| {
-        ui.heading(title);
-        ui.label(text);
-        if !informative.is_empty() {
-            ui.add_space(6.0);
-            ui.label(informative);
-        }
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            if ui.button("Cancel").clicked() {
-                answer = Some(false);
-            }
-            if ui.button(ok).clicked() {
-                answer = Some(true);
-            }
-        });
-    });
-    answer
+    use caspar_common::button_box::{Icon, MessageSpec, StandardButton};
+    let answer = caspar_common::dialog::message_box(ctx, egui::Id::unique(id), || {
+        MessageSpec::new(title)
+            .icon(Icon::Question)
+            .text(text)
+            .informative(informative)
+            .standard_buttons(&[StandardButton::Cancel, StandardButton::Ok])
+            .default_button(StandardButton::Cancel)
+            .rename(StandardButton::Ok, ok)
+    })?;
+    Some(answer.is(StandardButton::Ok))
+}
+
+/// `QMessageBox::question(title, text, Yes | No[, default])`.
+fn question(
+    ctx: &egui::Context,
+    id: &str,
+    title: &str,
+    text: &str,
+    default_no: bool,
+) -> Option<bool> {
+    use caspar_common::button_box::{MessageSpec, StandardButton};
+    let answer = caspar_common::dialog::message_box(ctx, egui::Id::unique(id), || {
+        MessageSpec::question(
+            title,
+            text,
+            &[StandardButton::Yes, StandardButton::No],
+            default_no.then_some(StandardButton::No),
+        )
+    })?;
+    Some(answer.is(StandardButton::Yes))
 }
 
 type Queue<T> = Arc<Mutex<Vec<T>>>;
@@ -87,25 +101,48 @@ enum UpdateEvent {
     Downloaded(DownloadOutcome),
 }
 
+/// The Check for Updates dialog.
 pub struct UpdateDialog {
+    /// The state behind it.
     pub updater: ClientUpdater,
     runtime: tokio::runtime::Handle,
     events: Queue<UpdateEvent>,
     confirm: Option<(Confirm, bool)>,
+    /// The download in flight, stopped when the dialog closes.
+    download_cancel: Option<Arc<AtomicBool>>,
+}
+
+impl Drop for UpdateDialog {
+    /// Closing the original's dialog destroys its `QNetworkAccessManager`,
+    /// which aborts the reply: a download does not go on behind a closed
+    /// window, and its `.part` file is thrown away.
+    fn drop(&mut self) {
+        self.cancel_download();
+    }
 }
 
 impl UpdateDialog {
+    /// A dialog over `updater`, running work on `runtime`.
     pub fn new(updater: ClientUpdater, runtime: tokio::runtime::Handle) -> Self {
         UpdateDialog {
             updater,
             runtime,
             events: Arc::default(),
             confirm: None,
+            download_cancel: None,
         }
     }
 
+    /// The window title.
     pub fn title() -> &'static str {
         "Check for Updates"
+    }
+
+    /// Stops a download in progress. Close and dropping the dialog call it.
+    pub fn cancel_download(&mut self) {
+        if let Some(cancel) = self.download_cancel.take() {
+            cancel.store(true, Ordering::SeqCst);
+        }
     }
 
     fn check(&mut self, ctx: &egui::Context) {
@@ -119,10 +156,12 @@ impl UpdateDialog {
         });
     }
 
-    fn download(&mut self, ctx: &egui::Context) {
+    /// Starts the download on the runtime, as the Download button does.
+    pub fn download(&mut self, ctx: &egui::Context) {
         let Some(job) = self.updater.begin_download() else {
             return;
         };
+        self.download_cancel = Some(job.canceller());
         let events = self.events.clone();
         let ctx = ctx.clone();
         self.runtime.spawn(async move {
@@ -145,12 +184,16 @@ impl UpdateDialog {
         });
     }
 
+    /// Draws the dialog for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui) -> Action {
         for event in drain(&self.events) {
             match event {
                 UpdateEvent::Checked(reply) => self.updater.finish_check(reply),
                 UpdateEvent::Job(event) => self.updater.apply(event),
-                UpdateEvent::Downloaded(outcome) => self.updater.finish_download(outcome),
+                UpdateEvent::Downloaded(outcome) => {
+                    self.download_cancel = None;
+                    self.updater.finish_download(outcome)
+                }
             }
         }
 
@@ -212,46 +255,69 @@ impl UpdateDialog {
         }
 
         let mut action = Action::None;
-        ui.horizontal(|ui| {
-            if ui.add_enabled(buttons.check, egui::Button::new("Check Now")).clicked() {
-                self.check(&ctx);
-            }
-            if ui
-                .add_enabled(buttons.download, egui::Button::new(self.updater.download_label.clone()))
-                .clicked()
-            {
-                self.download(&ctx);
-            }
-            if buttons.install_visible {
-                if ui
-                    .add_enabled(buttons.install, egui::Button::new("Install and Restart"))
-                    .on_hover_text("Close the client, copy the downloaded build over this installation, and start it again.\n\nOnly available once a download has been verified against the checksum the\nrelease published. The build you are running is kept so it can be put back.")
-                    .clicked()
-                {
-                    if let Some(confirm) = self.updater.prepare_install() {
-                        self.confirm = Some((confirm, true));
-                    }
+        // QDialogButtonBox: five action-role buttons and Close, in the
+        // platform's order (macOS puts the actions left and Close right).
+        // Install and Put Back are hidden until there is an installation to
+        // update; Esc closes.
+        use caspar_common::button_box::{ButtonBoxSpec, ButtonRole, StandardButton};
+        let mut spec = ButtonBoxSpec::new(&[StandardButton::Close]);
+        let b_check = spec.add_button("Check Now", ButtonRole::Action);
+        let b_download = spec.add_button(self.updater.download_label.clone(), ButtonRole::Action);
+        let (b_install, b_previous) = if buttons.install_visible {
+            (
+                Some(spec.add_button("Install and Restart", ButtonRole::Action)),
+                Some(spec.add_button("Put Back Previous Build", ButtonRole::Action)),
+            )
+        } else {
+            (None, None)
+        };
+        if let (Some(install), Some(previous)) = (b_install, b_previous) {
+            spec.set_tooltip(
+                install,
+                "Close the client, copy the downloaded build over this installation, and start it again.\n\nOnly available once a download has been verified against the checksum the\nrelease published. The build you are running is kept so it can be put back.",
+            );
+            spec.set_tooltip(previous, self.updater.previous_tooltip());
+        }
+        let b_reveal = spec.add_button("Show Download", ButtonRole::Action);
+        let enabled = |i: usize| match i {
+            i if i == b_check => buttons.check,
+            i if i == b_download => buttons.download,
+            i if Some(i) == b_install => buttons.install,
+            i if Some(i) == b_previous => buttons.previous,
+            i if i == b_reveal => buttons.reveal,
+            _ => true,
+        };
+        let mut button_box =
+            caspar_common::dialog::ButtonBox::new(&spec).keys(self.confirm.is_none());
+        for i in 0..spec.buttons.len() {
+            button_box = button_box.enabled(i, enabled(i));
+        }
+        let r = button_box.show(ui);
+        match r.clicked {
+            Some(i) if i == b_check => self.check(&ctx),
+            Some(i) if i == b_download => self.download(&ctx),
+            Some(i) if Some(i) == b_install => {
+                if let Some(confirm) = self.updater.prepare_install() {
+                    self.confirm = Some((confirm, true));
                 }
-                if ui
-                    .add_enabled(buttons.previous, egui::Button::new("Put Back Previous Build"))
-                    .on_hover_text(self.updater.previous_tooltip())
-                    .clicked()
-                {
-                    if let Some(confirm) = self.updater.prepare_restore() {
-                        self.confirm = Some((confirm, false));
-                    }
+            }
+            Some(i) if Some(i) == b_previous => {
+                if let Some(confirm) = self.updater.prepare_restore() {
+                    self.confirm = Some((confirm, false));
                 }
             }
-            if ui.add_enabled(buttons.reveal, egui::Button::new("Show Download")).clicked() {
+            Some(i) if i == b_reveal => {
                 platform::open_folder(&self.updater.env.staging_folder());
             }
-            if ui.button("Close").clicked() {
-                action = Action::Close;
-            }
-        });
+            _ => {}
+        }
+        if r.rejected {
+            self.cancel_download();
+            action = Action::Close;
+        }
 
         if let Some((confirm, install)) = self.confirm.clone() {
-            match question(
+            match self::confirm(
                 &ctx,
                 "update-confirm",
                 &confirm.title,
@@ -288,7 +354,9 @@ enum ServerEvent {
     Switched(server_download::Said),
 }
 
+/// The Download CasparCG Server dialog.
 pub struct ServerDownloadDialog {
+    /// The state behind it.
     pub download: ServerDownload,
     runtime: tokio::runtime::Handle,
     processes: Arc<dyn Processes>,
@@ -302,6 +370,7 @@ pub struct ServerDownloadDialog {
 }
 
 impl ServerDownloadDialog {
+    /// A dialog over `download`, which starts listing builds at once.
     pub fn new(
         download: ServerDownload,
         runtime: tokio::runtime::Handle,
@@ -323,6 +392,7 @@ impl ServerDownloadDialog {
         dialog
     }
 
+    /// The window title.
     pub fn title(&self) -> String {
         self.download.title()
     }
@@ -394,6 +464,7 @@ impl ServerDownloadDialog {
         });
     }
 
+    /// Draws the dialog for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui) -> Action {
         let ctx = ui.ctx().clone();
         for event in drain(&self.events) {
@@ -523,59 +594,51 @@ impl ServerDownloadDialog {
         said(ui, &self.download.said);
 
         let mut action = Action::None;
-        ui.horizontal(|ui| {
-            if ui
-                .add_enabled(
-                    !busy && !self.download.listing,
-                    egui::Button::new("Refresh List"),
-                )
-                .clicked()
-            {
-                self.refresh(Some(&ctx));
-            }
-            if ui
-                .add_enabled(
-                    !self.download.installed_folder.is_empty(),
-                    egui::Button::new("Open Folder"),
-                )
-                .clicked()
-            {
+        // Plain QPushButtons: Refresh List, Open Folder, a stretch, Download
+        // and Install (setDefault), Close. Esc rejects like Close.
+        let row = caspar_common::button_box::FixedRow::new()
+            .button("Refresh List")
+            .button("Open Folder")
+            .stretch()
+            .button("Download and Install")
+            .as_default()
+            .button("Close");
+        let can = [
+            !busy && !self.download.listing,
+            !self.download.installed_folder.is_empty(),
+            !busy && self.download.chosen.is_some(),
+            true,
+        ];
+        let asking = self.ask_install.is_some() || self.ask_switch.is_some() || self.ask_stop;
+        let r = caspar_common::dialog::fixed_row(ui, &row, &|i| can[i], !asking, false);
+        let close = r.rejected || r.clicked == Some(3);
+        match r.clicked {
+            Some(0) => self.refresh(Some(&ctx)),
+            Some(1) => {
                 platform::open_folder(&self.download.installed_folder);
             }
-            if ui
-                .add_enabled(
-                    !busy && self.download.chosen.is_some(),
-                    egui::Button::new("Download and Install"),
-                )
-                .clicked()
-            {
+            Some(2) => {
                 if let Some(plan) = self.download.prepare_install() {
                     self.ask_install = Some(plan.question);
                 }
             }
-            if ui.button("Close").clicked() {
-                if self.cancel.is_some() {
-                    self.ask_stop = true;
-                } else if busy {
-                    self.download.said = Said {
-                        text: "Unpacking - this window closes once it is done.".into(),
-                        problem: false,
-                    };
-                } else {
-                    action = Action::Close;
-                }
+            _ => {}
+        }
+        if close {
+            if self.cancel.is_some() {
+                self.ask_stop = true;
+            } else if busy {
+                self.download.said = Said {
+                    text: "Unpacking - this window closes once it is done.".into(),
+                    problem: false,
+                };
+            } else {
+                action = Action::Close;
             }
-        });
+        }
 
         if let Some(text) = self.ask_install.clone() {
-            match question(
-                &ctx,
-                "server-install",
-                "Download and Install",
-                &text,
-                "",
-                "Yes",
-            ) {
+            match question(&ctx, "server-install", "Download and Install", &text, false) {
                 Some(true) => {
                     self.ask_install = None;
                     self.install(&ctx);
@@ -590,8 +653,7 @@ impl ServerDownloadDialog {
                 "server-switch",
                 "Switch Server",
                 &self.download.switch_question(),
-                "",
-                "Yes",
+                true,
             ) {
                 Some(true) => {
                     self.ask_switch = None;
@@ -611,8 +673,7 @@ impl ServerDownloadDialog {
                 "server-stop",
                 "Stop Download",
                 "Stop the download? What has arrived so far is thrown away.",
-                "",
-                "Yes",
+                false,
             ) {
                 Some(true) => {
                     self.ask_stop = false;
@@ -639,6 +700,7 @@ pub struct BugReportDialog {
 }
 
 impl BugReportDialog {
+    /// Starts collecting on a worker thread.
     pub fn start(
         env: BugReportEnv,
         version_line: String,
@@ -658,6 +720,7 @@ impl BugReportDialog {
         BugReportDialog { result }
     }
 
+    /// Draws the dialog for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui) -> Action {
         let Some(shown) = self.result.lock().unwrap().clone() else {
             ui.label("Collecting a bug report...");
@@ -675,14 +738,25 @@ impl BugReportDialog {
             ui.label(&shown.informative);
         }
         let mut action = Action::None;
-        ui.horizontal(|ui| {
-            if !shown.folder.is_empty() && ui.button("Open Folder").clicked() {
-                platform::open_folder(&shown.folder);
-            }
-            if ui.button("Close").clicked() {
-                action = Action::Close;
-            }
-        });
+        // The C++ shows this as a QMessageBox: Open Folder (action role) and
+        // Close, in the platform's order; Esc presses Close.
+        use caspar_common::button_box::{ButtonBoxSpec, ButtonRole, StandardButton};
+        // Nothing collected: a warning box with the OK Qt adds itself.
+        let close = if shown.warning {
+            StandardButton::Ok
+        } else {
+            StandardButton::Close
+        };
+        let mut spec = ButtonBoxSpec::new(&[close]);
+        let open =
+            (!shown.folder.is_empty()).then(|| spec.add_button("Open Folder", ButtonRole::Action));
+        let r = caspar_common::dialog::ButtonBox::new(&spec).show(ui);
+        if r.clicked.is_some() && r.clicked == open {
+            platform::open_folder(&shown.folder);
+        }
+        if r.rejected || r.accepted {
+            action = Action::Close;
+        }
         action
     }
 }

@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use caspar_common::{layout_preset, panel_placement, panel_registry};
 
-use crate::deps::{LayoutRules, PanelCatalog, PanelEntry};
+use crate::host::{LayoutRules, PanelCatalog, PanelEntry};
 
 /// `PanelRegistry` and `PanelPlacement`.
 #[derive(Clone, Copy, Debug, Default)]
@@ -307,6 +307,7 @@ mod tests {
         );
     }
 
+    // difference: panel-settings/saved-layouts-written-layoutpreset-s-json
     #[test]
     fn the_registry_and_preset_rules_are_caspar_commons() {
         assert_eq!(

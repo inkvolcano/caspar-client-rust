@@ -3,6 +3,7 @@
 //! A minimal local copy: caspar-db owns `Core/Models` and this type is
 //! reconciled with its copy at merge.
 
+/// `KeyValueModel`: one key/value row of an HTTP or template data table.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct KeyValueModel {
     key: String,
@@ -17,6 +18,7 @@ impl KeyValueModel {
         Self::with_mode(key, value, 0, "")
     }
 
+    /// A row with a cycle `mode` and the `cycle_values` it cycles through.
     pub fn with_mode(key: &str, value: &str, mode: i32, cycle_values: &str) -> Self {
         KeyValueModel {
             key: key.to_string(),
@@ -26,34 +28,42 @@ impl KeyValueModel {
         }
     }
 
+    /// The key.
     pub fn key(&self) -> &str {
         &self.key
     }
 
+    /// The value.
     pub fn value(&self) -> &str {
         &self.value
     }
 
+    /// The mode.
     pub fn mode(&self) -> i32 {
         self.mode
     }
 
+    /// The cycle values.
     pub fn cycle_values(&self) -> &str {
         &self.cycle_values
     }
 
+    /// Sets the key.
     pub fn set_key(&mut self, key: &str) {
         self.key = key.to_string();
     }
 
+    /// Sets the value.
     pub fn set_value(&mut self, value: &str) {
         self.value = value.to_string();
     }
 
+    /// Sets the mode.
     pub fn set_mode(&mut self, mode: i32) {
         self.mode = mode;
     }
 
+    /// Sets the cycle values.
     pub fn set_cycle_values(&mut self, cycle_values: &str) {
         self.cycle_values = cycle_values.to_string();
     }

@@ -6,10 +6,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use caspar_core::deps::{
+use caspar_core::events::Event;
+use caspar_core::interfaces::{
     DeviceModel, OscFactory, OscSubscription, OscSubscriptionRegistry, OscValue, Store,
 };
-use caspar_core::events::Event;
 use caspar_core::library_manager::Services;
 use caspar_core::osc::{UdpControlListener, UdpMonitorListener, WebSocketListener};
 use caspar_core::{
@@ -289,6 +289,7 @@ async fn a_server_connects_its_media_lands_in_the_library_and_osc_subscriptions_
     events.uninitialize();
 }
 
+// difference: core/negative-oscrefreshrate-still-delivers-monitor-events
 /// `OscRefreshRate` is free text read with `toInt()`: 0, a negative number
 /// and text that is not a number must all leave the monitor listening. (A
 /// zero interval once brought the listener down: tokio's interval refuses
@@ -388,6 +389,7 @@ async fn a_port_that_is_taken_leaves_that_input_off_and_the_rest_running() {
     task.abort();
 }
 
+// difference: core/osc-events-reach-registry-through-one
 /// The factory is what the managers take: it makes a fresh listener each
 /// time it is asked, as `new OscMonitorListener()` does, all feeding the one
 /// dispatcher.
@@ -397,7 +399,7 @@ async fn every_listener_a_factory_makes_feeds_its_dispatcher() {
     let (listeners, mut dispatcher) = OscListeners::new(Arc::clone(&registry));
     let (first, second) = (listeners.control_listener(), listeners.control_listener());
     {
-        use caspar_core::deps::OscControlListener;
+        use caspar_core::interfaces::OscControlListener;
         first.start(0, 400);
         second.start(0, 400);
     }
@@ -421,4 +423,26 @@ async fn every_listener_a_factory_makes_feeds_its_dispatcher() {
     })
     .await;
     assert!(!dispatcher.pump());
+}
+
+// difference: core/starting-osc-listener-already-running-stops
+#[tokio::test]
+async fn starting_a_running_listener_again_lets_the_first_port_go() {
+    use caspar_core::interfaces::OscControlListener;
+    let registry = Arc::new(OscSubscriptionRegistry::new());
+    let (listeners, _dispatcher) = OscListeners::new(registry);
+    let listener = listeners.control_listener();
+    listener.start(0, 400);
+    let first = listener.local_addr().unwrap();
+    listener.start(0, 400);
+    let second = listener.local_addr().unwrap();
+    assert_ne!(first.port(), second.port());
+    // The first socket is closed, so its port can be bound again (the
+    // original leaked it, still bound and still delivering).
+    within("the first port to be free", async {
+        while std::net::UdpSocket::bind(first).is_err() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await;
 }
