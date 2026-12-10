@@ -82,10 +82,8 @@ if [ -n "$LINUX" ]; then
         cp "$OUT/side-unhinted-2.5-Light-unhinted.png" docs/visual/text/linux-2.5-light-unhinted.png
 fi
 if [ -n "$WINDOWS" ]; then
-    for scale in $SCALES; do
-        for egui in hinted unhinted; do
-            [ -f "$OUT/side-windows-$scale-Light-$egui.png" ] &&
-                cp "$OUT/side-windows-$scale-Light-$egui.png" "docs/visual/text/windows-$scale-light-$egui.png"
-        done
+    for scale in 1 2.5; do
+        [ -f "$OUT/side-windows-$scale-Light-hinted.png" ] &&
+            cp "$OUT/side-windows-$scale-Light-hinted.png" "docs/visual/text/windows-$scale-light-hinted.png"
     done
 fi

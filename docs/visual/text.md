@@ -11,7 +11,7 @@ keeps (`caspar_ui::theme::FONT_HINTING` and the comment above it in
 
 | Option | Value | Why |
 |---|---|---|
-| Hinting (`TextOptions::font_hinting`) | on, except on macOS, and off once any screen is scaled (`theme::font_hinting`, see [At 250 %](#at-250-)) | Closest to Qt where Qt hints: Linux desktops (fontconfig's default `hintslight`) and Windows (Qt 6.5's GDI font engine). Core Text on macOS never hints, and unhinted egui is closest to unhinted Qt. Qt stops hinting when high DPI scaling is active, and so does the client. |
+| Hinting (`TextOptions::font_hinting`) | on, except on macOS, and on Linux off once any screen is scaled (`theme::font_hinting`, see [At 250 %](#at-250-) and [On Windows](#on-windows)) | Closest to Qt where Qt hints: Linux desktops (fontconfig's default `hintslight`) and Windows (Qt 6.5's GDI font engine). Core Text on macOS never hints, and unhinted egui is closest to unhinted Qt. On Linux Qt stops hinting when high DPI scaling is active, and so does the client; on Windows DirectWrite keeps grid-fitting. |
 | Hinting target (`FontTweak::hinting_target`) | egui's default (smooth, normal, symmetric, linear metrics) | Every other target measured worse or the same. |
 | Sub-pixel binning | on (egui's default) | Qt positions unhinted and `hintslight` glyphs at fractional x too; off is worse in every case. |
 | Glyph colour transfer | `Off` (linear coverage) | Already so since the theme port; gamma 0.8, 1.25 and egui's dark default (2c - c²) all measure worse. |
@@ -19,7 +19,7 @@ keeps (`caspar_ui::theme::FONT_HINTING` and the comment above it in
 
 On Linux and Windows at 100 % this is egui's default, so pictures made on
 Linux do not change; the changes are unhinted text on macOS and on scaled
-screens.
+Linux screens.
 
 ## Glyph by glyph
 
@@ -145,10 +145,11 @@ for every window, also one on a 100 % screen) it changes how it draws text:
   (`defaultHintStyleFromMatch` in `qfontconfigdatabase.cpp`), so
   `hintslight` and unhinted desktops draw the same.
 - Windows: it leaves GDI for DirectWrite (`useDirectWrite` in
-  `qwindowsfontdatabase.cpp`), in `CLEARTYPE_NATURAL` (hinted vertically) up
-  to 16 device pixels and `CLEARTYPE_NATURAL_SYMMETRIC` (unhinted) above
-  (`hintingPreferenceToRenderingMode`). 12 px text at 250 % is 30 device
-  pixels: unhinted.
+  `qwindowsfontdatabase.cpp`), in `CLEARTYPE_NATURAL` up to 16 device pixels
+  and `CLEARTYPE_NATURAL_SYMMETRIC` above
+  (`hintingPreferenceToRenderingMode`). Both still grid-fit Open Sans
+  vertically (its `gasp` table asks for grid fitting at every size), so the
+  glyphs stay hinted; only the advances become fractional.
 
 `run.sh` draws Qt at 250 % as a window on such a screen paints
 (`QT_SCALE_FACTOR=2.5`, a picture with device pixel ratio 2.5, painted in
@@ -169,14 +170,12 @@ Qt at 250 % (Linux), egui unhinted, the difference ×3:
 
 ![](text/linux-2.5-light-unhinted.png)
 
-Unhinted egui is closest at 250 % against both, so the client follows Qt's
-rule (`caspar_ui::theme::font_hinting`, applied every frame from the screens
-`ScreenClamp` reads): hinting off once any screen is scaled; on Windows still
-on while the body font is 16 device pixels or less (12 px up to 133 %), since
-DirectWrite hints vertically there and egui's hinting is vertical too. Qt
-decides that per font size and egui has one switch, so the body size decides
-for all text. Where the OS does not list screens (Wayland), the window's own
-scale decides.
+Unhinted egui is closest to Linux Qt at 250 %, so the client follows Qt's
+rule there (`caspar_ui::theme::font_hinting`, applied every frame from the
+screens `ScreenClamp` reads): on Linux, hinting off once any screen is scaled.
+On Windows hinting stays on at every scale, which measured closer (see
+below). Where the OS does not list screens (Wayland), the window's own scale
+decides.
 
 At 250 % egui's ink starts on the same device row as Qt's (top +0.0) and ends
 half a device pixel higher on average (a fifth of a logical pixel); widths
@@ -186,7 +185,63 @@ row is `ascent + descent` rounded to device pixels (41 / 2.5 = 16.4 points),
 so the same per-panel rule as at 100 % applies: take box heights from the Qt
 numbers, not from the galley.
 
-WINDOWS_SECTION
+## On Windows
+
+Qt 6.5.3 (the version the released client ships) drawn on a Windows 11 PC by
+`oracle/text_render/windows.ps1` (Qt's MinGW build, same font code as the
+MSVC one; ClearType on, contrast 1200, RGB), at 100 % (high DPI scaling off:
+GDI) and with `QT_SCALE_FACTOR` 1.5 and 2.5 (DirectWrite). The captures are
+committed in [text/windows-capture](text/windows-capture/), so the tables
+can be made again on Linux; `.github/workflows/text-render-windows.yml` makes
+the same files on a GitHub Windows runner. egui is drawn with the client's
+options (its pictures do not depend on the OS).
+
+| Qt | Scale | Theme | egui hinting | Differing pixels | Mean grey difference | Luminance difference | Ink top / bottom / right (px) | Mean width error (px) | Same elision |
+|---|---|---|---|---|---|---|---|---|---|
+| windows | 100 % | Flat | hinted | 26605 | 8.644 | 8.490 | -0.69 / -0.69 / -1.44 | 2.38 | 13/16 |
+| windows | 100 % | Flat | unhinted | 27607 | 8.698 | 8.536 | -0.75 / -0.62 / -1.44 | 2.38 | 13/16 |
+| windows | 100 % | Light | hinted | 25626 | 8.307 | 8.159 | -0.69 / -0.69 / -1.38 | 2.38 | 13/16 |
+| windows | 100 % | Light | unhinted | 26645 | 8.359 | 8.204 | -0.75 / -0.62 / -1.38 | 2.38 | 13/16 |
+| windows | 150 % | Flat | hinted | 41508 | 5.233 | 4.722 | +0.69 / +0.69 / +0.31 | 0.42 | 15/16 |
+| windows | 150 % | Flat | unhinted | 42657 | 5.496 | 5.003 | +0.69 / +1.25 / +0.25 | 0.42 | 15/16 |
+| windows | 150 % | Light | hinted | 39727 | 5.112 | 4.601 | +0.69 / +0.69 / +0.38 | 0.42 | 15/16 |
+| windows | 150 % | Light | unhinted | 40818 | 5.358 | 4.865 | +0.75 / +1.25 / +0.31 | 0.42 | 15/16 |
+| windows | 250 % | Flat | hinted | 65056 | 2.465 | 2.121 | -0.06 / -0.06 / +0.31 | 0.42 | 15/16 |
+| windows | 250 % | Flat | unhinted | 66959 | 2.539 | 2.195 | -0.19 / +0.25 / +0.25 | 0.42 | 15/16 |
+| windows | 250 % | Light | hinted | 62015 | 2.416 | 2.075 | -0.06 / -0.06 / +0.38 | 0.42 | 15/16 |
+| windows | 250 % | Light | unhinted | 63919 | 2.489 | 2.150 | -0.19 / +0.25 / +0.38 | 0.42 | 15/16 |
+
+| Qt at 100 % (GDI, ClearType) · egui hinted · difference ×3 | Qt at 250 % (DirectWrite) · egui hinted · difference ×3 |
+|---|---|
+| ![](text/windows-1-light-hinted.png) | ![](text/windows-2.5-light-hinted.png) |
+
+What this shows:
+
+- **Hinting stays on on Windows at every scale.** Hinted egui is closer at
+  100 %, 150 % and 250 % (DirectWrite grid-fits vertically, as egui's hinting
+  does). `theme::font_hinting` keeps it on there.
+- **At 150 % and 250 %, Windows is as close as Linux**: grey difference 2.4
+  at 250 %, widths within 0.42 px per line, 15 of 16 elisions the same.
+- **At 100 % the gap is the advances, not ClearType.** GDI gives every glyph
+  a whole-pixel advance (`round(advance × px / 2048)`) and applies no
+  kerning: Qt's widths are exactly the sum of the rounded advances for every
+  sample (checked with the font's `hmtx`). egui keeps fractional advances and
+  kerns, so lines differ by up to 10 px (14 px text: Qt 300, egui 290; 10 px:
+  237 against 231) and 3 of 16 elisions cut elsewhere. Everything after the
+  first few characters is shifted, which is most of the 8.3 grey difference.
+  ClearType's colour fringes are a small part: the luminance-only difference
+  (8.16) is almost the whole difference (8.31).
+- **Baseline at 100 %:** egui's 12 px text sits one device pixel higher than
+  GDI's (ink top -1); 10, 11, 13, 14 and 16 px are level. Same as on Linux:
+  fix per panel with Qt's line metrics.
+- **Gamma:** egui's `Gamma` transfer from 0.7 to 1.4 moves the 100 % grey
+  difference by under 0.3 and only because lighter glyphs cover fewer of the
+  misplaced pixels; at 250 % 1.0 is best. The transfer stays `Off`. Qt's
+  ClearType blending gamma (contrast / 1000) is EL-12b's (PR #363).
+
+What is left is in [egui-limits.md](../egui-limits.md) section 7 (EL-12a:
+GDI advances; EL-12b: ClearType).
+
 
 ## Japanese, Chinese and Korean (item 274)
 
