@@ -5,3 +5,11 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+
+[dev-dependencies]
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+caspar-perf = { path = "../caspar-perf" }
+
+[[bench]]
+name = "qtcompat"
+harness = false

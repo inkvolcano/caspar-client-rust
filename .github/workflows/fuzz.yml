@@ -1,0 +1,60 @@
+# cargo-fuzz targets in fuzz/: everything the client reads from outside.
+# A short run on each pull request, a longer one every night. The corpus is
+# kept between runs in the Actions cache; a crash fails the job and uploads the
+# input that caused it.
+
+name: Fuzz
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: "Seconds per target"
+        default: "600"
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [amcp_reply, media_listing, rundown_xml]
+    env:
+      SECONDS_PER_TARGET: ${{ inputs.seconds || (github.event_name == 'schedule' && '1200') || '60' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: fuzz
+
+      - uses: actions/cache@v4
+        with:
+          path: fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.target }}-
+
+      - name: Fuzz ${{ matrix.target }}
+        # The prebuilt cargo-fuzz is a musl binary and would default to building
+        # for musl, which the sanitizers do not support: name the target.
+        run: |
+          cargo fuzz run -O --target x86_64-unknown-linux-gnu ${{ matrix.target }} -- \
+            -max_total_time=${SECONDS_PER_TARGET} -max_len=4096 -rss_limit_mb=2048
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: fuzz-crash-${{ matrix.target }}
+          path: fuzz/artifacts/${{ matrix.target }}/

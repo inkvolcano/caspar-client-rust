@@ -365,7 +365,8 @@ pub trait SettingsServices {
     fn test_connection(&mut self, address: &str, port: Option<i32>);
     /// The Device dialog closed: drop its test device, as the original's
     /// dies with the dialog.
-    fn cancel_test(&mut self);
+    /// Defaults to nothing, for hosts that keep no test device.
+    fn cancel_test(&mut self) {}
 
     // ServerReleases defaults shown as placeholders.
     fn server_releases_api(&self) -> String;

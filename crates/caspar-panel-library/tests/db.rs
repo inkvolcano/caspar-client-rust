@@ -1,0 +1,183 @@
+//! The Library over a real caspar-db database and caspar-core's event bus.
+
+use std::sync::Arc;
+
+use caspar_core::events::{MediaChangedEvent, RepositoryRundownEvent};
+use caspar_core::EventManager;
+use caspar_db::{Database, DeviceModel, LibraryModel, PresetModel};
+use caspar_panel_library::bridge::{self, deliver, to_core};
+use caspar_panel_library::{DbViewModel, LibraryEvent, LibraryPanel, LibraryViewModel, Page};
+use rusqlite::Connection;
+
+fn database() -> Arc<Database> {
+    let db = Database::from_connection(Connection::open_in_memory().unwrap());
+    db.initialize().unwrap();
+    for (name, address) in [("Studio", "10.0.0.1"), ("Backup", "10.0.0.2")] {
+        db.insert_device(&DeviceModel::new(
+            0, name, address, 5250, "", "", "", "", "No", 1, "", 0, 0,
+        ))
+        .unwrap();
+    }
+    db.update_library_media(
+        "10.0.0.1",
+        &[],
+        &[
+            LibraryModel::new(0, "AMB", "AMB", "Studio", "MOVIE", 0, "00:00:10:00"),
+            LibraryModel::new(0, "jingle", "jingle", "Studio", "AUDIO", 0, "00:00:05:00"),
+            LibraryModel::new(0, "logo", "logo", "Studio", "STILL", 0, ""),
+        ],
+    );
+    db.update_library_media(
+        "10.0.0.2",
+        &[],
+        &[LibraryModel::new(
+            0,
+            "GO1080p25",
+            "GO1080p25",
+            "Backup",
+            "MOVIE",
+            0,
+            "00:00:30:00",
+        )],
+    );
+    db.update_library_template(
+        "10.0.0.1",
+        &[],
+        &[LibraryModel::new(
+            0, "lower3rd", "lower3rd", "Studio", "TEMPLATE", 0, "",
+        )],
+    );
+    db.update_library_data(
+        "10.0.0.1",
+        &[],
+        &[LibraryModel::new(
+            0, "scores", "scores", "Studio", "DATA", 0, "",
+        )],
+    );
+    db.insert_preset(&PresetModel::new(0, "Opening", "<items><item/></items>"));
+    Arc::new(db)
+}
+
+fn names(panel: &LibraryPanel<DbViewModel>, page: Page) -> Vec<String> {
+    panel
+        .tree(page)
+        .rows
+        .iter()
+        .map(|r| r.text(0).to_string())
+        .collect()
+}
+
+/// A panel loaded through the real bus.
+fn loaded(db: &Arc<Database>) -> (LibraryPanel<DbViewModel>, EventManager) {
+    let events = EventManager::new();
+    let devices = caspar_core::Bus::new();
+    let mut bus = events.subscribe();
+    let mut device_events = devices.subscribe();
+    let mut panel = LibraryPanel::new(DbViewModel::new(Arc::clone(db)));
+    panel.load_library();
+    bridge::pump(&mut panel, &events, &mut bus, &mut device_events);
+    (panel, events)
+}
+
+#[test]
+fn the_lists_come_from_the_library_tables() {
+    let db = database();
+    let (panel, _) = loaded(&db);
+    assert_eq!(names(&panel, Page::Movie), ["AMB", "GO1080p25"]);
+    assert_eq!(names(&panel, Page::Audio), ["jingle"]);
+    assert_eq!(names(&panel, Page::Still), ["logo"]);
+    assert_eq!(names(&panel, Page::Template), ["lower3rd"]);
+    assert_eq!(names(&panel, Page::Data), ["scores"]);
+    assert_eq!(names(&panel, Page::Preset), ["Opening"]);
+
+    let amb = &panel.tree(Page::Movie).rows[0];
+    assert_eq!(amb.text(3), "Studio");
+    assert_eq!(amb.text(4), "MOVIE");
+    assert_eq!(amb.text(6), "00:00:10:00");
+}
+
+#[test]
+fn a_refresh_in_the_database_shows_after_media_changed() {
+    let db = database();
+    let (mut panel, events) = loaded(&db);
+    let mut bus = events.subscribe();
+
+    db.update_library_media(
+        "10.0.0.2",
+        &[],
+        &[LibraryModel::new(
+            0,
+            "CG1080i50",
+            "CG1080i50",
+            "Backup",
+            "MOVIE",
+            0,
+            "00:00:20:00",
+        )],
+    );
+    assert_eq!(names(&panel, Page::Movie), ["AMB", "GO1080p25"]);
+
+    // What LibraryManager fires once a CLS reply is written.
+    events.fire(MediaChangedEvent::default());
+    for event in bus.drain() {
+        deliver(&mut panel, &event);
+    }
+    assert_eq!(
+        names(&panel, Page::Movie),
+        ["AMB", "CG1080i50", "GO1080p25"]
+    );
+}
+
+#[test]
+fn the_device_filter_and_presets_use_the_database() {
+    let db = database();
+    let vm = DbViewModel::new(Arc::clone(&db));
+    let names: Vec<String> = vm.device_models().into_iter().map(|d| d.name).collect();
+    assert_eq!(names, ["Backup", "Studio"]);
+    assert_eq!(vm.device_by_address("10.0.0.1").unwrap().name, "Studio");
+    assert_eq!(vm.presets_by_filter("open").len(), 1);
+
+    let vm = vm.with_devices(Vec::new);
+    assert!(vm.device_models().is_empty());
+}
+
+#[test]
+fn collapsing_is_remembered_in_the_configuration() {
+    let db = database();
+    let mut panel = LibraryPanel::new(DbViewModel::new(Arc::clone(&db)));
+    assert!(!panel.is_collapsed());
+    panel.toggle_collapsed();
+    assert_eq!(
+        db.get_configuration_by_name("PanelCollapsed_Library").value,
+        "true"
+    );
+    let panel = LibraryPanel::new(DbViewModel::new(Arc::clone(&db)));
+    assert!(panel.is_collapsed());
+}
+
+#[test]
+fn panel_events_become_the_original_core_events() {
+    let model = LibraryModel::new(3, "AMB", "AMB", "Studio", "MOVIE", 0, "00:00:10:00");
+    assert_eq!(
+        to_core(LibraryEvent::AddRundownItem(model.clone())).name(),
+        "addRudnownItem"
+    );
+    assert_eq!(
+        to_core(LibraryEvent::LibraryItemSelected(model)).name(),
+        "libraryItemSelected"
+    );
+    assert_eq!(to_core(LibraryEvent::MediaChanged).name(), "mediaChanged");
+    assert_eq!(to_core(LibraryEvent::PresetChanged).name(), "presetChanged");
+    assert_eq!(
+        to_core(LibraryEvent::LibraryFilterChanged("a".into())).name(),
+        "libraryFilterChanged"
+    );
+}
+
+#[test]
+fn a_repository_rundown_locks_the_panel() {
+    let db = database();
+    let (mut panel, _) = loaded(&db);
+    deliver(&mut panel, &RepositoryRundownEvent::new(true).into());
+    assert!(panel.is_locked());
+}

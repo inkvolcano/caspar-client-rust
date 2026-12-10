@@ -47,6 +47,15 @@ impl GpiDevice for FakeGpi {
             "gpo {gpo} pulse={pulse_length_millis} rising={rising_edge}"
         ));
     }
+
+    fn is_connected(&self) -> bool {
+        false
+    }
+
+    fn trigger(&self, gpo: i32) -> Result<(), caspar_gpi::TriggerError> {
+        self.0.lock().unwrap().push(format!("trigger {gpo}"));
+        Ok(())
+    }
 }
 
 fn gpi_manager(database: &Arc<FakeDatabase>) -> (GpiManager<FakeGpi>, Log) {
