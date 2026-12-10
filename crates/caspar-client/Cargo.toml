@@ -41,7 +41,7 @@ windows-sys = { workspace = true, features = [
 
 # The Shift key at start (Qt's xcb QueryPointer).
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
-x11rb = { version = "0.13", default-features = false }
+x11rb = { version = "0.14", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
