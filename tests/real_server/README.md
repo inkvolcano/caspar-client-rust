@@ -68,6 +68,9 @@ movie in `rundown`) say so and skip on it (`common::plays_clips`); the
 template is skipped where there is no HTML producer (`common::has_html`).
 Everything else runs on all three.
 
+Decided (nick, 2026-12-10): this stays. The 2.3 job keeps skipping the clip
+and template tests; CI does not build a patched 2.3.3 server from source.
+
 ### What the client sees differently
 
 Recorded from the same show on all three (`PLAY 1-10 AMB`, `PLAY 1-30
