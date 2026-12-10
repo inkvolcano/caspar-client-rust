@@ -171,25 +171,24 @@ impl MediaInfoClient {
     }
 }
 
-/// A plain HTTP/1.1 GET with the scanner's 3 s timeout. `Err` when nothing
+/// A plain HTTP/1.1 GET with the scanner's 3 s timeout. `None` when nothing
 /// answered; any HTTP status is an answer.
-pub fn fetch(request: &FetchRequest) -> Result<(u16, Vec<u8>), ()> {
+pub fn fetch(request: &FetchRequest) -> Option<(u16, Vec<u8>)> {
     let addr = (request.host.as_str(), request.port)
         .to_socket_addrs()
-        .map_err(|_| ())?
-        .next()
-        .ok_or(())?;
-    let mut stream = TcpStream::connect_timeout(&addr, TIMEOUT).map_err(|_| ())?;
-    stream.set_read_timeout(Some(TIMEOUT)).map_err(|_| ())?;
-    stream.set_write_timeout(Some(TIMEOUT)).map_err(|_| ())?;
+        .ok()?
+        .next()?;
+    let mut stream = TcpStream::connect_timeout(&addr, TIMEOUT).ok()?;
+    stream.set_read_timeout(Some(TIMEOUT)).ok()?;
+    stream.set_write_timeout(Some(TIMEOUT)).ok()?;
     let head = format!(
         "GET {} HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\nAccept-Encoding: identity\r\n\r\n",
         request.path, request.host, request.port
     );
-    stream.write_all(head.as_bytes()).map_err(|_| ())?;
+    stream.write_all(head.as_bytes()).ok()?;
     let mut raw = Vec::new();
-    stream.read_to_end(&mut raw).map_err(|_| ())?;
-    parse_response(&raw).ok_or(())
+    stream.read_to_end(&mut raw).ok()?;
+    parse_response(&raw)
 }
 
 fn parse_response(raw: &[u8]) -> Option<(u16, Vec<u8>)> {

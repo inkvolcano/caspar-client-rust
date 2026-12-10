@@ -305,6 +305,7 @@ impl Shotbox {
 
     /// A drop of rundown items or Library entries onto the panel. Saves when
     /// anything went in and says what did not.
+    #[allow(clippy::too_many_arguments)]
     pub fn drop_items(
         &mut self,
         rundown_xml: Option<&str>,
