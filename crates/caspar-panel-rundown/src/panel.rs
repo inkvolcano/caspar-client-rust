@@ -2704,7 +2704,7 @@ fn osc_time(
             if compact {
                 return;
             }
-            start = start_time_display(time, settings);
+            start = start_time_display(time, item.stopped_in_out.as_ref(), settings);
             (&start, false)
         }
     };
@@ -2796,19 +2796,30 @@ fn osc_time(
 /// What `OscTimeWidget` reads after `setStartTime` and before any OSC: the
 /// start time, and the in and out labels as the constructor set them
 /// ("00:00:00:00", or "00:00:00.00" in drop-frame notation), hidden by
-/// Settings > Disable in and out points.
-fn start_time_display(time: &str, settings: &DisplaySettings) -> crate::model::Playback {
-    let zero = if settings.disable_in_and_out_points {
-        String::new()
-    } else if settings.use_drop_frame_notation {
+/// Settings > Disable in and out points. After a play, `reset` puts the
+/// start time back but leaves the in and out labels as the play set them
+/// (`stopped_in_out`).
+fn start_time_display(
+    time: &str,
+    stopped_in_out: Option<&(String, String)>,
+    settings: &DisplaySettings,
+) -> crate::model::Playback {
+    let zero = if settings.use_drop_frame_notation {
         "00:00:00.00".to_string()
     } else {
         "00:00:00:00".to_string()
     };
+    let (in_text, out_text) = if settings.disable_in_and_out_points {
+        (String::new(), String::new())
+    } else {
+        stopped_in_out
+            .cloned()
+            .unwrap_or_else(|| (zero.clone(), zero))
+    };
     crate::model::Playback {
         time_text: time.to_string(),
-        in_text: zero.clone(),
-        out_text: zero,
+        in_text,
+        out_text,
         ..crate::model::Playback::default()
     }
 }
@@ -3454,6 +3465,18 @@ mod tests {
             ..Default::default()
         });
         assert!(!rows::status_icons(&recorder).contains(&StatusIcon::OscTime));
+        // After a play stops, `reset` puts the start time back and leaves the
+        // in and out labels as the play set them.
+        movie.clip = Some(crate::model::ClipTiming {
+            timecode: "00:00:12:10".into(),
+            ..Default::default()
+        });
+        movie.stopped_in_out = Some(("00:00:02:00".into(), "00:00:12:00".into()));
+        let (texts, bars) = osc_time_paint(&movie, &shown, false);
+        assert_eq!(texts, ["00:00:02:00", "00:00:12:00", "00:00:12:10"]);
+        assert_eq!(bars, 0);
+        let (texts, _) = osc_time_paint(&movie, &DisplaySettings::default(), false);
+        assert_eq!(texts, ["00:00:12:10"], "still hidden by the setting");
     }
 
     /// Once the clip plays, the OSC display replaces the start time.

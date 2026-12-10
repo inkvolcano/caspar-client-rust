@@ -213,6 +213,10 @@ pub struct RundownItem {
     pub playback: Option<Playback>,
     /// An audio row's clip time, while it plays.
     pub audio_time: Option<AudioTime>,
+    /// A movie row's in and out point texts from its last play, kept once
+    /// the display goes back to the start time (`OscTimeWidget::reset`
+    /// leaves the two labels as `setInOutTime` wrote them).
+    pub stopped_in_out: Option<(String, String)>,
     /// For a gateway or its exit.
     pub gateway: Option<Gateway>,
     /// For a group.
@@ -277,6 +281,7 @@ impl RundownItem {
             clip: None,
             playback: None,
             audio_time: None,
+            stopped_in_out: None,
             gateway: None,
             group: None,
             highlight: Highlight::None,
