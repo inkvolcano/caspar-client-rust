@@ -204,6 +204,37 @@ pub fn status_icons(item: &RundownItem) -> Vec<StatusIcon> {
     icons
 }
 
+/// What a screen reader reads for a row: its label, type, where it plays
+/// and the states the row's colours and icons show.
+pub fn accessible_text(item: &RundownItem) -> String {
+    let mut text = label_text(item);
+    if !item.item_type.is_empty() {
+        text.push_str(&format!(", {}", item.item_type.to_lowercase()));
+    }
+    if !item.device.is_empty() {
+        text.push_str(&format!(", {}", item.device));
+    }
+    if item.channel > 0 {
+        text.push_str(&format!(", channel {}", item.channel));
+    }
+    if item.videolayer > 0 {
+        text.push_str(&format!(", layer {}", item.videolayer));
+    }
+    for (on, state) in [
+        (item.active, "on air"),
+        (item.disabled, "disabled"),
+        (item.used, "used"),
+        (item.auto_play, "autoplay"),
+        (item.looping, "loop"),
+    ] {
+        if on {
+            text.push_str(", ");
+            text.push_str(state);
+        }
+    }
+    text
+}
+
 /// The row's main label: a movie shows the last part of its Library path, a
 /// gateway exit names its exit ("Exit" when it has no label).
 pub fn label_text(item: &RundownItem) -> String {

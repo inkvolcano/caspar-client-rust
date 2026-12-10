@@ -147,7 +147,7 @@ pub fn install_with(folder: Option<PathBuf>) {
                     thread: thread.name().map(str::to_string),
                     location,
                     message,
-                    backtrace: capture(),
+                    addresses: crate::frames::capture(),
                     context,
                 };
                 if let Err(unsent) = reporter().send(Job::Report(Box::new(job))) {
@@ -163,7 +163,7 @@ pub fn install_with(folder: Option<PathBuf>) {
                 thread: thread.name().map(str::to_string),
                 location,
                 message,
-                backtrace: capture(),
+                addresses: crate::frames::capture(),
                 context,
             }
             .write(),
@@ -184,46 +184,33 @@ struct Report {
     thread: Option<String>,
     location: Option<String>,
     message: String,
-    backtrace: backtrace::Backtrace,
+    /// The return addresses, taken on the panicking thread by
+    /// `frames::capture` (a lock-free walk into a buffer); named here, on
+    /// the reporter. Not `std::backtrace::Backtrace::force_capture`: std
+    /// walks the stack under a process-wide lock that naming the frames also
+    /// holds, for the whole 100-400 ms of it, so a second panic on the
+    /// on-air engine's thread would wait for the first one's report with the
+    /// engine's lock held.
+    addresses: Vec<usize>,
     context: Option<String>,
-}
-
-/// The stack as raw addresses, named later by [`Report::write`].
-///
-/// Not `std::backtrace::Backtrace::force_capture`: std walks the stack under
-/// a process-wide lock that naming the frames also holds, for the whole
-/// 100-400 ms of it, so a second panic on the on-air engine's thread would
-/// wait for the first one's report with the engine's lock held. The
-/// `backtrace` crate's unsynchronised walk takes no lock.
-#[allow(unsafe_code)] // the unsynchronised stack walk: see docs/unsafe.md
-fn capture() -> backtrace::Backtrace {
-    let mut frames = Vec::new();
-    // SAFETY: the walk only reads this thread's own stack. On the platforms
-    // the client ships for (x86_64 and aarch64 on Windows, macOS and Linux)
-    // it is `_Unwind_Backtrace` or `RtlVirtualUnwind`, both safe to run
-    // while another thread walks or names frames; the crate's lock exists
-    // for dbghelp's stack walker, which it uses only on 32-bit Windows.
-    unsafe {
-        backtrace::trace_unsynchronized(|frame| {
-            frames.push(backtrace::BacktraceFrame::from(frame.clone()));
-            true
-        });
-    }
-    backtrace::Backtrace::from(frames)
 }
 
 impl Report {
     /// Names the frames (slow: it reads the debug info) and writes the
     /// entry; for a panic nothing caught, also the dump.
-    fn write(mut self) {
-        self.backtrace.resolve();
-        let backtrace = backtrace_text(&self.backtrace);
+    fn write(self) {
+        let backtrace = backtrace_text(&self.addresses);
         let mut text = panic_text(
             self.thread.as_deref(),
             self.location,
             &self.message,
             &backtrace,
         );
+        // Where each frame was, as module+offset: a release build's
+        // backtrace names no file or line (its symbols are a release asset),
+        // and `cargo xtask symbolicate` reads these instead.
+        text.push('\n');
+        text.push_str(&crate::frames::block(&self.addresses));
         if let Some(context) = &self.context {
             text.push_str(&caught_note(context));
         }
@@ -247,14 +234,18 @@ impl Report {
 
 /// The frames as std prints them (`  3: name` then `at file:line:col`),
 /// starting below the panic machinery.
-fn backtrace_text(backtrace: &backtrace::Backtrace) -> String {
+fn backtrace_text(addresses: &[usize]) -> String {
     let mut lines: Vec<(String, Option<String>)> = Vec::new();
-    for frame in backtrace.frames() {
-        let symbols = frame.symbols();
-        if symbols.is_empty() {
-            lines.push((format!("{:?}", frame.ip()), None));
-        }
-        for symbol in symbols {
+    for (n, &address) in addresses.iter().enumerate() {
+        // A return address points after the call; one back is inside it.
+        let lookup = if n == 0 {
+            address
+        } else {
+            address.saturating_sub(1)
+        };
+        let mut found = false;
+        backtrace::resolve(lookup as *mut std::ffi::c_void, |symbol| {
+            found = true;
             let name = symbol
                 .name()
                 .map_or_else(|| "<unknown>".to_string(), |n| format!("{n:#}"));
@@ -267,6 +258,9 @@ fn backtrace_text(backtrace: &backtrace::Backtrace) -> String {
                 )
             });
             lines.push((name, at));
+        });
+        if !found {
+            lines.push((format!("0x{address:x}"), None));
         }
     }
     // The walk, the hook and the panic machinery come first: skip them, up
@@ -275,6 +269,7 @@ fn backtrace_text(backtrace: &backtrace::Backtrace) -> String {
         [
             "backtrace::",
             "caspar_log::crash::",
+            "caspar_log::frames::",
             "std::panicking::",
             "core::panicking::",
             "std::sys::backtrace::",
@@ -571,16 +566,33 @@ mod windows {
         if let Some(Some(folder)) = super::FOLDER.get() {
             let written = super::write_dump(folder, Some(pointers as *const c_void));
             let place = match code {
-                Some((code, address)) => format!("exception 0x{code:08X} at 0x{address:x}"),
+                Some((code, address)) => match crate::frames::module_of(address) {
+                    Some(m) => format!(
+                        "exception 0x{code:08X} at 0x{address:x} ({}+0x{:x})",
+                        m.name,
+                        address - m.base
+                    ),
+                    None => format!("exception 0x{code:08X} at 0x{address:x}"),
+                },
                 None => "exception".to_string(),
             };
-            let line = match written {
+            let mut line = match written {
                 Some(path) => format!(
                     "Unhandled {place}; crash dump written to {}",
                     path.display()
                 ),
                 None => format!("Unhandled {place}"),
             };
+            // The faulting frame first, then this thread's stack, which
+            // still holds the frames below the fault. One past the fault,
+            // since symbolicate looks up the byte before each return address.
+            let mut addresses = Vec::new();
+            if let Some((_, address)) = code {
+                addresses.push(address + 1);
+            }
+            addresses.extend(crate::frames::capture());
+            line.push('\n');
+            line.push_str(&crate::frames::block(&addresses));
             logger::write(Level::Fatal, &line);
         }
         // EXCEPTION_CONTINUE_SEARCH: Windows Error Reporting goes on to

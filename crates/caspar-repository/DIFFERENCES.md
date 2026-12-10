@@ -3,7 +3,12 @@
 The original is `src/Repository` (RrupDevice, RepositoryDevice,
 RepositoryChangeModel). `tests/rrup_oracle.rs` replays the script the
 original was run through (`oracle/repository/`) and compares every signal and
-every byte the server received.
+every byte the server received. `tests/differential.rs` runs random RRUP
+streams (UTF-8 and separators split across reads, cut-off messages, unknown
+and malformed commands, invalid UTF-8, Unicode white space, payloads up to
+2 MB, dropped connections) through the port and through the original
+(`oracle/repository/differential_oracle.cpp`); every change, its order, and
+every SUBSCRIBE line match, apart from the differences below.
 
 ## Deliberate
 
@@ -15,6 +20,12 @@ every byte the server received.
   first message on the new connection, which turns that message into
   garbage (an ADD the rundown would then insert). The port starts each
   connection with an empty buffer.
+- **Each connection is decoded as a new stream.** The original keeps one
+  UTF-8 decoder for the device's life, so it drops a byte order mark only at
+  the start of the first connection: a server that starts every connection
+  with one has the first message of each later connection ignored
+  (`\u{FEFF}ADD` is not `ADD`). The port drops the mark at the start of every
+  connection. Found by the differential test.
 - **`SUBSCRIBE` does not re-substitute `%1`/`%2` inside the rundown name.**
   The original uses chained `QString::arg`, so a rundown named `a%1b` sent
   the profile name in place of `%1`. Same rule as the AMCP command builders

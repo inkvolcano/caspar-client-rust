@@ -264,11 +264,14 @@ impl StatusBar {
             ui.set_height(LINE_HEIGHT);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
-                let arrow = ui.add(
-                    egui::Button::new("")
-                        .frame(false)
-                        .min_size(egui::vec2(20.0, 20.0)),
-                );
+                let arrow = ui
+                    .add(
+                        egui::Button::new("")
+                            .frame(false)
+                            .min_size(egui::vec2(20.0, 20.0)),
+                    )
+                    // The arrow is painted, so the button has no text to read out.
+                    .accessible_name(if expanded { "Collapse" } else { "Expand" });
                 let icon = if expanded {
                     crate::icons::Icon::Down
                 } else {
