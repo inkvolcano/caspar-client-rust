@@ -6,7 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-caspar-common = { path = "../caspar-common" }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
 egui = "0.38"
 qtcompat = { path = "../qtcompat" }
 

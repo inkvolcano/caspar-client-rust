@@ -107,48 +107,61 @@ fn search_bar(
     if ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
         ui.memory_mut(|m| m.request_focus(field_id));
     }
-    ui.horizontal(|ui| {
-        ui.set_height(26.0);
-        let mut reveal = None;
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.add_sized([70.0, 20.0], egui::Label::new(state.search.count_label()));
-            if ui
-                .add_sized([28.0, 20.0], egui::Button::new("\u{25bc}"))
-                .clicked()
-            {
-                reveal = state.search.next();
-            }
-            if ui
-                .add_sized([28.0, 20.0], egui::Button::new("\u{25b2}"))
-                .clicked()
-            {
-                reveal = state.search.prev();
-            }
-            let edit = egui::TextEdit::singleline(&mut state.search.text)
-                .id(field_id)
-                .hint_text("Find in all rundowns...")
-                .desired_width(ui.available_width());
-            let response = ui.add(edit);
-            if response.changed() {
-                reveal = state.search.update(&view.panes);
-            }
-            if response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                state.search.clear();
-                response.surrender_focus();
-            }
-            if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                reveal = state.search.next();
-                response.request_focus();
-            }
-        });
-        if let Some(hit) = reveal {
-            actions.push(RundownAction::Reveal {
-                pane: hit.pane,
-                tab_index: hit.tab_index,
-                item: hit.item,
+    // setupSearchBar: margins 4,2,4,2, spacing 4; field (stretch 1), ▲, ▼,
+    // count label, added left to right so Tab goes field → ▲ → ▼.
+    egui::Frame::NONE
+        .inner_margin(egui::Margin::symmetric(4, 2))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.set_height(22.0);
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let mut reveal = None;
+                let fixed = 28.0 + 28.0 + 70.0 + 3.0 * 4.0;
+                let width = (ui.available_width() - fixed).max(40.0);
+                let edit = caspar_common::line_edit::line_edit_with_clear(
+                    ui,
+                    &mut state.search.text,
+                    |edit| {
+                        edit.id(field_id)
+                            .hint_text("Find in all rundowns...")
+                            .desired_width(width)
+                            .min_size(vec2(0.0, 20.0))
+                    },
+                );
+                let response = &edit.response;
+                if edit.changed() {
+                    reveal = state.search.update(&view.panes);
+                }
+                if response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    state.search.clear();
+                    response.surrender_focus();
+                }
+                if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    reveal = state.search.next();
+                    response.request_focus();
+                }
+                if ui
+                    .add_sized([28.0, 20.0], egui::Button::new("\u{25b2}"))
+                    .clicked()
+                {
+                    reveal = state.search.prev();
+                }
+                if ui
+                    .add_sized([28.0, 20.0], egui::Button::new("\u{25bc}"))
+                    .clicked()
+                {
+                    reveal = state.search.next();
+                }
+                ui.add_sized([70.0, 20.0], egui::Label::new(state.search.count_label()));
+                if let Some(hit) = reveal {
+                    actions.push(RundownAction::Reveal {
+                        pane: hit.pane,
+                        tab_index: hit.tab_index,
+                        item: hit.item,
+                    });
+                }
             });
-        }
-    });
+        });
 }
 
 fn pane_ui(
@@ -1530,6 +1543,67 @@ fn type_glyph(item_type: &str) -> &'static str {
 mod tests {
     use super::*;
     use crate::model::Group;
+
+    /// Runs the search bar for one frame with `events`, returning the
+    /// focused widget's rect.
+    fn search_frame(
+        ctx: &egui::Context,
+        state: &mut ViewState,
+        events: Vec<egui::Event>,
+    ) -> Option<egui::Rect> {
+        let view = RundownView {
+            panes: Vec::new(),
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+        };
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                vec2(600.0, 200.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            let mut actions = Vec::new();
+            search_bar(ui, &view, state, &mut actions);
+        });
+        output.textures_delta.clear();
+        let focused = ctx.memory(|m| m.focused())?;
+        ctx.read_response(focused).map(|r| r.rect)
+    }
+
+    fn tab_key() -> egui::Event {
+        egui::Event::Key {
+            key: egui::Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    #[test]
+    fn search_bar_tabs_left_to_right_and_skips_the_clear_button() {
+        // RundownWidget::setupSearchBar adds field, ▲, ▼, count label left
+        // to right; Tab follows that order and the clear button (NoFocus in
+        // Qt) is not in it.
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        search_frame(&ctx, &mut state, Vec::new());
+        ctx.memory_mut(|m| m.request_focus(stable_id("rundown-search")));
+        let field = search_frame(&ctx, &mut state, vec![egui::Event::Text("x".into())])
+            .expect("field focused");
+        assert_eq!(state.search.text, "x");
+        let up = search_frame(&ctx, &mut state, vec![tab_key()]).expect("▲ focused");
+        assert!(up.left() >= field.right(), "{up:?} after {field:?}");
+        assert_eq!(up.size(), vec2(28.0, 20.0));
+        let down = search_frame(&ctx, &mut state, vec![tab_key()]).expect("▼ focused");
+        assert!(down.left() >= up.right(), "{down:?} after {up:?}");
+        assert_eq!(down.size(), vec2(28.0, 20.0));
+    }
 
     fn tab() -> RundownTab {
         let mut tab = RundownTab::new(1, "");
