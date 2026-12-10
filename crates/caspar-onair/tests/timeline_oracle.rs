@@ -938,8 +938,16 @@ fn check_all(cases: &[Case], transcripts: &BTreeMap<String, Transcript>, seed: O
                             compare_with(case, transcript, &expected)
                         }
                     }
-                    // The case was run on its own (AUTOPLAY_CASES): no twin.
-                    _ => None,
+                    // The case was run on its own (AUTOPLAY_CASES): it says
+                    // nothing without its twin, so the run must not pass.
+                    _ => {
+                        failures.push(format!(
+                            "case {}: is held to {twin} ({difference}), which is not in this \
+                             run; add the twin's case (edits::cases) to the file\n",
+                            case.name
+                        ));
+                        None
+                    }
                 }
             }
             None => compare(case, transcript),
