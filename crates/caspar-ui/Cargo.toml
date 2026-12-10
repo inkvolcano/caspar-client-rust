@@ -10,3 +10,7 @@ eframe = { version = "0.38", default-features = false, features = ["default_font
 egui_dock = "0.23"
 qtcompat = { path = "../qtcompat" }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+
+[dev-dependencies]
+# Only to check the pending_common stand-in against the real registry.
+caspar-common = { path = "../caspar-common" }
