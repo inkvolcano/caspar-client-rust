@@ -16,6 +16,7 @@ struct Slice {
     peak: [f32; MAX_CHANNELS],
 }
 
+/// Peak levels per audio channel recorded over time, one reading per slice, for drawing a level track under a clip.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct AudioLevelTrack {
     slices: Vec<Slice>,
@@ -31,6 +32,7 @@ impl AudioLevelTrack {
     /// The floor the meters draw from, matching AudioMeterWidget.
     pub const DB_MIN: f64 = -61.0;
 
+    /// Creates an `AudioLevelTrack` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -45,15 +47,18 @@ impl AudioLevelTrack {
         db.clamp(Self::DB_MIN, 0.0)
     }
 
+    /// Removes everything.
     pub fn clear(&mut self) {
         self.slices.clear();
         self.channel_count = 0;
     }
 
+    /// Whether it is empty.
     pub fn is_empty(&self) -> bool {
         self.slices.is_empty()
     }
 
+    /// Number of audio channels recorded.
     pub fn channels(&self) -> usize {
         self.channel_count
     }

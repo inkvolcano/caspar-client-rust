@@ -18,6 +18,7 @@
 /// Whether and where to check in.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Decision {
+    /// Whether a check-in is sent.
     pub send: bool,
     /// The base URL to post the check-in to.
     pub url: String,
@@ -114,6 +115,7 @@ pub fn decide(
 /// heartbeat that keeps the timestamp meaningful.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Report {
+    /// Nothing to report.
     Nothing,
     /// The state differs from what was last accepted.
     Changed,

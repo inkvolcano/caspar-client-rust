@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `ImageScrollerCommand`: the settings of an image scroller item in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImageScrollerCommand {
     pub(crate) base: CommandBase,
@@ -29,64 +30,77 @@ impl Default for ImageScrollerCommand {
 }
 
 impl ImageScrollerCommand {
+    /// Creates an `ImageScrollerCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The image file to scroll.
     pub fn image_scroller_name(&self) -> &str {
         &self.image_scroller_name
     }
 
+    /// The blur.
     pub fn blur(&self) -> i32 {
         self.blur
     }
 
+    /// The speed.
     pub fn speed(&self) -> i32 {
         self.speed
     }
 
+    /// Whether the image is premultiplied.
     pub fn premultiply(&self) -> bool {
         self.premultiply
     }
 
+    /// Whether the output is progressive.
     pub fn progressive(&self) -> bool {
         self.progressive
     }
 
+    /// Sets the image file to scroll.
     pub fn set_image_scroller_name(&mut self, value: &str) {
         self.image_scroller_name = value.to_string();
         self.base.signals.emit("imageScrollerNameChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the blur.
     pub fn set_blur(&mut self, value: i32) {
         self.blur = value;
         self.base.signals.emit("blurChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the speed.
     pub fn set_speed(&mut self, value: i32) {
         self.speed = value;
         self.base.signals.emit("speedChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the image is premultiplied.
     pub fn set_premultiply(&mut self, value: bool) {
         self.premultiply = value;
         self.base.signals.emit("premultiplyChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the output is progressive.
     pub fn set_progressive(&mut self, value: bool) {
         self.progressive = value;
         self.base.signals.emit("progressiveChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// The MIXER transform applied when the item goes to air.
     pub fn transform(&self) -> &TransformData {
         &self.transform
     }
 
+    /// The MIXER transform applied when the item goes to air, for changing.
     pub fn transform_mut(&mut self) -> &mut TransformData {
         &mut self.transform
     }

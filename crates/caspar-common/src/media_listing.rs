@@ -23,13 +23,18 @@ use chrono::{Datelike, Local, NaiveDate, NaiveDateTime, NaiveTime};
 /// A missing number, kept distinct from zero.
 pub const UNKNOWN: i64 = -1;
 
+/// One line of a `CLS` reply: a media file on the server.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
+    /// Name, as the server lists it.
     pub name: String,
+    /// Media type as the server names it (`MOVIE`, `STILL`, `AUDIO`).
     pub kind: String,
+    /// File size, in bytes.
     pub size_bytes: i64,
     /// As sent, `YYYYMMDDhhmmss`, or empty when the server sent no real date.
     pub timestamp: String,
+    /// Length, in milliseconds.
     pub duration_ms: i64,
     /// Kept because the Library still shows a timecode, and building one needs
     /// the rate as well as the length. Zero when there is none.
@@ -50,12 +55,15 @@ impl Default for Entry {
 }
 
 impl Entry {
+    /// Whether it is valid.
     pub fn is_valid(&self) -> bool {
         !self.name.is_empty()
     }
+    /// Whether the server sent a size.
     pub fn has_size(&self) -> bool {
         self.size_bytes >= 0
     }
+    /// Whether the server sent a length.
     pub fn has_duration(&self) -> bool {
         self.duration_ms >= 0
     }
@@ -143,6 +151,7 @@ fn split_ascii_whitespace_runs(s: &str) -> Vec<&str> {
         .collect()
 }
 
+/// Parses one line of a `CLS` reply.
 pub fn parse_line(line: &str) -> Entry {
     let mut entry = Entry {
         name: name_from(line),
@@ -214,15 +223,21 @@ pub fn ms_from_timecode(timecode: &str) -> i64 {
 
 // ------------------------------------------------------------------ sorting --
 
+/// How the media list is sorted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortBy {
+    /// By name.
     Name,
+    /// Newest first.
     Newest,
+    /// Largest first.
     Largest,
+    /// Longest first.
     Longest,
 }
 
 impl SortBy {
+    /// Every order, as offered in the menu.
     pub const ALL: [SortBy; 4] = [
         SortBy::Name,
         SortBy::Newest,
@@ -252,6 +267,7 @@ impl SortBy {
         }
     }
 
+    /// Label shown to the user.
     pub fn label(self) -> &'static str {
         match self {
             SortBy::Newest => "Newest first",

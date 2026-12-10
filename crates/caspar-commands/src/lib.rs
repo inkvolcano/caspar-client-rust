@@ -11,6 +11,8 @@
 //! ([`xml_writer`]); `oracle/commands` checks both against the compiled
 //! original.
 
+#![deny(missing_docs)]
+
 pub mod active_animation;
 pub mod base;
 pub mod clone_group;
