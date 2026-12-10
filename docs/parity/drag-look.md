@@ -18,7 +18,6 @@ oracles build against); the code is `caspar_common::drag_look`.
 | Ctrl | At the start of a rundown row drag it makes the drop a linked clone (`application/rundown-clone`). Pressed later it changes nothing: every content drag is `CopyAction` only. | The same (`linked_clone` is read when the drag starts). |
 | Cursors | Qt's drag cursors (copy, move, forbidden). | PR #362 (`caspar_common::cursor`, native cursors). |
 | Dropping onto other programs | `QDrag` goes through the window system: rundown and Library rows reach another C++ client. | PR #371 (`caspar-dnd`, X11 and Windows). |
-
 | Tabs dragged along their bar | `QTabBar::setMovable(true)`: the press selects the tab; past more than 10 px it slides with the cursor (clipped to the bar), changes places live once it is more than half the next tab along, and the tab it passes slides over in 250 ms; let go, it slides home over `min(250, offset * 250 / width)` ms. In split view, leaving the bar (only as wide as its tabs; the ≡ button is a corner widget) ends the slide and starts the tab drag to the other pane. | `drag_look::TabSlide` in the rundown tab bar (`slide_tabs`): the same, moving the drawn shapes. |
 | Settings layout editor lists | `QAbstractItemView::startDrag`: the item stays in its list; a picture of it drawn selected follows the cursor at the offset it was grabbed. No colour change over the list. | `drag_look::list_drag_source`; the lists no longer light up under a drag. |
 

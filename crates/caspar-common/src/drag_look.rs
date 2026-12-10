@@ -547,7 +547,11 @@ struct Pressed<K> {
     key: K,
     start: (f32, f32),
     in_progress: bool,
+    /// From the tab's place in the layout after the moves made so far.
     offset: f32,
+    /// From its place in the layout `drag` was last given (where the owner
+    /// drew it that frame).
+    drawn: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -582,6 +586,7 @@ impl<K: Copy + PartialEq> TabSlide<K> {
             start: pos,
             in_progress: false,
             offset: 0.0,
+            drawn: 0.0,
         });
     }
 
@@ -624,6 +629,7 @@ impl<K: Copy + PartialEq> TabSlide<K> {
         }
         let distance = (pos.0 - pressed.start.0).round();
         pressed.offset = distance;
+        pressed.drawn = distance;
         // Where the tabs are as the moves go (the owner's layout lags a frame).
         let mut rects = contiguous(tabs);
         let gap = |r: &[(K, f32, f32)], i: usize| {
@@ -670,6 +676,10 @@ impl<K: Copy + PartialEq> TabSlide<K> {
                 let pressed_left_before = if from < p { a_left + wa + g } else { a_left };
                 let pressed_left_after = rects[from].1;
                 pressed.start.0 += pressed_left_after - pressed_left_before;
+                // `QTabBar::moveTab` shifts `dragOffset` with
+                // `dragStartPosition`: a release next frame slides home from
+                // where the tab is drawn.
+                pressed.offset -= pressed_left_after - pressed_left_before;
                 let length = neighbour_now - neighbour_was;
                 let current = self
                     .anims
@@ -692,6 +702,16 @@ impl<K: Copy + PartialEq> TabSlide<K> {
             i += step;
         }
         moves
+    }
+
+    /// How far the sliding tab is from the place it had in the layout
+    /// [`TabSlide::drag`] was last given: where to draw it in a frame whose
+    /// shapes are still in that order (the moves are applied after it).
+    pub fn drawn_offset(&self) -> Option<f32> {
+        self.pressed
+            .as_ref()
+            .filter(|p| p.in_progress)
+            .map(|p| p.drawn)
     }
 
     /// Forget the press without sliding home (the tab bar went away).
@@ -893,6 +913,21 @@ mod tab_slide_tests {
         // place, and does not swap back.
         assert!(slide.drag((82.0, 10.0), &tabs, 0).is_empty());
         assert_eq!(slide.offset(0, 0), -30.0);
+    }
+
+    /// Let go in the frame after it changed places, it slides home from
+    /// where it is drawn (32 px right of its old place, 30 px left of its
+    /// new one), not from its old offset.
+    #[test]
+    fn let_go_right_after_a_swap_it_slides_home_from_where_it_is() {
+        let mut slide = TabSlide::new();
+        let tabs = bar([0, 1, 2]);
+        slide.press(0, (50.0, 10.0));
+        assert_eq!(slide.drag((82.0, 10.0), &tabs, 0), [(0, 1)]);
+        assert_eq!(slide.drawn_offset(), Some(32.0));
+        assert_eq!(slide.offset(0, 0), -30.0);
+        slide.release(&bar([1, 0, 2]), 16);
+        assert_eq!(slide.offset(0, 16), -30.0);
     }
 
     #[test]

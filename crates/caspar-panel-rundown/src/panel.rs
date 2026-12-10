@@ -760,6 +760,9 @@ fn slide_tabs(
                             .filter(|((id, _, _), _)| Some(*id) != sliding)
                             .map(|((id, _, _), o)| (*id, o))
                             .collect();
+                        if let (Some(id), Some(o)) = (sliding, slide.drawn_offset()) {
+                            held.push((id, o));
+                        }
                     }
                     for (from, to) in moves {
                         actions.push(RundownAction::MoveTab {
@@ -825,7 +828,7 @@ fn tab_bar(
         .filter(|d| d.pane == pane_index)
         .map(|d| d.index);
     // What the dragged tab painted, for its picture (see below).
-    let mut picture: Option<((usize, usize), Rect)> = None;
+    let mut picture: Option<(TabId, (usize, usize), Rect)> = None;
     let bar = ui.horizontal(|ui| {
         for (index, tab) in pane.tabs.iter().enumerate() {
             let painted_from = drag_look::mark(ui.ctx(), ui.layer_id());
@@ -850,10 +853,20 @@ fn tab_bar(
                 Some(icon) => egui::Button::selectable(selected, (icon, title)),
                 None => egui::Button::selectable(selected, title),
             };
-            let response = ui
-                .add(button.sense(Sense::click_and_drag()))
-                .accessible_name(name)
-                .on_hover_text(&tab.path);
+            // Keyed by the tab, not by its place in the bar: a press stays on
+            // the tab it was made on while live moves reorder the bar (Qt
+            // keeps `pressedIndex` with the tab through `moveTab`).
+            let (response, close) = ui
+                .push_id(("rundown-tab", tab.id.0), |ui| {
+                    let response = ui
+                        .add(button.sense(Sense::click_and_drag()))
+                        .accessible_name(name)
+                        .on_hover_text(&tab.path);
+                    // QTabBar's close button reads "Close Tab".
+                    let close = ui.small_button("\u{00d7}").accessible_name("Close Tab");
+                    (response, close)
+                })
+                .inner;
             // `QTabBar` selects a tab on the press
             // (`SH_TabBar_SelectMouseType`), and a press is where a slide
             // along the bar starts.
@@ -931,8 +944,6 @@ fn tab_bar(
                     }
                 });
             }
-            // QTabBar's close button reads "Close Tab".
-            let close = ui.small_button("\u{00d7}").accessible_name("Close Tab");
             drawn.push((
                 tab.id,
                 response.rect.union(close.rect),
@@ -940,6 +951,7 @@ fn tab_bar(
             ));
             if dragged == Some(index) {
                 picture = Some((
+                    tab.id,
                     (painted_from, drag_look::mark(ui.ctx(), ui.layer_id())),
                     response.rect.union(close.rect),
                 ));
@@ -1006,21 +1018,25 @@ fn tab_bar(
     );
     // In split view a tab dragged out of its bar takes its picture along,
     // centred on the cursor (`RundownWidget::startTabDrag`: the tab's grab,
-    // hot spot in its middle). Inside the bar `QTabBar` slides the tab.
-    if let (true, Some(((from, to), rect)), Some(pointer)) =
+    // hot spot in its middle), until the drop, over its own bar too (where
+    // the drop is refused). The picture is one still grab: the slide home
+    // the hand-off started moves the tab's shapes, not the picture.
+    if let (true, Some((id, (from, to), rect)), Some(pointer)) =
         (split, picture, ui.ctx().pointer_latest_pos())
     {
-        if !tabs_extent(bar.response.rect, &drawn).is_some_and(|r| r.contains(pointer)) {
-            drag_look::show_picture(
-                ui.ctx(),
-                ui.scope_id().with(("rundown-tab-picture", pane_index)),
-                ui.layer_id(),
-                (from, to),
-                rect.min,
-                pointer,
-                rect.size() / 2.0,
-            );
-        }
+        let sliding_home = state
+            .tab_slides
+            .get(&pane_index)
+            .map_or(0.0, |s| s.offset(id, now_ms));
+        drag_look::show_picture(
+            ui.ctx(),
+            ui.scope_id().with(("rundown-tab-picture", pane_index)),
+            ui.layer_id(),
+            (from, to),
+            rect.min + vec2(sliding_home, 0.0),
+            pointer,
+            rect.size() / 2.0,
+        );
     }
 }
 
@@ -1756,6 +1772,8 @@ fn forget_closed_tabs(view: &RundownView, state: &mut ViewState) {
     state.flashes.retain(|key, _| tabs.contains(&key.tab));
     state.play_counts.retain(|key, _| tabs.contains(&key.tab));
     state.viewports.retain(|tab, _| tabs.contains(tab));
+    state.drag_scroll.retain(|tab, _| tabs.contains(tab));
+    state.scroll_geometry.retain(|tab, _| tabs.contains(tab));
     state
         .shown
         .retain(|pane, tab| *pane < view.panes.len() && tabs.contains(tab));
@@ -4720,12 +4738,9 @@ mod tab_slide_tests {
         let (_, _) = bar_frame(&ctx, &view, &mut state, Vec::new(), 0.0);
         // Second tab's slot, from the first frame's layout.
         let (_, rects) = bar_frame(&ctx, &view, &mut state, Vec::new(), 0.01);
-        let tab = rects
-            .iter()
-            .copied()
-            .filter(|r| r.width() > 30.0)
-            .nth(1)
-            .expect("second tab");
+        let mut tabs: Vec<Rect> = rects.iter().copied().filter(|r| r.width() > 30.0).collect();
+        tabs.sort_by(|a, b| a.min.x.total_cmp(&b.min.x));
+        let tab = *tabs.get(1).expect("second tab");
         let at = tab.center();
         let (actions, _) = bar_frame(
             &ctx,
