@@ -84,6 +84,7 @@ impl ShotboxPanel {
             ui.label(RichText::new("Shotbox").strong());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.menu_button("\u{2261}", |ui| {
+                    caspar_common::panel_layout_menu::ui::entries(ui, "Shotbox");
                     if ui.button("Clear Shotbox...").clicked() {
                         self.confirm_clear = self.shotbox.clear_question().is_some();
                         ui.close();
@@ -93,7 +94,12 @@ impl ShotboxPanel {
                         .button(if self.collapsed { "Expand" } else { "Collapse" })
                         .clicked()
                     {
+                        // toggleExpandCollapse: PanelHelper::setPanelCollapsed.
                         self.collapsed = !self.collapsed;
+                        cx.config.set(
+                            "PanelCollapsed_Shotbox",
+                            if self.collapsed { "true" } else { "" },
+                        );
                         ui.close();
                     }
                 })
@@ -103,19 +109,22 @@ impl ShotboxPanel {
         });
         if self.confirm_clear {
             if let Some(question) = self.shotbox.clear_question() {
-                let mut answer = None;
-                egui::Modal::new(egui::Id::unique("shotbox-clear")).show(ui.ctx(), |ui| {
-                    ui.heading("Clear Shotbox");
-                    ui.label(question);
-                    ui.horizontal(|ui| {
-                        if ui.button("Yes").clicked() {
-                            answer = Some(true);
-                        }
-                        if ui.button("No").clicked() {
-                            answer = Some(false);
-                        }
-                    });
-                });
+                // QMessageBox::question(Yes | No): Yes is first in focus order
+                // on Windows/KDE, No on macOS/GNOME; Esc presses No.
+                use caspar_common::button_box::{MessageSpec, StandardButton};
+                let answer = caspar_common::dialog::message_box(
+                    ui.ctx(),
+                    egui::Id::unique("shotbox-clear"),
+                    || {
+                        MessageSpec::question(
+                            "Clear Shotbox",
+                            question,
+                            &[StandardButton::Yes, StandardButton::No],
+                            None,
+                        )
+                    },
+                )
+                .map(|a| a.is(StandardButton::Yes));
                 if let Some(yes) = answer {
                     if yes {
                         self.shotbox.clear(cx.playout, cx.config, cx.factory);

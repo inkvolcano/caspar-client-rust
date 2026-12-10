@@ -31,6 +31,12 @@ colours).
   behaves as Linux: on Windows the original sees a character outside the BMP as
   two surrogates, which only changes how a malformed numeric reference next to
   one reads. <!-- difference: commands/parser-reads-unicode-scalar-values -->
+- **XML nested deeper than 256 elements is an error.** RapidXML recurses
+  once per level with no limit, so pasting or opening a few hundred kilobytes
+  of nested tags overflows the stack and aborts the client mid-show. The port
+  stops at `ptree::MAX_DEPTH` (a rundown nests about ten levels) and reports a
+  parse error, as for any other malformed XML
+  (`deeply_nested_elements_are_an_error_not_a_stack_overflow`). <!-- difference: commands/xml-nesting-limit -->
 - **The active animation is driven by the caller's clock.** `ActiveAnimation`
   returns the stylesheet for a time since start instead of running a
   `QPropertyAnimation` that writes into a widget. <!-- difference: commands/active-animation-driven-caller-s-clock -->
@@ -69,9 +75,9 @@ Rust counterpart, and why:
 
 - `CloneGroupRegistry::getInstance`, `TriggerBankRegistry::getInstance`: the registries are not
   global (see above); the owner of the rows holds one. For trigger banks that is
-  `caspar_rundown::banks::TriggerBanks`, shared by every open rundown. Nothing in the shell
-  holds a `CloneGroupRegistry` yet, so editing one clone does not update its siblings in the
-  running client (`RundownWidgetHelper.h:571`); see `docs/method-parity.md`, *Follow-ups*. <!-- difference: commands/clonegroupregistry-getinstance-triggerbankregistry-getinstance-registries-not -->
+  `caspar_rundown::banks::TriggerBanks`, shared by every open rundown. For clone groups it is
+  `caspar_rundown::CloneSync`, which the window's `CoreRundownVm` keeps for all its tabs, so
+  editing one clone updates its siblings in every tab (`RundownWidgetHelper.h:571`). <!-- difference: commands/clonegroupregistry-getinstance-triggerbankregistry-getinstance-registries-not -->
 - `AbstractProperties::*`: a two-method interface (`readProperties`, `writeProperties`). Every
   command type has both as inherent methods and `Command` dispatches them, so no trait is needed. <!-- difference: commands/abstractproperties-two-method-interface-readproperties-writeproperties -->
 - `AbstractPlayoutCommand::*`: the interface the rundown *widgets* implement. Its one method,

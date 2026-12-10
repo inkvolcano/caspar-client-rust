@@ -26,9 +26,13 @@ permissions:
   # The golden-drift issue (tools/ci/golden-drift-issue.py).
   issues: write
 
+# A newer push to the same pull request cancels the run it replaces, so the
+# runner queue only holds runs of current code. Runs on main, schedules and
+# dispatches are never cancelled: every merge commit gets a result
+# (docs/testing/flakes.md).
 concurrency:
-  group: oracle-nightly-${{ github.ref }}
-  cancel-in-progress: true
+  group: oracle-nightly-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   ORIGINAL_REF: ${{ inputs.original_ref || 'main' }}
@@ -38,7 +42,9 @@ env:
 jobs:
   oracles:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # The CMake builds of the whole client (smoke, visual_*, *_window) and
+    # the release build of the Rust client (smoke_rust) are most of it.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
@@ -60,22 +66,44 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             g++ pkg-config git python3 \
-            qt6-base-dev qt6-base-dev-tools qt6-5compat-dev libqt6sql6-sqlite \
+            qt6-base-dev qt6-base-dev-tools qt6-base-private-dev qt6-5compat-dev libqt6sql6-sqlite \
             libboost-dev libboost-thread-dev libboost-chrono-dev \
             fonts-dejavu-core \
             libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev \
             libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
             libgl1-mesa-dev xvfb \
-            qt6-multimedia-dev qt6-websockets-dev libvlc-dev libvlccore-dev \
-            cmake ninja-build
-          # The last line: oracle/clone_factory builds the whole client with
-          # its own CMake.
+            sqlite3 tzdata cmake ninja-build ccache \
+            qt6-multimedia-dev qt6-websockets-dev \
+            libvlc-dev libvlccore-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            xdotool imagemagick faketime qt6-base-private-dev
+
+      # The oracles call cargo (the differential and reverse ones, smoke_rust),
+      # so the toolchain and cache come first.
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci
+          save-if: false
+
+      # Six oracles build the whole original client with CMake, each in its own
+      # folder with its own hook; ccache compiles each source file once.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: oracle-ccache-${{ github.run_id }}
+          restore-keys: oracle-ccache-
 
       - name: Run every oracle
         id: oracles
         continue-on-error: true
         env:
           QT_QPA_PLATFORM: offscreen
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_NOHASHDIR: "1"
+          CCACHE_MAXSIZE: 2G
         run: tools/ci/run-oracles.sh target/oracle/casparcg-client "$GITHUB_STEP_SUMMARY"
 
       - name: Golden files changed by the original
@@ -97,12 +125,6 @@ jobs:
             echo
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: ci
-          save-if: false
-
       # Against the regenerated golden files: does the port still match?
       - name: Rust tests against the new golden files
         id: tests
@@ -116,6 +138,14 @@ jobs:
           # for oracle and port together, so some 10 minutes.
           GPI_ORACLE: ${{ github.workspace }}/oracle/build/gpi/differential_oracle
           GPI_CASES: "400"
+          # Fresh random bus event / server reply cases through the original's
+          # managers (item 350): some 40 cases a second on four cores.
+          BUS_DIFF_ORACLE: ${{ github.workspace }}/oracle/bus_differential/build/bus_oracle
+          BUS_DIFF_CASES: "2000"
+          # Fresh random Library contents and searches against the original
+          # LibraryWidget (item 366): some 0.05 s a case on 4 cores.
+          LIBRARY_ORACLE: ${{ github.workspace }}/oracle/build/library_differential/harness
+          LIBRARY_DIFF_CASES: "2000"
         run: xvfb-run -a cargo test --workspace --all-features --no-fail-fast
 
       # One open issue labelled golden-drift tracks what the original changed:

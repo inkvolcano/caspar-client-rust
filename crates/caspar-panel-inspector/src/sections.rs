@@ -7,8 +7,8 @@ use crate::host::{
     TransformEntrance, TransformFill, Value,
 };
 use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
-use crate::qt::bound;
 use crate::section::{self, Ctx, Section, DIM, FIREBRICK};
+use qtcompat::q_bound as bound;
 
 // ---------------------------------------------------------------------------
 // Metadata
@@ -383,14 +383,13 @@ impl Section for MetadataSection {
             }
         });
         if let Some((title, warning)) = self.warning.clone() {
-            let mut open = true;
-            egui::Window::new(title)
-                .collapsible(false)
-                .open(&mut open)
-                .show(ui.ctx(), |ui| {
-                    ui.label(&warning);
-                });
-            if !open {
+            // QMessageBox::warning(title, problem): OK, Enter and Esc close it.
+            let id = egui::Id::unique("inspector-reference-warning").with(title);
+            if caspar_common::dialog::message_box(ui.ctx(), id, || {
+                caspar_common::button_box::MessageSpec::warning(title, warning)
+            })
+            .is_some()
+            {
                 self.warning = None;
             }
         }
@@ -647,7 +646,7 @@ pub fn has_transform(kind: ItemKind) -> bool {
 impl TransformSection {
     fn set(&mut self, i: usize, v: f64) {
         let n = &mut self.values[i];
-        n.value = crate::qt::round_decimals(v.clamp(n.min, n.max), 3);
+        n.value = crate::widget_values::round_decimals(v.clamp(n.min, n.max), 3);
     }
 
     fn load(&mut self, data: &TransformData) {
@@ -701,8 +700,10 @@ impl TransformSection {
             if let Some(i) = ENTRANCE_PROPERTIES.iter().position(|p| *p == e.property) {
                 self.entrance_property = i;
             }
-            self.entrance_from = crate::qt::round_decimals((e.from as f64).clamp(-360.0, 360.0), 3);
-            self.entrance_to = crate::qt::round_decimals((e.to as f64).clamp(-360.0, 360.0), 3);
+            self.entrance_from =
+                crate::widget_values::round_decimals((e.from as f64).clamp(-360.0, 360.0), 3);
+            self.entrance_to =
+                crate::widget_values::round_decimals((e.to as f64).clamp(-360.0, 360.0), 3);
             self.entrance_duration = bound(0, e.duration, 9999);
             if let Some(i) = ENTRANCE_TWEENS.iter().position(|t| *t == e.tween) {
                 self.entrance_tween = i;
@@ -1254,8 +1255,7 @@ impl GroupSection {
     }
 
     fn fill_folders(&mut self, cx: &Ctx) {
-        self.folders =
-            watch_folder_rules::folders_of(&cx.host.watch_library_names(&self.server_text()));
+        self.folders = cx.host.watch_folders(&self.server_text());
     }
 
     fn load_watch(&mut self, cx: &Ctx, item: ItemId) {
@@ -1652,6 +1652,8 @@ pub fn key_value_table(
     max_rows: usize,
 ) -> TableActions {
     let mut actions = TableActions::default();
+    // The row cells drawn, to tell whether the table has the keyboard.
+    let mut cells: Vec<egui::Id> = Vec::new();
     let row_height = 20.0;
     let visible = (table.rows.len() + 1).min(max_rows);
     let frame = egui::Frame::group(ui.style()).inner_margin(2.0);
@@ -1701,6 +1703,7 @@ pub fn key_value_table(
                                 };
                                 let key = cell(ui, table.rows[i].key.clone(), key_w);
                                 let value = cell(ui, table.rows[i].value.clone(), value_w);
+                                cells.extend([key.id, value.id]);
                                 for r in [&key, &value] {
                                     crate::undo::probe(ui, r);
                                     if r.clicked() || r.drag_started() {
@@ -1745,12 +1748,14 @@ pub fn key_value_table(
             actions.current_changed = true;
         }
     }
+    // The table's `eventFilter` sees the keys while it has the focus (a row
+    // was clicked), wherever the mouse is; the mouse over the table without
+    // the focus gets none (keys pressed for the rundown must not remove a
+    // data row). Found by crates/caspar-ui/tests/keys.rs.
     let focused = ui
         .memory(|m| m.focused())
-        .map(|f| f.with(()) != f)
-        .is_some()
-        && response.contains_pointer();
-    if focused || response.hovered() {
+        .is_some_and(|f| cells.contains(&f));
+    if focused {
         ui.input(|i| {
             let ctrl = i.modifiers.command;
             if i.key_pressed(egui::Key::Delete) {
@@ -1761,6 +1766,15 @@ pub fn key_value_table(
                 actions.add = true;
             } else if ctrl && i.key_pressed(egui::Key::D) {
                 actions.duplicate = true;
+            }
+            // Ctrl+C / Ctrl+V: eframe sends them as Copy and Paste; the
+            // window hands them on as the keys when no text field has the
+            // focus (`shortcuts::egui_input::clipboard_keys`).
+            if ctrl && !i.modifiers.shift && i.key_pressed(egui::Key::C) {
+                actions.copy = true;
+            }
+            if ctrl && !i.modifiers.shift && i.key_pressed(egui::Key::V) {
+                actions.paste = true;
             }
             for event in &i.events {
                 match event {
@@ -1803,7 +1817,7 @@ fn stepper_cell(ui: &mut egui::Ui, i: usize, row: &KeyValue, actions: &mut Table
         mode::COLOR => {
             painter.rect_filled(rect, 2.0, background);
             let swatch = egui::Rect::from_center_size(rect.center(), egui::vec2(14.0, 14.0));
-            match crate::qt::parse_qcolor(&row.value) {
+            match crate::widget_values::swatch_colour(&row.value) {
                 Some((r, g, b, a)) => {
                     painter.rect_filled(
                         swatch,
@@ -1819,7 +1833,8 @@ fn stepper_cell(ui: &mut egui::Ui, i: usize, row: &KeyValue, actions: &mut Table
                     );
                 }
             }
-            let (r, g, b, _) = crate::qt::parse_qcolor(&row.value).unwrap_or((255, 255, 255, 255));
+            let (r, g, b, _) =
+                crate::widget_values::swatch_colour(&row.value).unwrap_or((255, 255, 255, 255));
             let mut colour = egui::Color32::from_rgb(r, g, b);
             let popup = egui::Popup::from_toggle_button_response(&response);
             popup.show(|ui| {
@@ -1828,8 +1843,10 @@ fn stepper_cell(ui: &mut egui::Ui, i: usize, row: &KeyValue, actions: &mut Table
                     &mut colour,
                     egui::color_picker::Alpha::Opaque,
                 ) {
-                    actions.colour =
-                        Some((i, crate::qt::color_name(colour.r(), colour.g(), colour.b())));
+                    actions.colour = Some((
+                        i,
+                        qtcompat::color::Rgba::new(colour.r(), colour.g(), colour.b(), 255).name(),
+                    ));
                 }
             });
         }
@@ -1980,10 +1997,12 @@ impl Section for HttpSection {
                 |ui| {
                     ui.set_min_width(layout.label_w);
                     // The .ui files' tooltips, word for word.
-                    if section::button_tip(ui, "+", "Add new device", true) {
+                    // `toolButtonAddHttpData`/`...RemoveHttpData` (33x22):
+                    // the app style sheet's Add.png/Remove.png.
+                    if section::image_button(ui, "Add.png", "AddHover.png", "Add new device") {
                         actions.add = true;
                     }
-                    if section::button_tip(ui, "-", "Remove device", true) {
+                    if section::image_button(ui, "Remove.png", "RemoveHover.png", "Remove device") {
                         actions.remove = true;
                     }
                 },

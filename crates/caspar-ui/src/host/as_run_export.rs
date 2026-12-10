@@ -27,6 +27,9 @@ use crate::shell::StatusMessage;
 /// The title of every box.
 pub const TITLE: &str = "Export As-Run Log";
 
+/// The save dialog's filter (`QFileDialog::getSaveFileName`).
+pub const FILTER: &str = "CSV files (*.csv)";
+
 /// The information box when there is nothing to export.
 pub const NOTHING_YET: &str =
     "Nothing has gone to air yet, so there is no as-run log to export.\n\n\
@@ -159,18 +162,23 @@ impl AsRunExport {
         match &mut self.state {
             State::Closed => return None,
             State::NothingYet | State::Warning(_) => {
+                // QMessageBox::information (nothing yet) / ::warning (could not
+                // write): OK; Enter and Esc close it.
+                use caspar_common::button_box::MessageSpec;
+                let warning = matches!(self.state, State::Warning(_));
                 let text = match &self.state {
                     State::Warning(w) => w.clone(),
                     _ => NOTHING_YET.to_string(),
                 };
-                let mut open = true;
-                boxed(ctx).open(&mut open).show(ctx, |ui| {
-                    ui.set_max_width(420.0);
-                    ui.label(text);
-                    ui.add_space(6.0);
-                    close = ui.button("OK").clicked();
-                });
-                close |= !open;
+                let id = egui::Id::unique("as-run-export-box").with(warning);
+                close = caspar_common::dialog::message_box(ctx, id, || {
+                    if warning {
+                        MessageSpec::warning(TITLE, text)
+                    } else {
+                        MessageSpec::information(TITLE, text)
+                    }
+                })
+                .is_some();
             }
             State::Picking { days, chosen } => {
                 let mut open = true;
@@ -184,10 +192,15 @@ impl AsRunExport {
                             }
                         });
                     ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        accepted = ui.button("OK").clicked();
-                        close = ui.button("Cancel").clicked();
-                    });
+                    // QInputDialog::getItem: OK | Cancel in the platform's
+                    // order; the combo box has focus, Enter is OK, Esc cancels.
+                    use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
+                    let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
+                    let r = caspar_common::dialog::ButtonBox::new(&spec)
+                        .field_first(true)
+                        .show(ui);
+                    accepted = r.accepted;
+                    close = r.rejected;
                 });
                 close |= !open;
             }

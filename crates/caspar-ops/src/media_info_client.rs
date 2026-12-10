@@ -8,16 +8,18 @@
 //! seconds, and all of them are dropped when the Library is refreshed.
 //!
 //! Sans-IO: [`MediaInfoClient::request`] answers from the cache or says what
-//! to fetch; the caller fetches (on a worker, [`fetch`] does it with a 3 s
-//! timeout) and hands the result to [`MediaInfoClient::answered`].
+//! to fetch; the caller runs the async [`fetch`] on its runtime (Qt's 3 s
+//! transfer timeout, on [`MediaInfoClient::network`]) and hands the result
+//! to [`MediaInfoClient::answered`].
 
 use std::collections::HashMap;
-use std::io::{Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use crate::host::Devices;
 use caspar_common::media_info_summary;
+use caspar_web::http::Method;
+use qtcompat::url::QUrl;
 
 /// The default; a server's own config, or Settings, can say otherwise.
 pub const SCANNER_PORT: u16 = 8000;
@@ -65,9 +67,13 @@ pub struct FetchRequest {
 }
 
 impl FetchRequest {
-    /// The request URL.
+    /// The request URL (`QUrl::setHost` puts an IPv6 address in brackets).
     pub fn url(&self) -> String {
-        format!("http://{}:{}{}", self.host, self.port, self.path)
+        if self.host.contains(':') && !self.host.starts_with('[') {
+            format!("http://[{}]:{}{}", self.host, self.port, self.path)
+        } else {
+            format!("http://{}:{}{}", self.host, self.port, self.path)
+        }
     }
 }
 
@@ -86,13 +92,32 @@ pub fn encode_path(path: &str) -> String {
     out
 }
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 /// Asks the media scanner about clips and stills, and remembers the answers.
 pub struct MediaInfoClient {
     cache: HashMap<String, Entry>,
+    /// `this->network`: one `QNetworkAccessManager` for every scanner
+    /// request, made on first use.
+    network: OnceLock<Arc<caspar_web::Client>>,
+}
+
+impl std::fmt::Debug for MediaInfoClient {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MediaInfoClient")
+            .field("cache", &self.cache)
+            .finish_non_exhaustive()
+    }
 }
 
 impl MediaInfoClient {
+    /// The HTTP client every [`fetch`] goes through, so connections to a
+    /// scanner are kept and reused as Qt's are.
+    pub fn network(&self) -> Arc<caspar_web::Client> {
+        self.network
+            .get_or_init(|| Arc::new(caspar_web::Client::new()))
+            .clone()
+    }
+
     /// A client with nothing remembered.
     pub fn new() -> Self {
         Self::default()
@@ -187,57 +212,31 @@ impl MediaInfoClient {
     }
 }
 
-/// A plain HTTP/1.1 GET with the scanner's 3 s timeout. `None` when nothing
-/// answered; any HTTP status is an answer.
-pub fn fetch(request: &FetchRequest) -> Option<(u16, Vec<u8>)> {
-    let addr = (request.host.as_str(), request.port)
-        .to_socket_addrs()
-        .ok()?
-        .next()?;
-    let mut stream = TcpStream::connect_timeout(&addr, TIMEOUT).ok()?;
-    stream.set_read_timeout(Some(TIMEOUT)).ok()?;
-    stream.set_write_timeout(Some(TIMEOUT)).ok()?;
-    let head = format!(
-        "GET {} HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\nAccept-Encoding: identity\r\n\r\n",
-        request.path, request.host, request.port
-    );
-    stream.write_all(head.as_bytes()).ok()?;
-    let mut raw = Vec::new();
-    stream.read_to_end(&mut raw).ok()?;
-    parse_response(&raw)
-}
-
-fn parse_response(raw: &[u8]) -> Option<(u16, Vec<u8>)> {
-    let split = raw.windows(4).position(|w| w == b"\r\n\r\n")?;
-    let head = String::from_utf8_lossy(&raw[..split]);
-    let status: u16 = head.split_whitespace().nth(1)?.parse().ok()?;
-    let mut body = raw[split + 4..].to_vec();
-    let chunked = head.lines().any(|l| {
-        l.to_ascii_lowercase().starts_with("transfer-encoding:")
-            && l.to_ascii_lowercase().contains("chunked")
-    });
-    if chunked {
-        let mut out = Vec::new();
-        let mut rest = &body[..];
-        while let Some(eol) = rest.windows(2).position(|w| w == b"\r\n") {
-            let size = usize::from_str_radix(
-                String::from_utf8_lossy(&rest[..eol])
-                    .split(';')
-                    .next()?
-                    .trim(),
-                16,
-            )
-            .ok()?;
-            rest = &rest[eol + 2..];
-            if size == 0 || rest.len() < size {
-                break;
-            }
-            out.extend_from_slice(&rest[..size]);
-            rest = rest.get(size + 2..).unwrap_or(&[]);
-        }
-        body = out;
+/// `network->get(request)` with `setTransferTimeout(TIMEOUT_MS)`, on the
+/// client's shared HTTP client (`caspar_web::Client`, the port of the
+/// original's `QNetworkAccessManager`: the same request headers, keep-alive
+/// connections and redirect policy). `Err` when no HTTP status came back,
+/// which `answered` shows as "did not answer"; any status is an answer.
+///
+/// Async: the caller runs it on the window's runtime, so a slow or silent
+/// scanner never holds up a frame. A scanner that accepts and never answers
+/// ends after [`TIMEOUT`] with nothing coming in.
+// `Err(())` is the one failure there is ("did not answer"), the shape
+// `MediaInfoClient::answered` takes.
+#[allow(clippy::result_unit_err)]
+pub async fn fetch(
+    network: &caspar_web::Client,
+    request: &FetchRequest,
+) -> Result<(u16, Vec<u8>), ()> {
+    let url = QUrl::parse(&request.url());
+    let reply = network
+        .execute_raw(Method::Get, url, None, Some(TIMEOUT))
+        .await;
+    match reply.status {
+        // reply->error() != NoError && status == 0
+        0 => Err(()),
+        status => Ok((u16::try_from(status).unwrap_or(0), reply.body)),
     }
-    Some((status, body))
 }
 
 #[cfg(test)]
@@ -335,17 +334,5 @@ mod tests {
             c.request(&d, 8000, "Main", "NEWS/OPEN 1#", false, 1),
             Lookup::Fetch(_)
         ));
-    }
-
-    #[test]
-    fn reads_plain_and_chunked_replies() {
-        assert_eq!(
-            parse_response(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}"),
-            Some((200, b"{}".to_vec()))
-        );
-        assert_eq!(
-            parse_response(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{\"\r\n1\r\n}\r\n0\r\n\r\n"),
-            Some((200, b"{\"}".to_vec()))
-        );
     }
 }

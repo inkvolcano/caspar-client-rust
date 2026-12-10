@@ -24,9 +24,31 @@ rundown.
 
 The transcript is what crates/caspar-e2e/tests/onair_smoke.rs compares the
 Rust client with (fixtures/smoke.transcript).
+
+Verbs: key K, keyheld MOD K (MOD held down around K), select N (Home then N x Down), gpi P / pulse P (GPI input),
+osc ADDRESS INT (OSC control), movie CH LAYER FILE TIME TOTAL IN LENGTH FPS
+(one frame of the server's OSC for a layer, to the monitor port), wait MS,
+mark / unmark (lines between get +ms since the first one), discard (drop
+everything recorded so far: the steps before it are set-up).
+
+Settings (`set NAME VALUE` lines in the scenario): settle (ms after each
+step), gpi-inputs, channels, preview-channel, shadow on (a second fake server
+as a shadow, its lines as `shadow:`), sinks on (OSC Output, HTTP and Shell
+Command land in the driver: `osc:`, `http:`, `shell:`; GPI outputs come out
+as `gpo:`), allow-shell on (AllowShellCommands), round (ms for mark times),
+surfaces on (after each step, what the window shows that a failed reply can
+change, read over AT-SPI by oracle/server_errors/surfaces.py, as `ui+`/`ui-`
+lines against the step before, and the client's new log lines about replies
+and failures as `log:`; see oracle/server_errors/README.md).
+
+Fault verbs (oracle/server_errors): fault TARGET KIND (how the fake server
+answers from now on, see fake_server.py), restart (quit the client and start
+it again on the same database and rundown, so the server's faults meet a
+fresh connection and the first listing).
 """
 import os
 import pty
+import re
 import shutil
 import signal
 import socket
@@ -43,7 +65,53 @@ import tty
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, "..", "..", "crates", "caspar-e2e", "tests", "fixtures")
 WINDOW = os.environ.get("WINDOW_TITLE", "CasparCG Client v")
-POLLING = ("VERSION", "INFO", "CLS", "TLS", "DATA LIST", "THUMBNAIL", "NDI LIST", "MARK")
+POLLING = ("VERSION", "INFO", "CLS", "TLS", "DATA LIST", "THUMBNAIL", "NDI LIST", "MARK", "FAKE")
+SURFACES = os.path.join(HERE, "..", "server_errors", "surfaces.py")
+SURFACES_PYTHON = os.environ.get("SURFACES_PYTHON", "/usr/bin/python3.12")
+LOG_PREFIX = re.compile(r"^\[[^]]*\] \[[^]]*\] ")
+# The log lines a failed reply can cause: every warning and error, and the
+# replies that were not a 2xx.
+LOG_KEEP = re.compile(r"^\[[WCF]\] |^\[D\] Received message from .*: (?![2]\d\d )")
+
+
+class Surfaces:
+    """The window's failure surfaces and log, step by step (`surfaces on`)."""
+
+    def __init__(self, home):
+        self.logs = os.path.join(home, ".CasparCG", "Client", "Logs")
+        self.shown = set()
+        self.log_seen = {}
+
+    def dump(self, pid):
+        r = subprocess.run([SURFACES_PYTHON, SURFACES, str(pid)], capture_output=True, text=True, timeout=120)
+        return set(line for line in r.stdout.splitlines() if line)
+
+    def log_lines(self):
+        out = []
+        if not os.path.isdir(self.logs):
+            return out
+        for name in sorted(os.listdir(self.logs)):
+            path = os.path.join(self.logs, name)
+            with open(path, encoding="utf-8", errors="replace") as f:
+                lines = f.read().splitlines()
+            seen = self.log_seen.get(name, 0)
+            self.log_seen[name] = len(lines)
+            for line in lines[seen:]:
+                line = LOG_PREFIX.sub("", line)
+                if LOG_KEEP.search(line):
+                    out.append("log: " + re.sub(r"127\.0\.0\.1:\d+", "127.0.0.1:PORT", line))
+        return out
+
+    def baseline(self, pid):
+        self.shown = self.dump(pid)
+        self.log_lines()
+
+    def step(self, pid):
+        now = self.dump(pid)
+        out = ["ui- " + line for line in sorted(self.shown - now)]
+        out += ["ui+ " + line for line in sorted(now - self.shown)]
+        self.shown = now
+        return out + self.log_lines()
 
 
 def free_port(kind=socket.SOCK_STREAM):
@@ -61,6 +129,8 @@ class GpiBox:
 
     def __init__(self, inputs=8):
         self.inputs = inputs
+        # What the client wrote besides the handshake: GPO pulses.
+        self.written = []
         self.master, slave = pty.openpty()
         tty.setraw(self.master)
         self.name = os.ttyname(slave)
@@ -91,6 +161,127 @@ class GpiBox:
                 self.send("i" + chr(ord("0") + self.inputs))
             elif two == "o?":
                 self.send("o4")
+            elif two not in ("a?", "i?", "o?"):
+                with self.lock:
+                    self.written.append(two)
+
+    def take(self):
+        with self.lock:
+            out, self.written = self.written, []
+        return out
+
+
+class Sinks:
+    """What reaches the outside besides AMCP: OSC Output messages on a UDP
+    port, HTTP GET/POST on a TCP port, Shell Command lines in a file."""
+
+    def __init__(self, work):
+        self.lock = threading.Lock()
+        self.lines = []
+        self.shell_log = os.path.join(work, "shell.log")
+        self.shell_seen = 0
+        self.osc = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.osc.bind(("127.0.0.1", 0))
+        self.osc_port = self.osc.getsockname()[1]
+        threading.Thread(target=self.run_osc, daemon=True).start()
+        import http.server
+        sinks = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def answer(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(length).decode("utf-8", "replace") if length else ""
+                kind = self.headers.get("Content-Type", "")
+                sinks.add("http: %s %s %s %s" % (self.command, self.path, kind, body))
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"ok")
+
+            do_GET = answer
+            do_POST = answer
+
+            def log_message(self, *args):
+                pass
+
+        self.http = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.http_port = self.http.server_address[1]
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+
+    def add(self, line):
+        with self.lock:
+            self.lines.append(line)
+
+    def run_osc(self):
+        while True:
+            data, _ = self.osc.recvfrom(65536)
+            self.add("osc: " + decode_osc(data))
+
+    def take(self):
+        if os.path.exists(self.shell_log):
+            with open(self.shell_log, encoding="utf-8", errors="replace") as f:
+                shell = f.read().splitlines()
+            for line in shell[self.shell_seen:]:
+                self.add("shell: " + line)
+            self.shell_seen = len(shell)
+        with self.lock:
+            out, self.lines = self.lines, []
+        return out
+
+
+def decode_osc(data):
+    """One OSC packet as text: `path ,tags args`, a bundle as its messages."""
+    def string(at):
+        end = data.index(b"\0", at)
+        return data[at:end].decode("utf-8", "replace"), (end // 4 + 1) * 4
+
+    if data.startswith(b"#bundle\0"):
+        at, parts = 16, []
+        while at < len(data):
+            size = struct.unpack(">i", data[at:at + 4])[0]
+            parts.append(decode_osc(data[at + 4:at + 4 + size]))
+            at += 4 + size
+        return "#bundle " + " | ".join(parts)
+    path, at = string(0)
+    tags, at = string(at)
+    args = []
+    for tag in tags[1:]:
+        if tag == "i":
+            args.append(str(struct.unpack(">i", data[at:at + 4])[0]))
+            at += 4
+        elif tag == "f":
+            args.append(repr(struct.unpack(">f", data[at:at + 4])[0]))
+            at += 4
+        elif tag == "d":
+            args.append(repr(struct.unpack(">d", data[at:at + 8])[0]))
+            at += 8
+        elif tag == "h":
+            args.append(str(struct.unpack(">q", data[at:at + 8])[0]))
+            at += 8
+        elif tag == "s":
+            value, at = string(at)
+            args.append('"%s"' % value)
+        else:
+            args.append(tag)
+    return " ".join([path, tags] + args)
+
+
+def osc_packet(address, values):
+    """One OSC message with int, float (f), double (d) or string values."""
+    def pad(b):
+        return b + b"\0" * (4 - len(b) % 4)
+    tags, args = ",", b""
+    for kind, value in values:
+        tags += kind
+        if kind == "i":
+            args += struct.pack(">i", value)
+        elif kind == "f":
+            args += struct.pack(">f", value)
+        elif kind == "d":
+            args += struct.pack(">d", value)
+        else:
+            args += pad(value.encode())
+    return pad(address.encode()) + pad(tags.encode()) + args
 
 
 def osc_message(address, value):
@@ -150,17 +341,39 @@ def main():
     home = os.path.join(work, "home")
     os.makedirs(home, exist_ok=True)
     db_path = os.path.join(work, "Database.s3db")
-    rundown = os.path.join(work, name + ".xml")
-    shutil.copy(os.path.join(FIXTURES, name + ".xml"), rundown)
+    # `set rundown NAME` opens fixtures/NAME.xml instead of the scenario's own.
+    rundown = os.path.join(work, settings.get("rundown", name) + ".xml")
+    shutil.copy(os.path.join(FIXTURES, settings.get("rundown", name) + ".xml"), rundown)
     server_log = os.path.join(work, "server.log")
 
     amcp_port = free_port()
     osc_port = free_port(socket.SOCK_DGRAM)
     env = dict(os.environ, HOME=home, QT_QPA_PLATFORM="xcb", LANG="C.UTF-8")
+    surfaces = Surfaces(home) if settings.get("surfaces") == "on" else None
+    if surfaces:
+        env["QT_LINUX_ACCESSIBILITY_ALWAYS_ON"] = "1"
 
     server = subprocess.Popen([sys.executable, os.path.join(HERE, "fake_server.py"),
                                str(amcp_port), server_log], stdout=subprocess.PIPE, text=True)
     server.stdout.readline()
+    # A shadow server: every command written to a server is written to it too.
+    shadow = None
+    shadow_log = os.path.join(work, "shadow.log")
+    if settings.get("shadow") == "on":
+        shadow_port = free_port()
+        shadow = subprocess.Popen([sys.executable, os.path.join(HERE, "fake_server.py"),
+                                   str(shadow_port), shadow_log], stdout=subprocess.PIPE, text=True)
+        shadow.stdout.readline()
+    sinks = Sinks(work) if settings.get("sinks") == "on" else None
+    monitor_port = free_port(socket.SOCK_DGRAM)
+    # Placeholders in the rundown: the work folder and the sinks' ports.
+    with open(rundown, encoding="utf-8") as f:
+        text = f.read()
+    text = text.replace("@WORK@", work)
+    if sinks:
+        text = text.replace("@HTTP@", str(sinks.http_port))
+    with open(rundown, "w", encoding="utf-8") as f:
+        f.write(text)
     box = GpiBox(int(settings.get("gpi-inputs", "8")))
 
     # First start writes the database; the settings go in while it is down.
@@ -171,31 +384,66 @@ def main():
     first.send_signal(signal.SIGTERM)
     first.wait(30)
     # A start the guard saw no end of would ask for a safe start.
-    marker = os.path.join(home, ".CasparCG", "Client", "starting.marker")
-    if os.path.exists(marker):
-        os.remove(marker)
+    marker_file = os.path.join(home, ".CasparCG", "Client", "starting.marker")
+    if os.path.exists(marker_file):
+        os.remove(marker_file)
 
     db = sqlite3.connect(db_path)
     db.execute("DELETE FROM Device")
     db.execute("INSERT INTO Device (Name, Address, Port, Username, Password, Description, Version, Shadow, "
                "Channels, ChannelFormats, PreviewChannel, LockedChannel, TemplatePath, MediaPath, ServerPath) "
-               "VALUES('Server', '127.0.0.1', ?, '', '', '', '', 'No', 1, '1080i5000', 0, 0, '', '', '')",
-               (amcp_port,))
+               "VALUES('Server', '127.0.0.1', ?, '', '', '', '', 'No', ?, '1080i5000', ?, 0, '', '', '')",
+               (amcp_port, int(settings.get("channels", "1")), int(settings.get("preview-channel", "0"))))
+    if shadow:
+        db.execute("INSERT INTO Device (Name, Address, Port, Username, Password, Description, Version, Shadow, "
+                   "Channels, ChannelFormats, PreviewChannel, LockedChannel, TemplatePath, MediaPath, ServerPath) "
+                   "VALUES('Backup', '127.0.0.1', ?, '', '', '', '', 'Yes', ?, '1080i5000', 0, 0, '', '', '')",
+                   (shadow_port, int(settings.get("channels", "1"))))
+    if sinks:
+        db.execute("DELETE FROM OscOutput")
+        db.execute("INSERT INTO OscOutput (Name, Address, Port, Description) VALUES('Sink', '127.0.0.1', ?, '')",
+                   (sinks.osc_port,))
     for name, value in [("GpiSerialPort", box.name), ("GpiBaudRate", "115200"),
-                        ("OscControlPort", str(osc_port)), ("OscMonitorPort", str(free_port(socket.SOCK_DGRAM))),
+                        ("OscControlPort", str(osc_port)), ("OscMonitorPort", str(monitor_port)),
                         ("OscWebSocketPort", str(free_port())), ("EnableOscInputControl", "true"),
-                        ("HideWhatsNew", "true")]:
+                        ("HideWhatsNew", "true")] + \
+            ([("AllowShellCommands", "true")] if settings.get("allow-shell") == "on" else []):
         if not db.execute("UPDATE Configuration SET Value=? WHERE Name=?", (value, name)).rowcount:
             db.execute("INSERT INTO Configuration (Name, Value) VALUES(?, ?)", (name, value))
     db.commit()
     db.close()
 
-    client = subprocess.Popen([binary, "--sqlitepath", db_path, "--rundown", rundown], env=env,
-                              stdout=open(os.path.join(work, "client.log"), "w"), stderr=subprocess.STDOUT)
-    try:
-        win = window_id(WINDOW)
-        subprocess.run(["xdotool", "windowsize", win, "1600", "1000"], check=False)
+    def start():
+        process = subprocess.Popen([binary, "--sqlitepath", db_path, "--rundown", rundown], env=env,
+                                   stdout=open(os.path.join(work, "client.log"), "a"), stderr=subprocess.STDOUT)
+        window = window_id(WINDOW)
+        subprocess.run(["xdotool", "windowsize", window, "1600", "1000"], check=False)
         time.sleep(8)  # connect, library refresh, rundown open, GPI handshake
+        return process, window
+
+    def stop(process):
+        process.send_signal(signal.SIGTERM)
+        try:
+            process.wait(15)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(15)
+        # Gone, so the next start does not find this window.
+        deadline = time.time() + 15
+        while time.time() < deadline and subprocess.run(
+                ["xdotool", "search", "--name", WINDOW], capture_output=True, text=True).stdout.split():
+            time.sleep(0.2)
+        if os.path.exists(marker_file):
+            os.remove(marker_file)
+        # Nor offer to recover what auto-save kept from a run ended this way
+        # (the C++ client asks in a modal box before it connects).
+        shutil.rmtree(os.path.join(home, ".CasparCG", "Client", "AutoSave"), ignore_errors=True)
+
+    client = None
+    try:
+        client, win = start()
+        if surfaces:
+            surfaces.baseline(client.pid)
         settle = int(settings.get("settle", "800")) / 1000
         osc = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         # Our own connection to the server: MARK puts the start of a timed
@@ -204,6 +452,10 @@ def main():
         marking, mark_ms = False, None
 
         seen = len(server_lines(server_log))
+        shadow_seen = len(server_lines(shadow_log)) if shadow and os.path.exists(shadow_log) else 0
+        box.take()
+        if sinks:
+            sinks.take()
         transcript = []
         for step in steps:
             verb, _, arg = step.partition(" ")
@@ -215,7 +467,7 @@ def main():
                 marking, mark_ms = False, None
                 transcript.append("== unmark")
                 continue
-            if verb in ("key", "select"):
+            if verb in ("key", "keyheld", "select"):
                 subprocess.run(["xdotool", "windowfocus", "--sync", win], check=False)
             if marking and mark_ms is None:
                 marker.sendall(b"MARK\r\n")
@@ -223,6 +475,17 @@ def main():
                 mark_ms = [ms for ms, line in server_lines(server_log) if line == "MARK"][-1]
             if verb == "key":
                 subprocess.run(["xdotool", "key", "--clearmodifiers", arg], check=True)
+            elif verb == "keyheld":
+                # keyheld MOD KEY: MOD stays down until the client has had KEY.
+                # `key shift+F2` lets go of Shift at once, and the C++ client
+                # asks the X server for the modifiers when it handles F2
+                # (queryKeyboardModifiers), so it sees none.
+                modifier, key = arg.split()
+                subprocess.run(["xdotool", "keydown", "--clearmodifiers", modifier], check=True)
+                time.sleep(0.15)
+                subprocess.run(["xdotool", "key", key], check=True)
+                time.sleep(0.4)
+                subprocess.run(["xdotool", "keyup", modifier], check=True)
             elif verb == "select":
                 subprocess.run(["xdotool", "key", "--clearmodifiers", "Home"], check=True)
                 if int(arg):
@@ -238,8 +501,26 @@ def main():
             elif verb == "osc":
                 address, value = arg.split()
                 osc.sendto(osc_message(address, int(value)), ("127.0.0.1", osc_port))
+            elif verb == "movie":
+                # The server's OSC for a playing layer, as one frame of it:
+                # movie <channel> <layer> <file> <time> <total> <in> <length> <fps>
+                ch, layer, file_name, t, total, clip_in, length, fps = arg.split()
+                base = "/channel/%s/stage/layer/%s/foreground/file" % (ch, layer)
+                for packet in (osc_packet("/channel/%s/framerate" % ch, [("f", float(fps)), ("f", 1.0)]),
+                               osc_packet(base + "/clip", [("f", float(clip_in)), ("f", float(length))]),
+                               osc_packet(base + "/name", [("s", file_name)]),
+                               osc_packet(base + "/time", [("f", float(t)), ("f", float(total))])):
+                    osc.sendto(packet, ("127.0.0.1", monitor_port))
             elif verb == "wait":
                 time.sleep(int(arg) / 1000)
+            elif verb == "fault":
+                marker.sendall(("FAKE %s\r\n" % arg).encode())
+                marker.recv(64)
+            elif verb == "restart":
+                stop(client)
+                client, win = start()
+            elif verb == "discard":
+                pass  # what came before is set-up: dropped below
             else:
                 raise SystemExit("unknown step %r" % step)
             time.sleep(settle)
@@ -248,16 +529,29 @@ def main():
             seen = len(lines)
             transcript.append("== " + step)
             if marking:
-                transcript.extend("%s\t+%d" % (line, round((ms - mark_ms) / 100) * 100) for ms, line in fresh)
+                rounding = int(settings.get("round", "100"))
+                transcript.extend("%s\t+%d" % (line, round((ms - mark_ms) / rounding) * rounding)
+                                  for ms, line in fresh)
             else:
                 transcript.extend(line for _, line in fresh)
+            if shadow:
+                shadow_lines = server_lines(shadow_log) if os.path.exists(shadow_log) else []
+                transcript.extend("shadow: " + line for _, line in shadow_lines[shadow_seen:]
+                                  if not is_polling(line))
+                shadow_seen = len(shadow_lines)
+            transcript.extend("gpo: " + two for two in box.take())
+            if sinks:
+                transcript.extend(sinks.take())
+            if surfaces:
+                transcript.extend(surfaces.step(client.pid))
+            if verb == "discard":
+                transcript = ["== discard"]
     finally:
-        client.send_signal(signal.SIGTERM)
-        try:
-            client.wait(15)
-        except subprocess.TimeoutExpired:
-            client.kill()
+        if client:
+            stop(client)
         server.kill()
+        if shadow:
+            shadow.kill()
 
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(transcript) + "\n")

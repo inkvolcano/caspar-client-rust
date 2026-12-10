@@ -12,12 +12,8 @@ colours, when NDI starts) follows the C++.
   Fast. The receiver still scales every later frame to the tile on its own
   thread, as in the C++, so this only touches the first frames and the one
   arriving during a resize. <!-- difference: panel-ndi/frames-flight-while-tile-resized -->
-- **Layout entries of the ≡ menu.** `PanelHelper::addMoveActions` (Size Mode,
-  Anchor, Move, Span) is shared by every panel and belongs to the shell. The
-  panel draws whatever the shell passes as `layout_entries` at the top of its
-  menu, with a separator, where the C++ puts them. <!-- difference: panel-ndi/layout-entries-menu -->
 - **Heights.** The C++ fixes the panel's height (`Panel::DEFAULT_LIVE_HEIGHT`,
-  `COMPACT_LIVE_HEIGHT` when collapsed, `applyExpandedHeight`). In egui_dock the
+  `COMPACT_LIVE_HEIGHT` when collapsed, `applyExpandedHeight`). In the shell the
   layout owns heights; a collapsed panel stops drawing its grid, and a spanned
   panel still asks the shell to rebuild the layout as the C++ does. <!-- difference: panel-ndi/heights -->
 - **Notice markup.** The safe-start and runtime-missing notices are the C++'s

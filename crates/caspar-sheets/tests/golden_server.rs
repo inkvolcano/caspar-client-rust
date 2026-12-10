@@ -492,6 +492,12 @@ async fn bypass_from_a_web_page_needs_the_token_and_guesses_are_throttled() {
         200,
         "a tool on this machine (no browser headers) still needs no token"
     );
+    let from_page_to = |target: &str, token: &str| {
+        let mut raw = request("GET", target, Some(token), b"");
+        let at = raw.len() - 2;
+        raw.splice(at..at, b"Origin: https://example.com\r\n".iter().copied());
+        raw
+    };
     let fetched = |site: &str| {
         let mut raw = request("GET", "/bypass?on=1", None, b"");
         let at = raw.len() - 2;
@@ -525,9 +531,9 @@ async fn bypass_from_a_web_page_needs_the_token_and_guesses_are_throttled() {
         "five wrong tokens lock the address out, even before the right one"
     );
     assert_eq!(
-        status_of(&send_raw(port, &request("GET", "/templates", Some(TOKEN), b""), 3000).await),
+        status_of(&send_raw(port, &from_page_to("/templates", TOKEN), 3000).await),
         429,
-        "the same lockout as template push"
+        "the same lockout as template push, for pages"
     );
     r.server.stop();
 }
@@ -613,6 +619,94 @@ async fn cors_preflight_allows_the_template_token() {
             .split(", ")
             .any(|h| h.eq_ignore_ascii_case("X-Template-Token")),
         "{allowed}"
+    );
+    r.server.stop();
+}
+
+/// A page in the operator's browser and the Push tool both come from
+/// loopback. A page's wrong guesses lock out pages only, so a drive-by page
+/// cannot stop the show's template push.
+// difference: sheets/page-guesses-lock-out-pages-only
+#[tokio::test(flavor = "multi_thread")]
+async fn a_web_page_cannot_lock_the_push_tool_out() {
+    let r = start(
+        true,
+        &[
+            ("TemplatePushEnabled", "true"),
+            ("TemplatePushToken", TOKEN),
+        ],
+    )
+    .await;
+    let port = r.port;
+    let from_page = |target: &str, token: &str| {
+        let mut raw = request("GET", target, Some(token), b"");
+        let at = raw.len() - 2;
+        raw.splice(at..at, b"Origin: http://evil.example\r\n".iter().copied());
+        raw
+    };
+    for target in [
+        "/templates",
+        "/bypass?on=1",
+        "/templates",
+        "/bypass?on=1",
+        "/templates",
+    ] {
+        let status = status_of(&send_raw(port, &from_page(target, "guess"), 3000).await);
+        assert!(status == 401 || status == 403, "{target}: {status}");
+    }
+    assert_eq!(
+        status_of(&send_raw(port, &from_page("/templates", TOKEN), 3000).await),
+        429,
+        "pages are locked out"
+    );
+    assert_eq!(
+        status_of(&send_raw(port, &request("GET", "/templates", Some(TOKEN), b""), 3000).await),
+        200,
+        "the Push tool on this machine, with the right token, is not"
+    );
+    r.server.stop();
+}
+
+/// The right token on /bypass clears the address's count of wrong ones, as
+/// it does on /templates: four wrong, one right, four wrong is no lockout.
+// difference: sheets/bypass-from-web-page-needs-token
+#[tokio::test(flavor = "multi_thread")]
+async fn a_good_bypass_token_clears_the_wrong_token_count() {
+    let r = start(
+        true,
+        &[
+            ("TemplatePushEnabled", "true"),
+            ("TemplatePushToken", TOKEN),
+        ],
+    )
+    .await;
+    let port = r.port;
+    let from_page = |token: &str| {
+        let mut raw = request("GET", "/bypass?on=1", Some(token), b"");
+        let at = raw.len() - 2;
+        raw.splice(at..at, b"Origin: http://pusher.local\r\n".iter().copied());
+        raw
+    };
+    for _ in 0..4 {
+        assert_eq!(
+            status_of(&send_raw(port, &from_page("guess"), 3000).await),
+            403
+        );
+    }
+    assert_eq!(
+        status_of(&send_raw(port, &from_page(TOKEN), 3000).await),
+        200
+    );
+    for _ in 0..4 {
+        assert_eq!(
+            status_of(&send_raw(port, &from_page("typo"), 3000).await),
+            403
+        );
+    }
+    assert_eq!(
+        status_of(&send_raw(port, &from_page(TOKEN), 3000).await),
+        200,
+        "the count started again after the right token"
     );
     r.server.stop();
 }

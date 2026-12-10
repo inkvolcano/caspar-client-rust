@@ -64,7 +64,9 @@ Each of these is a section of `tests/scenario.txt` whose output is pinned in
 - A recovery copy stays in the folder after its rundown is saved, until the
   client quits cleanly. After a crash it is offered although nothing was lost. <!-- difference: rundown-io/recovery-copy-stays-folder-after-rundown -->
 - Yes in the quit prompt for a rundown without a file opens the Save dialog;
-  cancelling that dialog still quits. <!-- difference: rundown-io/yes-quit-prompt-rundown-without-file -->
+  cancelling that dialog still quits as far as `QuitCheck` goes (`next`
+  after `Save` carries on). The window does not call `next` then: it stops
+  quitting instead (caspar-ui `ui/unsaved-yes-not-saved-stays-open`). <!-- difference: rundown-io/yes-quit-prompt-rundown-without-file -->
 - Save removes the file before writing the new one (not atomic). The version
   kept just before is the way back. <!-- difference: rundown-io/save-removes-file-before-writing-new -->
 - Opening a file drops every carriage return (Qt's text mode), also lone ones
@@ -73,24 +75,25 @@ Each of these is a section of `tests/scenario.txt` whose output is pinned in
 
 ## Stand-ins to remove at merge
 
-- `src/qt.rs`: `QIODevice::Text` reading, `QFileInfo::absolutePath`,
-  `QDir::entryList` with `*.suffix` filters, `QDir::toNativeSeparators`, MD5
-  hex and UTF-16 name order. They belong in `qtcompat`. <!-- difference: rundown-io/src-qt-rs-qiodevice-text-reading -->
 - `caspar_ops::rundown_versions::keep_version` is used as it is; its
   `versions_kept` takes caspar-ops' own `ConfigStore`, so the setting is read
   here through `Store`. <!-- difference: rundown-io/caspar-ops-rundown-versions-keep-version -->
 
-## Left for the shell
+## Done by the shell
 
-- Showing the dialogs: `FileDialog` (native open/save), `Prompt`
-  (Yes/No/Cancel, the "Fix layout parity issues" thread draws it),
-  `RecoveryOffer` (Open/Delete/Not Now; half a second after the window is up,
-  before What's New, not in a safe start). <!-- difference: rundown-io/showing-dialogs-filedialog-native-open-save -->
-- Calling `AutoSaveTimer::apply` at startup and when Settings closes, and
-  `autosave::tick` when `due`. <!-- difference: rundown-io/calling-autosavetimer-apply-startup-when-settings -->
-- `Tab::paste` for the real rundown (`caspar_commands::rundown_xml::read_items`
-  into `caspar_rundown::Rundown`), with the hard out and the missing-media
-  sweep, and tab text on `active_rundown_changed` (item 50). <!-- difference: rundown-io/tab-paste-real-rundown-caspar-commands -->
+The window runs this crate in `caspar-ui/src/host/rundown_file.rs` (with
+`host/workspace_files.rs` for the tabs):
+
+- It shows the dialogs: `FileDialog` (native open/save), `Prompt`
+  (Yes/No/Cancel, drawn with `caspar_panel_rundown::unsaved`) and
+  `RecoveryOffer` (Open/Delete/Not Now; half a second after the window is
+  up, not in a safe start). <!-- difference: rundown-io/showing-dialogs-filedialog-native-open-save -->
+- It calls `AutoSaveTimer::apply` at startup and when Settings closes
+  (`RundownFiles::apply_settings`), and `autosave::tick` when `due`. <!-- difference: rundown-io/calling-autosavetimer-apply-startup-when-settings -->
+- `Tab::paste` for the real rundown is `caspar-rundown-tabs`'
+  `src/file_tab.rs` (the rows, the hard out, the first row made current);
+  the missing-media sweep after an open and the tab text on
+  `active_rundown_changed` are the window's. <!-- difference: rundown-io/tab-paste-real-rundown-caspar-commands -->
 
 ## Oracle
 

@@ -71,23 +71,36 @@ pub enum Orientation {
 /// The keys the pane switch looks at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArrowKey {
+    /// `Qt::Key_Left`.
     Left,
+    /// `Qt::Key_Right`.
     Right,
 }
 
 /// The dropdown menu's actions: which are enabled, checked and shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MenuState {
+    /// New Rundown is enabled.
     pub new_rundown_enabled: bool,
+    /// Open Rundown is enabled.
     pub open_rundown_enabled: bool,
+    /// Open Rundown from URL is enabled.
     pub open_rundown_from_url_enabled: bool,
+    /// Save is enabled.
     pub save_enabled: bool,
+    /// Save As is enabled.
     pub save_as_enabled: bool,
+    /// Compact View is checked.
     pub compact_view_checked: bool,
+    /// Allow Remote Triggering is enabled.
     pub allow_remote_triggering_enabled: bool,
+    /// Allow Remote Triggering is checked.
     pub allow_remote_triggering_checked: bool,
+    /// Lock Rundown is checked.
     pub lock_rundown_checked: bool,
+    /// Insert Repository Changes is enabled.
     pub insert_repository_changes_enabled: bool,
+    /// Reload Rundown is enabled.
     pub reload_rundown_enabled: bool,
     /// Split Horizontal and Split Vertical are shown while there is no split.
     pub split_visible: bool,
@@ -126,7 +139,9 @@ pub enum Out {
     /// original fires when a tab is activated and when it is deactivated.
     /// The host builds the event from the row's command.
     ItemSelected {
+        /// The tab.
         tab: TabId,
+        /// The tab's current row.
         item: ItemId,
         /// Whether the tab was being activated (`setSelected(active)`).
         active: bool,
@@ -138,8 +153,11 @@ pub enum Out {
     /// `RundownTreeWidget::openRundown(path)` on a tab: read the file into
     /// it. `reload` is set when Reload Rundown asked.
     OpenFile {
+        /// The tab.
         tab: TabId,
+        /// The file to read.
         path: String,
+        /// Whether Reload Rundown asked.
         reload: bool,
     },
     /// `OpenRundownFromUrlDialog`: show it and call
@@ -148,26 +166,58 @@ pub enum Out {
     /// `RundownTreeWidget::openRundownFromUrl`: connect the repository
     /// device for the URL's host, download the URL and call
     /// [`Workspace::finish_open_from_url`].
-    OpenUrl { tab: TabId, url: String },
+    OpenUrl {
+        /// The tab.
+        tab: TabId,
+        /// The rundown's URL.
+        url: String,
+    },
     /// `doOpenRundownFromUrl` is done: the text that was downloaded, for the
     /// change hash and the hard-out time.
-    OpenedFromUrl { tab: TabId, data: String },
+    OpenedFromUrl {
+        /// The tab.
+        tab: TabId,
+        /// The text that was downloaded.
+        data: String,
+    },
     /// `RundownTreeWidget::saveRundown(saveAs)` on a tab.
-    Save { tab: TabId, save_as: bool },
+    Save {
+        /// The tab.
+        tab: TabId,
+        /// Save As rather than Save.
+        save_as: bool,
+    },
     /// A tab is about to close. Ask to save it if it has unsaved changes,
     /// then call [`Workspace::finish_close`], or do nothing on Cancel.
-    CloseRequested { tab: TabId },
+    CloseRequested {
+        /// The tab.
+        tab: TabId,
+    },
     /// The tab is gone; forget what was kept for it.
-    Closed { tab: TabId },
+    Closed {
+        /// The tab.
+        tab: TabId,
+    },
     /// `PresetDialog`: ask for a name and call
     /// [`Workspace::finish_save_as_preset`].
-    ShowPresetDialog { tab: TabId },
+    ShowPresetDialog {
+        /// The tab.
+        tab: TabId,
+    },
     /// `treeWidgetRundown->setFocus()`: keyboard focus goes to this tab's
     /// rows.
-    FocusTree { tab: TabId },
+    FocusTree {
+        /// The tab.
+        tab: TabId,
+    },
     /// An effect of a tab's rundown that the workspace does not answer
     /// itself.
-    Rundown { tab: TabId, effect: Effect },
+    Rundown {
+        /// The tab whose rundown reported it.
+        tab: TabId,
+        /// What the rundown reported.
+        effect: Effect,
+    },
 }
 
 /// All open rundowns.
@@ -236,9 +286,35 @@ impl<C: RundownCommand> Workspace<C> {
         !self.out.is_empty()
     }
 
+    /// The id of the last gateway into another tab still waiting for
+    /// [`Workspace::pump`], if any: a rundown reached it outside the on-air
+    /// layer (a GPI pulse, an edit) and its effects were collected.
+    pub fn pending_gateway(&self) -> Option<&str> {
+        self.cross_tab
+            .iter()
+            .rev()
+            .find_map(|(_, effect)| match effect {
+                Effect::CrossTabGateway { gateway_id, .. }
+                | Effect::CrossTabGatewayRelay { gateway_id, .. }
+                | Effect::CrossTabFocusGateway { gateway_id, .. } => Some(gateway_id.as_str()),
+                _ => None,
+            })
+    }
+
     /// Everything asked of the outside since the last call, oldest first.
     pub fn take_out(&mut self) -> Vec<Out> {
         std::mem::take(&mut self.out)
+    }
+
+    /// The clipboard the rundowns copy to and paste from
+    /// (`QApplication::clipboard()`), for the window's other panels.
+    pub fn clipboard(&mut self) -> &mut dyn SystemClipboard {
+        self.clipboard.as_mut()
+    }
+
+    /// The text on [`Workspace::clipboard`].
+    pub fn clipboard_text(&self) -> String {
+        self.clipboard.text()
     }
 
     /// The tabs of a pane, in tab order. Empty for a pane that is not there.
@@ -274,6 +350,7 @@ impl<C: RundownCommand> Workspace<C> {
             .filter_map(move |id| self.tabs.get(&id))
     }
 
+    /// The tab with this id, if it is open.
     pub fn tab(&self, tab: TabId) -> Option<&Tab<C>> {
         self.tabs.get(&tab)
     }
@@ -284,6 +361,7 @@ impl<C: RundownCommand> Workspace<C> {
         self.tabs.values_mut()
     }
 
+    /// The tab with this id, to change it.
     pub fn tab_mut(&mut self, tab: TabId) -> Option<&mut Tab<C>> {
         self.tabs.get_mut(&tab)
     }
@@ -508,6 +586,9 @@ impl<C: RundownCommand> Workspace<C> {
     /// An `EventManager` event fired by somebody else: the slots
     /// `RundownWidget` and each `RundownTreeWidget` connect.
     pub fn handle_event(&mut self, event: &Event) {
+        if !Self::handles(event) {
+            return;
+        }
         match event {
             Event::NewRundown(_) => self.new_rundown(),
             Event::OpenRundown(e) => self.open_rundown(&e.path),
@@ -573,6 +654,40 @@ impl<C: RundownCommand> Workspace<C> {
             }
             _ => {}
         }
+    }
+
+    /// Whether [`Workspace::handle_event`] acts on `event`. The rest of the
+    /// bus (the Library's filter and media events, and so on) passes the
+    /// rundowns by, so a host need not look at their rows again for it.
+    pub fn handles(event: &Event) -> bool {
+        matches!(
+            event,
+            Event::NewRundown(_)
+                | Event::OpenRundown(_)
+                | Event::OpenRundownFromUrl(_)
+                | Event::CloseRundown(_)
+                | Event::DeleteRundown(_)
+                | Event::SaveRundown(_)
+                | Event::ReloadRundown(_)
+                | Event::ActiveRundownChanged(_)
+                | Event::CompactView(_)
+                | Event::AllowRemoteTriggering(_)
+                | Event::LockRundown(_)
+                | Event::RepositoryRundown(_)
+                | Event::NewRundownMenu(_)
+                | Event::OpenRundownMenu(_)
+                | Event::OpenRundownFromUrlMenu(_)
+                | Event::ReloadRundownMenu(_)
+                | Event::MarkItemAsUsed(_)
+                | Event::MarkItemAsUnused(_)
+                | Event::MarkAllItemsAsUsed(_)
+                | Event::MarkAllItemsAsUnused(_)
+                | Event::CopyItemProperties(_)
+                | Event::PasteItemProperties(_)
+                | Event::InsertRepositoryChanges(_)
+                | Event::SaveAsPreset(_)
+                | Event::AddPresetItem(_)
+        )
     }
 
     fn with_focused_rundown(&mut self, f: impl FnOnce(&mut Rundown<C>)) {
@@ -824,10 +939,19 @@ impl<C: RundownCommand> Workspace<C> {
     /// The second half of `deleteTabFromPane`, once the rundown was saved or
     /// knowingly abandoned: the tab is deleted and the New and Open entries
     /// are enabled again.
+    ///
+    /// The last tab of all stays, as `tabCloseRequested` and `closeRundown`
+    /// keep it: two close requests answered one after the other (two tabs,
+    /// both asked about before either prompt was answered) would otherwise
+    /// leave a window with no rundown, which everything that plays rows
+    /// expects to have.
     pub fn finish_close(&mut self, tab: TabId) {
         let Some((pane, index)) = self.locate(tab) else {
             return;
         };
+        if self.total_tab_count() <= 1 {
+            return;
+        }
         self.remove_tab(pane, index);
         // A pane is never left empty: the original closes the split instead
         // of a pane's last tab (`closeRundown`, `tabCloseRequested`), and a

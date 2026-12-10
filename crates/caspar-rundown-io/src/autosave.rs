@@ -10,7 +10,6 @@ use caspar_common::auto_save_naming;
 
 use crate::env::{Env, Store, Tab};
 use crate::file::RundownFile;
-use crate::qt;
 
 /// `RundownWidget::autoSaveDirectory()`: `<home>/.CasparCG/Client/AutoSave`,
 /// on every operating system.
@@ -42,8 +41,8 @@ pub fn minutes(store: &dyn Store) -> u32 {
 /// badly.
 pub fn pending(home: &str) -> Vec<String> {
     let directory = directory(home);
-    let mut names = qt::entry_list(&directory, &[".xml"]);
-    names.sort_by(|a, b| qt::utf16_order(a, b));
+    let mut names = qtcompat::dir::entry_list(&directory, &[".xml"]);
+    names.sort_by(|a, b| qtcompat::compare_utf16(a, b));
     names
         .into_iter()
         .map(|name| format!("{directory}/{name}"))
@@ -72,10 +71,26 @@ pub fn original_path(auto_save_path: &str) -> Option<String> {
 /// unsaved was offered and declined. `.part` files are half-written copies
 /// from a crash mid-write; they go too.
 pub fn clear(home: &str) {
+    clear_except(home, &[]);
+}
+
+/// [`clear`], but the copies in `keep` stay: recovery copies a crashed run
+/// left that this run has not dealt with yet (the offer was answered Not
+/// Now, was never answered, or had no tab for them). The original removes
+/// those too on a clean quit, although the offer said Not Now would keep
+/// them (DIFFERENCES.md).
+pub fn clear_except(home: &str, keep: &[String]) {
     let directory = directory(home);
-    for name in qt::entry_list(&directory, &[".xml", ".xml.part"]) {
-        let _ = fs::remove_file(format!("{directory}/{name}"));
+    for name in qtcompat::dir::entry_list(&directory, &[".xml", ".xml.part"]) {
+        let path = format!("{directory}/{name}");
+        if !keep.iter().any(|kept| same_path(kept, &path)) {
+            let _ = fs::remove_file(&path);
+        }
     }
+}
+
+fn same_path(a: &str, b: &str) -> bool {
+    a.replace('\\', "/").to_lowercase() == b.replace('\\', "/").to_lowercase()
 }
 
 /// `RundownWidget::autoSaveTick()`: write a recovery copy of every tab that
@@ -90,6 +105,17 @@ pub fn tick<'a, I>(env: &mut Env, tabs: I) -> usize
 where
     I: IntoIterator<Item = (&'a mut RundownFile, &'a dyn Tab)>,
 {
+    tick_keeping(env, tabs, &[])
+}
+
+/// [`tick`], never writing over the copies in `keep` (see
+/// [`clear_except`]): a tab whose stem is taken by one gets the next
+/// number instead, so a crashed run's copy of `Show.xml` survives this run
+/// auto-saving its own `Show.xml`.
+pub fn tick_keeping<'a, I>(env: &mut Env, tabs: I, keep: &[String]) -> usize
+where
+    I: IntoIterator<Item = (&'a mut RundownFile, &'a dyn Tab)>,
+{
     if !enabled(env.store) {
         return 0;
     }
@@ -99,6 +125,13 @@ where
 
     // Each tab with unsaved changes gets a stem of its own, in tab order.
     let mut taken: HashSet<String> = HashSet::new();
+    for kept in keep {
+        let name = kept.replace('\\', "/").to_lowercase();
+        let name = name.rsplit('/').next().unwrap_or_default();
+        if let Some(stem) = name.strip_suffix(".xml") {
+            taken.insert(stem.to_string());
+        }
+    }
     let mut unsaved = Vec::new();
     for (file, tab) in tabs {
         let Some((rundown, content_hash)) = file.unsaved_rundown(tab) else {
@@ -151,6 +184,156 @@ where
     written
 }
 
+// ------------------------------------------------------- in the background --
+
+/// One tab's part of an auto-save tick that runs on another thread: its file
+/// state as it was when the tick started and its rows, copied
+/// ([`Tab::serialiser`]).
+pub struct Detached {
+    file: RundownFile,
+    top_level_count: usize,
+    serialise: crate::env::Serialiser,
+}
+
+impl Detached {
+    /// The tab's part, or `None` when the tab cannot serialise later.
+    pub fn of(file: &RundownFile, tab: &dyn Tab) -> Option<Detached> {
+        Some(Detached {
+            file: file.clone(),
+            top_level_count: tab.top_level_count(),
+            serialise: tab.serialiser()?,
+        })
+    }
+}
+
+/// What a tick on another thread did: each tab's file state before and
+/// after, in the order given, and what it said.
+#[derive(Debug, Default)]
+pub struct DetachedOutcome {
+    /// Each tab's file state when the tick started.
+    pub before: Vec<RundownFile>,
+    /// The same after it: a new recovery copy's path and hash.
+    pub after: Vec<RundownFile>,
+    /// How many copies were written.
+    pub written: usize,
+    /// The status bar messages, in order.
+    pub status: Vec<String>,
+}
+
+/// [`tick`] over tabs copied by [`Detached::of`]: the same decisions and
+/// files, made away from the window's thread (work item 288: ten unsaved
+/// 2,000-item tabs took 200 ms of a frame). Whether auto-save is on was
+/// asked before the copies were taken. Like [`tick_keeping`], never writes
+/// over the copies in `keep`.
+pub fn tick_detached(
+    home: &str,
+    now: chrono::NaiveDateTime,
+    tabs: Vec<Detached>,
+    keep: &[String],
+) -> DetachedOutcome {
+    /// The bytes, made before the tick reads them.
+    struct Made {
+        top_level_count: usize,
+        bytes: Vec<u8>,
+    }
+    impl Tab for Made {
+        fn top_level_count(&self) -> usize {
+            self.top_level_count
+        }
+        fn serialise(&self) -> Vec<u8> {
+            self.bytes.clone()
+        }
+        fn paste(&mut self, _: &str) -> Result<(), String> {
+            Err("a copy of a tab for auto-save takes no rows".into())
+        }
+    }
+    /// Auto-save is on: asked before the tick left the window's thread.
+    struct On;
+    impl Store for On {
+        fn config(&self, _: &str) -> String {
+            String::new()
+        }
+        fn open_recent(&self) -> Vec<String> {
+            Vec::new()
+        }
+        fn insert_open_recent(&self, _: &str) {}
+    }
+    #[derive(Default)]
+    struct Said(Vec<String>);
+    impl crate::env::Events for Said {
+        fn status(&mut self, message: &str) {
+            self.0.push(message.to_string());
+        }
+        fn active_rundown_changed(&mut self, _: &str) {}
+        fn warning(&mut self, _: &str, _: &str) {}
+    }
+
+    let before: Vec<RundownFile> = tabs.iter().map(|t| t.file.clone()).collect();
+    let mut after = before.clone();
+    let made: Vec<Made> = tabs
+        .into_iter()
+        .map(|t| Made {
+            top_level_count: t.top_level_count,
+            // An empty rundown is never written: no need to make its bytes.
+            bytes: if t.top_level_count == 0 {
+                Vec::new()
+            } else {
+                (t.serialise)()
+            },
+        })
+        .collect();
+    let mut said = Said::default();
+    let written = {
+        let mut env = Env {
+            store: &On,
+            events: &mut said,
+            home,
+            now,
+        };
+        tick_keeping(
+            &mut env,
+            after.iter_mut().zip(made.iter().map(|m| m as &dyn Tab)),
+            keep,
+        )
+    };
+    DetachedOutcome {
+        before,
+        after,
+        written,
+        status: said.0,
+    }
+}
+
+/// Takes a detached tick's result for one tab into its file state. When the
+/// tab is as the tick found it, the new recovery copy is recorded; when it
+/// was saved or renamed meanwhile, the copy is kept only if it still names
+/// the same rundown. Returns the recovery copy the tick wrote that no tab
+/// records, if any, for the caller to remove once every tab is done.
+pub fn adopt_detached(
+    file: &mut RundownFile,
+    before: &RundownFile,
+    after: &RundownFile,
+) -> Option<String> {
+    let wrote = after.auto_save_path() != before.auto_save_path()
+        || after.auto_save_hash() != before.auto_save_hash();
+    if !wrote {
+        return None;
+    }
+    if file.active_rundown() == before.active_rundown() {
+        file.set_auto_save(after.auto_save_path(), after.auto_save_hash());
+        return None;
+    }
+    Some(after.auto_save_path().to_string())
+}
+
+/// The recovery copy written for a tab that closed while the tick ran.
+pub fn orphaned(before: &RundownFile, after: &RundownFile) -> Option<String> {
+    (after.auto_save_path() != before.auto_save_path()
+        || after.auto_save_hash() != before.auto_save_hash())
+    .then(|| after.auto_save_path().to_string())
+    .filter(|p| !p.is_empty())
+}
+
 /// The auto-save `QTimer` of `RundownWidget` and `applyAutoSaveSettings()`.
 /// The shell asks [`due`](Self::due) each frame and runs [`tick`] when it is.
 #[derive(Debug, Clone, Default)]
@@ -170,10 +353,17 @@ impl AutoSaveTimer {
     /// nothing behind to be offered at the next launch. Turned on, the timer
     /// starts again from now with the interval set.
     pub fn apply(&mut self, store: &dyn Store, home: &str, now: Instant) {
+        self.apply_keeping(store, home, now, &[]);
+    }
+
+    /// [`apply`](Self::apply), leaving the copies in `keep` when it is off
+    /// (see [`clear_except`]): a crashed run's copies are not this run's
+    /// to drop.
+    pub fn apply_keeping(&mut self, store: &dyn Store, home: &str, now: Instant, keep: &[String]) {
         if !enabled(store) {
             self.interval = None;
             self.next = None;
-            clear(home);
+            clear_except(home, keep);
             return;
         }
 
@@ -190,6 +380,15 @@ impl AutoSaveTimer {
     /// When the next tick is due, for the shell to schedule a repaint.
     pub fn next(&self) -> Option<Instant> {
         self.next
+    }
+
+    /// Makes a running timer fire at `now` instead of at its next interval,
+    /// as if the interval had just passed (the stress run's auto-save
+    /// phase). A stopped timer stays stopped.
+    pub fn fire_at(&mut self, now: Instant) {
+        if self.interval.is_some() {
+            self.next = Some(now);
+        }
     }
 
     /// Whether a tick is due; when it is, the timer starts over from `now`.

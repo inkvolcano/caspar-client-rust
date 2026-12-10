@@ -71,7 +71,6 @@ fn fired(r: &mut Rundown<BasicCommand>) -> Vec<String> {
 }
 
 // difference: ui/one-subscription-per-address-not-per
-// difference: ui/item-osc-triggers-execute-through-rundown
 #[test]
 fn items_and_banks_over_the_registry() {
     let registry = Arc::new(OscSubscriptionRegistry::new());
@@ -171,4 +170,27 @@ fn items_and_banks_over_the_registry() {
     router.sync(none);
     assert!(router.addresses().is_empty());
     assert_eq!(registry.subscriber_count("/control/cue1/play"), 0);
+}
+
+/// Work item 190: a message wakes the window as it is queued, so it is taken
+/// on the next frame at once rather than at the next timed repaint.
+#[test]
+fn a_message_wakes_the_window() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let registry = Arc::new(OscSubscriptionRegistry::new());
+    let mut one = Rundown::new(TriggerBanks::new());
+    row(&mut one, "MOVIE", "intro", remote("cue1", 1));
+    let woken = Arc::new(AtomicUsize::new(0));
+    let mut router = RemoteTriggers::new(Arc::clone(&registry));
+    let counter = Arc::clone(&woken);
+    router.set_waker(move || {
+        counter.fetch_add(1, Ordering::SeqCst);
+    });
+    router.sync([&one]);
+    registry.dispatch("/control/cue1/play", &[OscValue::Int(1)]);
+    assert_eq!(woken.load(Ordering::SeqCst), 1);
+    assert_eq!(router.take().len(), 1);
+    // An address nothing listens on wakes nobody.
+    registry.dispatch("/control/nobody/play", &[OscValue::Int(1)]);
+    assert_eq!(woken.load(Ordering::SeqCst), 1);
 }

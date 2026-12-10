@@ -8,7 +8,7 @@ publish = false
 description = "Google Sheets data for templates: the resolver, the client-hosted sheet cache, the template relay, the live run sheet, and the Sheets panel"
 
 [dependencies]
-caspar-common = { path = "../caspar-common" }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-db = { path = "../caspar-db" }
 caspar-ops = { path = "../caspar-ops", default-features = false }
 chrono = { workspace = true }
@@ -16,12 +16,12 @@ egui = { workspace = true }
 flate2 = { workspace = true }
 hex = { workspace = true }
 image = { workspace = true }
+log = { workspace = true }
 md-5 = { workspace = true }
 percent-encoding = "2.3.2"
 qtcompat = { path = "../qtcompat", features = ["net"] }
 regex = { workspace = true }
 reqwest = { workspace = true }
-serde_json = { workspace = true }
 sha1 = { workspace = true }
 sha2 = { workspace = true }
 tokio = { workspace = true, features = [
@@ -35,9 +35,11 @@ tokio = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+caspar-log = { path = "../caspar-log" }
 caspar-updater = { path = "../caspar-updater" }
 eframe = { workspace = true }
 tempfile = { workspace = true }
+serde_json = { workspace = true }
 
 # md-5 is imported as `md5`, which cargo-machete does not map back.
 [package.metadata.cargo-machete]

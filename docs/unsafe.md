@@ -8,8 +8,8 @@ page lists every place that does, what each relies on, and what tests it.
 ## Rules
 
 - A crate with no unsafe code says `#![forbid(unsafe_code)]` in its root. Every
-  crate does, except the nine below.
-- Those nine say
+  crate does, except the ten below.
+- Those ten say
   `#![deny(unsafe_code, unsafe_op_in_unsafe_fn, clippy::undocumented_unsafe_blocks)]`
   and put `#[allow(unsafe_code)]` on the one module or function that needs it,
   with a pointer here. Unsafe code anywhere else does not build.
@@ -36,8 +36,10 @@ page lists every place that does, what each relies on, and what tests it.
 | `crates/caspar-log/src/line.rs` | `pthread_self` / `GetCurrentThreadId` | None: no arguments, cannot fail | `thread_ids_are_per_thread_and_stable`, Miri |
 | `crates/caspar-log/src/crash.rs` | Windows minidumps and the unhandled-exception filter | The file and exception pointers outlive `MiniDumpWriteDump`; the filter accepts null and returns `EXCEPTION_CONTINUE_SEARCH` | `a_dump_without_an_exception_is_a_minidump`, `the_filter_copes_with_null_and_lets_windows_go_on` (Windows CI) |
 | `crates/caspar-log/src/frames.rs` | Stack frames for crash reports: `_Unwind_Backtrace`/`_Unwind_GetIP` and `dladdr` (Unix), `RtlCaptureStackBackTrace`, `GetModuleHandleExW`, `GetModuleFileNameW` (Windows) | The walk's callback only pushes into a `Vec` allocated beforehand (no allocation, no panic, inside the unwinder) and stops at its capacity; `dladdr`'s name is read only when non-null; the Windows buffers are passed with their lengths, and `UNCHANGED_REFCOUNT` leaves no handle to release | `frames_are_in_this_executable`, `block_shape`, `symbols.yml` (all three OSes) |
+| `crates/caspar-playout/src/control/shell_command.rs` | `MultiByteToWideChar(CP_ACP)` for Shell Command output (`fromLocal8Bit`); `OpenProcess`/`TerminateProcess`/`CloseHandle` for Stop with Qt's kill code 0xf291; `poll`/`ioctl(FIONREAD)` (Unix) and `PeekNamedPipe` (Windows) on the output pipe | The input pointer and length are the output bytes; the size query passes a null buffer with length 0; the second call's buffer holds the length it is given; the result is truncated to what was written. The process handle is opened by the id of a child we still hold unwaited (so the id cannot be reused), checked non-null, and closed once. The pipe's fd/handle is borrowed from a live `PipeReader` for each call; `poll` gets one `pollfd` with length 1; `FIONREAD` and `PeekNamedPipe` write only through the one out-pointer given, to a local | `windows_output_is_the_ansi_code_page`, `a_stopped_program_reports_killed` (Windows CI); `the_end_reads_what_waits_in_the_pipe`, `a_silent_child_does_not_keep_the_reader`, `tests/shell_process.rs` |
 | `crates/caspar-ops/src/keep_awake.rs` | `SetThreadExecutionState` | Flags only, no pointers | `windows_holds_the_request_until_it_is_switched_off` (Windows CI) |
-| `crates/caspar-client/src/main.rs` | `GetAsyncKeyState` for Shift at start-up; allows it in `app_nap` | A key code by value, no pointers | Windows CI build |
+| `crates/caspar-client/src/main.rs` | Shift at start-up: `GetAsyncKeyState` (Windows), `CGEventSourceFlagsState` (macOS); allows it in `app_nap` and `command_line` | A key code or state id by value, no pointers | Windows and macOS CI builds |
+| `crates/caspar-client/src/command_line.rs` | `GetConsoleWindow`, `GetStartupInfoW`, `MessageBoxW` for help and version without a console | `STARTUPINFOW` zeroed with `cb` set; both message strings NUL-terminated UTF-16 that outlive the call | Windows CI build |
 | `crates/caspar-client/src/app_nap.rs` | `endActivity:` | Only the token `beginActivityWithOptions:reason:` returned, ended once, on drop | `begin_and_end` (macOS CI) |
 | `crates/caspar-settings/src/lib.rs` | allows it in `mac` | | |
 | `crates/caspar-settings/src/mac.rs` | CFPreferences get/set/list/sync, property-list conversion | Every Copy/Create result is wrapped under the create rule at once (released on every path); a property list is checked to be an array before it is read as one | `every_value_kind_survives_core_foundation`, `native_store_round_trip` (macOS CI) |
@@ -46,9 +48,15 @@ page lists every place that does, what each relies on, and what tests it.
 | `crates/caspar-updater/src/server_download.rs` | `GetDiskFreeSpaceExW` | NUL-terminated path; a u64 to write | `windows_calls_fill_what_they_say` (Windows CI) |
 | `crates/caspar-updater/src/bug_report.rs` | `RegGetValueW` for the Windows version | `size` is the buffer's byte size; the read is clamped to the buffer | `windows_product_name_is_read_from_the_registry` (Windows CI) |
 | `crates/caspar-ui/src/theme/high_contrast.rs` | `SystemParametersInfoW(SPI_GETHIGHCONTRAST)`, `GetSysColor` (Windows `os` module) | `HIGHCONTRASTW` with `cbSize` set, passed by pointer for the one call; `GetSysColor` takes any index by value | Windows CI build, `windows-matrix.yml` |
+| `crates/caspar-ui/src/theme/cleartype.rs` | `SystemParametersInfoW` for the font smoothing type, orientation and contrast (Windows `os` module) | Each action writes one `UINT` through a pointer to a local `u32` for the length of the call | `the_settings_can_be_read` (Windows CI) |
 | `crates/caspar-screens/src/platform.rs` | allows it in the Windows `imp` | | |
 | `crates/caspar-screens/src/platform/windows.rs` | `EnumDisplayMonitors`, `GetMonitorInfoW`, `GetDpiForMonitor` | The callback's `data` is `query`'s `Vec`, alive and unborrowed for the whole enumeration; `cbSize` says MONITORINFOEXW so the device name is written; a panic in the callback aborts rather than unwinding into Windows | `monitors_come_back_whole` (Windows CI) |
 | `crates/qtcompat/src/net.rs` | `if_nametoindex` for IPv6 scope ids | A `CString` that outlives the call | `scope_index_numbers_names_and_junk` |
+
+The patched egui crates in `third_party/` (see `third_party/README.md`) keep
+upstream's own rules: `egui_glow` is OpenGL calls throughout, and the
+ClearType patch adds a few more of the same kind in `third_party/egui_glow/src/lcd.rs`
+(shader build, `bindAttribLocation`), each in an `unsafe` block like upstream's.
 
 Test code also has a little: `crates/caspar-ndi/tests/fake_runtime.rs` is a fake
 NDI runtime made of `unsafe extern "C"` functions, and

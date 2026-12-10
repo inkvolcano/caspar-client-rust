@@ -1,19 +1,26 @@
-//! A [`Layout`] as an `egui_dock` tree.
+//! The main window's panels laid out as the C++ `MainWindow::rebuildLayout`
+//! lays them out, drawn by us (work item EL-10, docs/egui-limits.md).
 //!
-//! Qt lays a side column out with a QVBoxLayout: fixed heights, size hints,
-//! stretch factors and spacers; `egui_dock` only has binary splits with a
-//! fraction each and no empty space. So each column is laid out as Qt would
-//! ([`box_layout`], a port of `qGeomCalc`, on the C++ panels' size hints
-//! from [`qt_hints`]), the spare height a Qt spacer would have kept going to
-//! the panel above it, and the n-way splits are folded into binary ones
-//! ([`to_dock_state`]). [`ColumnFit`] lays each column out again whenever
-//! its height changes, as Qt does on a resize, so fixed panels keep their
-//! height and only the expanding ones grow.
+//! The original is a horizontal `QSplitter` of columns. A side column is a
+//! `QVBoxLayout` of panels with fixed heights, size hints, stretch factors,
+//! `addStretch` spacers (empty space, not handed to a panel) and a 6 px
+//! `PanelResizeHandle` under every resizable panel. Neighbouring columns a
+//! panel spans become one `QGridLayout` of span rows and segment rows, each
+//! segment row a `QSplitter` of sub-columns whose handles move together.
+//! Every panel is a `QTabWidget`: a tab bar with the panel's title and its
+//! ≡ in the corner, over the page.
+//!
+//! [`PanelDock`] keeps a [`Layout`] (what `layout::build` read from the
+//! configuration) and what the operator changed since it was built: column
+//! widths, dragged panel heights. [`PanelDock::geometry`] places everything
+//! for a window rect ([`box_layout`] is `qGeomCalc`, on the C++ panels' size
+//! hints from [`qt_hints`]), and [`PanelDock::show`] draws and drives it.
+//! Nothing is placed by fractions, so a fixed panel is exactly as tall as
+//! its height, whatever the window does.
 
 use eframe::egui;
+use egui::{Color32, Rect};
 use std::collections::BTreeMap;
-
-use egui_dock::{DockState, Node, NodeIndex, Split, SurfaceIndex};
 
 use crate::layout::{ColumnContent, ColumnItem, CompoundRow, Layout, PanelSlot};
 use caspar_common::panel_registry;
@@ -47,7 +54,7 @@ pub fn tab_bar_corner(ui: &egui::Ui, id: egui::Id, add: impl FnOnce(&mut egui::U
         });
 }
 
-/// What a dock tab shows.
+/// What a placed panel shows.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Tab {
     /// A panel by its registry id.
@@ -56,24 +63,18 @@ pub enum Tab {
     Rundown,
     /// The main column in Simple Mode: the button grid.
     SimpleMode,
-    /// A side column left empty (`ShowEmptyPanels`), by column name.
-    EmptyColumn(String),
-    /// An empty cell of a spanned column.
-    Spacer(usize),
 }
 
-/// A layout as nested weighted splits.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Plan {
-    /// One panel.
-    Leaf(Tab),
-    /// `horizontal`: side by side; otherwise stacked top to bottom.
-    Split {
-        /// Side by side (true) or stacked.
-        horizontal: bool,
-        /// The parts and their weights.
-        parts: Vec<(f32, Plan)>,
-    },
+impl Tab {
+    /// The key panels and checks know it by: the registry id, `Rundown` or
+    /// `SimpleMode`.
+    pub fn key(&self) -> &str {
+        match self {
+            Tab::Panel(id) => id,
+            Tab::Rundown => "Rundown",
+            Tab::SimpleMode => "SimpleMode",
+        }
+    }
 }
 
 /// What a panel's C++ widget tells its column's QVBoxLayout, in pixels:
@@ -81,7 +82,7 @@ pub enum Plan {
 /// (0 for none). Measured from the C++ client under Xvfb (Qt 6.4, Fusion,
 /// the default 12 px font, `tools/layout-probe/`), the panel's own header
 /// row included. The dock tab above each Rust panel is extra and not in
-/// these ([`ColumnFit`] adds it).
+/// these ([`Chrome`] adds it).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct QtHints {
     /// `sizeHint().height()`.
@@ -92,7 +93,7 @@ pub struct QtHints {
     pub own_min: f32,
 }
 
-/// [`QtHints`] of panel `id`; an unknown panel gets [`NATURAL_HEIGHT`].
+/// [`QtHints`] of panel `id`; an unknown panel gets 150 px.
 pub fn qt_hints(id: &str) -> QtHints {
     let (hint, min_hint, own_min) = match id {
         "AudioLevels" => (27.0, 27.0, 0.0),
@@ -148,6 +149,11 @@ impl Chrome {
 
     /// What panel `id`'s leaf has on top of the C++ panel's height.
     pub fn over(&self, id: &str) -> f32 {
+        // A panel without a title tab (`NO_TITLE_TAB`) is a bare widget in
+        // the column: no bar, no page margins.
+        if NO_TITLE_TAB.contains(&id) {
+            return 0.0;
+        }
         let own = self.tab_bar + self.body_margin;
         if header_in_tab_bar(id) {
             own - CPP_HEADER
@@ -177,21 +183,6 @@ pub fn header_in_tab_bar(id: &str) -> bool {
 fn natural_height(id: &str) -> f32 {
     let q = qt_hints(id);
     q.hint.max(q.own_min)
-}
-
-fn slot_height(slot: &PanelSlot) -> Option<f32> {
-    if slot.expands {
-        return None;
-    }
-    let h = slot.height.map(|h| h as f32).unwrap_or_else(|| {
-        let d = panel_registry::default_height(&slot.id);
-        if d > 0 {
-            d as f32
-        } else {
-            natural_height(&slot.id)
-        }
-    });
-    Some(h.max(slot.min_height.unwrap_or(0) as f32))
 }
 
 /// One item of a Qt box layout, as `qGeomCalc` sees it (vertical sizes).
@@ -446,610 +437,1428 @@ fn slot_item(slot: &PanelSlot) -> BoxItem {
     }
 }
 
+/// Each item of a column with what it is.
+#[derive(Clone, Debug, PartialEq)]
+enum Entry {
+    /// A panel: the leaf box is its C++ height plus `chrome`.
+    Panel {
+        /// Its id.
+        id: String,
+        /// What its leaf has on top of the C++ height ([`Chrome::over`]).
+        chrome: f32,
+    },
+    /// The `PanelResizeHandle` under resizable panel `id`.
+    Handle(String),
+    /// `addStretch()`: empty space.
+    Spacer,
+}
+
 /// One side column (or one sub-column of a spanned group) as its QVBoxLayout
 /// sees it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ColumnBoxes {
-    /// The layout items, top to bottom, spacers included.
+    /// The layout items, top to bottom, spacers and resize handles included,
+    /// in C++ pixels.
     pub items: Vec<BoxItem>,
-    /// Each item's panel (index into `tabs`), `None` for a spacer.
-    owners: Vec<Option<usize>>,
+    entries: Vec<Entry>,
     /// The panels, top to bottom.
     pub tabs: Vec<Tab>,
 }
 
+/// Height of a `PanelResizeHandle` (`setFixedHeight(6)`).
+pub const RESIZE_HANDLE: f32 = 6.0;
+/// The least a `PanelResizeHandle` drags its panel to.
+pub const RESIZE_MIN: f32 = 80.0;
+/// A `QSplitter` handle: `PM_SplitterWidth` is 6 under the stylesheets
+/// (they only set an image), and the spanned columns' segment splitters call
+/// `setHandleWidth(6)`.
+pub const SPLITTER_HANDLE: f32 = 6.0;
+/// `QGridLayout` spacing of a spanned group, both ways.
+pub const GRID_SPACING: f32 = 4.0;
+
+/// What the operator changed since the layout was built, and what the
+/// panels report about themselves, that the column layouts read.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Overrides {
+    /// Heights dragged with a `PanelResizeHandle`, C++ pixels: the panel
+    /// (or a span's cell) is fixed at it, as `setFixedHeight` leaves it.
+    pub dragged: BTreeMap<String, f32>,
+    /// Size hints of panels that grow with what they show
+    /// ([`sizes_to_content`]), C++ pixels.
+    pub content: BTreeMap<String, f32>,
+    /// Panels with a fixed vertical size policy whose hint changes (the
+    /// Status Bar opens its history): exactly this tall, C++ pixels.
+    pub fixed: BTreeMap<String, f32>,
+}
+
+impl Overrides {
+    fn apply(&self, id: &str, item: BoxItem, resizable: bool) -> BoxItem {
+        if resizable {
+            if let Some(h) = self.dragged.get(id) {
+                return BoxItem::fixed(*h);
+            }
+        }
+        if let Some(h) = self.fixed.get(id) {
+            return BoxItem::fixed(h.round());
+        }
+        if let Some(h) = self.content.get(id) {
+            // The rows are labels and badges that do not shrink, so the
+            // C++ minimumSizeHint grows with them. A fixed panel ignores it.
+            if item.max.is_finite() {
+                return item;
+            }
+            let h = h.round();
+            return BoxItem {
+                hint: h,
+                min: h,
+                ..item
+            };
+        }
+        item
+    }
+}
+
 impl ColumnBoxes {
-    fn new(items: &[ColumnItem]) -> Self {
+    /// The column `items` as Qt sees it, with `overrides` and `chrome`.
+    pub fn new(items: &[ColumnItem], overrides: &Overrides, chrome: Chrome) -> Self {
         let mut column = Self {
             items: Vec::new(),
-            owners: Vec::new(),
+            entries: Vec::new(),
             tabs: Vec::new(),
         };
         for item in items {
             match item {
                 ColumnItem::Panel(slot) => {
-                    column.items.push(slot_item(slot));
-                    column.owners.push(Some(column.tabs.len()));
+                    let resizable = slot.resize_handle;
+                    column
+                        .items
+                        .push(overrides.apply(&slot.id, slot_item(slot), resizable));
+                    column.entries.push(Entry::Panel {
+                        id: slot.id.clone(),
+                        chrome: chrome.over(&slot.id),
+                    });
                     column.tabs.push(Tab::Panel(slot.id.clone()));
+                    if resizable {
+                        column.items.push(BoxItem::fixed(RESIZE_HANDLE));
+                        column.entries.push(Entry::Handle(slot.id.clone()));
+                    }
                 }
                 ColumnItem::Stretch => {
                     column.items.push(BoxItem::spacer());
-                    column.owners.push(None);
+                    column.entries.push(Entry::Spacer);
                 }
             }
         }
         column
     }
 
-    /// Each panel's height in a column `height` pixels tall with `spacing`
-    /// between panels. The Qt layout runs on what is left after each
-    /// leaf's [`Chrome`], which each panel then gets on top. egui_dock
-    /// leaves no empty space, so what a spacer holds goes to the panel
-    /// above it, or the first one below when it is on top.
-    pub fn heights(&self, height: f32, spacing: f32, chrome: Chrome) -> Vec<f32> {
-        let mut heights: Vec<f32> = self
-            .tabs
+    fn chrome_total(&self) -> f32 {
+        self.entries
             .iter()
-            .map(|t| match t {
-                Tab::Panel(id) => chrome.over(id),
-                _ => chrome.tab_bar + chrome.body_margin,
+            .map(|e| match e {
+                Entry::Panel { chrome, .. } => *chrome,
+                _ => 0.0,
             })
-            .collect();
-        let space = height - heights.iter().sum::<f32>();
+            .sum()
+    }
+
+    /// Each item's height in a column `height` pixels tall with `spacing`
+    /// between items, leaf chrome included. The Qt layout runs on what is
+    /// left after each panel's [`Chrome`], which each panel then gets on
+    /// top. A spacer's height stays empty, as in Qt.
+    pub fn item_heights(&self, height: f32, spacing: f32) -> Vec<f32> {
+        let space = height - self.chrome_total();
         let sizes = box_layout(&self.items, space.max(0.0), spacing);
-        let mut last_panel: Option<usize> = None;
-        let mut pending = 0.0f32;
-        for (size, owner) in sizes.iter().zip(&self.owners) {
-            match owner {
-                Some(i) => {
-                    heights[*i] += size + pending;
-                    pending = 0.0;
-                    last_panel = Some(*i);
-                }
-                None => match last_panel {
-                    Some(i) => heights[i] += size,
-                    None => pending += size,
-                },
-            }
-        }
-        heights
+        sizes
+            .iter()
+            .zip(&self.entries)
+            .map(|(size, entry)| match entry {
+                Entry::Panel { chrome, .. } => size + chrome,
+                _ => *size,
+            })
+            .collect()
     }
-}
 
-/// Weights of one column of panels, `reference` pixels tall: the heights
-/// the column's QVBoxLayout gives its panels ([`box_layout`]).
-fn stack(items: &[ColumnItem], reference: f32, spacer: &mut usize) -> Plan {
-    let column = ColumnBoxes::new(items);
-    if column.tabs.is_empty() {
-        *spacer += 1;
-        return Plan::Leaf(Tab::Spacer(*spacer));
-    }
-    if column.tabs.len() == 1 {
-        return Plan::Leaf(column.tabs[0].clone());
-    }
-    let heights = column.heights(reference, COLUMN_SPACING, Chrome::DEFAULT);
-    Plan::Split {
-        horizontal: false,
-        parts: heights
+    /// Each panel's leaf height (tab bar and body), top to bottom.
+    pub fn heights(&self, height: f32, spacing: f32) -> Vec<f32> {
+        self.item_heights(height, spacing)
             .into_iter()
-            .zip(column.tabs)
-            .map(|(w, t)| (w.max(1.0), Plan::Leaf(t)))
-            .collect(),
+            .zip(&self.entries)
+            .filter(|(_, e)| matches!(e, Entry::Panel { .. }))
+            .map(|(h, _)| h)
+            .collect()
+    }
+
+    /// What the column asks for (`sizeHint`) and needs (`minimumSize`),
+    /// chrome included.
+    fn hint_and_min(&self, spacing: f32) -> (f32, f32) {
+        let spacings = self
+            .items
+            .iter()
+            .filter(|i| !i.empty)
+            .count()
+            .saturating_sub(1) as f32
+            * spacing;
+        let hint: f32 = self.items.iter().map(|i| i.hint).sum();
+        let min: f32 = self.items.iter().map(|i| i.min).sum();
+        let chrome = self.chrome_total();
+        (hint + spacings + chrome, min + spacings + chrome)
+    }
+
+    fn has_expanding(&self) -> bool {
+        self.items.iter().any(|i| i.stretch > 0)
     }
 }
 
-/// Every column of panels in `layout` with more than one panel.
+/// Every column of panels in `layout`, defaults only, for checks.
 pub fn columns(layout: &Layout) -> Vec<ColumnBoxes> {
+    let none = Overrides::default();
     let mut out = Vec::new();
     for column in &layout.columns {
         match &column.content {
-            ColumnContent::Side { items } => out.push(ColumnBoxes::new(items)),
+            ColumnContent::Side { items } => {
+                out.push(ColumnBoxes::new(items, &none, Chrome::DEFAULT))
+            }
             ColumnContent::Compound { rows } => {
                 for row in rows {
                     if let CompoundRow::Segment { columns, .. } = row {
-                        out.extend(columns.iter().map(|c| ColumnBoxes::new(c)));
+                        out.extend(
+                            columns
+                                .iter()
+                                .map(|c| ColumnBoxes::new(c, &none, Chrome::DEFAULT)),
+                        );
                     }
                 }
             }
             ColumnContent::Main { .. } | ColumnContent::Empty => {}
         }
     }
-    out.retain(|c| c.tabs.len() > 1);
+    out.retain(|c| !c.tabs.is_empty());
     out
-}
-
-/// Keeps every column of panels laid out as its QVBoxLayout would: fixed
-/// panels at their height, the others at their size hint, expanding panels
-/// sharing the rest ([`box_layout`]). Qt does this on every resize; here a
-/// column is fitted again whenever its height changes (window resized,
-/// layout rebuilt), so a separator dragged by hand stays where it was put
-/// until then. A column whose panels were moved apart by dragging tabs is
-/// left alone.
-#[derive(Default, Debug)]
-pub struct ColumnFit {
-    columns: Vec<(ColumnBoxes, Option<f32>)>,
 }
 
 /// Whether panel `id`'s C++ widget changes its size hint with what it
 /// shows, so its column lays out again: the Server Status grows a row per
-/// server and a grid of channel locks. Its Rust panel reports what it drew
-/// ([`ColumnFit::set_content_height`]).
+/// server and a grid of channel locks, the Activity panel a row per item on
+/// air (and a header per channel) until the row is swept. Its Rust panel
+/// reports what it drew ([`PanelDock::set_content_height`]); both draw top
+/// down without filling the body, so what they drew does not depend on the
+/// height they were given.
 pub fn sizes_to_content(id: &str) -> bool {
-    id == "ServerStatus"
-}
-
-impl ColumnFit {
-    /// The size hint of panel `id` is now `height` (what its body drew,
-    /// margins included), as `updateGeometry` tells a Qt layout. Only a
-    /// panel that keeps its size hint takes it (not a fixed or an
-    /// expanding one); its column is fitted again when it changed.
-    pub fn set_content_height(&mut self, id: &str, height: f32) {
-        let tab = Tab::Panel(id.to_string());
-        for (column, fitted) in &mut self.columns {
-            let Some(index) = column.tabs.iter().position(|t| *t == tab) else {
-                continue;
-            };
-            let Some(item) = column
-                .owners
-                .iter()
-                .position(|o| *o == Some(index))
-                .map(|i| &mut column.items[i])
-            else {
-                continue;
-            };
-            if item.stretch != 0 || item.max.is_finite() {
-                continue;
-            }
-            let height = height.round();
-            if (item.hint - height).abs() >= 1.0 {
-                item.hint = height;
-                item.min = height;
-                *fitted = None;
-            }
-        }
-    }
-
-    /// For the columns of `layout`, none fitted yet.
-    pub fn new(layout: &Layout) -> Self {
-        Self {
-            columns: columns(layout).into_iter().map(|c| (c, None)).collect(),
-        }
-    }
-
-    /// Call after the dock is drawn (the split rects are then known).
-    /// `separator` is the dock's separator width.
-    pub fn apply(&mut self, state: &mut DockState<Tab>, separator: f32, chrome: Chrome) {
-        let tree = state.main_surface_mut();
-        for (column, fitted) in &mut self.columns {
-            let Some(chain) = chain(tree, &column.tabs) else {
-                continue;
-            };
-            let Node::Vertical(top) = &tree[chain[0]] else {
-                continue;
-            };
-            let rect = top.rect();
-            let height = rect.height();
-            if !(height.is_finite() && height > 0.0) {
-                continue;
-            }
-            if fitted.is_some_and(|f| (f - height).abs() < 0.5) {
-                continue;
-            }
-            *fitted = Some(height);
-            let heights = column.heights(height, separator, chrome);
-            let mut y = rect.min.y;
-            for (node, h) in chain.iter().zip(&heights) {
-                let Node::Vertical(split) = &mut tree[*node] else {
-                    break;
-                };
-                let node_height = rect.max.y - y;
-                if node_height <= 0.0 {
-                    break;
-                }
-                let fraction = (h + separator * 0.5) / node_height;
-                split.fraction = fraction.clamp(0.0, 1.0);
-                y += h + separator;
-            }
-        }
-    }
-}
-
-/// The vertical splits that stack `tabs` top to bottom as [`to_dock_state`]
-/// builds them (each split's top child is a leaf holding the next tab, the
-/// last split's bottom child the last tab), top first; `None` when the
-/// dock no longer has them that way.
-fn chain(tree: &egui_dock::Tree<Tab>, tabs: &[Tab]) -> Option<Vec<NodeIndex>> {
-    let holds = |node: NodeIndex, tab: &Tab| {
-        node.0 < tree.len() && matches!(&tree[node], Node::Leaf(leaf) if leaf.tabs().contains(tab))
-    };
-    let first = (0..tree.len())
-        .map(NodeIndex)
-        .find(|&n| holds(n, &tabs[0]))?;
-    let mut node = first.parent()?;
-    if node.left() != first {
-        return None;
-    }
-    let mut out = Vec::new();
-    for (i, tab) in tabs.iter().enumerate().take(tabs.len() - 1) {
-        if !matches!(tree[node], Node::Vertical(_)) || !holds(node.left(), tab) {
-            return None;
-        }
-        out.push(node);
-        let next = node.right();
-        if i + 2 == tabs.len() {
-            return holds(next, &tabs[i + 1]).then_some(out);
-        }
-        if next.0 >= tree.len() {
-            return None;
-        }
-        node = next;
-    }
-    None
-}
-
-fn compound(rows: &[CompoundRow], reference: f32, spacer: &mut usize) -> Plan {
-    let mut parts: Vec<(Option<f32>, Plan)> = Vec::new();
-    for row in rows {
-        match row {
-            CompoundRow::Span {
-                panel: Some(slot),
-                stretch,
-                ..
-            } => {
-                let h = if *stretch {
-                    None
-                } else {
-                    slot.height.map(|h| h as f32).or(Some(NATURAL_HEIGHT))
-                };
-                parts.push((h, Plan::Leaf(Tab::Panel(slot.id.clone()))));
-            }
-            CompoundRow::Span { panel: None, .. } | CompoundRow::Stretch => {}
-            CompoundRow::Segment { columns, stretch } => {
-                let tallest = columns
-                    .iter()
-                    .map(|c| {
-                        c.iter()
-                            .filter_map(|i| match i {
-                                ColumnItem::Panel(s) => slot_height(s),
-                                ColumnItem::Stretch => None,
-                            })
-                            .sum::<f32>()
-                    })
-                    .fold(0.0, f32::max);
-                let height = if *stretch {
-                    None
-                } else {
-                    Some(tallest.max(NATURAL_HEIGHT))
-                };
-                let sub_reference = height.unwrap_or(reference);
-                let subs: Vec<(f32, Plan)> = columns
-                    .iter()
-                    .map(|c| (1.0, stack(c, sub_reference, spacer)))
-                    .collect();
-                parts.push((
-                    height,
-                    Plan::Split {
-                        horizontal: true,
-                        parts: subs,
-                    },
-                ));
-            }
-        }
-    }
-    if parts.is_empty() {
-        *spacer += 1;
-        return Plan::Leaf(Tab::Spacer(*spacer));
-    }
-    let fixed: f32 = parts.iter().filter_map(|(h, _)| *h).sum();
-    let stretchy = parts.iter().filter(|(h, _)| h.is_none()).count().max(1) as f32;
-    let share = ((reference - fixed).max(0.0) / stretchy).max(NATURAL_HEIGHT);
-    let parts: Vec<(f32, Plan)> = parts
-        .into_iter()
-        .map(|(h, p)| (h.unwrap_or(share), p))
-        .collect();
-    if parts.len() == 1 {
-        return parts
-            .into_iter()
-            .next()
-            .map(|(_, p)| p)
-            .unwrap_or(Plan::Leaf(Tab::Spacer(0)));
-    }
-    Plan::Split {
-        horizontal: false,
-        parts,
-    }
-}
-
-/// The layout as weighted splits for a window `reference` pixels tall.
-pub fn plan(layout: &Layout, reference: f32) -> Plan {
-    let mut spacer = 0;
-    let parts: Vec<(f32, Plan)> = layout
-        .columns
-        .iter()
-        .map(|column| {
-            let plan = match &column.content {
-                ColumnContent::Main { simple_mode: false } => Plan::Leaf(Tab::Rundown),
-                ColumnContent::Main { simple_mode: true } => Plan::Leaf(Tab::SimpleMode),
-                ColumnContent::Empty => Plan::Leaf(Tab::EmptyColumn(column.names.join(","))),
-                ColumnContent::Side { items } => stack(items, reference, &mut spacer),
-                ColumnContent::Compound { rows } => compound(rows, reference, &mut spacer),
-            };
-            (column.width as f32, plan)
-        })
-        .collect();
-    let plan = if parts.len() == 1 {
-        parts
-            .into_iter()
-            .next()
-            .map(|(_, p)| p)
-            .unwrap_or(Plan::Leaf(Tab::Rundown))
-    } else {
-        Plan::Split {
-            horizontal: true,
-            parts,
-        }
-    };
-    let mut last = BTreeMap::new();
-    let mut n = 0;
-    last_places(&plan, &mut last, &mut n);
-    let mut n = 0;
-    keep_last(plan, &last, &mut n, &mut spacer)
-}
-
-/// Where each panel is placed last, counting leaves left to right and top
-/// to bottom.
-fn last_places(plan: &Plan, last: &mut BTreeMap<String, usize>, n: &mut usize) {
-    match plan {
-        Plan::Leaf(tab) => {
-            if let Tab::Panel(id) = tab {
-                last.insert(id.clone(), *n);
-            }
-            *n += 1;
-        }
-        Plan::Split { parts, .. } => parts.iter().for_each(|(_, p)| last_places(p, last, n)),
-    }
+    matches!(id, "ServerStatus" | "Activity")
 }
 
 /// A panel listed in two columns shows once, in the last: `MainWindow`
 /// adds each column's widgets in column order, and adding a widget a second
-/// time moves it, so the earlier column loses it. Two tabs of one panel
-/// would also give egui two widgets with the same ids.
-fn keep_last(
-    plan: Plan,
-    last: &BTreeMap<String, usize>,
-    n: &mut usize,
-    spacer: &mut usize,
-) -> Plan {
-    match plan {
-        Plan::Leaf(tab) => {
-            let here = *n;
-            *n += 1;
-            match &tab {
-                Tab::Panel(id) if last.get(id) != Some(&here) => {
-                    *spacer += 1;
-                    Plan::Leaf(Tab::Spacer(*spacer))
-                }
-                _ => Plan::Leaf(tab),
-            }
-        }
-        Plan::Split { horizontal, parts } => {
-            let mut kept: Vec<(f32, Plan)> = parts
-                .into_iter()
-                .map(|(w, p)| (w, keep_last(p, last, n, spacer)))
-                .collect();
-            // A moved panel leaves no gap in a stack; a column it emptied
-            // keeps its place, as an empty container does in the original.
-            if !horizontal && kept.len() > 1 {
-                kept.retain(|(_, p)| !matches!(p, Plan::Leaf(Tab::Spacer(_))));
-                if kept.is_empty() {
-                    *spacer += 1;
-                    return Plan::Leaf(Tab::Spacer(*spacer));
-                }
-            }
-            if kept.len() == 1 {
-                return kept
-                    .pop()
-                    .map(|(_, p)| p)
-                    .unwrap_or(Plan::Leaf(Tab::Spacer(0)));
-            }
-            Plan::Split {
-                horizontal,
-                parts: kept,
+/// time moves it, so the earlier column loses it. The column it leaves
+/// keeps its other panels and its place, as the container does.
+fn keep_last(layout: &mut Layout) {
+    fn ids(items: &[ColumnItem], out: &mut Vec<String>) {
+        for item in items {
+            if let ColumnItem::Panel(slot) = item {
+                out.push(slot.id.clone());
             }
         }
     }
-}
-
-fn first_tab(plan: &Plan) -> Tab {
-    match plan {
-        Plan::Leaf(tab) => tab.clone(),
-        Plan::Split { parts, .. } => parts.first().map_or(Tab::Spacer(0), |(_, p)| first_tab(p)),
+    let mut order: Vec<String> = Vec::new();
+    for column in &layout.columns {
+        match &column.content {
+            ColumnContent::Side { items } => ids(items, &mut order),
+            ColumnContent::Compound { rows } => {
+                for row in rows {
+                    match row {
+                        CompoundRow::Span {
+                            panel: Some(slot), ..
+                        } => order.push(slot.id.clone()),
+                        CompoundRow::Segment { columns, .. } => {
+                            columns.iter().for_each(|c| ids(c, &mut order))
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
     }
-}
-
-/// Lays `plan` out in `node`, which already holds `first_tab(plan)`.
-fn place(state: &mut DockState<Tab>, node: NodeIndex, plan: &Plan) {
-    let Plan::Split { horizontal, parts } = plan else {
-        return;
+    let mut remaining: BTreeMap<String, usize> = BTreeMap::new();
+    for id in &order {
+        *remaining.entry(id.clone()).or_default() += 1;
+    }
+    let keep = |remaining: &mut BTreeMap<String, usize>, id: &str| -> bool {
+        let left = remaining.get_mut(id).map_or(0, |n| {
+            *n -= 1;
+            *n
+        });
+        left == 0
     };
-    let direction = if *horizontal {
-        Split::Right
-    } else {
-        Split::Below
+    let filter = |remaining: &mut BTreeMap<String, usize>, items: &mut Vec<ColumnItem>| {
+        items.retain(|item| match item {
+            ColumnItem::Panel(slot) => keep(remaining, &slot.id),
+            ColumnItem::Stretch => true,
+        })
     };
-    let mut current = node;
-    for i in 0..parts.len().saturating_sub(1) {
-        let rest: f32 = parts[i..].iter().map(|(w, _)| *w).sum();
-        let fraction = if rest > 0.0 { parts[i].0 / rest } else { 0.5 };
-        let next = first_tab(&parts[i + 1].1);
-        let [kept, new] = state.main_surface_mut().split(
-            current,
-            direction,
-            fraction.clamp(0.02, 0.98),
-            Node::leaf(next),
-        );
-        place(state, kept, &parts[i].1);
-        current = new;
-    }
-    if let Some((_, last)) = parts.last() {
-        place(state, current, last);
+    for column in &mut layout.columns {
+        match &mut column.content {
+            ColumnContent::Side { items } => filter(&mut remaining, items),
+            ColumnContent::Compound { rows } => {
+                for row in rows.iter_mut() {
+                    match row {
+                        CompoundRow::Span { panel, .. } => {
+                            if panel
+                                .as_ref()
+                                .is_some_and(|slot| !keep(&mut remaining, &slot.id))
+                            {
+                                *panel = None;
+                            }
+                        }
+                        CompoundRow::Segment { columns, .. } => {
+                            for c in columns.iter_mut() {
+                                filter(&mut remaining, c);
+                            }
+                        }
+                        CompoundRow::Stretch => {}
+                    }
+                }
+            }
+            _ => {}
+        }
     }
 }
 
-/// The egui_dock state for `plan`.
-pub fn to_dock_state(plan: &Plan) -> DockState<Tab> {
-    let mut state = DockState::new(vec![first_tab(plan)]);
-    place(&mut state, NodeIndex::root(), plan);
-    state
+/// A handle the operator drags.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Handle {
+    /// The main splitter's handle right of column `left`.
+    Column {
+        /// The column on its left.
+        left: usize,
+    },
+    /// The handle right of sub-column `left` in every segment row of the
+    /// spanned column `column` (they move together, as the C++ syncs its
+    /// segment splitters on `splitterMoved`).
+    Segment {
+        /// The spanned column.
+        column: usize,
+        /// The sub-column on its left.
+        left: usize,
+    },
+    /// The `PanelResizeHandle` under panel `id` (or under a spanned panel's
+    /// cell).
+    Panel {
+        /// The panel.
+        id: String,
+        /// The panel's (or the cell's) height now, C++ pixels.
+        height: f32,
+        /// `maxColumnHeight`: the most it may be dragged to.
+        max: f32,
+    },
+}
+
+/// One thing placed in the window.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Piece {
+    /// A panel's box: its tab bar and page.
+    Panel {
+        /// What it shows.
+        tab: Tab,
+        /// Where.
+        rect: Rect,
+    },
+    /// A handle.
+    Handle {
+        /// Which.
+        handle: Handle,
+        /// Where.
+        rect: Rect,
+    },
+}
+
+/// Everything placed for one window size.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Geometry {
+    /// Panels and handles, in drawing order.
+    pub pieces: Vec<Piece>,
+    /// Each column's rect, left to right.
+    pub columns: Vec<Rect>,
+}
+
+impl Geometry {
+    /// Where `tab` is, if it is placed.
+    pub fn rect(&self, tab: &Tab) -> Option<Rect> {
+        self.pieces.iter().find_map(|p| match p {
+            Piece::Panel { tab: t, rect } if t == tab => Some(*rect),
+            _ => None,
+        })
+    }
+
+    /// The placed panels, in order.
+    pub fn tabs(&self) -> Vec<Tab> {
+        self.pieces
+            .iter()
+            .filter_map(|p| match p {
+                Piece::Panel { tab, .. } => Some(tab.clone()),
+                Piece::Handle { .. } => None,
+            })
+            .collect()
+    }
+
+    /// One `PROBE leaf <id> at x,y WxH` line per panel, logical pixels from
+    /// `origin` (the window's top left), for comparing with the C++
+    /// client's `tools/layout-probe` (item 376's tests/visual/layouts).
+    pub fn probe_lines(&self, origin: egui::Pos2) -> String {
+        let mut out = String::new();
+        for piece in &self.pieces {
+            if let Piece::Panel { tab, rect } = piece {
+                let r = rect.translate(-origin.to_vec2());
+                out.push_str(&format!(
+                    "PROBE leaf {} at {},{} {}x{}\n",
+                    tab.key(),
+                    r.left().round(),
+                    r.top().round(),
+                    r.width().round(),
+                    r.height().round()
+                ));
+            }
+        }
+        out
+    }
 }
 
 /// The narrowest a panel may be. MainWindow.ui gives every panel a 200 px
-/// minimum; LibraryWidget.ui's own is 290 px, which wins.
+/// minimum; LibraryWidget.ui's own is 290 px, which wins. The Sheets and
+/// Shotbox panels' layouts need 500 px (measured from the C++ window by
+/// tests/visual/layouts, item 376: a column holding either is 500 wide).
 pub fn min_width(tab: &Tab) -> f32 {
     match tab {
         Tab::Panel(id) if id == "Library" => 290.0,
+        Tab::Panel(id) if id == "Sheets" || id == "Shotbox" => 500.0,
         Tab::Panel(_) => 200.0,
-        Tab::Rundown | Tab::SimpleMode | Tab::EmptyColumn(_) | Tab::Spacer(_) => 0.0,
-    }
-}
-
-/// The narrowest `node`'s subtree can be: side-by-side parts add up, stacked
-/// parts and tabs take their widest.
-fn subtree_min_width(
-    tree: &egui_dock::Tree<Tab>,
-    node: NodeIndex,
-    min_width: &dyn Fn(&Tab) -> f32,
-) -> f32 {
-    if node.0 >= tree.len() {
-        return 0.0;
-    }
-    match &tree[node] {
-        Node::Empty => 0.0,
-        Node::Leaf(leaf) => leaf.tabs().iter().map(min_width).fold(0.0, f32::max),
-        Node::Horizontal(_) => {
-            subtree_min_width(tree, node.left(), min_width)
-                + subtree_min_width(tree, node.right(), min_width)
-        }
-        Node::Vertical(_) => subtree_min_width(tree, node.left(), min_width)
-            .max(subtree_min_width(tree, node.right(), min_width)),
+        Tab::Rundown | Tab::SimpleMode => 0.0,
     }
 }
 
 /// The Clock's minimum with its two cards side by side: two 130 px frames,
 /// the 1 px divider and the 1 px margins either side, which a QHBoxLayout
-/// never squeezes, plus the dock body's 4 px margins.
+/// never squeezes, plus the page's 4 px margins.
 pub const CLOCK_SIDE_BY_SIDE_MIN_WIDTH: f32 = 130.0 * 2.0 + 1.0 + 2.0 + 8.0;
 
-/// QSplitter never makes a column narrower than its widest panel's minimum.
-/// `egui_dock` has no minimum, so after each frame every side-by-side split's
-/// fraction is pulled back into the range that keeps both sides at their
-/// minimum, using the rects the dock just laid out. When both cannot fit, the
-/// left side wins, as a QSplitter squeezes its last widget first.
-pub fn enforce_min_widths(state: &mut DockState<Tab>) {
-    enforce_min_widths_with(state, false);
-}
+/// Panels that have no title tab in the original: `StatusBarWidget` is a
+/// bare row added to the column, not wrapped in a tab widget, so nothing is
+/// drawn above or around it (window-chrome item 7).
+pub const NO_TITLE_TAB: &[&str] = &["StatusBar"];
 
-/// [`enforce_min_widths`], with the Clock as wide as its cards need when
-/// `clock_side_by_side` (two clocks, not stacked).
-pub fn enforce_min_widths_with(state: &mut DockState<Tab>, clock_side_by_side: bool) {
-    let min_width = |tab: &Tab| match tab {
-        Tab::Panel(id) if clock_side_by_side && id == "Clock" => {
-            CLOCK_SIDE_BY_SIDE_MIN_WIDTH.max(min_width(tab))
-        }
-        _ => min_width(tab),
-    };
-    let tree = state.main_surface_mut();
-    for index in 0..tree.len() {
-        let node = NodeIndex(index);
-        let Node::Horizontal(split) = &tree[node] else {
-            continue;
-        };
-        let width = split.rect().width();
-        if width.is_nan() || width <= 0.0 {
-            continue;
-        }
-        let left = subtree_min_width(tree, node.left(), &min_width) / width;
-        let right = 1.0 - subtree_min_width(tree, node.right(), &min_width) / width;
-        let fraction = split.fraction.min(right).max(left).clamp(0.0, 1.0);
-        if let Node::Horizontal(split) = &mut tree[node] {
-            split.fraction = fraction;
-        }
+/// Whether `tab` is drawn under a title tab.
+pub fn has_title_tab(tab: &Tab) -> bool {
+    match tab {
+        Tab::Panel(id) => !NO_TITLE_TAB.contains(&id.as_str()),
+        Tab::Rundown | Tab::SimpleMode => true,
     }
 }
 
-/// A panel that grows with its content, as a Qt widget with a fixed
-/// vertical size policy does when its size hint changes: the Status Bar while
-/// its history is open. egui_dock has no size hints, so the split above or
-/// below the panel's leaf is moved to give the panel's body the height it
-/// asks for, taken from its neighbour, and put back when the panel no
-/// longer asks.
-#[derive(Default, Debug)]
-pub struct HeightFit {
-    /// (leaf, its split, the split's fraction before it moved).
-    moved: Option<(NodeIndex, NodeIndex, f32)>,
+/// What a drag in progress started from.
+#[derive(Clone, Debug, PartialEq)]
+struct Drag {
+    handle: Handle,
+    /// The pointer when it started.
+    from: egui::Pos2,
+    /// The width or height it started from.
+    start: f32,
+    /// A segment drag: every sub-column's width when it started.
+    widths: Vec<f32>,
 }
 
-impl HeightFit {
-    /// Call after the dock is drawn. `wanted` is the body height the panel
-    /// `id` asks for, `None` for its usual size.
-    pub fn apply(&mut self, state: &mut DockState<Tab>, id: &str, wanted: Option<f32>) {
-        let tree = state.main_surface_mut();
-        let leaf = (0..tree.len()).map(NodeIndex).find(|&n| {
-            matches!(&tree[n], Node::Leaf(leaf)
-                if leaf.tabs().iter().any(|t| matches!(t, Tab::Panel(p) if p == id)))
-        });
-        // A rebuilt layout or a dragged tab: the old fraction belongs to a
-        // split that is no longer this panel's.
-        if let Some((was, _, _)) = self.moved {
-            if leaf != Some(was) {
-                self.moved = None;
-            }
+/// What [`PanelDock::show`] reports back.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shown {
+    /// Configuration rows to write: `<id>PanelHeight` when a resize handle
+    /// is let go, as `PanelResizeHandle::mouseReleaseEvent`.
+    pub writes: Vec<(String, String)>,
+    /// Something moved: draw again.
+    pub moved: bool,
+    /// What was placed.
+    pub geometry: Geometry,
+}
+
+/// Each column's kind, stretch and panels in order: what decides how the
+/// columns and their handles are put together.
+fn shape(layout: &Layout) -> Vec<(u8, bool, Vec<Vec<String>>)> {
+    let ids = |items: &[ColumnItem]| -> Vec<String> {
+        items
+            .iter()
+            .map(|i| match i {
+                ColumnItem::Panel(slot) => slot.id.clone(),
+                ColumnItem::Stretch => String::new(),
+            })
+            .collect()
+    };
+    layout
+        .columns
+        .iter()
+        .map(|column| match &column.content {
+            ColumnContent::Main { simple_mode } => (*simple_mode as u8, column.stretch, Vec::new()),
+            ColumnContent::Empty => (4, column.stretch, Vec::new()),
+            ColumnContent::Side { items } => (2, column.stretch, vec![ids(items)]),
+            ColumnContent::Compound { rows } => (
+                3,
+                column.stretch,
+                rows.iter()
+                    .flat_map(|row| match row {
+                        CompoundRow::Span { panel, .. } => {
+                            vec![vec![panel.as_ref().map_or(String::new(), |p| p.id.clone())]]
+                        }
+                        CompoundRow::Segment { columns, .. } => {
+                            columns.iter().map(|c| ids(c)).collect()
+                        }
+                        CompoundRow::Stretch => vec![Vec::new()],
+                    })
+                    .collect(),
+            ),
+        })
+        .collect()
+}
+
+/// The window's panels: the [`Layout`] and what was changed since it was
+/// built. Rebuilt (`rebuildLayout`) whenever the layout configuration
+/// changes, which, as in the C++, forgets dragged column widths.
+#[derive(Clone, Debug)]
+pub struct PanelDock {
+    layout: Layout,
+    /// Side column widths dragged by hand, by column index.
+    widths: BTreeMap<usize, f32>,
+    /// A spanned column's sub-column widths dragged by hand.
+    segments: BTreeMap<usize, Vec<f32>>,
+    /// What changes column layouts.
+    pub overrides: Overrides,
+    /// The Clock shows two cards side by side (wider minimum).
+    pub clock_side_by_side: bool,
+    drag: Option<Drag>,
+}
+
+/// The rect a side column's layout gives each of its items.
+struct Stacked {
+    pieces: Vec<Piece>,
+}
+
+impl PanelDock {
+    /// The window for `layout`.
+    pub fn new(mut layout: Layout) -> Self {
+        keep_last(&mut layout);
+        Self {
+            layout,
+            widths: BTreeMap::new(),
+            segments: BTreeMap::new(),
+            overrides: Overrides::default(),
+            clock_side_by_side: false,
+            drag: None,
         }
-        let Some(leaf) = leaf else {
-            return;
+    }
+
+    /// Takes the layout built again from the configuration after the panels
+    /// `ids` were collapsed or expanded: their items become the new
+    /// layout's, laid out on the next frame, as Qt lays a box out again
+    /// after a panel's own `setFixedHeight`. Column widths and the other
+    /// panels' dragged heights stay. `false` when the columns are made up
+    /// differently now: then the dock must be built again.
+    pub fn refresh(&mut self, mut layout: Layout, ids: &[&str]) -> bool {
+        keep_last(&mut layout);
+        if shape(&layout) != shape(&self.layout) {
+            return false;
+        }
+        self.layout = layout;
+        for id in ids {
+            self.overrides.dragged.remove(*id);
+        }
+        true
+    }
+
+    /// Every placed panel, left to right and top to bottom.
+    pub fn tabs(&self) -> Vec<Tab> {
+        let all = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(4000.0, 4000.0));
+        self.geometry(all, Chrome::DEFAULT).tabs()
+    }
+
+    /// The layout it shows.
+    pub fn layout(&self) -> &Layout {
+        &self.layout
+    }
+
+    /// The size hint of panel `id` is now `height` (what its page drew, C++
+    /// pixels: see [`Chrome`]), as `updateGeometry` tells a Qt layout.
+    pub fn set_content_height(&mut self, id: &str, height: f32) {
+        self.overrides.content.insert(id.to_string(), height);
+    }
+
+    /// Panel `id` has a fixed size policy and is now `height` tall (C++
+    /// pixels), or follows the layout again (`None`).
+    pub fn set_fixed_height(&mut self, id: &str, height: Option<f32>) {
+        match height {
+            Some(h) => self.overrides.fixed.insert(id.to_string(), h),
+            None => self.overrides.fixed.remove(id),
         };
-        let Some(wanted) = wanted else {
-            if let Some((_, split, fraction)) = self.moved.take() {
-                if let Node::Vertical(s) = &mut tree[split] {
-                    s.fraction = fraction;
+    }
+
+    /// Whether a handle is being dragged.
+    pub fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
+    fn column_min_width(&self, index: usize) -> f32 {
+        let min = |tab: &Tab| match tab {
+            Tab::Panel(id) if self.clock_side_by_side && id == "Clock" => {
+                CLOCK_SIDE_BY_SIDE_MIN_WIDTH.max(min_width(tab))
+            }
+            _ => min_width(tab),
+        };
+        let stack_min = |items: &[ColumnItem]| {
+            items
+                .iter()
+                .filter_map(|i| match i {
+                    ColumnItem::Panel(slot) => Some(min(&Tab::Panel(slot.id.clone()))),
+                    ColumnItem::Stretch => None,
+                })
+                .fold(0.0, f32::max)
+        };
+        match &self.layout.columns[index].content {
+            ColumnContent::Main { .. } | ColumnContent::Empty => 0.0,
+            ColumnContent::Side { items } => stack_min(items),
+            ColumnContent::Compound { rows } => rows
+                .iter()
+                .map(|row| match row {
+                    CompoundRow::Span {
+                        panel: Some(slot), ..
+                    } => min(&Tab::Panel(slot.id.clone())),
+                    CompoundRow::Segment { columns, .. } => {
+                        columns.iter().map(|c| stack_min(c)).sum::<f32>()
+                            + SPLITTER_HANDLE * columns.len().saturating_sub(1) as f32
+                    }
+                    _ => 0.0,
+                })
+                .fold(0.0, f32::max),
+        }
+    }
+
+    /// The columns' widths in `width` pixels: the side columns keep their
+    /// width (never below their widest panel's minimum), the main column,
+    /// the splitter's only stretch factor, takes the rest. Short of room,
+    /// the main column goes first, then the side columns from the right,
+    /// down to their minimums, as a QSplitter squeezes its last widget
+    /// first.
+    pub fn column_widths(&self, width: f32) -> Vec<f32> {
+        let columns = &self.layout.columns;
+        let n = columns.len();
+        if n == 0 {
+            return Vec::new();
+        }
+        let handles = SPLITTER_HANDLE * (n - 1) as f32;
+        let mins: Vec<f32> = (0..n).map(|i| self.column_min_width(i)).collect();
+        let mut widths: Vec<f32> = (0..n)
+            .map(|i| {
+                let w = self
+                    .widths
+                    .get(&i)
+                    .copied()
+                    .unwrap_or(columns[i].width as f32);
+                w.max(mins[i]).round()
+            })
+            .collect();
+        let stretch: Vec<usize> = (0..n).filter(|&i| columns[i].stretch).collect();
+        let fixed: f32 = (0..n)
+            .filter(|i| !columns[*i].stretch)
+            .map(|i| widths[i])
+            .sum();
+        let mut spare = width - handles - fixed;
+        if !stretch.is_empty() {
+            let share = (spare.max(0.0) / stretch.len() as f32).floor();
+            for (k, &i) in stretch.iter().enumerate() {
+                widths[i] = if k + 1 == stretch.len() {
+                    (spare.max(0.0) - share * (stretch.len() - 1) as f32).max(mins[i])
+                } else {
+                    share.max(mins[i])
+                };
+            }
+            spare = 0.0;
+        }
+        if spare > 0.0 {
+            // No stretch factor: the last column takes the rest.
+            widths[n - 1] += spare;
+        }
+        let mut over: f32 = widths.iter().sum::<f32>() + handles - width;
+        for i in (0..n).rev() {
+            if over <= 0.0 {
+                break;
+            }
+            let give = (widths[i] - mins[i]).max(0.0).min(over);
+            widths[i] -= give;
+            over -= give;
+        }
+        widths
+    }
+
+    /// Places every panel and handle in `rect`, the dock's whole area.
+    pub fn geometry(&self, rect: Rect, chrome: Chrome) -> Geometry {
+        let mut geometry = Geometry::default();
+        let widths = self.column_widths(rect.width());
+        let mut x = rect.left();
+        let n = widths.len();
+        for (i, w) in widths.iter().enumerate() {
+            let column =
+                Rect::from_min_max(egui::pos2(x, rect.top()), egui::pos2(x + w, rect.bottom()));
+            geometry.columns.push(column);
+            match &self.layout.columns[i].content {
+                ColumnContent::Main { simple_mode } => geometry.pieces.push(Piece::Panel {
+                    tab: if *simple_mode {
+                        Tab::SimpleMode
+                    } else {
+                        Tab::Rundown
+                    },
+                    rect: column,
+                }),
+                ColumnContent::Empty => {}
+                ColumnContent::Side { items } => {
+                    let stacked = self.stack(items, column, chrome, rect.bottom());
+                    geometry.pieces.extend(stacked.pieces);
+                }
+                ColumnContent::Compound { rows } => {
+                    self.compound(i, rows, column, chrome, rect.bottom(), &mut geometry)
                 }
             }
-            return;
-        };
-        let Some(parent) = leaf.parent() else {
-            return;
-        };
-        let Node::Leaf(l) = &tree[leaf] else {
-            return;
-        };
-        let have = l.viewport.height();
-        let Node::Vertical(split) = &mut tree[parent] else {
-            return;
-        };
-        let total = split.rect().height();
-        if !(have.is_finite() && total.is_finite() && total > 0.0) || have + 0.5 >= wanted {
-            return;
+            x += w;
+            if i + 1 < n {
+                geometry.pieces.push(Piece::Handle {
+                    handle: Handle::Column { left: i },
+                    rect: Rect::from_min_max(
+                        egui::pos2(x, rect.top()),
+                        egui::pos2(x + SPLITTER_HANDLE, rect.bottom()),
+                    ),
+                });
+                x += SPLITTER_HANDLE;
+            }
         }
-        if self.moved.is_none() {
-            self.moved = Some((leaf, parent, split.fraction));
+        geometry
+    }
+
+    /// A QVBoxLayout column of `items` in `rect`; `window_bottom` caps how
+    /// far a resize handle drags (`maxColumnHeight`).
+    fn stack(
+        &self,
+        items: &[ColumnItem],
+        rect: Rect,
+        chrome: Chrome,
+        window_bottom: f32,
+    ) -> Stacked {
+        let column = ColumnBoxes::new(items, &self.overrides, chrome);
+        let heights = column.item_heights(rect.height(), COLUMN_SPACING);
+        let mut pieces = Vec::new();
+        let mut y = rect.top();
+        let mut previous_non_empty = false;
+        let mut last_panel: Option<(String, f32, f32)> = None;
+        let chrome_total = column.chrome_total();
+        for (index, ((h, entry), item)) in heights
+            .iter()
+            .zip(&column.entries)
+            .zip(&column.items)
+            .enumerate()
+        {
+            if !item.empty {
+                if previous_non_empty {
+                    y += COLUMN_SPACING;
+                }
+                previous_non_empty = true;
+            }
+            let piece_rect =
+                Rect::from_min_max(egui::pos2(rect.left(), y), egui::pos2(rect.right(), y + h));
+            match entry {
+                Entry::Panel { id, chrome } => {
+                    pieces.push(Piece::Panel {
+                        tab: Tab::Panel(id.clone()),
+                        rect: piece_rect,
+                    });
+                    last_panel = Some((id.clone(), h - chrome, y + chrome));
+                }
+                Entry::Handle(id) => {
+                    // maxColumnHeight: the column less every other item's
+                    // minimum and the spacing, and no further than 10 px
+                    // short of the window's bottom.
+                    let siblings: f32 = column
+                        .items
+                        .iter()
+                        .enumerate()
+                        .filter(|(k, _)| *k + 1 != index)
+                        .map(|(_, i)| i.min)
+                        .sum();
+                    let count = column.items.len();
+                    let spacing = COLUMN_SPACING * count.saturating_sub(1) as f32;
+                    let column_max = rect.height() - chrome_total - siblings - spacing;
+                    let (height, top) = match &last_panel {
+                        Some((pid, height, top)) if pid == id => (*height, *top),
+                        _ => (0.0, y),
+                    };
+                    let window_max = window_bottom + 4.0 - top - 10.0;
+                    pieces.push(Piece::Handle {
+                        handle: Handle::Panel {
+                            id: id.clone(),
+                            height,
+                            max: column_max.min(window_max),
+                        },
+                        rect: piece_rect,
+                    });
+                }
+                Entry::Spacer => {}
+            }
+            y += h;
         }
-        let delta = (wanted - have) / total;
-        let fraction = if leaf.is_left() {
-            split.fraction + delta
-        } else {
-            split.fraction - delta
+        Stacked { pieces }
+    }
+
+    /// The sub-column widths of spanned column `index`, `count` of them in
+    /// `width` pixels.
+    fn segment_widths(&self, index: usize, count: usize, width: f32) -> Vec<f32> {
+        let handles = SPLITTER_HANDLE * count.saturating_sub(1) as f32;
+        let room = (width - handles).max(0.0);
+        if let Some(stored) = self.segments.get(&index) {
+            if stored.len() == count {
+                let total: f32 = stored.iter().sum();
+                if total > 0.0 {
+                    let mut out: Vec<f32> =
+                        stored.iter().map(|w| (w / total * room).floor()).collect();
+                    let used: f32 = out.iter().sum();
+                    if let Some(last) = out.last_mut() {
+                        *last += room - used;
+                    }
+                    return out;
+                }
+            }
+        }
+        // Even shares; the last takes the rounding.
+        let share = (room / count.max(1) as f32).floor();
+        let mut out = vec![share; count];
+        if let Some(last) = out.last_mut() {
+            *last = room - share * (count - 1) as f32;
+        }
+        out
+    }
+
+    /// A spanned group's QGridLayout: span rows across their columns,
+    /// segment rows of sub-columns.
+    fn compound(
+        &self,
+        index: usize,
+        rows: &[CompoundRow],
+        rect: Rect,
+        chrome: Chrome,
+        window_bottom: f32,
+        geometry: &mut Geometry,
+    ) {
+        let count = rows
+            .iter()
+            .find_map(|r| match r {
+                CompoundRow::Segment { columns, .. } => Some(columns.len()),
+                _ => None,
+            })
+            .unwrap_or(1)
+            .max(
+                rows.iter()
+                    .filter_map(|r| match r {
+                        CompoundRow::Span { start, span, .. } => Some(start + span),
+                        _ => None,
+                    })
+                    .max()
+                    .unwrap_or(1),
+            );
+        let widths = self.segment_widths(index, count, rect.width());
+        let mut lefts = Vec::with_capacity(count);
+        let mut x = rect.left();
+        for w in &widths {
+            lefts.push(x);
+            x += w + SPLITTER_HANDLE;
+        }
+        // The grid's own columns are even (stretch 1 each, 4 px apart).
+        let grid_share = (rect.width() - GRID_SPACING * (count - 1) as f32) / count as f32;
+        // Each row as one item of the grid's rows, chrome included.
+        let mut items: Vec<BoxItem> = Vec::new();
+        let mut boxes: Vec<Option<Vec<ColumnBoxes>>> = Vec::new();
+        for row in rows {
+            match row {
+                CompoundRow::Span {
+                    panel: Some(slot),
+                    stretch,
+                    ..
+                } => {
+                    let extra = chrome.over(&slot.id);
+                    let q = qt_hints(&slot.id);
+                    let item = if slot.collapsed {
+                        let h = slot.height.map_or(q.hint, |h| h as f32);
+                        BoxItem::preferred(h, h)
+                    } else if let Some(h) = self
+                        .overrides
+                        .dragged
+                        .get(&slot.id)
+                        .copied()
+                        .or(slot.height.map(|h| h as f32))
+                    {
+                        BoxItem::fixed(h)
+                    } else if *stretch {
+                        BoxItem::stretching(q.hint + RESIZE_HANDLE, q.min_hint + RESIZE_HANDLE)
+                    } else {
+                        BoxItem::preferred(q.hint + RESIZE_HANDLE, q.min_hint + RESIZE_HANDLE)
+                    };
+                    items.push(BoxItem {
+                        min: item.min + extra,
+                        hint: item.hint + extra,
+                        max: item.max + extra,
+                        ..item
+                    });
+                    boxes.push(None);
+                }
+                CompoundRow::Span {
+                    panel: None,
+                    stretch,
+                    ..
+                } => {
+                    items.push(BoxItem {
+                        stretch: u32::from(*stretch),
+                        ..BoxItem::spacer()
+                    });
+                    boxes.push(None);
+                }
+                CompoundRow::Segment { columns, stretch } => {
+                    let subs: Vec<ColumnBoxes> = columns
+                        .iter()
+                        .map(|c| ColumnBoxes::new(c, &self.overrides, chrome))
+                        .collect();
+                    let (hint, min) = subs
+                        .iter()
+                        .map(|c| c.hint_and_min(COLUMN_SPACING))
+                        .fold((0.0f32, 0.0f32), |(h, m), (ch, cm)| (h.max(ch), m.max(cm)));
+                    let stretching = *stretch || subs.iter().any(ColumnBoxes::has_expanding);
+                    items.push(if stretching {
+                        BoxItem::stretching(hint, min)
+                    } else {
+                        BoxItem::preferred(hint, min)
+                    });
+                    boxes.push(Some(subs));
+                }
+                CompoundRow::Stretch => {
+                    items.push(BoxItem {
+                        stretch: 1,
+                        ..BoxItem::spacer()
+                    });
+                    boxes.push(None);
+                }
+            }
+        }
+        let heights = box_layout(&items, rect.height(), GRID_SPACING);
+        let mut y = rect.top();
+        let mut previous = false;
+        for ((row, h), (item, _subs)) in rows.iter().zip(&heights).zip(items.iter().zip(&boxes)) {
+            if !item.empty {
+                if previous {
+                    y += GRID_SPACING;
+                }
+                previous = true;
+            }
+            match row {
+                CompoundRow::Span {
+                    panel: Some(slot),
+                    start,
+                    span,
+                    ..
+                } => {
+                    let left =
+                        rect.left() + grid_share * *start as f32 + GRID_SPACING * *start as f32;
+                    let right = left
+                        + grid_share * *span as f32
+                        + GRID_SPACING * span.saturating_sub(1) as f32;
+                    let handle = !slot.collapsed;
+                    let panel_h = if handle { h - RESIZE_HANDLE } else { *h };
+                    geometry.pieces.push(Piece::Panel {
+                        tab: Tab::Panel(slot.id.clone()),
+                        rect: Rect::from_min_max(
+                            egui::pos2(left, y),
+                            egui::pos2(right, y + panel_h),
+                        ),
+                    });
+                    if handle {
+                        let extra = chrome.over(&slot.id);
+                        let window_max = window_bottom + 4.0 - (y + extra) - 10.0;
+                        geometry.pieces.push(Piece::Handle {
+                            handle: Handle::Panel {
+                                id: slot.id.clone(),
+                                // The cell: the panel and the handle.
+                                height: h - extra,
+                                // A grid: the whole group's height.
+                                max: (rect.height() - extra).min(window_max),
+                            },
+                            rect: Rect::from_min_max(
+                                egui::pos2(left, y + panel_h),
+                                egui::pos2(right, y + h),
+                            ),
+                        });
+                    }
+                }
+                CompoundRow::Segment { columns, .. } => {
+                    for (c, items) in columns.iter().enumerate() {
+                        if c >= widths.len() {
+                            break;
+                        }
+                        let sub = Rect::from_min_max(
+                            egui::pos2(lefts[c], y),
+                            egui::pos2(lefts[c] + widths[c], y + h),
+                        );
+                        let stacked = self.stack(items, sub, chrome, window_bottom);
+                        geometry.pieces.extend(stacked.pieces);
+                        if c + 1 < widths.len() {
+                            geometry.pieces.push(Piece::Handle {
+                                handle: Handle::Segment {
+                                    column: index,
+                                    left: c,
+                                },
+                                rect: Rect::from_min_max(
+                                    egui::pos2(sub.right(), y),
+                                    egui::pos2(sub.right() + SPLITTER_HANDLE, y + h),
+                                ),
+                            });
+                        }
+                    }
+                }
+                _ => {}
+            }
+            y += h;
+        }
+    }
+
+    /// Starts, moves or ends a drag of `handle`, the pointer at `pos`.
+    /// Returns a row to store when a resize handle is let go.
+    fn drag_to(&mut self, geometry: &Geometry, pos: egui::Pos2) {
+        let Some(drag) = self.drag.clone() else {
+            return;
         };
-        split.fraction = fraction.clamp(0.02, 0.98);
+        match &drag.handle {
+            Handle::Column { left } => {
+                let delta = pos.x - drag.from.x;
+                let columns = &self.layout.columns;
+                let right = left + 1;
+                let widths: Vec<f32> = geometry.columns.iter().map(|r| r.width()).collect();
+                if right >= widths.len() {
+                    return;
+                }
+                let (lmin, rmin) = (self.column_min_width(*left), self.column_min_width(right));
+                let pair = drag.widths.iter().sum::<f32>();
+                let new_left = (drag.start + delta)
+                    .clamp(lmin, (pair - rmin).max(lmin))
+                    .round();
+                if !columns[*left].stretch {
+                    self.widths.insert(*left, new_left);
+                }
+                if !columns[right].stretch {
+                    self.widths.insert(right, (pair - new_left).max(rmin));
+                }
+            }
+            Handle::Segment { column, left } => {
+                let delta = pos.x - drag.from.x;
+                let mut widths = drag.widths.clone();
+                let right = left + 1;
+                if right >= widths.len() {
+                    return;
+                }
+                let pair = widths[*left] + widths[right];
+                let new_left = (drag.start + delta).clamp(0.0, pair).round();
+                widths[*left] = new_left;
+                widths[right] = pair - new_left;
+                self.segments.insert(*column, widths);
+            }
+            Handle::Panel { id, max, .. } => {
+                let delta = pos.y - drag.from.y;
+                let max = max.max(RESIZE_MIN);
+                let height = (drag.start + delta).round().clamp(RESIZE_MIN, max);
+                self.overrides.dragged.insert(id.clone(), height);
+            }
+        }
+    }
+
+    /// Draws the panels with `draw` (each in its frame), the handles, and
+    /// moves what the handles drag.
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        style: &FrameStyle,
+        draw: &mut dyn FnMut(&mut egui::Ui, &Tab, &PanelFrame),
+    ) -> Shown {
+        let rect = ui.max_rect();
+        let chrome = style.chrome();
+        let geometry = self.geometry(rect, chrome);
+        let mut shown = Shown::default();
+        for piece in &geometry.pieces {
+            match piece {
+                Piece::Panel { tab, rect } => {
+                    let frame = PanelFrame::new(*rect, has_title_tab(tab), style);
+                    draw(ui, tab, &frame);
+                }
+                Piece::Handle { handle, rect } => {
+                    self.handle(ui, handle, *rect, &geometry, style, &mut shown);
+                }
+            }
+        }
+        shown.geometry = geometry;
+        shown
+    }
+
+    fn handle(
+        &mut self,
+        ui: &mut egui::Ui,
+        handle: &Handle,
+        rect: Rect,
+        geometry: &Geometry,
+        style: &FrameStyle,
+        shown: &mut Shown,
+    ) {
+        let id = egui::Id::unique(("caspar-dock-handle", handle_key(handle)));
+        let response = ui.interact(rect, id, egui::Sense::drag());
+        let vertical = matches!(handle, Handle::Panel { .. });
+        ui.ctx().accesskit_node_builder(response.id, |node| {
+            node.set_role(egui::accesskit::Role::Splitter);
+            node.set_orientation(if vertical {
+                egui::accesskit::Orientation::Vertical
+            } else {
+                egui::accesskit::Orientation::Horizontal
+            });
+        });
+        if response.hovered() || response.dragged() {
+            ui.ctx().set_cursor_icon(if vertical {
+                egui::CursorIcon::ResizeVertical
+            } else {
+                egui::CursorIcon::ResizeHorizontal
+            });
+        }
+        let painter = ui.painter_at(rect);
+        if vertical {
+            painter.rect_filled(rect, 0.0, RESIZE_HANDLE_FILL);
+        }
+        paint_grip(&painter, rect, !vertical);
+        let _ = style;
+        if response.drag_started() {
+            if let Some(from) = response.interact_pointer_pos() {
+                let (start, widths) = match handle {
+                    Handle::Column { left } => {
+                        let w: Vec<f32> = geometry.columns.iter().map(|r| r.width()).collect();
+                        let pair = w.get(*left).copied().unwrap_or(0.0)
+                            + w.get(left + 1).copied().unwrap_or(0.0);
+                        (w.get(*left).copied().unwrap_or(0.0), vec![pair])
+                    }
+                    Handle::Segment { column, .. } => {
+                        let widths = self.current_segment_widths(*column, geometry);
+                        let left = match handle {
+                            Handle::Segment { left, .. } => *left,
+                            _ => 0,
+                        };
+                        (widths.get(left).copied().unwrap_or(0.0), widths)
+                    }
+                    Handle::Panel { height, .. } => (*height, Vec::new()),
+                };
+                self.drag = Some(Drag {
+                    handle: handle.clone(),
+                    from,
+                    start,
+                    widths,
+                });
+            }
+        }
+        let ours = self
+            .drag
+            .as_ref()
+            .is_some_and(|d| handle_key(&d.handle) == handle_key(handle));
+        if ours && response.dragged() {
+            if let Some(pos) = response.interact_pointer_pos() {
+                if let Some(drag) = &mut self.drag {
+                    // The max is re-read each move, as the C++ does.
+                    drag.handle = handle.clone();
+                }
+                self.drag_to(geometry, pos);
+                shown.moved = true;
+            }
+        }
+        if ours && response.drag_stopped() {
+            if let Some(Drag {
+                handle: Handle::Panel { id, .. },
+                ..
+            }) = self.drag.take()
+            {
+                if let Some(h) = self.overrides.dragged.get(&id) {
+                    shown
+                        .writes
+                        .push((format!("{id}PanelHeight"), format!("{}", *h as i32)));
+                }
+            }
+            self.drag = None;
+            shown.moved = true;
+        }
+    }
+
+    fn current_segment_widths(&self, column: usize, geometry: &Geometry) -> Vec<f32> {
+        let Some(rect) = geometry.columns.get(column) else {
+            return Vec::new();
+        };
+        let count = match &self.layout.columns[column].content {
+            ColumnContent::Compound { rows } => rows
+                .iter()
+                .find_map(|r| match r {
+                    CompoundRow::Segment { columns, .. } => Some(columns.len()),
+                    _ => None,
+                })
+                .unwrap_or(1),
+            _ => 1,
+        };
+        self.segment_widths(column, count, rect.width())
     }
 }
 
-/// Every tab in the dock, for checks.
-pub fn tabs(state: &DockState<Tab>) -> Vec<Tab> {
-    state
-        .iter_all_tabs()
-        .filter(|(path, _)| path.surface == SurfaceIndex::main())
-        .map(|(_, t)| t.clone())
-        .collect()
+fn handle_key(handle: &Handle) -> String {
+    match handle {
+        Handle::Column { left } => format!("column-{left}"),
+        Handle::Segment { column, left } => format!("segment-{column}-{left}"),
+        Handle::Panel { id, .. } => format!("panel-{id}"),
+    }
+}
+
+/// `PanelResizeHandle`'s `background-color: rgba(45, 45, 45, 255)`.
+pub const RESIZE_HANDLE_FILL: Color32 = Color32::from_rgb(45, 45, 45);
+
+/// The 64 px grip of `SplitterVertical.png` / `SplitterHorizontal.png`,
+/// one colour per pixel along it (the other way it is all the same):
+/// `a` = black 37/255, `b` = rgb(100,100,100) 197/255, `c` = black 92/255.
+const GRIP: &str = "abcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcb";
+
+fn grip_color(c: u8) -> Color32 {
+    match c {
+        b'a' => Color32::from_rgba_unmultiplied(0, 0, 0, 37),
+        b'b' => Color32::from_rgba_unmultiplied(100, 100, 100, 197),
+        _ => Color32::from_rgba_unmultiplied(0, 0, 0, 92),
+    }
+}
+
+/// Paints the splitter image centred in `rect`, as the stylesheets'
+/// `QSplitter::handle { image: ... }` and `PanelResizeHandle`'s
+/// `background-position: center` do. `across`: a handle between columns
+/// (5x64 picture, read top down in reverse of the vertical one's order).
+pub fn paint_grip(painter: &egui::Painter, rect: Rect, across: bool) {
+    let (long, short) = (64.0, 5.0);
+    if across {
+        let left = (rect.center().x - short / 2.0).floor();
+        let top = (rect.center().y - long / 2.0).floor();
+        for (i, c) in GRIP.bytes().rev().enumerate() {
+            let y = top + i as f32;
+            painter.rect_filled(
+                Rect::from_min_max(egui::pos2(left, y), egui::pos2(left + short, y + 1.0)),
+                0.0,
+                grip_color(c),
+            );
+        }
+    } else {
+        let left = (rect.center().x - long / 2.0).floor();
+        let top = (rect.center().y - short / 2.0).floor();
+        for (i, c) in GRIP.bytes().enumerate() {
+            let x = left + i as f32;
+            painter.rect_filled(
+                Rect::from_min_max(egui::pos2(x, top), egui::pos2(x + 1.0, top + short)),
+                0.0,
+                grip_color(c),
+            );
+        }
+    }
+}
+
+/// How one tab looks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TabLook {
+    /// Fill.
+    pub fill: Color32,
+    /// Title colour.
+    pub text: Color32,
+    /// Outline; transparent for none.
+    pub outline: Color32,
+}
+
+/// How the panels' `QTabWidget` frames look: the tab bar, its one tab and
+/// the page.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FrameStyle {
+    /// Tab bar height.
+    pub bar_height: f32,
+    /// The tab bar's background.
+    pub bar_fill: Color32,
+    /// The line under the tab bar right of the tab.
+    pub bar_line: Color32,
+    /// The page's background.
+    pub page_fill: Color32,
+    /// The page's inner margin, each side.
+    pub page_margin: f32,
+    /// The title tab.
+    pub tab: TabLook,
+    /// The title font.
+    pub font: egui::FontId,
+}
+
+impl FrameStyle {
+    /// The default look (tests, harnesses): the theme's at 12 px.
+    pub fn plain(style: &egui::Style) -> Self {
+        let v = &style.visuals;
+        Self {
+            bar_height: crate::theme::tab_bar_height(style),
+            bar_fill: v.panel_fill,
+            bar_line: v.widgets.noninteractive.bg_stroke.color,
+            page_fill: v.panel_fill,
+            page_margin: 4.0,
+            tab: TabLook {
+                fill: v.widgets.active.bg_fill,
+                text: v.text_color(),
+                outline: v.widgets.noninteractive.bg_stroke.color,
+            },
+            font: egui::TextStyle::Button.resolve(style),
+        }
+    }
+
+    /// What a leaf adds to a C++ panel's height.
+    pub fn chrome(&self) -> Chrome {
+        Chrome {
+            tab_bar: self.bar_height,
+            body_margin: self.page_margin * 2.0,
+        }
+    }
+}
+
+/// Where one panel's frame puts things.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PanelFrame {
+    /// The whole box.
+    pub rect: Rect,
+    /// The tab bar; empty when the panel has no title tab.
+    pub bar: Rect,
+    /// The page under the bar, margins included.
+    pub page: Rect,
+    /// Where the panel draws: the page less its margins.
+    pub content: Rect,
+}
+
+impl PanelFrame {
+    /// The frame of a panel in `rect`.
+    pub fn new(rect: Rect, titled: bool, style: &FrameStyle) -> Self {
+        if !titled {
+            // A bare widget in the column: no bar, no page margins.
+            return Self {
+                rect,
+                bar: Rect::from_min_size(rect.min, egui::Vec2::ZERO),
+                page: rect,
+                content: rect,
+            };
+        }
+        let bar_bottom = (rect.top() + style.bar_height).min(rect.bottom());
+        let bar = Rect::from_min_max(rect.min, egui::pos2(rect.right(), bar_bottom));
+        let page = Rect::from_min_max(egui::pos2(rect.left(), bar_bottom), rect.max);
+        let content = page.shrink(style.page_margin);
+        Self {
+            rect,
+            bar,
+            page,
+            content,
+        }
+    }
+
+    /// Paints the tab bar with one tab titled `title` in `look`, and the
+    /// page's background. Returns the tab's response (a screen reader's
+    /// `Tab`).
+    pub fn paint(
+        &self,
+        ui: &mut egui::Ui,
+        id: egui::Id,
+        title: &str,
+        style: &FrameStyle,
+        look: TabLook,
+    ) -> Option<egui::Response> {
+        let painter = ui
+            .painter()
+            .with_clip_rect(self.rect.intersect(ui.clip_rect()));
+        painter.rect_filled(self.page, 0.0, style.page_fill);
+        if self.bar.height() <= 0.0 {
+            return None;
+        }
+        painter.rect_filled(self.bar, 0.0, style.bar_fill);
+        let galley = painter.layout_no_wrap(title.to_string(), style.font.clone(), look.text);
+        let x_spacing = 8.0;
+        let width = (galley.size().x + 2.0 * x_spacing).min(self.bar.width());
+        let tab = Rect::from_min_size(self.bar.min, egui::vec2(width, self.bar.height()));
+        let response = ui.interact(tab, id, egui::Sense::click());
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), true, title)
+        });
+        ui.ctx().accesskit_node_builder(response.id, |node| {
+            node.set_role(egui::accesskit::Role::Tab);
+            node.set_selected(true);
+            node.clear_toggled();
+        });
+        painter.rect_filled(tab, 0.0, look.fill);
+        let stroke_rect = tab.shrink(0.5);
+        if look.outline.a() > 0 {
+            painter.rect_stroke(
+                stroke_rect,
+                0.0,
+                egui::Stroke::new(1.0, look.outline),
+                egui::StrokeKind::Middle,
+            );
+            // The tab joins the page under it.
+            painter.hline(
+                stroke_rect.left() + 1.5..=stroke_rect.right() - 1.5,
+                stroke_rect.bottom(),
+                egui::Stroke::new(2.0, look.fill),
+            );
+        }
+        let px = ui.ctx().pixels_per_point().recip();
+        painter.hline(
+            tab.right()..=self.bar.right(),
+            self.bar.bottom() - px,
+            egui::Stroke::new(px, style.bar_line),
+        );
+        let text_pos = tab.center() - galley.size() / 2.0;
+        painter.galley(text_pos, galley, look.text);
+        Some(response)
+    }
+
+    /// A titled panel in `rect` with the theme's tab: the frame painted,
+    /// then `add` on its page. For harnesses and tests that show panels
+    /// one at a time; the window goes through [`PanelDock::show`].
+    pub fn show<R>(
+        ui: &mut egui::Ui,
+        rect: Rect,
+        style: &FrameStyle,
+        title: &str,
+        add: impl FnOnce(&mut egui::Ui, &PanelFrame) -> R,
+    ) -> R {
+        let frame = PanelFrame::new(rect, true, style);
+        frame.paint(
+            ui,
+            egui::Id::unique(("caspar-panel-tab", title)),
+            title,
+            style,
+            style.tab,
+        );
+        let mut page = frame.page_ui(ui, egui::Id::unique(("caspar-panel", title)));
+        add(&mut page, &frame)
+    }
+
+    /// A child `Ui` for the panel's page, id'd by `id` so the panel keeps
+    /// its state wherever the layout puts it. Its clip rect is the whole
+    /// page, margins included ([`tab_bar_corner`] finds the bar from it).
+    pub fn page_ui(&self, ui: &mut egui::Ui, id: egui::Id) -> egui::Ui {
+        let mut child = egui::Ui::new(
+            ui.ctx().clone(),
+            id,
+            egui::UiBuilder::new()
+                .max_rect(self.content)
+                .layer_id(ui.layer_id()),
+        );
+        child.set_clip_rect(self.page.intersect(ui.clip_rect()));
+        child.spacing_mut().item_spacing = ui.spacing().item_spacing;
+        child
+    }
 }
 
 #[cfg(test)]
@@ -1057,6 +1866,7 @@ mod tests {
     use super::*;
     use crate::config::Config;
     use crate::layout::{self, PanelSource};
+    use egui::{pos2, vec2};
 
     struct AllPanels;
     impl PanelSource for AllPanels {
@@ -1065,16 +1875,44 @@ mod tests {
         }
     }
 
+    /// The C++ window at its .ui size less the central widget's 4 px
+    /// margins and the menu bar: what the dock gets.
+    fn window() -> Rect {
+        Rect::from_min_size(pos2(4.0, 30.0), vec2(1452.0, 916.0))
+    }
+
+    fn dock(pairs: &[(&str, &str)]) -> PanelDock {
+        let mut config = Config::schema_defaults();
+        for (k, v) in pairs {
+            config.set(*k, *v);
+        }
+        PanelDock::new(layout::build(&config, &AllPanels, 0))
+    }
+
+    fn rect(g: &Geometry, id: &str) -> Rect {
+        g.rect(&Tab::Panel(id.into()))
+            .unwrap_or_else(|| panic!("{id} not placed in {:?}", g.tabs()))
+    }
+
+    fn handles(g: &Geometry) -> Vec<(Handle, Rect)> {
+        g.pieces
+            .iter()
+            .filter_map(|p| match p {
+                Piece::Handle { handle, rect } => Some((handle.clone(), *rect)),
+                Piece::Panel { .. } => None,
+            })
+            .collect()
+    }
+
     #[test]
-    fn every_placed_panel_gets_a_tab() {
-        let layout = layout::build(&Config::schema_defaults(), &AllPanels, 0);
-        let state = to_dock_state(&plan(&layout, 900.0));
-        let tabs = tabs(&state);
-        for id in layout.panel_ids() {
+    fn every_placed_panel_gets_a_box() {
+        let d = dock(&[]);
+        let tabs = d.tabs();
+        for id in d.layout().panel_ids() {
             assert!(tabs.contains(&Tab::Panel(id.to_string())), "{id} missing");
         }
         assert!(tabs.contains(&Tab::Rundown));
-        assert_eq!(tabs.len(), layout.panel_ids().len() + 1);
+        assert_eq!(tabs.len(), d.layout().panel_ids().len() + 1);
     }
 
     // difference: ui/panel-listed-two-layout-columns
@@ -1083,234 +1921,128 @@ mod tests {
         // The four-column preset of tests/visual/window-chrome: Clock is in
         // panel2 by default and in panel3 as well; the C++ window shows it
         // in panel3 only.
-        let mut config = Config::schema_defaults();
-        for (k, v) in [
+        let d = dock(&[
             ("LayoutColumnOrder", "panel1,mainwindow,panel2,panel3"),
             ("LayoutPanel3", "Live,Performance,Clock"),
-        ] {
-            config.set(k, v);
-        }
-        let layout = layout::build(&config, &AllPanels, 0);
-        let p = plan(&layout, 900.0);
-        let Plan::Split { parts, .. } = &p else {
-            panic!()
-        };
-        let mut column_tabs = Vec::new();
-        for (_, column) in parts {
-            let mut n = 0;
-            let mut last = BTreeMap::new();
-            last_places(column, &mut last, &mut n);
-            column_tabs.push(last.into_keys().collect::<Vec<_>>());
-        }
-        assert!(
-            !column_tabs[2].contains(&"Clock".to_string()),
-            "{column_tabs:?}"
-        );
-        assert!(
-            column_tabs[3].contains(&"Clock".to_string()),
-            "{column_tabs:?}"
-        );
-        let state = to_dock_state(&p);
-        let clocks = tabs(&state)
+        ]);
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        let clocks = g
+            .tabs()
             .into_iter()
             .filter(|t| *t == Tab::Panel("Clock".into()))
             .count();
         assert_eq!(clocks, 1);
+        assert!(rect(&g, "Clock").left() > g.columns[3].left() - 1.0);
     }
 
     #[test]
-    fn columns_are_weighted_by_width() {
-        let layout = layout::build(&Config::schema_defaults(), &AllPanels, 0);
-        let Plan::Split {
-            horizontal: true,
-            parts,
-        } = plan(&layout, 900.0)
-        else {
-            panic!()
-        };
-        let weights: Vec<f32> = parts.iter().map(|(w, _)| *w).collect();
-        assert_eq!(weights, [200.0, 1038.0, 200.0]);
+    fn side_columns_keep_their_width_and_the_rundown_takes_the_rest() {
+        let d = dock(&[]);
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        let widths: Vec<f32> = g.columns.iter().map(|r| r.width()).collect();
+        // The left column has the Library (290 px minimum), the right one
+        // 200; two 6 px splitter handles between.
+        assert_eq!(widths[0], 290.0);
+        assert_eq!(widths[2], 200.0);
+        assert_eq!(widths[1], 1452.0 - 290.0 - 200.0 - 2.0 * SPLITTER_HANDLE);
+        assert_eq!(g.columns[2].right(), window().right());
+        // A wider window: only the rundown grows.
+        let wide = Rect::from_min_size(window().min, vec2(1852.0, 916.0));
+        let g = d.geometry(wide, Chrome::DEFAULT);
+        assert_eq!(g.columns[0].width(), 290.0);
+        assert_eq!(g.columns[2].width(), 200.0);
     }
 
     #[test]
-    fn spare_height_goes_to_the_expanding_panel() {
-        let config: Config = [
+    fn a_column_is_as_wide_as_its_widest_panel_needs() {
+        let d = dock(&[
             ("LayoutColumnOrder", "mainwindow,panel1"),
-            ("LayoutPanel1", "Clock,Library"),
-            ("PanelSizeMode_Library", "expanding"),
-        ]
-        .into_iter()
-        .collect();
-        let layout = layout::build(&config, &AllPanels, 0);
-        let Plan::Split { parts, .. } = plan(&layout, 900.0) else {
-            panic!()
-        };
-        let Plan::Split {
-            horizontal: false,
-            parts: column,
-        } = &parts[1].1
-        else {
-            panic!()
-        };
-        // Each panel has the dock's tab bar over what Qt gives it.
-        let clock = 58.0 + Chrome::DEFAULT.over("Clock");
-        assert_eq!(column[0].0, clock);
-        assert_eq!(column[1].0, 900.0 - clock - COLUMN_SPACING);
+            ("LayoutPanel1", "Clock,Sheets"),
+        ]);
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        assert_eq!(g.columns[1].width(), 500.0);
+    }
+
+    /// Library | Rundown, the Library column `width` wide by hand.
+    fn library_and_rundown(width: f32) -> PanelDock {
+        let mut d = dock(&[
+            ("LayoutColumnOrder", "panel1,mainwindow"),
+            ("LayoutPanel1", "Library"),
+        ]);
+        d.widths.insert(0, width);
+        d
+    }
+
+    fn library_width(d: &PanelDock, window: f32) -> f32 {
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(window, 800.0));
+        d.geometry(rect, Chrome::DEFAULT).columns[0].width()
+    }
+
+    // difference: ui/columns-come-back-after-narrow-window
+    #[test]
+    fn columns_squeezed_by_a_narrow_window_come_back_when_it_widens() {
+        let d = library_and_rundown(365.0);
+        assert_eq!(library_width(&d, 1460.0), 365.0);
+        // A side column keeps its pixels while the rundown gives way.
+        assert_eq!(library_width(&d, 1024.0), 365.0);
+        // Narrower than the column: squeezed, never below the Library's 290.
+        assert_eq!(library_width(&d, 300.0), 294.0);
+        assert_eq!(library_width(&d, 200.0), 290.0);
+        // Wide again: the width it had, nothing was forgotten.
+        assert_eq!(library_width(&d, 1460.0), 365.0);
     }
 
     #[test]
-    fn without_an_expanding_panel_the_spacer_height_goes_above_it() {
-        let config: Config = [
-            ("LayoutColumnOrder", "mainwindow,panel1"),
-            ("LayoutPanel1", "Clock,Performance"),
-        ]
-        .into_iter()
-        .collect();
-        let layout = layout::build(&config, &AllPanels, 0);
-        let Plan::Split { parts, .. } = plan(&layout, 900.0) else {
-            panic!()
-        };
-        let Plan::Split { parts: column, .. } = &parts[1].1 else {
-            panic!()
-        };
-        let clock = 58.0 + Chrome::DEFAULT.over("Clock");
-        assert_eq!(column[0].0, clock);
-        assert_eq!(column[1].0, 900.0 - clock - COLUMN_SPACING);
-    }
-
-    #[test]
-    fn simple_mode_shows_the_grid() {
-        let config: Config = [("SimpleMode", "true")].into_iter().collect();
-        let layout = layout::build(&config, &AllPanels, 0);
-        let state = to_dock_state(&plan(&layout, 900.0));
-        assert_eq!(tabs(&state), [Tab::SimpleMode]);
-    }
-
-    #[test]
-    fn a_spanned_column_docks_every_panel() {
-        let config: Config = [
-            ("LayoutColumnOrder", "panel1,panel2,mainwindow"),
-            ("LayoutPanel1", "Clock,Preview,Library"),
-            ("LayoutPanel2", "Live"),
-            ("PanelSpan_Preview", "1"),
-        ]
-        .into_iter()
-        .collect();
-        let layout = layout::build(&config, &AllPanels, 0);
-        let state = to_dock_state(&plan(&layout, 900.0));
-        let tabs = tabs(&state);
-        for id in ["Clock", "Preview", "Library", "Live"] {
-            assert!(
-                tabs.contains(&Tab::Panel(id.into())),
-                "{id} missing from {tabs:?}"
-            );
-        }
-        assert!(tabs.iter().any(|t| matches!(t, Tab::Spacer(_))));
-    }
-
-    // difference: ui/no-panelresizehandle
-    #[test]
-    fn side_columns_keep_their_panel_minimums() {
-        let mut state = DockState::new(vec![Tab::Panel("Library".into())]);
-        let [_, main] = state.main_surface_mut().split(
-            NodeIndex::root(),
-            Split::Right,
-            0.1,
-            Node::leaf(Tab::Rundown),
-        );
-        state.main_surface_mut().split(
-            main,
-            Split::Right,
-            0.95,
-            Node::leaf(Tab::Panel("Duration".into())),
-        );
-        let surface = state.main_surface_mut();
-        let rect = eframe::egui::Rect::from_min_size(
-            eframe::egui::Pos2::ZERO,
-            eframe::egui::vec2(1000.0, 800.0),
-        );
-        surface[NodeIndex::root()].set_rect(rect);
-        surface[main].set_rect(eframe::egui::Rect::from_min_size(
-            eframe::egui::pos2(100.0, 0.0),
-            eframe::egui::vec2(900.0, 800.0),
-        ));
-        enforce_min_widths(&mut state);
-        let fraction = |state: &DockState<Tab>, node: NodeIndex| match &state.main_surface()[node] {
-            Node::Horizontal(split) => split.fraction,
-            _ => unreachable!(),
-        };
-        // Library: at least 290 of 1000 px.
-        assert_eq!(fraction(&state, NodeIndex::root()), 0.29);
-        // Duration on the right: at least 200 of 900 px.
-        assert!((fraction(&state, main) - (1.0 - 200.0 / 900.0)).abs() < 1e-6);
+    fn a_dragged_column_keeps_where_it_was_dropped() {
+        let mut d = dock(&[
+            ("LayoutColumnOrder", "panel1,mainwindow"),
+            ("LayoutPanel1", "Library"),
+        ]);
+        let narrow = Rect::from_min_size(pos2(0.0, 0.0), vec2(1024.0, 800.0));
+        let g = d.geometry(narrow, Chrome::DEFAULT);
+        let (handle, at) = handles(&g)
+            .into_iter()
+            .find(|(h, _)| *h == Handle::Column { left: 0 })
+            .unwrap();
+        let start = g.columns[0].width();
+        d.drag = Some(Drag {
+            handle: handle.clone(),
+            from: at.center(),
+            start,
+            widths: vec![start + g.columns[1].width()],
+        });
+        // Dragged wider while the window is narrow.
+        d.drag_to(&g, at.center() + vec2(120.0, 0.0));
+        d.drag = None;
+        assert_eq!(library_width(&d, 1024.0), start + 120.0);
+        assert_eq!(library_width(&d, 1460.0), start + 120.0);
+        // Dragged below the minimum: held at the minimum, and that is kept.
+        let g = d.geometry(narrow, Chrome::DEFAULT);
+        d.drag = Some(Drag {
+            handle,
+            from: at.center(),
+            start: g.columns[0].width(),
+            widths: vec![g.columns[0].width() + g.columns[1].width()],
+        });
+        d.drag_to(&g, at.center() - vec2(1000.0, 0.0));
+        d.drag = None;
+        assert_eq!(library_width(&d, 1024.0), 290.0);
+        assert_eq!(library_width(&d, 2000.0), 290.0);
     }
 
     #[test]
     fn two_clocks_side_by_side_keep_their_cards_width() {
-        let mut state = DockState::new(vec![Tab::Rundown]);
-        state.main_surface_mut().split(
-            NodeIndex::root(),
-            Split::Right,
-            0.9,
-            Node::leaf(Tab::Panel("Clock".into())),
-        );
-        state.main_surface_mut()[NodeIndex::root()].set_rect(eframe::egui::Rect::from_min_size(
-            eframe::egui::Pos2::ZERO,
-            eframe::egui::vec2(1000.0, 800.0),
-        ));
-        let fraction = |state: &DockState<Tab>| match &state.main_surface()[NodeIndex::root()] {
-            Node::Horizontal(split) => split.fraction,
-            _ => unreachable!(),
-        };
-        enforce_min_widths_with(&mut state, false);
-        assert!(
-            (fraction(&state) - 0.8).abs() < 1e-6,
-            "200 px, as any panel"
-        );
-        enforce_min_widths_with(&mut state, true);
-        let clock = 1000.0 * (1.0 - fraction(&state));
-        assert!(
-            (clock - CLOCK_SIDE_BY_SIDE_MIN_WIDTH).abs() < 1e-3,
-            "{clock}"
-        );
+        let mut d = dock(&[]);
+        let right = |d: &PanelDock| d.geometry(window(), Chrome::DEFAULT).columns[2].width();
+        assert_eq!(right(&d), 200.0, "200 px, as any panel");
+        d.clock_side_by_side = true;
+        assert_eq!(right(&d), CLOCK_SIDE_BY_SIDE_MIN_WIDTH);
     }
 
     #[test]
-    fn the_status_bar_grows_into_its_neighbour_and_gives_it_back() {
-        let mut state = DockState::new(vec![Tab::Panel("Library".into())]);
-        let [_, bar] = state.main_surface_mut().split(
-            NodeIndex::root(),
-            Split::Below,
-            0.9,
-            Node::leaf(Tab::Panel("StatusBar".into())),
-        );
-        let surface = state.main_surface_mut();
-        surface[NodeIndex::root()].set_rect(eframe::egui::Rect::from_min_size(
-            eframe::egui::Pos2::ZERO,
-            eframe::egui::vec2(300.0, 1000.0),
-        ));
-        let Node::Leaf(leaf) = &mut surface[bar] else {
-            unreachable!()
-        };
-        // 100 px leaf: a 24 px tab bar over a 76 px body.
-        leaf.viewport = eframe::egui::Rect::from_min_max(
-            eframe::egui::pos2(0.0, 924.0),
-            eframe::egui::pos2(300.0, 1000.0),
-        );
-        let fraction = |state: &DockState<Tab>| match &state.main_surface()[NodeIndex::root()] {
-            Node::Vertical(split) => split.fraction,
-            _ => unreachable!(),
-        };
-        let mut fit = HeightFit::default();
-        fit.apply(&mut state, "StatusBar", Some(50.0));
-        assert_eq!(fraction(&state), 0.9, "it already has the room");
-        fit.apply(&mut state, "StatusBar", Some(276.0));
-        assert!(
-            (fraction(&state) - 0.7).abs() < 1e-6,
-            "200 px more, from the Library"
-        );
-        fit.apply(&mut state, "StatusBar", None);
-        assert_eq!(fraction(&state), 0.9, "collapsed: back to its own size");
+    fn simple_mode_shows_the_grid() {
+        let d = dock(&[("SimpleMode", "true")]);
+        assert_eq!(d.tabs(), [Tab::SimpleMode]);
     }
 
     /// The C++ client's right column at its default size under Xvfb (a
@@ -1326,29 +2058,40 @@ mod tests {
         ("Inspector", 236.0),
     ];
 
-    fn default_right_column() -> ColumnBoxes {
-        struct WithClock;
-        impl PanelSource for WithClock {
-            fn exists(&self, id: &str) -> bool {
-                panel_registry::contains(id)
-            }
-            fn fixed_height(&self, id: &str) -> i32 {
-                if id == "Clock" {
-                    93
-                } else {
-                    0
-                }
+    struct WithClock;
+    impl PanelSource for WithClock {
+        fn exists(&self, id: &str) -> bool {
+            panel_registry::contains(id)
+        }
+        fn fixed_height(&self, id: &str) -> i32 {
+            if id == "Clock" {
+                93
+            } else {
+                0
             }
         }
+    }
+
+    fn default_right_column(overrides: &Overrides) -> ColumnBoxes {
         let layout = layout::build(&Config::schema_defaults(), &WithClock, 1080);
-        let mut columns = columns(&layout);
-        assert_eq!(columns.len(), 2, "both side columns");
-        columns.remove(1)
+        let ColumnContent::Side { items } = &layout.columns[2].content else {
+            panic!()
+        };
+        ColumnBoxes::new(items, overrides, Chrome::DEFAULT)
+    }
+
+    /// What `column` gives each panel in C++ terms (box minus [`Chrome`])
+    /// when the C++ column would be `height` tall.
+    fn cpp_heights(column: &ColumnBoxes, height: f32) -> Vec<f32> {
+        let chrome = Chrome::DEFAULT;
+        let over: Vec<f32> = column.tabs.iter().map(|t| chrome.over(t.key())).collect();
+        let boxes = column.heights(height + over.iter().sum::<f32>(), COLUMN_SPACING);
+        boxes.iter().zip(&over).map(|(h, o)| h - o).collect()
     }
 
     #[test]
     fn the_right_column_gets_the_heights_the_cpp_client_gives_it() {
-        let column = default_right_column();
+        let column = default_right_column(&Overrides::default());
         let tabs: Vec<Tab> = CPP_RIGHT_COLUMN
             .iter()
             .map(|(id, _)| Tab::Panel((*id).into()))
@@ -1358,20 +2101,21 @@ mod tests {
         assert_eq!(cpp_heights(&column, 920.0), cpp);
     }
 
-    /// What `column` gives each panel in C++ terms (leaf minus [`Chrome`])
-    /// when the C++ column would be `height` tall.
-    fn cpp_heights(column: &ColumnBoxes, height: f32) -> Vec<f32> {
-        let chrome = Chrome::DEFAULT;
-        let over: Vec<f32> = column
-            .tabs
+    #[test]
+    fn panels_are_stacked_with_the_column_spacing_and_no_gaps() {
+        let layout = layout::build(&Config::schema_defaults(), &WithClock, 1080);
+        let d = PanelDock::new(layout);
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        let boxes: Vec<Rect> = CPP_RIGHT_COLUMN
             .iter()
-            .map(|t| match t {
-                Tab::Panel(id) => chrome.over(id),
-                _ => unreachable!(),
-            })
+            .map(|(id, _)| rect(&g, id))
             .collect();
-        let leaves = column.heights(height + over.iter().sum::<f32>(), COLUMN_SPACING, chrome);
-        leaves.iter().zip(&over).map(|(h, o)| h - o).collect()
+        assert_eq!(boxes[0].top(), window().top());
+        for pair in boxes.windows(2) {
+            assert_eq!(pair[1].top() - pair[0].bottom(), COLUMN_SPACING);
+        }
+        // The Inspector expands: the column is full.
+        assert_eq!(boxes[5].bottom(), window().bottom());
     }
 
     #[test]
@@ -1382,6 +2126,8 @@ mod tests {
         assert_eq!(chrome.over("Clock"), 21.0 + 8.0 - CPP_HEADER);
         // Still a header row of its own under the tab.
         assert_eq!(chrome.over("Inspector"), 21.0 + 8.0);
+        // A bare widget: nothing.
+        assert_eq!(chrome.over("StatusBar"), 0.0);
     }
 
     #[test]
@@ -1411,96 +2157,247 @@ mod tests {
     }
 
     #[test]
-    fn the_column_is_fitted_when_its_height_changes_and_left_alone_otherwise() {
-        let column = default_right_column();
-        let tabs = column.tabs.clone();
-        let mut state = DockState::new(vec![tabs[0].clone()]);
-        let mut node = NodeIndex::root();
-        for tab in &tabs[1..] {
-            let [_, new] =
-                state
-                    .main_surface_mut()
-                    .split(node, Split::Below, 0.5, Node::leaf(tab.clone()));
-            node = new;
-        }
-        let set_top = |state: &mut DockState<Tab>, height: f32| {
-            state.main_surface_mut()[NodeIndex::root()].set_rect(
-                eframe::egui::Rect::from_min_size(
-                    eframe::egui::Pos2::ZERO,
-                    eframe::egui::vec2(267.0, height),
-                ),
-            );
-        };
-        let top_fraction = |state: &DockState<Tab>| match &state.main_surface()[NodeIndex::root()] {
-            Node::Vertical(split) => split.fraction,
-            _ => unreachable!(),
-        };
-        let mut fit = ColumnFit {
-            columns: vec![(column, None)],
-        };
-        let chrome = Chrome::DEFAULT;
-        let height = 1000.0;
-        set_top(&mut state, height);
-        fit.apply(&mut state, 4.0, chrome);
-        // The Clock: 93 px, its tab bar and margins in place of its C++
-        // header, then half the separator.
-        let clock_leaf = 93.0 + chrome.over("Clock");
-        let clock = (clock_leaf + 2.0) / height;
-        assert!((top_fraction(&state) - clock).abs() < 1e-6);
-        // A separator dragged by hand stays while the height does.
-        if let Node::Vertical(split) = &mut state.main_surface_mut()[NodeIndex::root()] {
-            split.fraction = 0.3;
-        }
-        fit.apply(&mut state, 4.0, chrome);
-        assert_eq!(top_fraction(&state), 0.3);
-        // The window grows: fitted again, the Clock keeps its height.
-        set_top(&mut state, 1200.0);
-        fit.apply(&mut state, 4.0, chrome);
-        assert!((top_fraction(&state) - (clock_leaf + 2.0) / 1200.0).abs() < 1e-6);
+    fn spare_height_goes_to_the_expanding_panel() {
+        let d = dock(&[
+            ("LayoutColumnOrder", "mainwindow,panel1"),
+            ("LayoutPanel1", "Clock,Library"),
+            ("PanelSizeMode_Library", "expanding"),
+        ]);
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        let clock = rect(&g, "Clock");
+        assert_eq!(clock.height(), 58.0 + Chrome::DEFAULT.over("Clock"));
+        let library = rect(&g, "Library");
+        assert_eq!(library.top(), clock.bottom() + COLUMN_SPACING);
+        assert_eq!(library.bottom(), window().bottom());
     }
 
     #[test]
-    fn a_column_whose_panels_were_moved_apart_is_left_alone() {
-        let column = default_right_column();
-        let mut state = DockState::new(vec![Tab::Panel("Clock".into())]);
-        state.main_surface_mut().split(
-            NodeIndex::root(),
-            Split::Below,
-            0.5,
-            Node::leaf(Tab::Panel("Inspector".into())),
-        );
-        state.main_surface_mut()[NodeIndex::root()].set_rect(eframe::egui::Rect::from_min_size(
-            eframe::egui::Pos2::ZERO,
-            eframe::egui::vec2(267.0, 900.0),
-        ));
-        let mut fit = ColumnFit {
-            columns: vec![(column, None)],
-        };
-        fit.apply(&mut state, 4.0, Chrome::DEFAULT);
-        let Node::Vertical(split) = &state.main_surface()[NodeIndex::root()] else {
-            unreachable!()
-        };
-        assert_eq!(split.fraction, 0.5);
+    fn without_an_expanding_panel_the_space_below_stays_empty() {
+        // Live, NDI, Performance in a column of their own: the C++ gives
+        // them 188, 188 and 110 and leaves the rest of the column empty
+        // (`addStretch`), top anchored.
+        let d = dock(&[
+            ("LayoutColumnOrder", "mainwindow,panel1"),
+            ("LayoutPanel1", "Live,NDI,Performance"),
+        ]);
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        let over = |id: &str| Chrome::DEFAULT.over(id);
+        assert_eq!(rect(&g, "Live").height(), 188.0 + over("Live"));
+        assert_eq!(rect(&g, "NDI").height(), 188.0 + over("NDI"));
+        let performance = rect(&g, "Performance");
+        assert_eq!(performance.height(), 110.0 + over("Performance"));
+        assert!(performance.bottom() < window().bottom() - 300.0);
+    }
+
+    #[test]
+    fn anchored_down_panels_sit_at_the_bottom() {
+        let d = dock(&[
+            ("LayoutColumnOrder", "mainwindow,panel1"),
+            ("LayoutPanel1", "Clock,Performance"),
+            ("PanelAnchor_Performance", "down"),
+        ]);
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        assert_eq!(rect(&g, "Clock").top(), window().top());
+        assert_eq!(rect(&g, "Performance").bottom(), window().bottom());
+    }
+
+    #[test]
+    fn the_status_bar_is_exactly_as_tall_as_it_asks() {
+        let mut d = dock(&[]);
+        assert!(d.layout().panel_ids().contains(&"StatusBar"));
+        d.set_fixed_height("StatusBar", Some(20.0));
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        let bar = rect(&g, "StatusBar");
+        assert_eq!(bar.height(), 20.0, "the C++ row, no tab bar, no margins");
+        // History open: 200 px more.
+        d.set_fixed_height("StatusBar", Some(220.0));
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        assert_eq!(rect(&g, "StatusBar").height(), 220.0);
+        assert!(!has_title_tab(&Tab::Panel("StatusBar".into())));
+        assert!(has_title_tab(&Tab::Panel("Library".into())));
     }
 
     #[test]
     fn the_server_status_grows_with_what_it_shows() {
-        let column = default_right_column();
-        let mut fit = ColumnFit {
-            columns: vec![(column, Some(1046.0))],
-        };
+        let mut overrides = Overrides::default();
         // A server row and the lock grid: 170 px instead of the empty 80.
-        fit.set_content_height("ServerStatus", 170.0);
-        let (column, fitted) = &fit.columns[0];
-        assert_eq!(*fitted, None, "laid out again");
-        let heights = cpp_heights(column, 920.0);
+        overrides.content.insert("ServerStatus".into(), 170.0);
+        let heights = cpp_heights(&default_right_column(&overrides), 920.0);
         assert_eq!(heights[1], 170.0);
         // The Activity panel gives up the room, the Inspector keeps its share.
         assert_eq!(heights[2] + heights[5], 237.0 + 236.0 - 90.0);
-        // Fixed and expanding panels do not take a drawn height.
-        fit.columns[0].1 = Some(1046.0);
-        fit.set_content_height("HttpLog", 400.0);
-        fit.set_content_height("Inspector", 400.0);
-        assert_eq!(fit.columns[0].1, Some(1046.0));
+        // A fixed panel does not take a drawn height.
+        overrides.content.insert("HttpLog".into(), 400.0);
+        let heights = cpp_heights(&default_right_column(&overrides), 920.0);
+        assert_eq!(heights[4], 200.0);
+    }
+
+    #[test]
+    fn the_activity_panel_grows_with_its_rows_and_gives_the_room_back() {
+        let heights = |rows: f32| {
+            let mut overrides = Overrides::default();
+            overrides.content.insert("Activity".into(), rows);
+            cpp_heights(&default_right_column(&overrides), 920.0)
+        };
+        // Few rows: still an even share with the Inspector.
+        let h = heights(120.0);
+        assert_eq!((h[2], h[5]), (237.0, 236.0));
+        // Many rows: the Activity panel keeps them all, the Inspector, past
+        // its own size hint, gives up the rest.
+        let h = heights(300.0);
+        assert_eq!(h[2], 300.0);
+        assert_eq!(h[5], 237.0 + 236.0 - 300.0);
+    }
+
+    fn resizable() -> PanelDock {
+        dock(&[
+            ("LayoutColumnOrder", "mainwindow,panel1"),
+            ("LayoutPanel1", "Clock,Performance,Library"),
+            ("PanelSizeMode_Performance", "resizable"),
+            ("PerformancePanelHeight", "150"),
+        ])
+    }
+
+    #[test]
+    fn a_resizable_panel_has_a_handle_under_it() {
+        let d = resizable();
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        let performance = rect(&g, "Performance");
+        assert_eq!(
+            performance.height(),
+            150.0 + Chrome::DEFAULT.over("Performance")
+        );
+        let (handle, at) = handles(&g)
+            .into_iter()
+            .find(|(h, _)| matches!(h, Handle::Panel { .. }))
+            .expect("a resize handle");
+        let Handle::Panel { id, height, max } = handle else {
+            unreachable!()
+        };
+        assert_eq!(id, "Performance");
+        assert_eq!(height, 150.0);
+        assert_eq!(at.top() - performance.bottom(), COLUMN_SPACING);
+        assert_eq!(at.height(), RESIZE_HANDLE);
+        assert_eq!(rect(&g, "Library").top() - at.bottom(), COLUMN_SPACING);
+        // maxColumnHeight: the column less the others' minimums and the
+        // spacing.
+        assert!(max > 300.0 && max < 916.0, "{max}");
+    }
+
+    // A drag of the handle, as PanelResizeHandle::mouseMoveEvent does it.
+    fn drag(d: &mut PanelDock, by: f32) -> f32 {
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        let (handle, at) = handles(&g)
+            .into_iter()
+            .find(|(h, _)| matches!(h, Handle::Panel { .. }))
+            .unwrap();
+        let Handle::Panel { height, .. } = &handle else {
+            unreachable!()
+        };
+        d.drag = Some(Drag {
+            handle: handle.clone(),
+            from: at.center(),
+            start: *height,
+            widths: Vec::new(),
+        });
+        d.drag_to(&g, at.center() + vec2(0.0, by));
+        d.drag = None;
+        d.overrides.dragged["Performance"]
+    }
+
+    #[test]
+    fn dragging_a_resize_handle_fixes_the_panel_between_80_px_and_the_column() {
+        let mut d = resizable();
+        assert_eq!(drag(&mut d, 50.0), 200.0);
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        assert_eq!(
+            rect(&g, "Performance").height(),
+            200.0 + Chrome::DEFAULT.over("Performance")
+        );
+        assert_eq!(drag(&mut d, -500.0), RESIZE_MIN);
+        let tall = drag(&mut d, 5000.0);
+        // The Library keeps its minimum and the Clock its height.
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        assert!(rect(&g, "Library").height() >= 351.0, "{tall}");
+        assert!(tall < 916.0);
+    }
+
+    #[test]
+    fn dragging_the_splitter_resizes_the_side_column_and_the_rundown_follows() {
+        let mut d = dock(&[]);
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        let (handle, at) = handles(&g)
+            .into_iter()
+            .find(|(h, _)| *h == Handle::Column { left: 1 })
+            .unwrap();
+        let start = g.columns[1].width();
+        d.drag = Some(Drag {
+            handle,
+            from: at.center(),
+            start,
+            widths: vec![start + g.columns[2].width()],
+        });
+        d.drag_to(&g, at.center() - vec2(100.0, 0.0));
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        assert_eq!(g.columns[2].width(), 300.0);
+        assert_eq!(g.columns[2].right(), window().right());
+        // Never under the panels' minimum.
+        d.drag_to(&g, at.center() + vec2(500.0, 0.0));
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        assert_eq!(g.columns[2].width(), 200.0);
+    }
+
+    #[test]
+    fn a_spanned_column_places_every_panel() {
+        let d = dock(&[
+            ("LayoutColumnOrder", "panel1,panel2,mainwindow"),
+            ("LayoutPanel1", "Clock,Preview,Library"),
+            ("LayoutPanel2", "Live"),
+            ("PanelSpan_Preview", "1"),
+        ]);
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        for id in ["Clock", "Preview", "Library", "Live"] {
+            rect(&g, id);
+        }
+        // Preview spans both sub-columns, the Clock and Live sit side by
+        // side above it.
+        let preview = rect(&g, "Preview");
+        let clock = rect(&g, "Clock");
+        let live = rect(&g, "Live");
+        assert_eq!(preview.left(), g.columns[0].left());
+        assert_eq!(preview.right(), g.columns[0].right());
+        assert!(clock.right() < live.left());
+        assert!(preview.top() >= clock.bottom().max(live.bottom()));
+        // Its cell has a resize handle, and the segment row a splitter.
+        let handles = handles(&g);
+        assert!(handles
+            .iter()
+            .any(|(h, _)| matches!(h, Handle::Panel { id, .. } if id == "Preview")));
+        assert!(handles
+            .iter()
+            .any(|(h, _)| matches!(h, Handle::Segment { column: 0, left: 0 })));
+    }
+
+    #[test]
+    fn probe_lines_name_each_panel_box() {
+        let d = dock(&[("SimpleMode", "true")]);
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        assert_eq!(
+            g.probe_lines(egui::Pos2::ZERO),
+            "PROBE leaf SimpleMode at 4,30 1452x916\n"
+        );
+    }
+
+    #[test]
+    fn a_frame_puts_the_page_under_its_tab_bar() {
+        let style = FrameStyle::plain(&egui::Style::default());
+        let r = Rect::from_min_size(pos2(10.0, 20.0), vec2(200.0, 100.0));
+        let f = PanelFrame::new(r, true, &style);
+        assert_eq!(f.bar.height(), style.bar_height);
+        assert_eq!(f.page.top(), f.bar.bottom());
+        assert_eq!(f.content, f.page.shrink(style.page_margin));
+        let bare = PanelFrame::new(r, false, &style);
+        assert_eq!(bare.content, r);
+        assert_eq!(bare.bar.height(), 0.0);
     }
 }

@@ -50,6 +50,7 @@ impl<C: RundownCommand> Tab<C> {
         }
     }
 
+    /// The tab's id, which stays the same while the tab is open.
     pub fn id(&self) -> TabId {
         self.id
     }
@@ -94,6 +95,7 @@ impl<C: RundownCommand> Tab<C> {
         self.repository_rundown
     }
 
+    /// Marks the tab as opened from the repository, or not.
     pub fn set_repository_rundown(&mut self, repository: bool) {
         self.repository_rundown = repository;
     }

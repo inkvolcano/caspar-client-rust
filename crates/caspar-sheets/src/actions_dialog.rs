@@ -211,6 +211,8 @@ impl SheetsActionsDialog {
 
     /// Draws the dialog as a window; `Some` once it is saved or cancelled.
     pub fn show(&mut self, ctx: &egui::Context) -> Option<DialogResult> {
+        // `exec()`'d in the original: the window's shortcuts stop behind it.
+        caspar_common::dialog::mark_exec(ctx);
         let mut result = None;
         let mut open = true;
         egui::Window::new(self.title())
@@ -290,14 +292,19 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
             .size(10.0)
             .color(Color32::from_rgba_unmultiplied(170, 170, 170, 200)),
         );
-        ui.horizontal(|ui| {
-            if ui.button("Save").clicked() {
-                result = Some(DialogResult::Saved(self.actions.clone()));
-            }
-            if ui.button("Cancel").clicked() {
-                result = Some(DialogResult::Cancelled);
-            }
-        });
+        // QDialogButtonBox(Save | Cancel), in the platform's order. Save is
+        // the default (first accept button); Esc cancels. Keys go to the
+        // Edit Action dialog while it is open.
+        use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
+        let spec = ButtonBoxSpec::new(&[StandardButton::Save, StandardButton::Cancel]);
+        let r = caspar_common::dialog::ButtonBox::new(&spec)
+            .keys(self.form.is_none())
+            .show(ui);
+        if r.accepted {
+            result = Some(DialogResult::Saved(self.actions.clone()));
+        } else if r.rejected {
+            result = Some(DialogResult::Cancelled);
+        }
         result
     }
 
@@ -309,6 +316,7 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
         let Some(form) = self.form.as_mut() else {
             return;
         };
+        caspar_common::dialog::mark_exec(ctx);
         egui::Window::new("Edit Action")
             .collapsible(false)
             .resizable(false)
@@ -405,14 +413,15 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                             });
                         ui.end_row();
                     });
-                ui.horizontal(|ui| {
-                    if ui.button("OK").clicked() {
-                        accept = true;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        cancel = true;
-                    }
-                });
+                // QDialogButtonBox(Ok | Cancel); the label field has focus,
+                // so Enter presses OK. Esc cancels.
+                use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
+                let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
+                let r = caspar_common::dialog::ButtonBox::new(&spec)
+                    .field_first(true)
+                    .show(ui);
+                accept |= r.accepted;
+                cancel |= r.rejected;
             });
         if accept {
             self.accept_form();
@@ -447,6 +456,34 @@ pub fn parse_color(name: &str) -> Option<Color32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `exec()`'d in the original: the dialog and its Edit Action window
+    /// tell the window that a modal dialog is up.
+    #[test]
+    fn the_dialog_and_its_form_count_as_modal() {
+        fn run(ctx: &egui::Context, mut f: impl FnMut(&egui::Context)) {
+            let mut out = ctx.run_ui(Default::default(), |ui| f(ui.ctx()));
+            out.textures_delta.clear();
+        }
+        let mut dialog = SheetsActionsDialog::new(
+            "LINEUP",
+            vec!["NAME".into()],
+            vec![],
+            SheetsTabActions::default(),
+        );
+        let ctx = egui::Context::default();
+        run(&ctx, |_| {});
+        run(&ctx, |_| {});
+        assert!(!caspar_common::dialog::exec_open(&ctx));
+        run(&ctx, |ctx| {
+            dialog.show(ctx);
+        });
+        assert!(caspar_common::dialog::exec_open(&ctx));
+        dialog.add_row_button();
+        let ctx = egui::Context::default();
+        run(&ctx, |ctx| dialog.form_window(ctx));
+        assert!(caspar_common::dialog::exec_open(&ctx));
+    }
 
     #[test]
     fn add_edit_remove() {

@@ -118,14 +118,21 @@ see all of it.
   while playout and the server connections, which run on tokio, carry on.
   Every profile keeps `panic = "unwind"` for this. See
   [panics.md](panics.md).
+- **Nothing on the window's thread waits.** File and network I/O, joins,
+  process waits and device opens run on a thread of their own and come back
+  through a channel the next frame reads; GPI and OSC triggers reach the
+  rundowns in the frame loop, so a stalled frame stalls them too. The frame
+  watchdog (`caspar_log::watchdog`, on in debug builds) logs any frame over
+  50 ms with the part that ran long. See [ui-thread.md](ui-thread.md).
 - **Unsafe code only where Rust cannot check.** Most crates
   `#![forbid(unsafe_code)]`; the eight that call NDI, Win32, CoreFoundation
   or libc allow it in one module each, with a `SAFETY:` comment on every
   block and a test for it. See [unsafe.md](unsafe.md) for the list and the
   rules; `tools/unsafe-audit.py` checks them in CI.
 - **Runtime choices.** tokio for network I/O, rusqlite for the database
-  (same schema and the 55 change scripts as text), egui + egui_dock for the
-  window, `libloading` for the NDI runtime (loaded at run time as the original
+  (same schema and the 55 change scripts as text), egui for the
+  window (panels laid out by `caspar_ui::dock`, a port of the C++ splitter
+  and box layouts, not a docking library), `libloading` for the NDI runtime (loaded at run time as the original
   does), cpal for audio out.
 
 ### Names
@@ -220,7 +227,7 @@ outside itself through a trait it declares, for example
 
 ```mermaid
 flowchart LR
-    dock["egui_dock tab<br/>(registry id, e.g. Clock)"] --> kind["panels::PanelKind::from_id<br/>(MainWindow::widgetById)"]
+    dock["dock::PanelDock box<br/>(registry id, e.g. Clock)"] --> kind["panels::PanelKind::from_id<br/>(MainWindow::widgetById)"]
     kind --> draw["panels::draw<br/>one match arm per kind"]
     draw --> guard["panel_guard<br/>(a panic stays in the panel)"]
     guard --> panel["hosted.clock.ui(ui, host)"]
@@ -339,11 +346,12 @@ Without a window, `caspar_onair::OnAir` does the same on tokio's clock, and
 (`crates/caspar-e2e`, on `Rundown<caspar_commands::Command>`, the client's
 real rows) and the soak test drive those.
 
-One gap to know about: the shell's rundown panel still holds a single
-`Rundown<BasicCommand>` (`rundown_vm.rs`; see `crates/caspar-ui/DIFFERENCES.md`),
-and `caspar-rundown-tabs` and `caspar-rundown-io` are not yet dependencies of
-`caspar-ui`. Until they are joined on, the shell plays one rundown tab, and
-`caspar-onair`'s `PlayoutSource` impl for `BasicCommand` is what it plays.
+The window's rundown panel holds a `caspar_rundown_tabs::Workspace` of
+`Rundown<caspar_commands::Command>` tabs (`rundown_vm.rs`), with files through
+`caspar-rundown-io` (`host/rundown_file.rs`). Each tab has its own
+`OnAirHost`, which plays the real rows through `caspar-onair`'s
+`PlayoutSource` impl for `Command`; a gateway into another tab goes to the
+workspace, which executes it there (`HostedPanels::played`).
 
 ## How to port the next thing
 
@@ -380,8 +388,9 @@ and `caspar-rundown-tabs` and `caspar-rundown-io` are not yet dependencies of
    and add a reproduction for each bug the original has to
    [known-issues-in-cpp-client.md](known-issues-in-cpp-client.md). See
    [Differences and known issues](#differences-and-known-issues).
-9. **Document the public API** and, once it stops moving, add
-   `#![deny(missing_docs)]`. See [Documentation](#documentation).
+9. **Document the public API.** Every crate root carries
+   `#![deny(missing_docs)]`, so an undocumented public item does not build.
+   See [Documentation](#documentation).
 10. **Open the PR against `main`.** Merge `origin/main` into your branch first;
     if `Cargo.lock` conflicts, take `main`'s and run `cargo build`.
 
@@ -404,6 +413,18 @@ maps a C++ commit range to the Rust crates, files and oracles to update.
 - **Odd but relied on.** If a show could depend on it (for example a still
   item never sends `AUTO`), keep it, comment it where it is implemented, and
   test it.
+- **Keys in the window.** eframe does not send Ctrl+X/C/V as key presses
+  but as `Event::Cut`/`Copy`/`Paste` (and Paste only with text on the
+  clipboard); the window hands them back as keys when no text field has the
+  focus (`shortcuts::egui_input::clipboard_keys`), and egui's Emacs-style
+  Ctrl+H/K/U/W edits are dropped in text fields, as Qt's fields have none
+  (`is_emacs_edit_key`). A panel's keys act while
+  it has the keyboard focus, not while the mouse is over it. A new shortcut
+  or a panel's own key goes in `SHORTCUTS.md` (generated) and then in
+  `crates/caspar-ui/tests/keys.rs`, which presses every row of it in the
+  real window as eframe would (modifier keys, `ModifiersChanged`, the
+  clipboard events) with the focus in each panel, and fails on a row it
+  does not press. `CasparApp::record_keys` lets a test see what the keys ran.
 
 ## Oracles
 
@@ -449,7 +470,7 @@ crate's `tests/`.
 | `caspar-commands` | `commands/`, `item_factory/`, `rundown/` |
 | `caspar-rundown` | `clone_sync/`, `rundown_transforms/` |
 | `caspar-playout` | `playout/`, `playout-control/` |
-| `caspar-onair` | `caspar-onair/` |
+| `caspar-onair` | `caspar-onair/`, `autoplay/` (timelines vs the C++ rundown widgets) |
 | `caspar-rundown-io` | `rundown_io/` |
 | `caspar-ops`, `caspar-sheets`, `caspar-updater`, `caspar-preview`, `caspar-push` | `ops/`, `sheets/`, `caspar-updater/`, `preview/`, `push/` |
 | `caspar-panel-*` | `library/`, `panel_action/`, `panel_rundown/`, `open_from_url/`, `status_panels/` |
@@ -542,16 +563,21 @@ Three places, each with its own reader:
 | `docs/user/CHANGES.md`, `CHANGES.html` | The changelog; the HTML is what the What's New dialog shows (`include_str!` it) |
 | `docs/user/migrating.md` | Operator guide to moving from the C++ client and back; its known-gaps list is checked on release day, and a new operator-visible difference in a `DIFFERENCES.md` belongs here too |
 | `docs/testing/windows.md`, `macos.md`, `linux.md` | Manual test plans run by hand before a release, one per platform; only what CI and the acceptance run cannot check. Keep the three in step when a step changes |
+| `docs/testing/flakes.md` | Every flaky or red CI test found in the Actions history, its cause and fix, and the workflow concurrency rule that keeps the runner queue short |
 | `docs/user/ORIGINAL_COMMIT` | The C++ commit the user docs were carried over from |
 | `docs/developer-guide.md` | This guide |
 | `docs/coverage.md` | Port coverage, generated by `tools/coverage-audit.py` |
 | `docs/porting-changes.md` | The playbook for porting a later C++ change: `tools/cpp-diff-to-rust.py`, oracle, golden files, port, DIFFERENCES.md |
 | `docs/method-parity.md` | Every public method and signal of src/Caspar, Osc, Gpi, Repository, Web, Ndi, Core and Common mapped to Rust, generated by `tools/method-parity-audit.py` (reasons for the rest under "Method parity" in each crate's DIFFERENCES.md; the oracle workflow runs it with `--check`) |
-| `docs/parity/playout-window.md` | Every item type and playout action from the keys, GPI and OSC in the Rust window against the whole C++ client, generated in part by `oracle/playout_window/report.py` (item 160); open gaps listed |
+| `docs/parity/playout-window.md` | Every item type and playout action from the keys, GPI and OSC in the Rust window against the whole C++ client, generated in part by `oracle/playout_window/report.py` (item 160); a follow-up scenario covers the preview channel, server OSC (Auto Play, Auto-Loop), GPI/OSC Output, HTTP, Shell Command and a shadow server |
 | `docs/parity/status-window.md` | Every status bar message, Server Status slot and window title change of the C++ client, checked in the Rust window (item 163); open gaps at the end |
+| `docs/parity/server-errors.md` | What each client shows when a server answers a command or listing with 400-502, nothing, or a dropped connection, captured from both whole applications over AT-SPI (`oracle/server_errors`, item 359) |
 | `docs/parity/settings-window.md` | Every Settings field changed in the Rust window vs the C++ dialog: rows written, signals, effects (item 162), and who reads each setting (the five unread ones are now read) |
 | `docs/parity/tabs-window.md` | Rundown tabs, split view, the ≡ menu, clipboard, presets and cross-tab gateways of the C++ `RundownWidget`, checked in the Rust window (item 174); open gaps at the end |
 | `docs/parity/between-rundowns.md` | Rows dragged between rundowns, preset and Library drops, tab moves and which rundown Edit > Undo acts on, checked against the C++ client (item 201) |
+| `docs/parity/message-boxes.md` | Every QMessageBox and QInputDialog of the C++ client, its icon, buttons, default and Esc result, and the Rust counterpart on the shared helper (item 231); `tools/message-box-audit.py --check` keeps it complete |
+| `docs/parity/context-menus.md` | Every right-click menu of the C++ client (entries, order, separators, checkables, disabled states) next to the Rust one, and the C++ stale-index bug (item 232) |
+| `docs/parity/layout-carryover.md` | Panel layouts arranged in one client and opened in the other, both ways, through both windows; what is stored, what is not (window geometry), fixes and heights still drawn differently (item 235) |
 | `docs/test-coverage.md` | Every C++ test check and the Rust test that ports it, generated by `tools/test-port-audit.py` |
 | `docs/acceptance.md` | The venue acceptance run: a scripted show day on the C++ client, the Rust client over the same install, and the C++ client put back, generated by `tools/acceptance/run.py` (see `tools/acceptance/README.md`) |
 | `docs/known-issues-in-cpp-client.md` | Bugs in the C++ client found while porting |
@@ -587,12 +613,14 @@ terms and which C++ it ports, for example
 pub fn play_movie(...) -> String
 ```
 
-A crate whose public API has stopped moving adds `#![deny(missing_docs)]` to
-its `lib.rs`, and is added to `STABLE` in
-`crates/caspar-docs/tests/missing_docs.rs`, which fails if a listed crate
-loses the attribute and lists the crates that do not have it yet. Crates still
-being ported (or that several branches are editing at once) wait, so that the
-attribute does not make every parallel PR fail.
+Every library and binary root in the workspace has `#![deny(missing_docs)]`:
+an undocumented public item, field or variant does not build. A new crate or
+binary adds the attribute in its first commit;
+`crates/caspar-docs/tests/missing_docs.rs` reads the workspace members from
+the root `Cargo.toml` and fails if any `src/lib.rs`, `src/main.rs` or
+`src/bin/*.rs` lacks it. The `doc` CI job builds the docs with
+`RUSTDOCFLAGS=-D warnings`, so a broken intra-doc link or an unescaped
+`<placeholder>` (put it in backticks) fails as well.
 
 Build the docs locally with
 
@@ -605,9 +633,14 @@ cargo doc --workspace --no-deps --open
 Versions shared by several crates live in `[workspace.dependencies]`; see
 [dependencies.md](dependencies.md) for the rules, the feature flags and how
 test-only code is kept out of release builds, and for Dependabot and the
+MSRV (`rust-version`, checked by the `msrv` CI job). Upgrading egui is a
+port of its own: see [upgrading-egui.md](upgrading-egui.md),
+including how to check the panels visually.
 MSRV (`rust-version`, checked by the `msrv` CI job). Upgrading egui or
 egui_dock is a port of its own: see [upgrading-egui.md](upgrading-egui.md),
-including how to check the panels visually.
+including how to check the panels visually. Everything egui cannot yet do the
+way Qt does, and the plan to close each, is in [egui-limits.md](egui-limits.md);
+a new toolkit-caused difference gets a row there, not only a DIFFERENCES entry.
 
 ## Releases
 
