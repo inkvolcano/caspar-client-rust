@@ -610,10 +610,7 @@ fn a_library_double_click_adds_a_row_below_the_current_one() {
     let row = vm.rundown().tree().item(clip);
     assert_eq!((row.command.channel, row.command.videolayer), (3, 40));
     // One "Add Item" step.
-    assert_eq!(
-        vm.rundown().undo_stack().undo_text(),
-        Some("Add Item")
-    );
+    assert_eq!(vm.rundown().undo_stack().undo_text(), Some("Add Item"));
 }
 
 #[test]

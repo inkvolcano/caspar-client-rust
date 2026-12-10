@@ -211,7 +211,10 @@ mod tests {
             .to_string();
         host.export(&mut library, &mut answers);
         assert_eq!(name, "Lower third");
-        assert_eq!(answers.asked, [("save".into(), "Export Preset".into(), name)]);
+        assert_eq!(
+            answers.asked,
+            [("save".into(), "Export Preset".into(), name)]
+        );
         assert_eq!(std::fs::read_to_string(&out).unwrap(), value);
     }
 

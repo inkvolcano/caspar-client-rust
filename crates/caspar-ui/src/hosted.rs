@@ -1270,9 +1270,17 @@ mod tests {
         let mut panels = HostedPanels::new(&Config::schema_defaults(), Some(&services), false);
         panels.pump(chrono::Local::now(), Some(&services));
         let events = &services.core.events;
-        events.fire(AddRundownItemEvent::new(caspar_panel_library::LibraryModel::new(
-            0, "AMB", "AMB", "Studio", "MOVIE", 0, "00:00:10:00",
-        )));
+        events.fire(AddRundownItemEvent::new(
+            caspar_panel_library::LibraryModel::new(
+                0,
+                "AMB",
+                "AMB",
+                "Studio",
+                "MOVIE",
+                0,
+                "00:00:10:00",
+            ),
+        ));
         events.fire(AddPresetItemEvent::new(
             "<items><item><type>STILL</type><label>logo</label></item></items>".to_string(),
         ));

@@ -500,7 +500,11 @@ impl CoreRundownVm {
     ) {
         let tree = self.rundown.tree();
         let all = tree.all();
-        let new: HashSet<ItemId> = all.iter().copied().filter(|id| !before.contains(id)).collect();
+        let new: HashSet<ItemId> = all
+            .iter()
+            .copied()
+            .filter(|id| !before.contains(id))
+            .collect();
         let roots: Vec<ItemId> = all
             .into_iter()
             .filter(|id| new.contains(id) && tree.parent(*id).is_none_or(|p| !new.contains(&p)))
@@ -638,9 +642,9 @@ impl CoreRundownVm {
             | ContextCommand::SetAutoLoopDelay(_)
             | ContextCommand::CustomAutoLoopDelay => self.waits(&format!("{command:?}")),
             // `saveAsPreset()`: the window's File > Save as Preset...
-            ContextCommand::SaveAsPreset => self
-                .shell_commands
-                .push(crate::menu::Command::SaveAsPreset),
+            ContextCommand::SaveAsPreset => {
+                self.shell_commands.push(crate::menu::Command::SaveAsPreset)
+            }
         }
     }
 
