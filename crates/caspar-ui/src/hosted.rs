@@ -574,9 +574,19 @@ impl ServerStatusHost for ShellHost<'_> {
     }
     fn set_cache_bypassing(&mut self, _bypassing: bool) {}
     fn relay_status(&self) -> RelayStatus {
-        RelayStatus::default()
+        self.services
+            .map(|services| {
+                services
+                    .relay()
+                    .status(self.now.with_timezone(&chrono::Local))
+            })
+            .unwrap_or_default()
     }
-    fn relay_check_now(&mut self) {}
+    fn relay_check_now(&mut self) {
+        if let Some(services) = self.services {
+            services.relay().check_now();
+        }
+    }
     fn frozen_channels(&self) -> Vec<(String, i32)> {
         caspar_preview::frozen_outputs::FrozenOutputs::instance()
             .lock()

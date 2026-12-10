@@ -19,6 +19,7 @@ use crate::gpi::ShellGpi;
 use crate::remote::RemoteTriggers;
 use crate::server_status_feed::ServerStatusFeed;
 use crate::settings_host::{CoreServices, DbBackend};
+use crate::settings_services::relay::RelayService;
 use caspar_core::GpiUpdate;
 
 /// What the window has to act on, from the core's event bus.
@@ -66,6 +67,7 @@ impl Services {
             .subscribe_where(|e| matches!(e, Event::Statusbar(_) | Event::RebuildLayout));
         let backend = DbBackend::new(core.database.clone());
         let mut settings_services = CoreServices::new(core.events.clone(), core.handle());
+        settings_services.relay = RelayService::new(core.database.clone(), core.handle());
         // The panel is built before any server connects, so it hears every
         // server's first signals.
         let server_status = ServerStatusFeed::new(&core.devices);
@@ -89,6 +91,19 @@ impl Services {
             gpi_updates: Vec::new(),
             server_status,
         })
+    }
+
+    /// `Main.cpp` once the managers are up: what a safe start leaves off
+    /// (the relay's poll timer).
+    pub fn start_background(&self, safe_start: bool) {
+        if !safe_start {
+            self.settings_services.relay.start();
+        }
+    }
+
+    /// The relay client, for the Server Status panel's relay row.
+    pub fn relay(&self) -> &RelayService {
+        &self.settings_services.relay
     }
 
     /// The servers that have a connection, in the order Settings lists them.

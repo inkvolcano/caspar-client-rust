@@ -91,7 +91,10 @@ impl CasparApp {
         let mut database_error = None;
         if let Some(source) = &options.database {
             match Services::start(source) {
-                Ok(services) => opened = Some(services),
+                Ok(services) => {
+                    services.start_background(options.safe_start);
+                    opened = Some(services);
+                }
                 Err(error) => database_error = Some(error),
             }
         }
