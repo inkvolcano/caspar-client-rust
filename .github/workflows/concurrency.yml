@@ -1,0 +1,74 @@
+# Concurrency and property checks (work items 354 and 355): the loom models
+# of the bus and the GPI runtime (crates/caspar-core/tests/loom.rs, see
+# docs/concurrency.md) on every change to the code they cover, and nightly
+# with a deeper preemption bound and many more undo/redo property cases.
+
+name: Concurrency
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/caspar-core/**"
+      - "crates/caspar-rundown/src/undo.rs"
+      - "crates/caspar-rundown/src/rundown.rs"
+      - ".github/workflows/concurrency.yml"
+  pull_request:
+    paths:
+      - "crates/caspar-core/**"
+      - "crates/caspar-rundown/src/undo.rs"
+      - "crates/caspar-rundown/src/rundown.rs"
+      - ".github/workflows/concurrency.yml"
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: concurrency-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  loom:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      RUSTFLAGS: "--cfg caspar_loom"
+      CARGO_TARGET_DIR: target/loom
+      LOOM_MAX_PREEMPTIONS: ${{ github.event_name == 'schedule' && '5' || '3' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: loom
+      - name: Loom models
+        run: cargo test --locked -p caspar-core --test loom --release
+
+  undo-properties:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      PROPTEST_CASES: "20000"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: undo-properties
+      - name: Install Qt (QUndoStack oracle)
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev g++ pkg-config
+      - name: Undo/redo properties
+        run: >
+          cargo test --locked --release
+          -p caspar-rundown --test undo_properties --test undo_stack_vs_qt
+      - name: Undo across tabs
+        run: cargo test --locked --release -p caspar-rundown-tabs --test undo_tabs
+      - name: UndoStack against Qt's QUndoStack (fresh seed)
+        run: oracle/undo_stack/build.sh 20000 "$GITHUB_RUN_ID"
+      - name: Golden files unchanged
+        run: git diff --exit-code crates/caspar-rundown/tests/golden/
