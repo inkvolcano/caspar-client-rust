@@ -28,6 +28,13 @@ installed, and are skipped when it is not.
   usage by key) the port keeps them in sorted maps, so it is always sorted.
   The strain report's JSON keys were sorted by Qt anyway, so no golden file
   depends on this.
+- **Cache server limits.** The original buffered a request of any announced
+  `Content-Length` and waited for it forever. The port drops a request that
+  announces more than 256 MiB, and a connection that sends nothing for 60
+  seconds, without an answer (as the original does for a header block over
+  64 KB). The server listens on every network, so this is cheap hardening.
+- **Listening on every network** is dual stack on every platform, as Qt's
+  `QHostAddress::Any` is (a plain `::` socket would be IPv6-only on Windows).
 - **The run sheet PDF** is drawn by the port's own small PDF writer
   (`src/pdf.rs`) in the core Helvetica fonts. The HTML the original handed
   to `QTextDocument` is built byte for byte (`run_sheet::html`, tested), and

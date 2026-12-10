@@ -234,6 +234,44 @@ fn after_colon(line: &[u8]) -> &[u8] {
     trimmed(&line[(colon + 1).min(line.len())..])
 }
 
+/// The largest body a request may announce (the original had no limit; see
+/// DIFFERENCES.md). Larger requests are dropped without an answer, as an
+/// oversized header block is.
+pub const MAX_BODY: i64 = 256 * 1024 * 1024;
+/// How long a connection may send nothing before it is dropped.
+pub const IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// `QHostAddress::Any`: every network, IPv4 and IPv6. A `::` socket is
+/// IPv6-only by default on Windows, so dual stack is asked for explicitly;
+/// where IPv6 is missing, IPv4 alone.
+fn bind_any(port: u16) -> std::io::Result<TcpListener> {
+    use socket2::{Domain, Protocol, Socket, Type};
+    use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
+    let dual = (|| {
+        let socket = Socket::new(Domain::IPV6, Type::STREAM, Some(Protocol::TCP))?;
+        socket.set_only_v6(false)?;
+        #[cfg(unix)]
+        socket.set_reuse_address(true)?;
+        socket
+            .bind(&SocketAddr::V6(SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, port, 0, 0)).into())?;
+        socket.listen(128)?;
+        Ok::<_, std::io::Error>(socket)
+    })();
+    let socket = match dual {
+        Ok(socket) => socket,
+        Err(_) => {
+            let socket = Socket::new(Domain::IPV4, Type::STREAM, Some(Protocol::TCP))?;
+            #[cfg(unix)]
+            socket.set_reuse_address(true)?;
+            socket.bind(&SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port)).into())?;
+            socket.listen(128)?;
+            socket
+        }
+    };
+    socket.set_nonblocking(true)?;
+    TcpListener::from_std(socket.into())
+}
+
 /// `readFromSocket`: headers to the blank line, then the body the length announced.
 pub fn parse_request(buffer: &[u8]) -> Parsed {
     let Some(header_end) = buffer.windows(4).position(|w| w == b"\r\n\r\n") else {
@@ -271,6 +309,9 @@ pub fn parse_request(buffer: &[u8]) -> Parsed {
         }
     }
 
+    if content_length > MAX_BODY {
+        return Parsed::Abort;
+    }
     let body = &buffer[header_end + 4..];
     if (body.len() as i64) < content_length {
         return Parsed::Incomplete;
@@ -640,10 +681,7 @@ impl SheetCacheServer {
         let bind = ctx.settings.get("WebServerAddress").trim().to_string();
         let listener = match bind.parse::<IpAddr>() {
             Ok(address) => TcpListener::bind((address, port)).await?,
-            Err(_) => match TcpListener::bind(("::", port)).await {
-                Ok(l) => l,
-                Err(_) => TcpListener::bind(("0.0.0.0", port)).await?,
-            },
+            Err(_) => bind_any(port)?,
         };
         *self.port.lock().unwrap() = listener.local_addr()?.port();
 
@@ -671,9 +709,9 @@ async fn serve(mut socket: TcpStream, peer: IpAddr, ctx: CacheContext) {
     let mut buffer = Vec::new();
     let mut chunk = [0u8; 16 * 1024];
     loop {
-        let n = match socket.read(&mut chunk).await {
-            Ok(0) | Err(_) => return,
-            Ok(n) => n,
+        let n = match tokio::time::timeout(IDLE_TIMEOUT, socket.read(&mut chunk)).await {
+            Ok(Ok(0)) | Ok(Err(_)) | Err(_) => return,
+            Ok(Ok(n)) => n,
         };
         buffer.extend_from_slice(&chunk[..n]);
         let response = match parse_request(&buffer) {
@@ -698,4 +736,21 @@ async fn serve(mut socket: TcpStream, peer: IpAddr, ctx: CacheContext) {
 /// `QDir(base).filePath(name)` for callers outside this module.
 pub fn join(base: &str, name: &str) -> String {
     file_path(base, name)
+}
+
+#[cfg(test)]
+mod bind_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn every_network_takes_ipv4_too() {
+        let listener = bind_any(0).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let accept =
+            tokio::spawn(async move { listener.accept().await.map(|(_, peer)| peer.ip()) });
+        TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let peer = accept.await.unwrap().unwrap();
+        // Local either way, as the bypass check sees it.
+        assert!(may_change_bypass(peer, "", ""));
+    }
 }

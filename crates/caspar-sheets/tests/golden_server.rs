@@ -428,3 +428,15 @@ async fn the_http_parser_survives_a_real_socket() {
     assert!(r.server.is_running(), "the server is still listening");
     r.server.stop();
 }
+
+#[test]
+fn a_request_announcing_too_large_a_body_is_dropped() {
+    use caspar_sheets::cache_server::{parse_request, Parsed, MAX_BODY};
+    let head = format!(
+        "POST /x HTTP/1.1\r\nContent-Length: {}\r\n\r\n",
+        MAX_BODY + 1
+    );
+    assert!(matches!(parse_request(head.as_bytes()), Parsed::Abort));
+    let head = format!("POST /x HTTP/1.1\r\nContent-Length: {MAX_BODY}\r\n\r\n");
+    assert!(matches!(parse_request(head.as_bytes()), Parsed::Incomplete));
+}
