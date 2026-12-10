@@ -272,6 +272,11 @@ impl HostedPanels {
             sheets: Some(hosted.sheets.inspector_link()),
         };
         hosted.inspector.link(links);
+        // Presenter View's Serve starts the Sheets cache server, which
+        // serves the live run sheet.
+        if let Some(run_sheet) = &hosted.media.run_sheet {
+            run_sheet.attach(hosted.sheets.run_sheet_link());
+        }
         crate::settings_services::appearance::startup(config, &mut hosted);
         hosted
     }
