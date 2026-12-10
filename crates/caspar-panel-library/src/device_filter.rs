@@ -15,6 +15,7 @@
 use crate::deps::DeviceModel;
 
 #[derive(Debug, Clone, PartialEq)]
+/// The server filter box: "All" plus one checkable entry per server.
 pub struct DeviceFilter {
     /// `(text, checked)`; entry 0 is "All".
     items: Vec<(String, bool)>,
@@ -31,6 +32,7 @@ impl Default for DeviceFilter {
 }
 
 impl DeviceFilter {
+    /// A filter with only "All", checked.
     pub fn new() -> Self {
         DeviceFilter {
             items: vec![("All".to_string(), true)],
@@ -39,14 +41,17 @@ impl DeviceFilter {
         }
     }
 
+    /// The entries as (text, checked); entry 0 is "All".
     pub fn items(&self) -> &[(String, bool)] {
         &self.items
     }
 
+    /// What the closed box shows.
     pub fn text(&self) -> &str {
         &self.text
     }
 
+    /// Whether a specific server is picked (the orange border).
     pub fn highlighted(&self) -> bool {
         self.highlighted
     }

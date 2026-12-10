@@ -36,10 +36,11 @@ installed, and are skipped when it is not.
 - **Bypass from a web page needs the token, and guesses are throttled.**
   The original let any request from loopback flip `/bypass?on=`, and checked
   the template push token from other addresses with no limit on tries. A
-  script on any web page open in this machine's browser reaches the server
-  from loopback too, so a request carrying an `Origin` header (which browsers
-  add to script requests, never to a typed URL) is treated like one from the
-  network. Wrong tokens sent to `/bypass` now count towards the same
+  web page open in this machine's browser reaches the server from loopback
+  too (by script, `<img>`, prefetch or a link), so only a request that no page
+  started counts as this machine: no `Origin` header, and `Sec-Fetch-Site`
+  absent (curl, tools) or `none` (a typed URL or a bookmark). Any other
+  request is treated like one from the network. Wrong tokens sent to `/bypass` now count towards the same
   five-tries lockout as `/templates`, so it is no quicker way to guess the
   token. A typed URL, curl or a tool on this machine still needs no token.
   See docs/security.md.

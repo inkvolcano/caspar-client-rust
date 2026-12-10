@@ -20,6 +20,18 @@
   theme, as Qt's raster engine does. egui's dark-mode default draws Open Sans
   visibly heavier than the original.
 
+- **Windows high contrast is followed** (`src/theme/high_contrast.rs`). The
+  original's stylesheets set every colour, so high contrast changed nothing.
+  The Rust client paints with the system colours (`GetSysColor`) while it is
+  on, whichever theme is chosen, and re-reads the setting every 2 s.
+  `CASPAR_HIGH_CONTRAST=1|white|0` forces it on any OS (used by the
+  screenshot sweep).
+- **Links read on every theme.** The original painted links in Qt's default
+  link blue; here they are the theme's accent, lightened or darkened just
+  enough to reach WCAG AA on dialogs (`Palette::link`).
+- **The dock tab bar grows with the font size.** 21 px at the 12 px default,
+  as the original; taller at larger sizes so the titles are not cut.
+
 ## Keyboard (`src/shortcuts.rs`)
 
 - **No keypad flag, one Enter.** egui does not say whether a key came from the
@@ -86,9 +98,20 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - **Settings is caspar-panel-settings' dialog on the real database.** `DbBackend` is its
   `SettingsBackend` over `caspar_db::Database`; `CoreServices` its `SettingsServices`, real
   for the event bus (status bar, library refresh, auto refresh, OSC output, layout, units, undo
-  limit) and Test Connection. Services whose crates have not merged (relay, sheets, template
-  push, updater, GPI box, web server, keep-awake) answer from the settings crate's recording
-  stand-in until they land.
+  limit) and Test Connection. Services whose crates have not merged (relay, template push,
+  updater, GPI box, keep-awake) answer from the settings crate's recording stand-in until they
+  land.
+- **Sheets, the web server and the live run sheet are `caspar-sheets`** (`src/settings_services/sheets.rs`).
+  One `SheetsServices` (registry, resolver, cache server, live run sheet) is made by `Services`
+  and shared with the Sheets panel, as the original's singletons are, so a key or `local` flag
+  written in Settings is what the panel and resolver read next. `restart_web_server` is stop
+  then start; the start retries the port for up to a second while the old listener is dropped.
+- **The live run sheet reads a copy of the open rundowns** (`host/live_run_sheet.rs` `LiveViews`), taken
+  at most every 250 ms while the setting is on, where the original walked the widgets on each
+  request. Every pane's tabs are listed; the focused pane's current tab is the one on screen.
+  Countdowns start from every `Execute`/`ExecutePlay` the on-air player acts on
+  (`caspar_onair::Playout::take_executed` -> `note_executed`); the item is looked up by id in the
+  open tabs, the first tab holding it wins.
 - **Layout presets are not written from Settings yet.** Their JSON comes with caspar-common
   batch C; the dialog's stand-in rules would put another format into a real database, so
   `DbBackend` refuses those three writes until then (reading works).
@@ -207,6 +230,33 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 - **A drop and the rows it takes from the same rundown are one undo step**
   ("Drag & Drop"), as in the original. A drop from another rundown is one step
   in each of the two rundowns, since each has its own history.
+## Rundown files (`src/host/rundown_file.rs`, `src/host/one_rundown.rs`)
+
+- **Prompts do not block.** `QMessageBox::exec()` runs its own event loop;
+  an egui frame cannot. The Close Rundown, Quit Application, Recover
+  Rundowns and warning boxes are drawn over the window until answered, and
+  the window's shortcuts wait while one is up. What the original did after
+  `exec()` returned happens when the answer comes, in the same order. The
+  native file dialogs still block, as `QFileDialog` does.
+- **The close box during the quit prompts** asks about the same rundown
+  again rather than opening a second box; the original's modal box made a
+  second close request impossible.
+- **Auto-save and the recovery offer need the database.** The mock shell
+  (`--example shell` without a database) never writes to or offers from
+  `~/.CasparCG/Client/AutoSave`, so a demo cannot disturb a real session's
+  recovery copies.
+- **One rundown tab, until the tab port lands.** File > New Rundown and
+  Open Rundown... reuse the one tab: an empty, never saved tab is reused at
+  once; anything else is closed first with the Close Rundown prompt, as a
+  closing tab is. Recover Rundowns opens the first copy and keeps the others
+  on disk (said on the status bar) for the next start. Close Rundown does
+  nothing with one tab, as in the original.
+- **Rows keep what they were read as.** Until the rows hold the real
+  commands, each row read from a file is written back from what was read,
+  with the shell's edits (label, colour, channel, layer and the other common
+  properties) laid over it, so a file the original saved reads back as saved
+  (checked against every clean rundown in caspar-commands' golden file). A
+  row added or duplicated in the shell is written with its type's defaults.
 
 ## Menu enabling, Export As-Run Log, sheet cache and relay (`src/host/main_menu.rs`, `src/host/as_run_export.rs`, `src/host/sheets.rs`)
 
@@ -250,8 +300,12 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   Duration or Auto-Loop does not stop when the window is minimized. A delay
   of 0 runs on the next frame, as a 0 ms `QTimer` runs on the next pass of
   the event loop.
-- **HTTP GET/POST and Shell Command items** report "waits for the part of the
-  client that does it" in the status bar; their requests are not sent yet.
+- **A Shell Command item set to wait blocks the window** until its program
+  ends or times out, as the original blocks its GUI thread on purpose. Item
+  timers, GPI and OSC wait with it, as they did.
+- **An HTTP item's reply is logged with the URL as Qt's `QUrl::toString`
+  writes it** (`caspar_web`), as the original logs it; a client without a
+  database (the examples) has no network runtime and sends nothing.
 - **The Shotbox plays movies and stills only**: it keeps a copy of the row's
   basic fields (`caspar_ops::deps::ItemData`), not the whole command, so other
   types report that they wait. Transitions of a Shotbox copy are the defaults.
@@ -272,3 +326,31 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   named after the label left of them (`name_from_neighbours`), as QFormLayout
   does. Ctrl+F6 / Ctrl+Shift+F6 between panels is new; the C++ client had no
   panel key. See docs/accessibility.md.
+## Quitting (`src/shutdown.rs`)
+
+The order is `Main.cpp`'s (`CloseApplicationEvent`, the markers, then the
+managers, then the window's children), and nothing is stopped or cleared on
+the servers. What differs:
+
+- **The preview's decoders are programs, and they are killed on quit.** The
+  C++ client linked libVLC in, so it had no decoder processes; the Rust
+  client runs `ffmpeg`, and a decoder held by a reader thread would outlive
+  the client (a Rust `Child` is not killed when dropped, and threads are not
+  unwound when `main` returns). Every program the client starts and owns goes
+  through `caspar_common::child_process::TrackedChild`, and the last step of
+  the quit kills what still runs, as `~QProcess` does for Shell Command
+  items (with Qt's "Destroyed while process" warning for those only).
+  Detached programs (servers, the scanner, update scripts) are left running,
+  as in the original.
+- **The GPI box closes when its worker's last handle is let go**, rather than
+  by a call: same moment in the order, same result.
+- **The time it took is logged** (`Closing the client took N ms`, debug).
+
+## Smoke-test hook (`src/smoke.rs`)
+
+- **`CASPAR_SMOKE_QUIT_FILE` closes the window.** Added for the packaged-build
+  smoke test (`tests/smoke`, item 118): when the variable is set, the window
+  looks for the file it names and, once it appears, logs which rundown is
+  open and which servers are connected, then closes as through the window's
+  close box. The C++ client has nothing like it; unset (always, outside the
+  test) nothing changes.

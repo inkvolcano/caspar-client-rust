@@ -14,15 +14,20 @@ use crate::simple_mode::{
     WIDTHS,
 };
 
+/// What the Simple Mode panel acts through.
 pub struct SimpleModeContext<'a> {
     /// The active rundown, if one is open.
     pub rundown: Option<&'a mut dyn Rundown>,
+    /// The settings.
     pub config: &'a mut dyn ConfigStore,
+    /// Events for the shell.
     pub events: &'a mut Vec<OpsEvent>,
 }
 
 #[derive(Default)]
+/// The Simple Mode panel.
 pub struct SimpleModePanel {
+    /// The grid.
     pub grid: SimpleMode,
     /// Set when the rundown changed under the grid: rebuild before drawing.
     pub dirty: bool,
@@ -47,6 +52,7 @@ enum Act {
 }
 
 impl SimpleModePanel {
+    /// A panel that builds its grid before first drawing.
     pub fn new() -> Self {
         Self {
             dirty: true,
@@ -54,6 +60,7 @@ impl SimpleModePanel {
         }
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut Ui, cx: &mut SimpleModeContext<'_>) {
         let bar_height = 30.0;
         let viewport = (

@@ -7,11 +7,13 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::{mpsc, Mutex};
 
 #[derive(Default)]
+/// [`Settings`] in memory.
 pub struct MockSettings {
     values: Mutex<HashMap<String, String>>,
 }
 
 impl MockSettings {
+    /// Settings holding `values`.
     pub fn with(values: &[(&str, &str)]) -> Self {
         let settings = Self::default();
         for (name, value) in values {
@@ -40,8 +42,11 @@ impl Settings for MockSettings {
 }
 
 #[derive(Default)]
+/// [`Library`] in memory.
 pub struct MockLibrary {
+    /// Thumbnail data by (name, server).
     pub thumbnails: Mutex<HashMap<(String, String), String>>,
+    /// Format sizes by name.
     pub formats: Mutex<HashMap<String, (i32, i32)>>,
 }
 
@@ -61,22 +66,31 @@ impl Library for MockLibrary {
 }
 
 #[derive(Debug, Clone, Default)]
+/// One mock server.
 pub struct MockDevice {
+    /// Its model.
     pub model: DeviceModel,
+    /// Whether it is connected.
     pub connected: bool,
+    /// The address OSC from it comes from.
     pub ip_address: String,
+    /// This machine's end of the connection.
     pub local_address: String,
 }
 
 /// Servers that record what they are sent.
 #[derive(Default)]
 pub struct MockDevices {
+    /// The servers.
     pub devices: Mutex<Vec<MockDevice>>,
+    /// Commands sent, as (server, command).
     pub sent: Mutex<Vec<(String, String)>>,
+    /// Bumped when a server is added or removed.
     pub generation: AtomicU64,
 }
 
 impl MockDevices {
+    /// Adds a server called `name` with `channels` channels.
     pub fn add(&self, name: &str, channels: i32, connected: bool) {
         self.devices.lock().unwrap().push(MockDevice {
             model: DeviceModel {
@@ -91,6 +105,7 @@ impl MockDevices {
         self.generation.fetch_add(1, Ordering::Relaxed);
     }
 
+    /// Changes the server called `name`.
     pub fn update(&self, name: &str, change: impl FnOnce(&mut MockDevice)) {
         if let Some(device) = self
             .devices
@@ -173,11 +188,13 @@ pub struct MockOsc {
 }
 
 impl MockOsc {
+    /// Delivers `arguments` to the subscriptions of `filter`.
     pub fn send(&self, filter: &str, arguments: Vec<OscValue>) {
         let mut subscriptions = self.subscriptions.lock().unwrap();
         subscriptions.retain(|(f, sender)| f != filter || sender.send(arguments.clone()).is_ok());
     }
 
+    /// The filters subscribed to.
     pub fn filters(&self) -> Vec<String> {
         self.subscriptions
             .lock()
@@ -210,17 +227,27 @@ impl OscHub for MockOsc {
 /// What a mock receiver was last told, for tests to read.
 #[derive(Debug, Default)]
 pub struct MockReceiverState {
+    /// The options it was opened with.
     pub options: Mutex<NdiReceiverOptions>,
+    /// Whether it is muted.
     pub muted: AtomicBool,
+    /// Its frame-rate cap.
     pub fps_limit: AtomicI32,
+    /// Whether it was stopped.
     pub stopped: AtomicBool,
+    /// Frames marked shown.
     pub frames_shown: AtomicU64,
+    /// Loudness resets.
     pub loudness_resets: AtomicU64,
+    /// The target size.
     pub target: Mutex<(i32, i32)>,
 }
 
+/// A test's handle on a mock receiver.
 pub struct MockReceiverHandle {
+    /// What the receiver was told.
     pub state: Arc<MockReceiverState>,
+    /// Sends events to it.
     pub events: mpsc::Sender<NdiEvent>,
 }
 
@@ -261,22 +288,29 @@ impl Drop for MockReceiver {
 }
 
 #[derive(Default)]
+/// [`NdiRuntime`] in memory.
 pub struct MockNdi {
+    /// Whether the runtime is installed.
     pub installed: AtomicBool,
+    /// Whether it was initialized.
     pub initialized: AtomicBool,
+    /// The sources discovered.
     pub sources: Mutex<Vec<String>>,
+    /// Bumped when the sources change.
     pub generation: AtomicU64,
     /// Every receiver opened, oldest first.
     pub receivers: Mutex<Vec<MockReceiverHandle>>,
 }
 
 impl MockNdi {
+    /// An installed runtime with no sources.
     pub fn installed() -> Self {
         let ndi = Self::default();
         ndi.installed.store(true, Ordering::Relaxed);
         ndi
     }
 
+    /// Replaces the sources discovered.
     pub fn set_sources(&self, sources: &[&str]) {
         *self.sources.lock().unwrap() = sources.iter().map(|s| s.to_string()).collect();
         self.generation.fetch_add(1, Ordering::Relaxed);
@@ -294,6 +328,7 @@ impl MockNdi {
         }
     }
 
+    /// The options of every receiver opened.
     pub fn opened(&self) -> Vec<NdiReceiverOptions> {
         self.receivers
             .lock()
@@ -344,7 +379,9 @@ impl NdiRuntime for MockNdi {
 }
 
 #[derive(Default)]
+/// [`ServerConfig`] in memory.
 pub struct MockServerConfig {
+    /// Configs by server name.
     pub configs: Mutex<HashMap<String, XmlNode>>,
 }
 
@@ -385,11 +422,15 @@ impl ServerConfig for MockServerConfig {
     }
 }
 
+/// [`RunSheetServer`] in memory.
 pub struct MockRunSheet {
+    /// Whether it is enabled.
     pub enabled: AtomicBool,
+    /// Whether it is listening.
     pub running: AtomicBool,
     /// Whether `start()` manages to bind its port.
     pub can_start: AtomicBool,
+    /// The port it reports.
     pub port: AtomicI32,
 }
 
@@ -424,6 +465,7 @@ impl RunSheetServer for MockRunSheet {
 }
 
 #[derive(Default)]
+/// [`OgrafLibrary`] in memory.
 pub struct MockOgraf {
     /// (template path, name) -> manifest path.
     pub manifests: Mutex<HashMap<(String, String), String>>,
@@ -448,13 +490,21 @@ impl OgrafLibrary for MockOgraf {
 
 /// Every mock, kept by its concrete type so a test can reach in.
 pub struct Mocks {
+    /// Settings.
     pub settings: Arc<MockSettings>,
+    /// Servers.
     pub devices: Arc<MockDevices>,
+    /// Thumbnails and formats.
     pub library: Arc<MockLibrary>,
+    /// OSC.
     pub osc: Arc<MockOsc>,
+    /// NDI.
     pub ndi: Arc<MockNdi>,
+    /// Server configs.
     pub server_config: Arc<MockServerConfig>,
+    /// The live run sheet.
     pub run_sheet: Arc<MockRunSheet>,
+    /// OGraf.
     pub ograf: Arc<MockOgraf>,
 }
 
@@ -474,6 +524,7 @@ impl Default for Mocks {
 }
 
 impl Mocks {
+    /// The mocks as [`Services`].
     pub fn services(&self) -> Services {
         Services {
             settings: self.settings.clone(),

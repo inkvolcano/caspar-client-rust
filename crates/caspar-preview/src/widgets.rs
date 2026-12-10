@@ -92,14 +92,17 @@ impl VideoSurface {
         }
     }
 
+    /// Removes the picture.
     pub fn clear(&mut self) {
         self.texture = None;
     }
 
+    /// Whether there is a picture.
     pub fn has_picture(&self) -> bool {
         self.texture.is_some()
     }
 
+    /// Draws the picture in `rect`, letterboxed on black.
     pub fn paint(&self, ui: &Ui, rect: Rect) {
         let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
         painter.rect_filled(rect, 0.0, Color32::BLACK);

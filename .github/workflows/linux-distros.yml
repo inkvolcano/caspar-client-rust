@@ -1,0 +1,103 @@
+# Install the Linux packages on the distributions venues run and open the
+# window (work item 147). The deb on the Ubuntu LTS releases and Debian stable
+# releases it is built for; the AppImage on Fedora, on the oldest glibc it
+# supports (Ubuntu 22.04, the build machine's), and on older ones, where it
+# must refuse with a sentence instead of a loader error.
+#
+# Each check is packaging/linux/distro-test.sh in a fresh container of that
+# distribution: run it the same way locally with
+#   docker run --rm -v "$PWD:/src" fedora:latest /src/packaging/linux/distro-test.sh appimage /src/dist/<file>.AppImage
+name: linux-distros
+
+on:
+  pull_request:
+    paths:
+      - packaging/linux/**
+      - .github/workflows/linux-distros.yml
+      - .github/workflows/release-unix.yml
+      - crates/caspar-client/Cargo.toml
+      - Cargo.lock
+  # Fedora and the rolling images move under us; catch it before a release does.
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: linux-distros-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  VERSION: v0.0.0-0
+
+jobs:
+  package:
+    # As release-unix.yml builds the release packages: same runner, features
+    # and scripts, so what passes here is what ships.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-linux
+          save-if: false
+      - name: Install build libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libasound2-dev libwebkit2gtk-4.1-dev desktop-file-utils
+      - name: Build
+        run: cargo build --release --locked -p caspar-client --features release
+      # The packages need a notices file for their version; its content does
+      # not matter here (packaging/notices checks the real one).
+      - name: Placeholder notices
+        run: |
+          echo "CasparCG Client $VERSION" > "$RUNNER_TEMP/notices.txt"
+          echo "THIRD_PARTY_NOTICES=$RUNNER_TEMP/notices.txt" >> "$GITHUB_ENV"
+      - name: Package
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/appimagetool" \
+            https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
+          echo "46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1  $RUNNER_TEMP/appimagetool" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          packaging/linux/make-deb.sh "$VERSION" target/release/caspar-client dist
+          APPIMAGETOOL="$RUNNER_TEMP/appimagetool" packaging/linux/make-appimage.sh "$VERSION" target/release/caspar-client dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-distros-packages
+          path: dist/*
+          if-no-files-found: error
+
+  distro:
+    needs: package
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: "ubuntu:22.04", kind: deb }
+          - { image: "ubuntu:24.04", kind: deb }
+          - { image: "ubuntu:26.04", kind: deb }
+          - { image: "debian:12", kind: deb }
+          - { image: "debian:13", kind: deb }
+          - { image: "fedora:latest", kind: appimage }
+          # The glibc floor (2.35): the oldest system the AppImage runs on.
+          - { image: "ubuntu:22.04", kind: appimage }
+          # Older than the floor: RHEL 9 and its rebuilds (2.34), Ubuntu 20.04 (2.31).
+          - { image: "almalinux:9", kind: appimage-too-old }
+          - { image: "ubuntu:20.04", kind: appimage-too-old }
+    name: ${{ matrix.kind }} on ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-distros-packages
+          path: dist
+      - name: Install and start
+        run: |
+          case "${{ matrix.kind }}" in
+            deb) FILE=$(ls dist/*.deb) ;;
+            *) FILE=$(ls dist/*.AppImage); chmod +x "$FILE" ;;
+          esac
+          docker run --rm -v "$PWD:/src:ro" "${{ matrix.image }}" \
+            /src/packaging/linux/distro-test.sh "${{ matrix.kind }}" "/src/$FILE"

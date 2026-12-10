@@ -12,9 +12,11 @@ use crate::deps::{
 };
 use crate::modal::{Answer, Buttons, Prompt};
 
+/// The layout columns, in order.
 pub const ALL_COLUMNS: [&str; 5] = ["panel1", "panel2", "panel3", "panel4", "mainwindow"];
 const PANEL_COLUMNS: [&str; 4] = ["panel1", "panel2", "panel3", "panel4"];
 
+/// The name shown for a column id.
 pub fn column_display_name(id: &str) -> String {
     match id {
         "panel1" => "Panel 1".into(),
@@ -30,7 +32,9 @@ pub fn column_display_name(id: &str) -> String {
 /// column. Nothing is written until [`LayoutEditor::save`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LayoutEditor {
+    /// Prefix of the configuration keys edited.
     pub key_prefix: String,
+    /// Column ids shown.
     pub columns: Vec<String>,
     /// Panel ids in each column, keyed by column id ("panel1".."panel4").
     pub panels: BTreeMap<String, Vec<String>>,
@@ -39,6 +43,7 @@ pub struct LayoutEditor {
 }
 
 impl LayoutEditor {
+    /// An editor over keys with this prefix.
     pub fn new(key_prefix: &str) -> Self {
         LayoutEditor {
             key_prefix: key_prefix.to_string(),
@@ -206,6 +211,7 @@ impl LayoutEditor {
         target.insert(index, id.to_string());
     }
 
+    /// Draws the editor.
     pub fn ui(&mut self, ui: &mut Ui, catalog: &dyn PanelCatalog) {
         ui.label("Column Order (drag to reorder):");
         let mut column_move = None;
@@ -344,7 +350,9 @@ enum Waiting {
 
 /// The saved-layouts row: one widget for both scopes.
 pub struct LayoutPresetBar {
+    /// The preset scope.
     pub scope: String,
+    /// The presets in the scope.
     pub presets: Vec<LayoutPresetModel>,
     /// The id of the selected preset, -1 for "(none saved yet)".
     pub selected: i32,
@@ -354,6 +362,7 @@ pub struct LayoutPresetBar {
 /// What a bar action did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BarOutcome {
+    /// Nothing happened.
     Nothing,
     /// Saved, renamed or deleted: the list changed.
     Changed,
@@ -364,6 +373,7 @@ pub enum BarOutcome {
 }
 
 impl LayoutPresetBar {
+    /// A bar for a scope, loaded from the backend.
     pub fn new(scope: &str, backend: &dyn SettingsBackend) -> Self {
         let mut bar = LayoutPresetBar {
             scope: scope.to_string(),
@@ -384,10 +394,12 @@ impl LayoutPresetBar {
         }
     }
 
+    /// Whether a preset is selected.
     pub fn has_selection(&self) -> bool {
         self.selected > 0
     }
 
+    /// The selected preset's name ("" for none).
     pub fn selected_name(&self) -> String {
         if !self.has_selection() {
             return String::new();
@@ -493,6 +505,7 @@ impl LayoutPresetBar {
         BarOutcome::Applied
     }
 
+    /// Renames the selected preset.
     pub fn rename(
         &mut self,
         typed: &str,
@@ -522,6 +535,7 @@ impl LayoutPresetBar {
         BarOutcome::Changed
     }
 
+    /// The question asked before deleting.
     pub fn delete_question(&self) -> Prompt {
         Prompt::question(
             "Delete Layout",
@@ -532,6 +546,7 @@ impl LayoutPresetBar {
         )
     }
 
+    /// Deletes the selected preset.
     pub fn delete(&mut self, backend: &mut dyn SettingsBackend) -> BarOutcome {
         if !self.has_selection() {
             return BarOutcome::Nothing;

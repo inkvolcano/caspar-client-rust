@@ -9,6 +9,7 @@ use crate::undo::probe;
 pub struct Selection {
     /// `getCommand()`.
     pub item: ItemId,
+    /// Its kind.
     pub kind: ItemKind,
     /// `getLibraryModel()`.
     pub library: LibraryItem,
@@ -31,7 +32,9 @@ impl Selection {
 
 /// What a section can reach while it handles an event or draws.
 pub struct Ctx<'a> {
+    /// The rest of the client.
     pub host: &'a mut dyn InspectorHost,
+    /// The rundown selection.
     pub selection: Option<&'a Selection>,
     /// Events this section fires. The panel delivers them to every section,
     /// then to the host.
@@ -39,22 +42,27 @@ pub struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
+    /// Fires `event`.
     pub fn fire(&mut self, event: InspectorEvent) {
         self.out.push(event);
     }
 
+    /// Fires a preview event.
     pub fn preview(&mut self) {
         self.fire(InspectorEvent::Preview);
     }
 
+    /// `item` if it still exists.
     pub fn alive(&self, item: Option<ItemId>) -> Option<ItemId> {
         item.filter(|id| self.host.kind(*id).is_some())
     }
 
+    /// The value of `property` on `item`.
     pub fn get(&self, item: ItemId, property: &str) -> Value {
         self.host.get(item, property)
     }
 
+    /// Sets `property` on `item` only.
     pub fn set(&mut self, item: ItemId, property: &str, value: Value) {
         self.host.set(item, property, value);
     }
@@ -82,6 +90,7 @@ impl Ctx<'_> {
         }
     }
 
+    /// Whether setting `name` is `true`.
     pub fn config_is_true(&self, name: &str) -> bool {
         self.host.config(name) == "true"
     }
@@ -98,25 +107,39 @@ impl Ctx<'_> {
 
 /// One section of the Inspector. Every handler has a default that does nothing.
 pub trait Section {
+    /// A rundown item was selected.
     fn rundown_item_selected(&mut self, _cx: &mut Ctx) {}
+    /// A Library item was selected.
     fn library_item_selected(&mut self, _cx: &mut Ctx, _library: &LibraryItem) {}
+    /// The rundown has no items.
     fn empty_rundown(&mut self, _cx: &mut Ctx) {}
+    /// The selected item's server changed.
     fn device_changed(&mut self, _cx: &mut Ctx, _device: &str) {}
+    /// Its channel changed.
     fn channel_changed(&mut self, _cx: &mut Ctx, _channel: i32) {}
+    /// Its target changed.
     fn target_changed(&mut self, _cx: &mut Ctx, _target: &str) {}
+    /// Its label changed.
     fn label_changed(&mut self, _cx: &mut Ctx, _label: &str) {}
+    /// The rundown is (or is no longer) a read-only repository rundown.
     fn repository_rundown(&mut self, _cx: &mut Ctx, _repository: bool) {}
     /// Media or templates on a server changed (`mediaChanged`, `templateChanged`).
     fn library_changed(&mut self, _cx: &mut Ctx) {}
+    /// The OSC outputs changed.
     fn osc_output_changed(&mut self, _cx: &mut Ctx) {}
+    /// A trigger bank assignment changed.
     fn bank_assignment_changed(&mut self, _cx: &mut Ctx) {}
+    /// The Library filter changed.
     fn library_filter_changed(&mut self, _cx: &mut Ctx, _filter: &str) {}
+    /// Draws the section.
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx);
 }
 
 /// The red border Qt draws with `border-color: firebrick`.
 pub const FIREBRICK: egui::Color32 = egui::Color32::from_rgb(178, 34, 34);
+/// Qt's `darkorange`.
 pub const DARKORANGE: egui::Color32 = egui::Color32::from_rgb(255, 140, 0);
+/// Dimmed text.
 pub const DIM: egui::Color32 = egui::Color32::from_rgb(160, 160, 160);
 
 /// A combo box over `items` whose current index is `index` (-1: none, shown
@@ -246,6 +269,7 @@ pub fn slider(ui: &mut egui::Ui, value: &mut i32, min: i32, max: i32, enabled: b
     response.changed()
 }
 
+/// A tick box that takes part in undo; returns whether it changed.
 pub fn check(ui: &mut egui::Ui, value: &mut bool, text: &str, enabled: bool) -> bool {
     let response = ui.add_enabled(enabled, egui::Checkbox::new(value, text));
     probe(ui, &response);
@@ -277,6 +301,7 @@ pub fn line_edit(
     response
 }
 
+/// A button that takes part in undo; returns whether it was clicked.
 pub fn button(ui: &mut egui::Ui, text: &str, enabled: bool) -> bool {
     let response = ui.add_enabled(enabled, egui::Button::new(text));
     probe(ui, &response);

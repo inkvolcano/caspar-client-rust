@@ -2,6 +2,7 @@
 name = "caspar-ops"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 description = "Show operations: simple mode, shotbox, trigger banks, time triggers, watch folders, find and replace, readiness, rundown versions, as-run log, media info, template installer"
@@ -13,7 +14,7 @@ default = ["ui"]
 # the dev-dependency on itself below.
 mock = []
 # The egui panels and dialogs. Everything else builds and tests without a window.
-ui = ["dep:egui"]
+ui = ["dep:egui", "caspar-common/egui"]
 
 [dependencies]
 chrono = { workspace = true }

@@ -13,7 +13,9 @@ pub const LABEL_HIDE_AFTER: Duration = Duration::from_millis(5000);
 
 /// The overlay's texts.
 pub const NO_SOURCE: &str = "No Source";
+/// Shown while waiting for the first frame.
 pub const CONNECTING: &str = "Connecting...";
+/// Shown, in red, when the source stops sending.
 pub const SIGNAL_LOST: &str = "Signal Lost";
 /// The Set Source menu's only entry when discovery has found nothing.
 pub const NO_SOURCES_FOUND: &str = "(No sources found)";
@@ -21,20 +23,24 @@ pub const NO_SOURCES_FOUND: &str = "(No sources found)";
 /// The source-name label in the bottom-left corner.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Overlay {
+    /// The text shown.
     pub text: String,
     /// The red error style (`setOverlayStyle(true)`).
     pub signal_lost: bool,
+    /// Whether the label is showing.
     pub visible: bool,
 }
 
 /// An entry of the Set Source menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SourceEntry {
+    /// The source this entry chooses.
     pub source: NdiSourceInfo,
     /// The source this viewer shows has a check mark.
     pub checked: bool,
 }
 
+/// One NDI tile (`NdiViewerWidget`): its source, receiver, latest frame and overlay label.
 pub struct NdiViewer {
     source: NdiSourceInfo,
     muted: bool,
@@ -57,6 +63,7 @@ impl Default for NdiViewer {
 }
 
 impl NdiViewer {
+    /// A viewer with no source, showing "No Source".
     pub fn new() -> Self {
         Self {
             source: NdiSourceInfo::default(),
@@ -83,6 +90,7 @@ impl NdiViewer {
         &self.source.name
     }
 
+    /// Whether sound is off.
     pub fn is_muted(&self) -> bool {
         self.muted
     }
@@ -92,22 +100,27 @@ impl NdiViewer {
         self.connected
     }
 
+    /// The source-name label.
     pub fn overlay(&self) -> &Overlay {
         &self.overlay
     }
 
+    /// Whether a receiver is running.
     pub fn has_receiver(&self) -> bool {
         self.receiver.is_some()
     }
 
+    /// How frames are scaled to the tile.
     pub fn scaling(&self) -> TransformationMode {
         self.scaling
     }
 
+    /// The bandwidth asked of the sender.
     pub fn bandwidth(&self) -> RecvBandwidth {
         self.bandwidth
     }
 
+    /// The frame-rate cap; 0 means none.
     pub fn fps_limit(&self) -> i32 {
         self.fps_limit
     }

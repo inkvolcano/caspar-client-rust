@@ -8,6 +8,8 @@
 use caspar_common::media_listing::SortBy;
 use egui::{Align, Color32, Layout, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
 
+use caspar_common::text_fit;
+
 use crate::deps::LibraryViewModel;
 use crate::drag::LibraryDrag;
 use crate::panel::{LibraryPanel, MenuAction, MenuEntry, Modifiers};
@@ -49,14 +51,20 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         // space is reserved here and they are drawn last.
         let header = ui
             .allocate_exact_size(
-                Vec2::new(ui.available_width(), HEADER_ROW_HEIGHT),
+                Vec2::new(
+                    ui.available_width(),
+                    text_fit::height(ui, HEADER_ROW_HEIGHT, 5.0),
+                ),
                 Sense::hover(),
             )
             .0;
         ui.separator();
         let channel_row = ui
             .allocate_exact_size(
-                Vec2::new(ui.available_width(), CHANNEL_ROW_HEIGHT),
+                Vec2::new(
+                    ui.available_width(),
+                    text_fit::height(ui, CHANNEL_ROW_HEIGHT, 9.0),
+                ),
                 Sense::hover(),
             )
             .0;
@@ -65,8 +73,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         }
 
         // The filter row sits at the bottom; the tool box takes what is left.
-        let filter_row_height = HEADER_HEIGHT + ui.spacing().item_spacing.y * 2.0;
-        let toolbox_height = (ui.available_height() - filter_row_height).max(HEADER_HEIGHT * 7.0);
+        let filter_row_height = header_height(ui) + ui.spacing().item_spacing.y * 2.0;
+        let toolbox_height =
+            (ui.available_height() - filter_row_height).max(header_height(ui) * 7.0);
         ui.allocate_ui(Vec2::new(ui.available_width(), toolbox_height), |ui| {
             self.toolbox_ui(ui);
         });
@@ -155,7 +164,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 let mut channel = self.drop_channel;
                 if ui
                     .add_sized(
-                        CHANNEL_SPIN_SIZE,
+                        spin_size(ui, CHANNEL_SPIN_SIZE),
                         egui::DragValue::new(&mut channel).range(1..=99),
                     )
                     .accessible_name("Default channel")
@@ -167,7 +176,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 let mut layer = self.drop_videolayer;
                 if ui
                     .add_sized(
-                        LAYER_SPIN_SIZE,
+                        spin_size(ui, LAYER_SPIN_SIZE),
                         egui::DragValue::new(&mut layer).range(1..=999),
                     )
                     .accessible_name("Default video layer")
@@ -181,13 +190,14 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
 
     fn toolbox_ui(&mut self, ui: &mut Ui) {
         let spacing = ui.spacing().item_spacing.y;
-        let headers = Page::ALL.len() as f32 * (HEADER_HEIGHT + spacing);
-        let content_height = (ui.available_height() - headers).max(ROW_HEIGHT);
+        let header = header_height(ui);
+        let headers = Page::ALL.len() as f32 * (header + spacing);
+        let content_height = (ui.available_height() - headers).max(row_height(ui));
 
         for page in Page::ALL {
             let open = self.page == page;
             let (rect, response) = ui.allocate_exact_size(
-                Vec2::new(ui.available_width(), HEADER_HEIGHT),
+                Vec2::new(ui.available_width(), header),
                 // QToolBoxButton is Qt::NoFocus: not a Tab stop.
                 Sense::CLICK,
             );
@@ -228,7 +238,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         egui::ScrollArea::vertical()
             .id_salt(page.tree_name())
             .auto_shrink([false, false])
-            .show_rows(ui, ROW_HEIGHT, visible.len(), |ui, range| {
+            .show_rows(ui, row_height(ui), visible.len(), |ui, range| {
                 for &row in &visible[range] {
                     let response = self.row_ui(ui, page, row, enabled);
                     if !enabled {
@@ -334,7 +344,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             Sense::hover()
         };
         let (rect, response) =
-            ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_HEIGHT), sense);
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), row_height(ui)), sense);
         let painter = ui.painter_at(rect);
         let selected = tree.is_selected(row);
 
@@ -557,6 +567,20 @@ const CHANNEL_ROW_HEIGHT: f32 = 26.0;
 pub const CHANNEL_SPIN_SIZE: Vec2 = Vec2::new(45.0, 22.0);
 /// `spinLayer->setFixedSize(50, 22)`.
 pub const LAYER_SPIN_SIZE: Vec2 = Vec2::new(50.0, 22.0);
+
+/// The fixed sizes above, grown when the font size setting needs more room
+/// (`caspar_common::text_fit`); at the 12 px default they are the original's.
+fn row_height(ui: &Ui) -> f32 {
+    text_fit::height(ui, ROW_HEIGHT, 3.0)
+}
+
+fn header_height(ui: &Ui) -> f32 {
+    text_fit::height(ui, HEADER_HEIGHT, 5.0)
+}
+
+fn spin_size(ui: &Ui, fixed: Vec2) -> Vec2 {
+    text_fit::size(ui, fixed, 5.0)
+}
 
 /// The keyboard stop of `page`'s tree.
 pub(crate) fn tree_focus_id(page: Page) -> egui::Id {

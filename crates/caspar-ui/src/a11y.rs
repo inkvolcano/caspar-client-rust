@@ -38,7 +38,9 @@ pub struct PanelFocus {
 /// Which way the key moves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
+    /// Ctrl+F6: the next panel.
     Next,
+    /// Ctrl+Shift+F6: the previous panel.
     Previous,
 }
 

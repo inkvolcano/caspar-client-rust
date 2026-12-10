@@ -72,6 +72,7 @@ impl HttpLog {
         }
     }
 
+    /// Logs an HTTP response.
     pub fn response(
         &mut self,
         timestamp: &str,
@@ -86,6 +87,7 @@ impl HttpLog {
         self.append(&response_entry(timestamp, method, url, status_code, body));
     }
 
+    /// Logs a playout action (the as-run log), when that is on.
     pub fn playout_action(
         &mut self,
         timestamp: &str,
@@ -103,10 +105,12 @@ impl HttpLog {
         ));
     }
 
+    /// Empties the log.
     pub fn clear(&mut self) {
         self.blocks.clear();
     }
 
+    /// The log as one text.
     pub fn text(&self) -> String {
         self.blocks
             .iter()
@@ -115,6 +119,7 @@ impl HttpLog {
             .join("\n")
     }
 
+    /// How many entries the log holds.
     pub fn block_count(&self) -> usize {
         self.blocks.len()
     }
@@ -122,6 +127,7 @@ impl HttpLog {
 
 /// What the HTTP log panel asks of the rest of the client.
 pub trait HttpLogHost {
+    /// Saves setting `name` as `value`.
     fn save_setting(&mut self, name: &str, value: &str);
     /// `PanelHelper::setPanelCollapsed("HttpLog", ...)`.
     fn save_collapsed(&mut self, collapsed: bool);
@@ -130,15 +136,19 @@ pub trait HttpLogHost {
 /// The HTTP Log panel. Feed it with [`HttpLog::response`] and
 /// [`HttpLog::playout_action`] as events arrive.
 pub struct HttpLogPanel {
+    /// The log.
     pub log: HttpLog,
+    /// Whether the panel is collapsed.
     pub collapsed: bool,
 }
 
 impl HttpLogPanel {
+    /// A panel over `log`.
     pub fn new(log: HttpLog, collapsed: bool) -> Self {
         HttpLogPanel { log, collapsed }
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn HttpLogHost) {
         ui.horizontal(|ui| {
             ui.strong("Http Log");

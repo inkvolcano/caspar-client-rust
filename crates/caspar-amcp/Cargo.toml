@@ -2,11 +2,13 @@
 name = "caspar-amcp"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 
 [dependencies]
 tokio = { workspace = true, features = ["net", "io-util", "time", "sync", "rt", "macros"] }
+socket2 = { workspace = true }
 tracing = { workspace = true }
 qtcompat = { path = "../qtcompat" }
 caspar-common = { path = "../caspar-common" }

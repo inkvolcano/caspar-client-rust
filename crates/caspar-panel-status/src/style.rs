@@ -7,12 +7,18 @@ pub const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color32 {
     Color32::from_rgba_unmultiplied_const(r, g, b, a)
 }
 
+/// A green light.
 pub const GREEN: Color32 = Color32::from_rgb(76, 175, 80);
+/// An amber light.
 pub const AMBER: Color32 = Color32::from_rgb(230, 160, 30);
+/// A red light.
 pub const RED: Color32 = Color32::from_rgb(198, 40, 40);
+/// A grey light.
 pub const GREY: Color32 = Color32::from_rgb(90, 90, 90);
 
+/// A row's text colour.
 pub const ROW_TEXT: Color32 = rgba(200, 200, 200, 200);
+/// Dimmed text.
 pub const DIM_TEXT: Color32 = rgba(150, 150, 150, 180);
 
 /// The ≡ that opens every panel's menu.
@@ -20,9 +26,13 @@ pub const MENU_GLYPH: &str = "\u{2261}";
 
 /// `Panel::` heights from Global.h.
 pub mod panel {
+    /// A collapsed panel's height.
     pub const COMPACT_HEIGHT: f32 = 25.0;
+    /// The Clock panel's default height.
     pub const DEFAULT_CLOCK_HEIGHT: f32 = 58.0;
+    /// The Performance panel's default height.
     pub const DEFAULT_PERFORMANCE_HEIGHT: f32 = 110.0;
+    /// The HTTP log panel's default height.
     pub const DEFAULT_HTTPLOG_HEIGHT: f32 = 200.0;
 }
 

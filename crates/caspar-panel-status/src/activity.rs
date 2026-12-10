@@ -61,6 +61,7 @@ pub fn type_badge_label(item_type: &str) -> &str {
 pub const LOOP_BADGE: Color32 = Color32::from_rgb(0x00, 0x8b, 0x8b);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What drives an activity row.
 pub enum Kind {
     /// Played, with nothing reporting progress (a template, a still).
     Static,
@@ -86,15 +87,25 @@ enum Fade {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+/// One row of the Activity panel: an item playing on a channel and layer.
 pub struct Entry {
+    /// What drives it.
     pub kind: Kind,
+    /// The channel.
     pub channel: i32,
+    /// The video layer.
     pub videolayer: i32,
+    /// The item type.
     pub item_type: String,
+    /// The item's label.
     pub label: String,
+    /// When it last heard anything, in milliseconds.
     pub last_update: i64,
+    /// The clip's frame rate.
     pub fps: f64,
+    /// Whether the clip loops.
     pub looping: bool,
+    /// Whether the item has finished.
     pub done: bool,
     /// Faded away after finishing; absorbs updates until a new clip starts.
     pub suppressed: bool,
@@ -108,6 +119,7 @@ pub struct Entry {
     pub restarted: bool,
     /// Auto-loop rows: seconds left, of how many.
     pub remaining: i32,
+    /// Auto-loop rows: the loop's length in seconds.
     pub total: i32,
     fade: Fade,
 }
@@ -182,16 +194,23 @@ impl Entry {
 pub enum Row {
     /// "Channel N"; `bright` when the channel has an item still playing.
     Header {
+        /// The channel number.
         channel: i32,
+        /// Whether something on it is still playing.
         bright: bool,
     },
+    /// The entry with this key.
     Entry(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The Activity panel's settings.
 pub struct ActivitySettings {
+    /// Whether rows are grouped under channel headers.
     pub show_channel_headers: bool,
+    /// Whether "No activity" is shown when there is nothing.
     pub show_no_activity: bool,
+    /// Big & Bold mode: larger text and bars.
     pub big_bold: bool,
     /// `MinHeight_Activity`, 0 for none.
     pub min_height: i32,
@@ -228,6 +247,7 @@ impl ActivitySettings {
 /// The Activity panel's rows and rules.
 #[derive(Debug, Clone)]
 pub struct ActivityModel {
+    /// The panel's settings.
     pub settings: ActivitySettings,
     /// Whether the panel is anywhere in the layout. A panel that is not placed
     /// does no work at all.
@@ -245,6 +265,7 @@ fn loop_key(channel: i32, videolayer: i32) -> String {
 }
 
 impl ActivityModel {
+    /// A model with no rows.
     pub fn new(settings: ActivitySettings) -> Self {
         ActivityModel {
             settings,
@@ -254,14 +275,17 @@ impl ActivityModel {
         }
     }
 
+    /// The entry with key `key`.
     pub fn entry(&self, key: &str) -> Option<&Entry> {
         self.entries.get(key)
     }
 
+    /// How many entries there are.
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
+    /// Whether there are no entries.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -272,6 +296,7 @@ impl ActivityModel {
         self.settings.show_no_activity && self.entries.values().all(|e| e.suppressed)
     }
 
+    /// Takes a `ChannelActivityEvent`: adds a row for an item played, or marks it taken off.
     pub fn channel_activity(&mut self, event: &ChannelActivity, now: i64) {
         if !self.placed {
             return;
@@ -316,6 +341,7 @@ impl ActivityModel {
         });
     }
 
+    /// Takes an `AutoLoopCountdownEvent`.
     pub fn auto_loop_countdown(&mut self, event: &AutoLoopCountdown, now: i64) {
         if !self.placed {
             return;
@@ -344,6 +370,7 @@ impl ActivityModel {
         entry.label = event.label.clone();
     }
 
+    /// Takes a `PlaybackProgressEvent`.
     pub fn playback_progress(&mut self, event: &PlaybackProgress, now: i64) {
         if !self.placed {
             return;
@@ -543,6 +570,7 @@ impl ActivityModel {
         rows
     }
 
+    /// Whether any row is fading at `now`, so the panel must be drawn again.
     pub fn any_fading(&self, now: i64) -> bool {
         self.entries.values().any(|e| e.fading(now))
     }
@@ -560,11 +588,14 @@ pub trait ActivityHost {
 
 /// The Activity panel.
 pub struct ActivityPanel {
+    /// The rows and rules.
     pub model: ActivityModel,
+    /// Whether the panel is collapsed.
     pub collapsed: bool,
 }
 
 impl ActivityPanel {
+    /// A panel with `settings` and no rows.
     pub fn new(settings: ActivitySettings) -> Self {
         ActivityPanel {
             model: ActivityModel::new(settings),
@@ -610,6 +641,7 @@ impl ActivityPanel {
         }
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn ActivityHost) {
         let now = host.now_ms();
         self.model.tick(now);

@@ -57,6 +57,7 @@ pub struct NdiPanelView {
 }
 
 impl NdiPanelView {
+    /// See [`NdiPanel::new`].
     pub fn new(backend: Box<dyn NdiBackend>, safe_start: bool, config: &dyn ConfigStore) -> Self {
         Self {
             panel: NdiPanel::new(backend, safe_start, config),
@@ -65,10 +66,12 @@ impl NdiPanelView {
         }
     }
 
+    /// The panel's state.
     pub fn panel(&self) -> &NdiPanel {
         &self.panel
     }
 
+    /// The panel's state, to change.
     pub fn panel_mut(&mut self) -> &mut NdiPanel {
         &mut self.panel
     }

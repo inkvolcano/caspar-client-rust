@@ -706,6 +706,7 @@ dependencies = [
  "caspar-perf",
  "criterion",
  "qtcompat",
+ "socket2",
  "tokio",
  "tracing",
 ]
@@ -716,14 +717,20 @@ version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-core",
+ "caspar-db",
  "caspar-log",
+ "caspar-rundown-io",
+ "caspar-settings",
  "caspar-ui",
  "caspar-updater",
+ "chrono",
  "embed-resource",
  "log",
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
+ "tempfile",
  "windows-sys 0.61.2",
+ "zip",
 ]
 
 [[package]]
@@ -745,6 +752,7 @@ dependencies = [
  "egui",
  "flate2",
  "image",
+ "log",
  "qtcompat",
  "regex",
  "serde_json",
@@ -798,9 +806,20 @@ dependencies = [
  "caspar-db",
  "caspar-gpi",
  "caspar-onair",
+ "caspar-panel-ndi",
+ "caspar-panel-rundown",
+ "caspar-panel-settings",
  "caspar-playout",
+ "caspar-preview",
  "caspar-rundown",
+ "caspar-rundown-io",
+ "caspar-rundown-tabs",
  "caspar-ui",
+ "caspar-updater",
+ "chrono",
+ "libc",
+ "log",
+ "rusqlite",
  "tempfile",
  "tokio",
 ]
@@ -849,8 +868,10 @@ dependencies = [
  "caspar-common",
  "caspar-core",
  "caspar-db",
+ "caspar-log",
  "caspar-playout",
  "caspar-rundown",
+ "caspar-rundown-tabs",
  "chrono",
  "tempfile",
  "tokio",
@@ -923,6 +944,7 @@ dependencies = [
  "egui",
  "qtcompat",
  "rusqlite",
+ "tempfile",
 ]
 
 [[package]]
@@ -1042,6 +1064,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-resilience"
+version = "2.3.1"
+dependencies = [
+ "caspar-amcp",
+ "caspar-core",
+ "caspar-db",
+ "caspar-onair",
+ "caspar-playout",
+ "caspar-rundown",
+ "rusqlite",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "caspar-rundown"
 version = "2.3.1"
 dependencies = [
@@ -1101,6 +1138,7 @@ dependencies = [
  "core-foundation-sys",
  "plist",
  "qtcompat",
+ "serde_json",
  "tempfile",
  "winreg 0.55.0",
 ]
@@ -1135,11 +1173,11 @@ dependencies = [
 name = "caspar-soak"
 version = "0.1.0"
 dependencies = [
- "caspar-amcp",
- "caspar-common",
+ "caspar-commands",
  "caspar-core",
  "caspar-db",
  "caspar-gpi",
+ "caspar-onair",
  "caspar-osc",
  "caspar-rundown",
  "tempfile",
@@ -1172,14 +1210,18 @@ dependencies = [
  "caspar-preview",
  "caspar-repository",
  "caspar-rundown",
+ "caspar-rundown-io",
  "caspar-screens",
+ "caspar-settings",
  "caspar-sheets",
  "caspar-updater",
  "caspar-web",
  "chrono",
+ "chrono-tz",
  "eframe",
  "egui_dock",
  "egui_extras",
+ "flate2",
  "futures-util",
  "hex",
  "image",

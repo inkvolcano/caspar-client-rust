@@ -27,14 +27,21 @@ pub fn multi_select_banner(count: usize) -> String {
 /// Where each section sits, in display order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SectionId {
+    /// Simple Mode.
     SimpleMode,
+    /// Metadata.
     Metadata,
+    /// Output.
     Output,
+    /// Invoke.
     Invoke,
+    /// Template.
     Template,
+    /// Template settings.
     TemplateSettings,
     /// A section that belongs to one kind of item.
     Kind(ItemKind),
+    /// Embedded transform.
     EmbeddedTransform,
 }
 
@@ -179,6 +186,7 @@ impl Default for InspectorPanel {
 const MAX_EVENT_ROUNDS: usize = 16;
 
 impl InspectorPanel {
+    /// A panel with nothing selected.
     pub fn new() -> Self {
         let mut forms: Vec<Option<FormSection>> = Vec::new();
         let mut form_kinds = Vec::new();
@@ -260,6 +268,7 @@ impl InspectorPanel {
             .collect()
     }
 
+    /// Whether section `id` is expanded.
     pub fn is_expanded(&self, id: SectionId) -> bool {
         self.entries.iter().any(|e| e.id == id && e.expanded)
     }
@@ -277,18 +286,22 @@ impl InspectorPanel {
         self.collapsed = !self.collapsed;
     }
 
+    /// Whether the panel is collapsed.
     pub fn is_collapsed(&self) -> bool {
         self.collapsed
     }
 
+    /// The selection shown.
     pub fn selection(&self) -> Option<&Selection> {
         self.selection.as_ref()
     }
 
+    /// The Template section.
     pub fn template(&self) -> &TemplateSection {
         &self.template
     }
 
+    /// The Invoke section.
     pub fn invoke(&self) -> &InvokeSection {
         &self.invoke
     }
@@ -379,6 +392,7 @@ impl InspectorPanel {
         self.flush(host);
     }
 
+    /// A Library item was selected.
     pub fn library_item_selected(&mut self, host: &mut dyn InspectorHost, library: &LibraryItem) {
         self.selection = None;
         self.each(host, |s, cx| s.library_item_selected(cx, library));
@@ -386,6 +400,7 @@ impl InspectorPanel {
         self.flush(host);
     }
 
+    /// The rundown has no items.
     pub fn empty_rundown(&mut self, host: &mut dyn InspectorHost) {
         self.selection = None;
         self.each(host, |s, cx| s.empty_rundown(cx));
@@ -400,41 +415,49 @@ impl InspectorPanel {
         self.flush(host);
     }
 
+    /// The selected item's server changed.
     pub fn device_changed(&mut self, host: &mut dyn InspectorHost, device: &str) {
         self.each(host, |s, cx| s.device_changed(cx, device));
         self.flush(host);
     }
 
+    /// The selected item's channel changed.
     pub fn channel_changed(&mut self, host: &mut dyn InspectorHost, channel: i32) {
         self.each(host, |s, cx| s.channel_changed(cx, channel));
         self.flush(host);
     }
 
+    /// The selected item's target changed.
     pub fn target_changed(&mut self, host: &mut dyn InspectorHost, target: &str) {
         self.each(host, |s, cx| s.target_changed(cx, target));
         self.flush(host);
     }
 
+    /// The selected item's label changed.
     pub fn label_changed(&mut self, host: &mut dyn InspectorHost, label: &str) {
         self.each(host, |s, cx| s.label_changed(cx, label));
         self.flush(host);
     }
 
+    /// Media or templates on a server changed.
     pub fn library_changed(&mut self, host: &mut dyn InspectorHost) {
         self.each(host, |s, cx| s.library_changed(cx));
         self.flush(host);
     }
 
+    /// The OSC outputs changed.
     pub fn osc_output_changed(&mut self, host: &mut dyn InspectorHost) {
         self.each(host, |s, cx| s.osc_output_changed(cx));
         self.flush(host);
     }
 
+    /// A trigger bank assignment changed.
     pub fn bank_assignment_changed(&mut self, host: &mut dyn InspectorHost) {
         self.each(host, |s, cx| s.bank_assignment_changed(cx));
         self.flush(host);
     }
 
+    /// The Library filter changed.
     pub fn library_filter_changed(&mut self, host: &mut dyn InspectorHost, filter: &str) {
         self.each(host, |s, cx| s.library_filter_changed(cx, filter));
         self.flush(host);
@@ -478,6 +501,7 @@ impl InspectorPanel {
 
     // ---- drawing ----
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn InspectorHost) {
         let mut toggle = false;
         ui.horizontal(|ui| {

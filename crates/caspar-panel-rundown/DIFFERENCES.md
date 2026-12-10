@@ -99,3 +99,14 @@ original dialog against a local server). What differs:
   The Go to top/bottom buttons are not Tab stops (`Qt::NoFocus`, as in the
   original). Rows read out as tree items: label, type, server, channel, layer
   and states.
+
+## Readable row text (item 121)
+
+- **Row text follows the theme and its contrast.** The original's rows take
+  the theme's `QLabel` colour; the port had fixed light grey, unreadable on
+  Light. The label, the second line and the status icons now use the theme's
+  text colour, switched to black or white where the item's colour (or the
+  selection over it) would put it under WCAG AA (`caspar_common::contrast`).
+  Stored item colours are unchanged.
+- The Hard out field's "none" hint is in the bar's own 11 px font, so a large
+  font size setting does not push it out of the bar.

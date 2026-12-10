@@ -11,6 +11,7 @@ use caspar_ndi::{RecvBandwidth, TransformationMode};
 /// tests. `get` answers an empty string for a row that does not exist, as
 /// `getConfigurationByName(name).getValue()` does.
 pub trait ConfigStore {
+    /// The value of row `name`, or an empty string when there is none.
     fn get(&self, name: &str) -> String;
     /// `updateConfiguration(ConfigurationModel(0, name, value))`.
     fn set(&mut self, name: &str, value: &str);
@@ -50,12 +51,19 @@ impl ConfigStore for std::collections::BTreeMap<String, String> {
 
 /// The row names, as the C++ writes them.
 pub mod keys {
+    /// Number of tiles in the grid.
     pub const OUTPUT_COUNT: &str = "NdiOutputCount";
+    /// Grid shape, as `<cols>x<rows>`.
     pub const LAYOUT: &str = "NdiLayout";
+    /// JSON with each tile's source and mute state.
     pub const OUTPUT_CONFIG: &str = "NdiOutputConfig";
+    /// Whether tiles get their sources back on start.
     pub const RESTORE_OUTPUTS: &str = "NdiRestoreOutputs";
+    /// The Quality > Bandwidth choice.
     pub const BANDWIDTH: &str = "NdiBandwidth";
+    /// The Quality > Frame rate choice.
     pub const FPS_LIMIT: &str = "NdiFpsLimit";
+    /// The Quality > Scaling choice.
     pub const SCALING_QUALITY: &str = "NdiScalingQuality";
     /// `PanelHelper::isPanelCollapsed("NDI")`.
     pub const COLLAPSED: &str = "PanelCollapsed_NDI";
@@ -104,8 +112,11 @@ pub fn bound_count(count: i32) -> i32 {
 /// on, which source was in which tile.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RestoredConfig {
+    /// Number of tiles.
     pub output_count: i32,
+    /// Grid columns.
     pub cols: i32,
+    /// Grid rows.
     pub rows: i32,
     /// `pendingAssignments`: (source name, muted) per tile.
     pub assignments: Vec<(String, bool)>,
@@ -206,8 +217,11 @@ pub fn save(
 /// The Quality settings every viewer gets (`applyPerformanceSettings`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Performance {
+    /// Receiver bandwidth.
     pub bandwidth: RecvBandwidth,
+    /// Frame-rate cap; 0 means none.
     pub fps_limit: i32,
+    /// How frames are scaled to the tile.
     pub scaling: TransformationMode,
 }
 
@@ -246,8 +260,11 @@ pub fn performance(config: &dyn ConfigStore) -> Performance {
 /// it is the current one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choice {
+    /// The menu text.
     pub label: &'static str,
+    /// The value written to the settings when chosen.
     pub value: String,
+    /// Whether this is the current choice.
     pub checked: bool,
 }
 

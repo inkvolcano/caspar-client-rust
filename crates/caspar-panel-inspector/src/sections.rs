@@ -81,6 +81,7 @@ struct MediaRequest {
     still: bool,
 }
 
+/// The "Fire at" field's tooltip.
 pub const FIRE_AT_TOOLTIP: &str =
     "A time of day this item plays at, every day - only while Rundown > Arm Time Triggers is on.";
 
@@ -505,6 +506,7 @@ pub const ENTRANCE_TWEENS: [&str; 42] = [
     "EaseOutInBounce",
 ];
 
+/// The properties an entrance can animate.
 pub const ENTRANCE_PROPERTIES: [&str; 6] = [
     "opacity",
     "rotation",
@@ -852,6 +854,7 @@ impl Section for TransformSection {
 // Gateway
 // ---------------------------------------------------------------------------
 
+/// The condition operators.
 pub const CONDITION_OPERATORS: [&str; 5] = [
     "is after",
     "is before",
@@ -1086,6 +1089,7 @@ impl Section for GatewaySection {
 // Group
 // ---------------------------------------------------------------------------
 
+/// Auto-loop's delay when none is set, in seconds.
 pub const AUTO_LOOP_DEFAULT_DELAY: i32 = 5;
 
 /// `InspectorGroupWidget`: notes, auto play, loop, auto-loop and the watch folder.
@@ -1360,7 +1364,9 @@ impl Section for GroupSection {
 /// edits, Ctrl+D duplicates, Ctrl+C / Ctrl+V copy and paste as `key#value`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct KeyValueTable {
+    /// The rows.
     pub rows: Vec<KeyValue>,
+    /// The current row.
     pub current: Option<usize>,
 }
 
@@ -1376,6 +1382,7 @@ impl KeyValueTable {
         at
     }
 
+    /// Removes the current row; false when there is none.
     pub fn remove_current(&mut self) -> bool {
         match self.current {
             Some(i) if i < self.rows.len() => {
@@ -1450,16 +1457,25 @@ impl KeyValueTable {
 /// What a table frame asked for.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TableActions {
+    /// Add (Enter).
     pub add: bool,
+    /// Edit (Shift+Enter or double click).
     pub edit: bool,
+    /// Remove (Delete).
     pub remove: bool,
+    /// Duplicate (Ctrl+D).
     pub duplicate: bool,
+    /// Copy (Ctrl+C).
     pub copy: bool,
+    /// Paste (Ctrl+V).
     pub paste: bool,
+    /// The current row changed.
     pub current_changed: bool,
+    /// A row was dragged to a new place.
     pub moved: bool,
     /// (row, up) for a click on the stepper column.
     pub step: Option<(usize, bool)>,
+    /// (row, colour) chosen with a colour button.
     pub colour: Option<(usize, String)>,
 }
 
@@ -1676,6 +1692,7 @@ pub struct HttpSection {
 }
 
 impl HttpSection {
+    /// An empty section for an HTTP GET or POST item.
     pub fn new(kind: ItemKind) -> Self {
         Self {
             kind,
