@@ -251,6 +251,18 @@ impl InspectorHosting {
         self.kept.links = links;
     }
 
+    /// The Library's drop channel and layer, which a group's watch starts
+    /// from; call each frame before drawing.
+    pub fn set_drop_target(&mut self, channel: i32, videolayer: i32) {
+        self.kept.drop_target = Some((channel, videolayer));
+    }
+
+    /// `WatchFolders::getInstance().poll()` asked for by the Inspector (a
+    /// group's watch was switched on), once; for the watch-folder poller.
+    pub fn take_watch_poll_request(&mut self) -> bool {
+        std::mem::take(&mut self.kept.watch_poll)
+    }
+
     /// `ExecutePlayoutEvent`s the Inspector fired (Invoke from the invoke
     /// list, Update from the template data), oldest first. Each is for the
     /// rundown's current row.
@@ -467,6 +479,11 @@ pub struct Kept {
     scans: template_scan::Cache,
     links: InspectorLinks,
     waits: Waits,
+    /// `LibraryWidget::dropChannel()` / `dropVideolayer()`, from the Library
+    /// panel each frame.
+    drop_target: Option<(i32, i32)>,
+    /// A group's watch was switched on: poll the watch folders now.
+    watch_poll: bool,
 }
 
 /// The parts of the shell the Inspector asks besides the rundown and the
@@ -1047,6 +1064,18 @@ impl InspectorHost for Bridge<'_, '_> {
 
     fn now_millis(&self) -> i64 {
         self.shell.now.timestamp_millis()
+    }
+
+    fn drop_channel(&self) -> i32 {
+        self.kept.drop_target.map_or(1, |(channel, _)| channel)
+    }
+
+    fn drop_videolayer(&self) -> i32 {
+        self.kept.drop_target.map_or(10, |(_, layer)| layer)
+    }
+
+    fn watch_poll(&mut self) {
+        self.kept.watch_poll = true;
     }
 
     fn media_info(&mut self, device: &str, name: &str, still: bool) -> Pending<Option<MediaInfo>> {
@@ -1826,5 +1855,28 @@ mod tests {
         let unknown = panel_origin(SheetRowsOrigin::default(), 0);
         assert_eq!(unknown.age_seconds, None);
         assert!(unknown.cached_at_text.is_empty());
+    }
+
+    #[test]
+    fn the_library_drop_target_and_watch_poll_reach_the_shell() {
+        let (mut vm, _) = rundown();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut hosting = InspectorHosting::new();
+        let mut kept = std::mem::take(&mut hosting.kept);
+        {
+            let mut h = host(&mut shell, &mut timed);
+            let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+            assert_eq!((bridge.drop_channel(), bridge.drop_videolayer()), (1, 10));
+            bridge.watch_poll();
+        }
+        hosting.kept = kept;
+        hosting.set_drop_target(3, 25);
+        assert!(hosting.take_watch_poll_request());
+        assert!(!hosting.take_watch_poll_request(), "once");
+        let mut kept = std::mem::take(&mut hosting.kept);
+        let mut h = host(&mut shell, &mut timed);
+        let bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+        assert_eq!((bridge.drop_channel(), bridge.drop_videolayer()), (3, 25));
     }
 }

@@ -70,6 +70,14 @@ impl Library {
         }
     }
 
+    /// `LibraryWidget::dropChannel()` and `dropVideolayer()`.
+    pub fn drop_target(&self) -> (i32, i32) {
+        match self {
+            Library::Mock(panel) => (panel.drop_channel(), panel.drop_videolayer()),
+            Library::Db { panel, .. } => (panel.drop_channel(), panel.drop_videolayer()),
+        }
+    }
+
     pub fn ui(&mut self, ui: &mut eframe::egui::Ui) {
         match self {
             Library::Mock(panel) => panel.ui(ui),
