@@ -104,6 +104,8 @@ struct State {
     /// Moves on each time the tick timer is started or stopped, so a ticker
     /// from before a stop does not carry on after the next start.
     tick_generation: u64,
+    /// The ticker task of the running generation, for [`DeviceManager::close`].
+    ticker: Option<tokio::task::AbortHandle>,
 }
 
 impl State {
@@ -135,6 +137,11 @@ impl State {
         if self.timed_locks.is_empty() && self.tick_active {
             self.tick_active = false;
             self.tick_generation += 1;
+            // Ended now, not at its next tick (it may be the caller; an
+            // abort then takes effect when it next waits).
+            if let Some(ticker) = self.ticker.take() {
+                ticker.abort();
+            }
         }
     }
 }
@@ -209,6 +216,25 @@ impl DeviceManager {
             }
         }
         self.run(steps);
+    }
+
+    /// [`uninitialize`](Self::uninitialize) on quit: every server is
+    /// disconnected as there, and then each connection's task ends
+    /// ([`CasparDevice::close_device`](crate::interfaces::CasparDevice::close_device)), as does the timed-lock ticker, so
+    /// nothing is left running for the runtime to cancel.
+    pub fn close(&self) {
+        let devices: Vec<SharedDevice> = {
+            let mut state = lock(&self.inner.state);
+            state.tick_active = false;
+            state.tick_generation += 1;
+            if let Some(ticker) = state.ticker.take() {
+                ticker.abort();
+            }
+            state.devices.values().cloned().collect()
+        };
+        for device in devices {
+            device.close_device();
+        }
     }
 
     /// Disconnect from every server.
@@ -473,9 +499,16 @@ impl DeviceManager {
         if !state.tick_active {
             state.tick_active = true;
             state.tick_generation += 1;
-            if !self.spawn_ticker(state.tick_generation) {
+            match self.spawn_ticker(state.tick_generation) {
+                // A ticker stopped less than a tick ago is still asleep:
+                // end it now rather than lose its handle.
+                Some(task) => {
+                    if let Some(old) = std::mem::replace(&mut state.ticker, task) {
+                        old.abort();
+                    }
+                }
                 // Try again with the next timed lock rather than never.
-                state.tick_active = false;
+                None => state.tick_active = false,
             }
         }
 
@@ -554,8 +587,9 @@ impl DeviceManager {
 
     /// The original's one-second `QTimer`, for as long as `generation` is the
     /// running one.
-    /// False when no timer could be started.
-    fn spawn_ticker(&self, generation: u64) -> bool {
+    /// `None` when no timer could be started; otherwise the task's abort
+    /// handle when it runs on the runtime (a thread stands in without one).
+    fn spawn_ticker(&self, generation: u64) -> Option<Option<tokio::task::AbortHandle>> {
         let inner: Weak<Inner> = Arc::downgrade(&self.inner);
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             let spawned = std::thread::Builder::new()
@@ -579,11 +613,11 @@ impl DeviceManager {
                 });
             if let Err(error) = spawned {
                 tracing::warn!("Could not start the timed channel lock timer: {error}");
-                return false;
+                return None;
             }
-            return true;
+            return Some(None);
         };
-        runtime.spawn(async move {
+        let task = runtime.spawn(async move {
             let mut ticks =
                 tokio::time::interval_at(Instant::now() + TIMED_LOCK_TICK, TIMED_LOCK_TICK);
             // After the process was stopped or the machine slept, a QTimer
@@ -604,6 +638,6 @@ impl DeviceManager {
                 DeviceManager { inner }.timed_lock_tick_update();
             }
         });
-        true
+        Some(Some(task.abort_handle()))
     }
 }

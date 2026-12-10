@@ -264,30 +264,106 @@ pub fn possible_keys(event: &egui::Event) -> Vec<super::keys::Combo> {
 /// `clipboard_shortcuts`), and Paste only when the system clipboard holds
 /// text. Text fields want those events; the rundown tree, the Inspector's
 /// tables and the shortcut map read keys, as Qt's widgets do. So when no
-/// text field has the focus, each one is handed on as the key press it came
-/// from (`modifiers` as held then).
+/// text field has the focus, each one is followed by the key press it came
+/// from. The event itself stays: a selectable label (the HTTP log, the
+/// Client Log, ports of read-only `QPlainTextEdit`s) copies its selection
+/// only on `Event::Copy`.
 ///
-/// Ctrl+Ins comes back as Ctrl+C: Qt reads both as `QKeySequence::Copy`.
-pub fn clipboard_keys(events: &mut [egui::Event], modifiers: Modifiers) {
-    let windows = cfg!(target_os = "windows");
-    for event in events.iter_mut() {
-        let key = match event {
-            egui::Event::Cut if windows && modifiers.shift && !modifiers.command => Key::Delete,
-            egui::Event::Cut => Key::X,
-            egui::Event::Copy => Key::C,
-            egui::Event::Paste(_) if windows && modifiers.shift && !modifiers.command => {
-                Key::Insert
+/// The press is stamped with the modifiers held at its place in the frame:
+/// `start` is the state before the frame's first event (the last one the
+/// window saw), then every `ModifiersChanged` and key event moves it on, so
+/// a whole Ctrl+C, Ctrl+V burst in one frame still reads as Ctrl+C, Ctrl+V.
+///
+/// Which key it was is told from the modifiers where it can be: Ctrl+C,
+/// Ctrl+X and Ctrl+V are the plain Command combinations; on Windows the
+/// others are Ctrl(+any)+Ins, Shift(+any)+Del and Shift(+any)+Ins, which come
+/// back as Insert and Delete (the C++ rundown tree runs Insert Repository
+/// Changes for any Insert before its Ctrl+C branch). Plain Ctrl+Ins and
+/// Ctrl+C give the same event; a release of Insert later in the frame tells
+/// them apart, otherwise it reads as Ctrl+C. The dedicated Cut, Copy and
+/// Paste keys come back as themselves.
+pub fn clipboard_keys(events: &mut Vec<egui::Event>, start: Modifiers) {
+    clipboard_keys_on(events, start, cfg!(target_os = "windows"));
+}
+
+/// [`clipboard_keys`] with the Windows rules on or off.
+pub fn clipboard_keys_on(events: &mut Vec<egui::Event>, start: Modifiers, windows: bool) {
+    let mut held = start;
+    let mut index = 0;
+    while index < events.len() {
+        let key = match &events[index] {
+            egui::Event::ModifiersChanged(m) => {
+                held = *m;
+                None
             }
-            egui::Event::Paste(_) => Key::V,
-            _ => continue,
+            egui::Event::Key { modifiers, .. } => {
+                held = *modifiers;
+                None
+            }
+            egui::Event::Cut => Some(if held.command_only() {
+                Key::X
+            } else if windows && held.shift {
+                Key::Delete
+            } else {
+                Key::Cut
+            }),
+            egui::Event::Copy => Some(if windows && held.ctrl && !held.command_only() {
+                Key::Insert
+            } else if held.command_only() {
+                let insert_released = windows
+                    && events[index + 1..].iter().any(|e| {
+                        matches!(
+                            e,
+                            egui::Event::Key {
+                                key: Key::Insert,
+                                pressed: false,
+                                ..
+                            }
+                        )
+                    });
+                if insert_released {
+                    Key::Insert
+                } else {
+                    Key::C
+                }
+            } else {
+                Key::Copy
+            }),
+            egui::Event::Paste(_) => Some(if held.command_only() {
+                Key::V
+            } else if windows && held.shift {
+                Key::Insert
+            } else {
+                Key::Paste
+            }),
+            _ => None,
         };
-        *event = egui::Event::Key {
-            key,
-            physical_key: Some(key),
-            pressed: true,
-            repeat: false,
-            modifiers,
-        };
+        index += 1;
+        // Already given its key (the row-key hold in `key_order` does this
+        // a frame early): leave it, so it does not fire twice.
+        let given = key.is_some()
+            && matches!(
+                events.get(index),
+                Some(egui::Event::Key { key: k, pressed: true, .. })
+                    if matches!(
+                        k,
+                        Key::X | Key::C | Key::V | Key::Insert | Key::Delete
+                            | Key::Cut | Key::Copy | Key::Paste
+                    )
+            );
+        if let Some(key) = key.filter(|_| !given) {
+            events.insert(
+                index,
+                egui::Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed: true,
+                    repeat: false,
+                    modifiers: held,
+                },
+            );
+            index += 1;
+        }
     }
 }
 
@@ -464,7 +540,7 @@ mod tests {
             egui::Event::Paste("text".into()),
             egui::Event::Text("a".into()),
         ];
-        clipboard_keys(&mut events, ctrl);
+        clipboard_keys_on(&mut events, ctrl, false);
         let keys: Vec<_> = events
             .iter()
             .map(|e| match e {
@@ -474,10 +550,139 @@ mod tests {
                     modifiers,
                     ..
                 } if *modifiers == ctrl => Some(*key),
+                egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_) => None,
+                _ => Some(Key::Escape),
+            })
+            .collect();
+        // Each event stays (selectable labels copy on it), its key after it.
+        assert_eq!(
+            keys,
+            [
+                None,
+                Some(Key::C),
+                None,
+                Some(Key::X),
+                None,
+                Some(Key::V),
+                Some(Key::Escape)
+            ]
+        );
+    }
+
+    /// A Copy held back a frame by the row-key hold already has its key;
+    /// a second pass in `handle_keys` adds no second one.
+    #[test]
+    fn a_second_pass_gives_no_second_key() {
+        let ctrl = Modifiers::CTRL | Modifiers::COMMAND;
+        let mut events = vec![egui::Event::Copy];
+        clipboard_keys_on(&mut events, ctrl, false);
+        let once = events.clone();
+        clipboard_keys_on(&mut events, Modifiers::NONE, false);
+        assert_eq!(events, once);
+        assert_eq!(events.len(), 2);
+    }
+
+    /// Ctrl down, C, C up, Ctrl up, Ctrl down, V, ... all in one frame:
+    /// the keys carry Ctrl as it was held at their place, not the frame's
+    /// final (empty) state.
+    #[test]
+    fn a_burst_in_one_frame_keeps_its_modifiers() {
+        let ctrl = Modifiers::COMMAND | Modifiers::CTRL;
+        let mut events = vec![
+            egui::Event::ModifiersChanged(ctrl),
+            egui::Event::Copy,
+            egui::Event::ModifiersChanged(Modifiers::NONE),
+            egui::Event::ModifiersChanged(ctrl),
+            egui::Event::Paste("x".into()),
+            egui::Event::ModifiersChanged(Modifiers::NONE),
+        ];
+        clipboard_keys_on(&mut events, Modifiers::NONE, false);
+        let keys: Vec<_> = events
+            .iter()
+            .filter_map(|e| match e {
+                egui::Event::Key { key, modifiers, .. } => Some((*key, *modifiers)),
                 _ => None,
             })
             .collect();
-        assert_eq!(keys, [Some(Key::C), Some(Key::X), Some(Key::V), None]);
+        assert_eq!(keys, [(Key::C, ctrl), (Key::V, ctrl)]);
+    }
+
+    /// Ctrl held at the start of the frame, released, then C pressed: eframe
+    /// sends a plain C key (no Copy), which stays a plain C; a Copy that came
+    /// before the release in the same frame keeps Ctrl.
+    #[test]
+    fn a_release_before_the_key_leaves_it_plain() {
+        let ctrl = Modifiers::COMMAND | Modifiers::CTRL;
+        let plain_c = egui::Event::Key {
+            key: Key::C,
+            physical_key: Some(Key::C),
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        let mut events = vec![
+            egui::Event::ModifiersChanged(Modifiers::NONE),
+            plain_c.clone(),
+        ];
+        clipboard_keys_on(&mut events, ctrl, false);
+        assert_eq!(
+            events,
+            [egui::Event::ModifiersChanged(Modifiers::NONE), plain_c]
+        );
+
+        let mut events = vec![
+            egui::Event::Copy,
+            egui::Event::ModifiersChanged(Modifiers::NONE),
+        ];
+        clipboard_keys_on(&mut events, ctrl, false);
+        assert!(matches!(
+            events[1],
+            egui::Event::Key { key: Key::C, modifiers, .. } if modifiers == ctrl
+        ));
+    }
+
+    /// The Windows-only combinations come back as Insert and Delete.
+    #[test]
+    fn windows_insert_and_delete_combinations_stay_insert_and_delete() {
+        let ctrl = Modifiers::COMMAND | Modifiers::CTRL;
+        let case = |event: egui::Event, held: Modifiers, after: Vec<egui::Event>| {
+            let mut events = vec![event];
+            events.extend(after);
+            clipboard_keys_on(&mut events, held, true);
+            match events[1] {
+                egui::Event::Key { key, .. } => key,
+                _ => unreachable!(),
+            }
+        };
+        let release = |key| egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: false,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        assert_eq!(case(egui::Event::Copy, ctrl, vec![]), Key::C);
+        assert_eq!(
+            case(egui::Event::Copy, ctrl, vec![release(Key::Insert)]),
+            Key::Insert
+        );
+        assert_eq!(
+            case(egui::Event::Copy, ctrl | Modifiers::SHIFT, vec![]),
+            Key::Insert
+        );
+        assert_eq!(
+            case(egui::Event::Cut, Modifiers::SHIFT, vec![]),
+            Key::Delete
+        );
+        assert_eq!(
+            case(egui::Event::Cut, ctrl | Modifiers::SHIFT, vec![]),
+            Key::Delete
+        );
+        assert_eq!(
+            case(egui::Event::Paste("x".into()), Modifiers::SHIFT, vec![]),
+            Key::Insert
+        );
+        assert_eq!(case(egui::Event::Cut, Modifiers::NONE, vec![]), Key::Cut);
     }
 
     #[test]
