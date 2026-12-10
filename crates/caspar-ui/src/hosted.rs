@@ -1005,6 +1005,7 @@ impl HostedPanels {
             | E::AllowRemoteTriggering { .. }
             | E::RepositoryRundown { .. }
             | E::StructureChanged
+            | E::Rebuilt { .. }
             | E::ItemsChanged
             | E::BankAssignmentChanged { .. }
             | E::AutoLoopChanged { .. }
@@ -1792,6 +1793,7 @@ impl HostedPanels {
             | E::GatewayExitsChanged { .. }
             | E::BankAssignmentChanged { .. }
             | E::StructureChanged
+            | E::Rebuilt { .. }
             | E::ItemsChanged => {}
             // Ignored: the workspace answered these before the pump
             // (cross-tab gateways, the Rundown menu's switches).

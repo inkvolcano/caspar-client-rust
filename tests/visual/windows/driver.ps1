@@ -63,6 +63,8 @@ function Start-Client([string[]] $arguments, [string] $log) {
     $psi.WorkingDirectory = Split-Path $Exe
     $psi.EnvironmentVariables["USERPROFILE"] = $home_
     $psi.EnvironmentVariables["HOME"] = $home_
+    # The Rust client takes its home from the profile, not USERPROFILE.
+    $psi.EnvironmentVariables["CASPAR_TEST_HOME"] = $home_
     $psi.EnvironmentVariables["TZ"] = "UTC"
     if ($ScaleMode -eq "toolkit" -and $Scale -ne 100) {
         $psi.EnvironmentVariables["QT_SCALE_FACTOR"] = "$factor"

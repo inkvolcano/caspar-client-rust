@@ -147,6 +147,14 @@ views as the C++ client sets them up); `tests/scroll_to.rs` replays it.
   time after the press unless the operator changed the system's double-click
   speed. <!-- difference: common/delayed-scroll-default-double-click -->
 
+## Wayland window frame (`src/wayland_frame.rs`; item 390)
+
+- **A right click on the drawn title bar opens no window menu.** Qt's
+  bradient frame asks the compositor for its window menu
+  (`xdg_toplevel.show_window_menu`); egui has no viewport command for it,
+  so the click does nothing. Moving, resizing and the three buttons behave
+  as Qt's. <!-- difference: common/right-click-drawn-title-bar-opens -->
+
 ## Mnemonics (`mnemonic`, item 422)
 
 Checked by `oracle/mnemonics/build.sh` (Qt 6.4.2, mnemonics on and off);
