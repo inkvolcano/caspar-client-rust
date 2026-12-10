@@ -16,8 +16,8 @@ why.
   come from caspar-panel-status's `OscTime` port, fed by the shell
   (`CoreRundownVm::movie_progress`): Settings > Count video progress down
   (`ReverseOscTime`) and Disable in and out points (`DisableInAndOutPoints`)
-  apply as in the original. Before a clip plays, the row shows no start time
-  (the original shows the Library timecode there). <!-- difference: panel-rundown/playing-clip-s-time-display -->
+  apply as in the original. Before a clip plays and after it stops, the row
+  shows the Library timecode as the original's start time does. <!-- difference: panel-rundown/playing-clip-s-time-display -->
 - **Reference image hover** decodes the stored data URI and shows it with
   `egui::Image`, which needs the app to install egui's image loaders
   (`egui_extras::install_image_loaders`). The original's tooltip is HTML; here

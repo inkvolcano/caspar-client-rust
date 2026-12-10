@@ -7,7 +7,11 @@ name: Coverage
 on:
   push:
     branches: [main]
+    paths-ignore: ["**/*.md"]
   pull_request:
+    # A change to Markdown only (docs, DIFFERENCES.md) builds and runs nothing
+    # this workflow measures (docs/testing/ci-speed.md).
+    paths-ignore: ["**/*.md"]
 
 permissions:
   contents: read
@@ -19,6 +23,12 @@ permissions:
 concurrency:
   group: coverage-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_INCREMENTAL: 0
+  # Coverage comes from LLVM's coverage mapping, not debug info; full debug
+  # info only made target/ larger than the runner's disk (docs/testing/ci-speed.md).
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
   coverage:
@@ -33,6 +43,8 @@ jobs:
         with:
           tool: cargo-llvm-cov
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Run the tests instrumented
         run: cargo llvm-cov --workspace --no-report

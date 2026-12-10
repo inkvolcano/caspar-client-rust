@@ -37,7 +37,9 @@ mod platform;
 mod rules;
 pub mod sound;
 
-pub use rules::{bring_back, constrain_to_screen, fit_inside, initial_position, Constrained};
+pub use rules::{
+    bring_back, constrain_to_screen, fit_inside, opening, opening_screen, Constrained, Opening,
+};
 
 /// A point on the desktop.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -299,4 +301,12 @@ impl Screens {
 /// must be called on the main thread, as eframe's `App` methods are.
 pub fn query() -> Option<Screens> {
     platform::query().filter(|s| !s.screens.is_empty())
+}
+
+/// The mouse pointer in desktop units (`QCursor::pos`), where Qt asks for it
+/// to choose the screen a new window opens on: Windows and macOS. `None`
+/// elsewhere, and when asking failed. On macOS it must be called on the main
+/// thread.
+pub fn cursor() -> Option<Point> {
+    platform::cursor()
 }
