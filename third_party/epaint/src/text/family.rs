@@ -34,6 +34,10 @@ pub(crate) struct Family {
 
     /// Lazily calculated: every supported char, and the names of the faces that have it.
     characters: Option<BTreeMap<char, Vec<String>>>,
+
+    /// Patch (CasparCG client): colour emoji where Qt draws them (item 421).
+    /// Cache: emoji sequence (`❤️‍🔥`, `☝🏽`, `1️⃣`) → the face that draws it whole.
+    sequence_cache: ahash::HashMap<alloc::string::String, FontFaceKey>,
 }
 
 impl Family {
@@ -70,6 +74,7 @@ impl Family {
             chain,
             face_cache: Default::default(),
             characters: None,
+            sequence_cache: Default::default(),
         }
     }
 
@@ -114,10 +119,52 @@ impl Family {
         let Some(base_char) = cluster.chars().next() else {
             return self.notdef_face();
         };
-        if let Some(font_key) = self.face_cache.get(&base_char) {
+        let base = if let Some(font_key) = self.face_cache.get(&base_char) {
+            *font_key
+        } else {
+            self.resolve_slow(faces, providers, cluster, base_char)
+        };
+        // Patch (CasparCG client): colour emoji where Qt draws them (item 421).
+        if cluster.len() > base_char.len_utf8() && is_emoji_sequence(cluster) {
+            return self.resolve_sequence(faces, cluster, base);
+        }
+        base
+    }
+
+    /// Patch (CasparCG client): colour emoji where Qt draws them (item 421).
+    ///
+    /// An emoji sequence is shaped whole by one face, so a face that has its
+    /// first char but not the rest (a text font with `❤` but not the `🔥` of
+    /// `❤️‍🔥`) would drop the rest. The first face in the chain that has every
+    /// char draws it instead; the variation selectors need not be mapped.
+    fn resolve_sequence(
+        &mut self,
+        faces: &mut FaceStore,
+        cluster: &str,
+        base: FontFaceKey,
+    ) -> FontFaceKey {
+        if let Some(font_key) = self.sequence_cache.get(cluster) {
             return *font_key;
         }
-        self.resolve_slow(faces, providers, cluster, base_char)
+        let has_all = |key: FontFaceKey, faces: &mut FaceStore| {
+            faces.get_mut(key).is_some_and(|face| {
+                cluster
+                    .chars()
+                    .filter(|c| !matches!(c, '\u{FE0E}' | '\u{FE0F}'))
+                    .all(|c| face.glyph_id_resolution(c).is_some())
+            })
+        };
+        let font_key = if has_all(base, faces) {
+            base
+        } else {
+            self.chain
+                .iter()
+                .copied()
+                .find(|&key| has_all(key, faces))
+                .unwrap_or(base)
+        };
+        self.sequence_cache.insert(cluster.into(), font_key);
+        font_key
     }
 
     #[cold]
@@ -164,6 +211,8 @@ impl Family {
         if !self.chain.contains(&key) {
             self.chain.push(key);
             self.characters = None;
+            // Patch (CasparCG client): colour emoji where Qt draws them (item 421).
+            self.sequence_cache.clear();
         }
         Some(key)
     }
@@ -182,9 +231,10 @@ impl Family {
         faces: &mut FaceStore,
     ) -> Option<FontFaceKey> {
         chain.iter().copied().find(|&key| {
-            faces
-                .get_mut(key)
-                .is_some_and(|face| face.glyph_id_resolution(c).is_some())
+            faces.get_mut(key).is_some_and(|face| {
+                // Patch (CasparCG client): colour emoji where Qt draws them (item 421).
+                !face.tweak().skips_in_fallback(c) && face.glyph_id_resolution(c).is_some()
+            })
         })
     }
 
@@ -215,4 +265,23 @@ impl Family {
             characters
         })
     }
+}
+
+/// Patch (CasparCG client): colour emoji where Qt draws them (item 421).
+///
+/// Does this grapheme cluster join emoji: a zero width joiner, an emoji
+/// variation selector, a keycap, a skin tone, a tag (subdivision flags) or a
+/// regional indicator (flags)?
+pub(crate) fn is_emoji_sequence(cluster: &str) -> bool {
+    cluster.chars().any(|c| {
+        matches!(
+            c,
+            '\u{200D}'
+                | '\u{FE0F}'
+                | '\u{20E3}'
+                | '\u{1F3FB}'..='\u{1F3FF}'
+                | '\u{E0020}'..='\u{E007F}'
+                | '\u{1F1E6}'..='\u{1F1FF}'
+        )
+    })
 }

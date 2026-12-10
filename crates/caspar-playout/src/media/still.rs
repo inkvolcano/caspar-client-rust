@@ -172,7 +172,7 @@ impl Still {
     /// `executePlay`.
     pub fn execute_play(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
-        let content = if self.state.loaded {
+        let content = if self.state.loaded_on(c.channel) {
             layer::play_loaded(c.channel, c.videolayer)
         } else {
             self.play_still(c.channel, c.use_auto)
@@ -230,7 +230,7 @@ impl Still {
             &c.direction,
             c.use_auto,
         )]);
-        self.state.loaded();
+        self.state.loaded(self.command.channel);
         out
     }
 
@@ -302,6 +302,31 @@ mod tests {
             image_name: "LOGO".into(),
             ..Default::default()
         })
+    }
+
+    // difference: playout/play-after-load-on-another-channel-sends-full-play
+    #[test]
+    fn a_load_on_the_preview_channel_does_not_make_a_program_play_bare() {
+        let t = targets();
+        let mut s = logo();
+        // Shift+F3: Load with the preview redirect (the override is channel 2).
+        s.command.channel = 2;
+        s.execute(PlayoutType::Load, &ctx(&t));
+        // F2 without it: the item's own channel, where nothing was loaded.
+        s.command.channel = 1;
+        assert_eq!(
+            lines(&s.execute_play(&ctx(&t))),
+            [
+                "main: PLAY 1-10 \"LOGO\" CUT 0 Linear RIGHT",
+                "backup: PLAY 1-10 \"LOGO\" CUT 0 Linear RIGHT"
+            ]
+        );
+        // Loaded and played on the same channel: the bare PLAY, as before.
+        s.execute(PlayoutType::Load, &ctx(&t));
+        assert_eq!(
+            lines(&s.execute_play(&ctx(&t))),
+            ["main: PLAY 1-10", "backup: PLAY 1-10"]
+        );
     }
 
     #[test]

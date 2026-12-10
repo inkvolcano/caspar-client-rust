@@ -522,6 +522,7 @@ mod tests {
         assert!(!names_file("CARD.png", "AMB"));
     }
 
+    // difference: onair/frame-rate-server-s-fraction
     #[test]
     fn the_frame_rate_is_the_servers_fraction() {
         assert_eq!(frames_per_second(50.0, Some(1.0)), 50.0);
