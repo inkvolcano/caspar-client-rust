@@ -291,10 +291,19 @@ pub fn compare_case_insensitive(left: &str, right: &str) -> Ordering {
     string::compare_case_insensitive(left, right)
 }
 
-/// `QString::toLongLong(&ok)` in base 10: surrounding whitespace allowed, a
-/// sign allowed, nothing else.
+/// The whitespace `QString::toInt`/`toLongLong` skip at either end: ASCII
+/// only (C `isspace`). U+00A0, U+3000 and the other Unicode spaces make the
+/// text not a number, although `toDouble` skips them.
+fn is_int_space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r')
+}
+
+/// `QString::toLongLong(&ok)` in base 10: surrounding ASCII whitespace
+/// allowed, a sign allowed, nothing else. Qt reads the digits as a C string,
+/// so a NUL ends the text: "12\0x" is 12.
 pub fn to_long_long(text: &str) -> Option<i64> {
-    let trimmed = text.trim();
+    let text = text.split('\0').next().unwrap_or("");
+    let trimmed = text.trim_matches(is_int_space);
     if trimmed.is_empty() {
         return None;
     }
@@ -311,20 +320,53 @@ pub fn to_int_or_zero(text: &str) -> i32 {
     to_int(text).unwrap_or(0)
 }
 
+/// `QString::toDouble()` with no `ok`: the number, or what Qt returns when it
+/// is not one. That is 0, except for a value too large for a double, where Qt
+/// returns the infinity it overflowed to ("1e400" is inf, "-1e400" -inf).
+pub fn to_double_or_zero(text: &str) -> f64 {
+    if let Some(value) = to_double(text) {
+        return value;
+    }
+    let text = text.trim().replace('\u{2212}', "-");
+    match text.parse::<f64>() {
+        Ok(v) if v.is_infinite() && !text.to_ascii_lowercase().contains("inf") => v,
+        _ => 0.0,
+    }
+}
+
 /// `QString::toDouble(&ok)`.
+///
+/// Surrounding Unicode whitespace is skipped (`QChar::isSpace`, the same set
+/// as Rust's `char::is_whitespace`), and U+2212 MINUS SIGN counts as '-'.
+/// A value out of range is not a number: Qt sets `ok` false when the text
+/// overflows to infinity or a non-zero text underflows to zero. For the value
+/// Qt returns then (the infinity), use [`to_double_or_zero`].
 pub fn to_double(text: &str) -> Option<f64> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return None;
     }
+    let text = trimmed.replace('\u{2212}', "-");
     // Qt accepts "inf" and "nan" in the C locale, as Rust does, but not
-    // "infinity" spelled out or a hexadecimal float.
-    let lower = trimmed.to_ascii_lowercase();
+    // "infinity" spelled out, a signed "nan" or a hexadecimal float.
+    let lower = text.to_ascii_lowercase();
     let bare = lower.trim_start_matches(['+', '-']);
-    if bare == "infinity" || bare.starts_with("0x") {
+    if bare == "infinity" || bare.starts_with("0x") || (bare == "nan" && bare != lower) {
         return None;
     }
-    trimmed.parse::<f64>().ok()
+    let value = text.parse::<f64>().ok()?;
+    if value.is_infinite() && bare != "inf" {
+        return None;
+    }
+    if value == 0.0
+        && bare
+            .bytes()
+            .take_while(|b| *b != b'e')
+            .any(|b| (b'1'..=b'9').contains(&b))
+    {
+        return None;
+    }
+    Some(value)
 }
 
 #[cfg(test)]

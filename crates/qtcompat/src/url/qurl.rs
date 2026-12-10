@@ -111,9 +111,11 @@ impl QUrl {
         u
     }
 
-    /// `QUrl::fromEncoded`.
+    /// `QUrl::fromEncoded`: the bytes are read with `QString::fromUtf8`, which
+    /// writes one U+FFFD for each byte of a bad sequence (`from_utf8_lossy`
+    /// writes one per sequence).
     pub fn from_encoded(bytes: &[u8]) -> QUrl {
-        QUrl::parse(&String::from_utf8_lossy(bytes))
+        QUrl::parse(&crate::utf8::from_utf8(bytes))
     }
 
     fn parse_into(&mut self, url: &str) {
@@ -406,6 +408,10 @@ impl QUrl {
             if c.is_ascii_alphanumeric() || (c.is_ascii() && ACCEPTABLE.contains(c)) {
                 host.push(c);
             } else {
+                // Qt builds the host in place and leaves what it had so far:
+                // host() of "https://[v1.a\u{e9}]" is "v1." (the last
+                // character chopped as if it were the ']').
+                self.host = host;
                 return false;
             }
         }
@@ -848,29 +854,34 @@ fn remove_dots_from_path(path: &str) -> String {
 
 /// `qt_normalizePathSegments(path, QDirPrivate::RemotePath)`.
 pub fn normalize_path_segments_remote(name: &str) -> String {
-    let p: Vec<char> = name.chars().collect();
+    // On UTF-16 code units, as Qt does: a character outside the BMP is two
+    // units, and the backward scan's offsets count them ("/.\u{1f600}/" is a
+    // segment Qt keeps; on chars it looked like "/./").
+    let p: Vec<u16> = name.encode_utf16().collect();
     let len = p.len() as isize;
+    const SLASH: u16 = b'/' as u16;
+    const DOT: u16 = b'.' as u16;
     if len == 0 {
         return name.to_string();
     }
-    let prefix_length: isize = if p[0] == '/' { 1 } else { 0 };
+    let prefix_length: isize = if p[0] == SLASH { 1 } else { 0 };
     let q = &p[prefix_length as usize..];
     let mut i: isize = len - 1 - prefix_length;
-    let mut out: Vec<char> = vec!['\0'; len as usize];
+    let mut out: Vec<u16> = vec![0; len as usize];
     let mut used = len;
     let mut up = 0isize;
-    let at = |k: isize| -> char {
+    let at = |k: isize| -> u16 {
         if k < 0 {
-            '\0'
+            0
         } else {
             q[k as usize]
         }
     };
-    let is_dot = |k: isize| k > 1 && at(k - 1) == '.' && at(k - 2) == '/';
-    let is_dot_dot = |k: isize| k > 2 && at(k - 1) == '.' && at(k - 2) == '.' && at(k - 3) == '/';
+    let is_dot = |k: isize| k > 1 && at(k - 1) == DOT && at(k - 2) == SLASH;
+    let is_dot_dot = |k: isize| k > 2 && at(k - 1) == DOT && at(k - 2) == DOT && at(k - 3) == SLASH;
 
     while i >= 0 {
-        if at(i) == '/' {
+        if at(i) == SLASH {
             if up == 0 {
                 if is_dot(i) {
                     i -= 2;
@@ -882,27 +893,27 @@ pub fn normalize_path_segments_remote(name: &str) -> String {
             i -= 1;
             continue;
         }
-        if at(i) == '.' && (i == 0 || at(i - 1) == '/') {
+        if at(i) == DOT && (i == 0 || at(i - 1) == SLASH) {
             i -= 1;
             continue;
         }
-        if i >= 1 && at(i) == '.' && at(i - 1) == '.' && (i < 2 || at(i - 2) == '/') {
+        if i >= 1 && at(i) == DOT && at(i - 1) == DOT && (i < 2 || at(i - 2) == SLASH) {
             up += 1;
             i -= if i >= 2 { 3 } else { 2 };
-            while i > 0 && up > 0 && at(i) == '/' {
+            while i > 0 && up > 0 && at(i) == SLASH {
                 up -= 1;
                 i -= 1;
             }
             continue;
         }
-        if up == 0 && used != len && out[used as usize] != '/' {
+        if up == 0 && used != len && out[used as usize] != SLASH {
             used -= 1;
-            out[used as usize] = '/';
+            out[used as usize] = SLASH;
         }
         while i >= 0 {
-            if at(i) == '/' {
+            if at(i) == SLASH {
                 if up == 0 {
-                    while i > 0 && at(i) == '/' && !is_dot_dot(i) {
+                    while i > 0 && at(i) == SLASH && !is_dot_dot(i) {
                         if is_dot(i) {
                             i -= 2;
                             continue;
@@ -932,21 +943,21 @@ pub fn normalize_path_segments_remote(name: &str) -> String {
 
     let is_empty = used == len;
     if prefix_length > 0 {
-        if !is_empty && out[used as usize] == '/' {
+        if !is_empty && out[used as usize] == SLASH {
             used += 1;
         }
         used -= 1;
         out[used as usize] = p[0];
-    } else if is_empty || out[used as usize] == '/' {
+    } else if is_empty || out[used as usize] == SLASH {
         // "foo/.." resolves to nothing and "./" to a bare slash: Qt answers "."
         // or "./" respectively
         used -= 1;
-        out[used as usize] = '.';
+        out[used as usize] = DOT;
     }
     if used == 0 {
         return name.to_string();
     }
-    out[used as usize..].iter().collect()
+    String::from_utf16_lossy(&out[used as usize..])
 }
 
 #[cfg(test)]

@@ -79,7 +79,7 @@ pub fn step_value(mode: i32, text: &str, cycle_values: &str, up: bool) -> Option
             } else {
                 0
             };
-            let current = qtcompat::to_double(trimmed).unwrap_or(0.0);
+            let current = qtcompat::to_double_or_zero(trimmed);
             let value = if up { current + step } else { current - step };
             if mode == mode::INTEGER {
                 let int = value as i32;
