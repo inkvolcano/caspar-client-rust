@@ -47,6 +47,7 @@ pub fn rundown_text(palette: &Palette, fill: Rgba) -> Rgba {
 pub struct Pair {
     /// What is drawn, e.g. "body text on panels".
     pub what: String,
+    /// The text colour.
     pub text: Rgba,
     /// Opaque: translucent backgrounds are already laid over what is under.
     pub background: Rgba,
@@ -55,10 +56,12 @@ pub struct Pair {
 }
 
 impl Pair {
+    /// The contrast ratio of the text on the background.
     pub fn ratio(&self) -> f64 {
         ratio(self.text, self.background)
     }
 
+    /// Whether the pair reaches the ratio it needs.
     pub fn passes(&self) -> bool {
         wcag::ratio_rounded(arr(self.text), arr(self.background)) >= self.needs
     }
