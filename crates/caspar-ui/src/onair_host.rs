@@ -834,23 +834,17 @@ impl OnAirHost {
                 self.owner_events(owner, effects)
             }
             // executeStop on an item whose program is still going kills it.
+            // Its status line is the item's own Statusbar effect, right
+            // after this one. A program already seen to end (its output
+            // still being read) is not killed: its `finished` handler is
+            // reported when the output is in.
             ControlEffect::ShellKill => {
-                let Some((command_line, process)) = self.shells.get_mut(&owner) else {
-                    return Vec::new();
-                };
-                // Already ended: its `finished` handler runs, nothing is
-                // killed.
-                if let Some(effects) = process.try_finish() {
-                    self.shells.remove(&owner);
-                    self.set_shell_running(owner, false);
-                    return self.owner_events(owner, effects);
+                if let Some((_, process)) = self.shells.get_mut(&owner) {
+                    if !process.has_ended() {
+                        process.kill();
+                    }
                 }
-                process.kill();
-                vec![Event::Rundown(Effect::Statusbar {
-                    message: format!("Shell: killed \"{command_line}\""),
-                    timeout_ms: 0,
-                    error: false,
-                })]
+                Vec::new()
             }
             // HttpResponseLog::getInstance().logResponse(...): the HTTP log
             // panel shows it.
@@ -918,16 +912,25 @@ impl OnAirHost {
     /// found.
     fn finished_programs(&mut self) -> Vec<Event> {
         let mut finished = Vec::new();
+        let mut stopped = Vec::new();
         let ended: Vec<Owner> = self
             .shells
             .iter_mut()
             .filter_map(|(&owner, (_, process))| {
+                // Seen to end: no longer running for Stop
+                // (`state() == NotRunning`), even while its output is read.
+                if process.has_ended() {
+                    stopped.push(owner);
+                }
                 process.try_finish().map(|effects| {
                     finished.push((owner, effects));
                     owner
                 })
             })
             .collect();
+        for owner in stopped {
+            self.set_shell_running(owner, false);
+        }
         for owner in ended {
             self.shells.remove(&owner);
             self.set_shell_running(owner, false);

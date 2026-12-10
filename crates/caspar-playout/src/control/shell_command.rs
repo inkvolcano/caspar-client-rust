@@ -11,9 +11,8 @@ use crate::effect::Scheduler;
 use crate::PlayoutType;
 use caspar_common::child_process::TrackedChild;
 use std::io::Read;
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 /// The fields `ShellCommand` gives the widget.
@@ -246,31 +245,61 @@ fn qt_error(call: &str, error: &std::io::Error) -> String {
     format!("{call}: {text}")
 }
 
+/// What the reader thread and the [`ShellProcess`] share.
+struct Output {
+    /// What the program wrote and nobody has taken yet.
+    bytes: Vec<u8>,
+    /// The process was reported finished or let go: the reader stores
+    /// nothing more and closes the pipe at its next wake-up, as
+    /// `deleteLater` closes the `QProcess`'s.
+    closed: bool,
+    /// Every holder of the pipe's write end has closed it.
+    eof: bool,
+    /// The reader is in (or about to enter) a read with nothing to store:
+    /// what was in the pipe has been taken.
+    waiting: bool,
+    /// When the reader last stored something.
+    last: Instant,
+}
+
 /// A started program: `QProcess` with `MergedChannels`.
 pub struct ShellProcess {
     command_line: String,
     /// Killed and waited for when let go, or by the client's shutdown, as
     /// `~QProcess` does (with its "Destroyed while process" warning).
     child: TrackedChild,
-    /// What the program wrote so far, filled by the reader thread.
-    output: Arc<Mutex<Vec<u8>>>,
-    /// The reader thread: done once every holder of the pipe's write end
-    /// has closed it. Never joined, so a program that left the pipe to a
-    /// child of its own (`cmd /c start ...`, `sh -c "x &"`) cannot hold up
-    /// the window.
-    reader: JoinHandle<()>,
+    /// What the program wrote so far, filled by the reader thread. The
+    /// thread is never joined, so a program that left the pipe to a child
+    /// of its own (`cmd /c start ...`, `sh -c "x &"`) cannot hold up the
+    /// window; once [`Output::closed`] is set it ends at that child's next
+    /// write, which then gets a broken pipe as it does with the C++.
+    output: Arc<Mutex<Output>>,
     /// When the program was seen to end, and how.
     exited: Option<(ExitStatus, Instant)>,
+    /// The write end of the program's stdin, held and never written, as
+    /// `QProcess` opened ReadWrite does: a read waits instead of ending.
+    stdin: Option<ChildStdin>,
 }
 
-/// How long after the program's end its output is still read. What it wrote
-/// before it ended is already in the pipe and is read within this time; Qt
-/// reads only what is waiting when `finished` comes (`_q_processDied`), so
-/// anything a program it started writes later is not its output.
+/// How long the pipe must stay quiet, with the reader waiting on it, after
+/// the program's end before the output counts as read. What it wrote before
+/// it ended is already in the pipe and is read at once; Qt reads only what
+/// is waiting when `finished` comes (`_q_processDied`), so anything a
+/// program it started writes later is not its output.
 pub const OUTPUT_GRACE: Duration = Duration::from_millis(100);
 
+/// The longest the end is held for the output: a program it started that
+/// keeps writing, or a reader the machine does not get round to.
+pub const OUTPUT_MAX_WAIT: Duration = Duration::from_secs(1);
+
+/// Qt's `KillProcessExitCode` on Windows: the code `kill()` terminates with.
+#[cfg(windows)]
+const KILL_EXIT_CODE: u32 = 0xf291;
+
 /// `QProcess::exitCode()` and whether the exit was a crash: on Unix a
-/// program ended by a signal reports the signal number.
+/// program ended by a signal reports the signal number; on Windows Qt's own
+/// kill code and the NTSTATUS error range (0x80000000..0xD0000000) are
+/// crashes (`QProcessPrivate::findExitCode`).
 fn exit_of(status: ExitStatus) -> (i32, bool) {
     #[cfg(unix)]
     {
@@ -279,7 +308,68 @@ fn exit_of(status: ExitStatus) -> (i32, bool) {
             return (signal, true);
         }
     }
-    (status.code().unwrap_or(-1), false)
+    let code = status.code().unwrap_or(-1);
+    (code, cfg!(windows) && windows_crash_code(code))
+}
+
+/// Whether Windows Qt reads an exit code as `CrashExit`: its own kill code,
+/// or an NTSTATUS error such as 0xC0000005.
+fn windows_crash_code(code: i32) -> bool {
+    let raw = code as u32;
+    raw == 0xf291 || (0x8000_0000..0xD000_0000).contains(&raw)
+}
+
+/// `TerminateProcess(handle, KillProcessExitCode)`, as Qt's `kill()` does
+/// on Windows, so the end reads as killed. `false` if it could not be done
+/// that way. See docs/unsafe.md.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn terminate_with_qt_code(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+    // SAFETY: no pointers; a null handle is checked below. The id cannot
+    // name another process: our own unwaited Child handle keeps this
+    // process object, and so its id, alive.
+    let handle = unsafe { OpenProcess(PROCESS_TERMINATE, 0, pid) };
+    if handle.is_null() {
+        return false;
+    }
+    // SAFETY: `handle` was just opened with PROCESS_TERMINATE.
+    let done = unsafe { TerminateProcess(handle, KILL_EXIT_CODE) } != 0;
+    // SAFETY: `handle` is ours and closed once.
+    unsafe { CloseHandle(handle) };
+    done
+}
+
+/// The reader thread: store what the pipe gives until end of file or until
+/// the process is closed, then drop the read end.
+fn read_output(mut read: std::io::PipeReader, output: &Mutex<Output>) {
+    let mut chunk = [0u8; 4096];
+    loop {
+        {
+            let mut out = lock(output);
+            if out.closed {
+                return;
+            }
+            out.waiting = true;
+        }
+        let got = read.read(&mut chunk);
+        let mut out = lock(output);
+        out.waiting = false;
+        match got {
+            Ok(0) => break,
+            Ok(n) => {
+                if out.closed {
+                    return;
+                }
+                out.bytes.extend_from_slice(&chunk[..n]);
+                out.last = Instant::now();
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => break,
+        }
+    }
+    lock(output).eof = true;
 }
 
 impl ShellProcess {
@@ -292,49 +382,53 @@ impl ShellProcess {
                 return Err(fail(qt_error("chdir", &e)));
             }
         }
-        let (mut read, write) = std::io::pipe().map_err(|e| fail(qt_error("pipe", &e)))?;
+        let (read, write) = std::io::pipe().map_err(|e| fail(qt_error("pipe", &e)))?;
         let write_err = write.try_clone().map_err(|e| fail(qt_error("pipe", &e)))?;
         let mut command = Command::new(&run.program);
         command
             .args(&run.arguments)
-            .stdin(Stdio::null())
+            // QProcess opens ReadWrite: stdin is a pipe the client holds
+            // and never writes, so a program that reads it waits.
+            .stdin(Stdio::piped())
             .stdout(write)
             .stderr(write_err);
         if let Some(dir) = &run.working_directory {
             command.current_dir(dir);
         }
-        let child =
+        let mut child =
             TrackedChild::spawn(&mut command, true).map_err(|e| fail(qt_error("execvp", &e)))?;
         // Drop our copies of the write end (moved into `command`), so the
         // reader sees end of file when the program exits.
         drop(command);
-        let output = Arc::<Mutex<Vec<u8>>>::default();
+        let stdin = child.take_stdin();
+        let output = Arc::new(Mutex::new(Output {
+            bytes: Vec::new(),
+            closed: false,
+            eof: false,
+            waiting: false,
+            last: Instant::now(),
+        }));
         let filled = output.clone();
-        let reader = std::thread::Builder::new()
+        std::thread::Builder::new()
             .name("shell-output".into())
-            .spawn(move || {
-                let mut chunk = [0u8; 4096];
-                loop {
-                    match read.read(&mut chunk) {
-                        Ok(0) => break,
-                        Ok(n) => lock(&filled).extend_from_slice(&chunk[..n]),
-                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-                        Err(_) => break,
-                    }
-                }
-            })
+            .spawn(move || read_output(read, &filled))
             .map_err(|e| fail(qt_error("thread", &e)))?;
         Ok(ShellProcess {
             command_line: run.command_line.clone(),
             child,
             output,
-            reader,
             exited: None,
+            stdin,
         })
     }
 
     fn finish(&mut self, status: ExitStatus) -> Vec<Effect> {
-        let output = std::mem::take(&mut *lock(&self.output));
+        let output = {
+            let mut out = lock(&self.output);
+            out.closed = true;
+            std::mem::take(&mut out.bytes)
+        };
+        self.stdin = None;
         let (code, crashed) = exit_of(status);
         // fromLocal8Bit: UTF-8 on every platform the client ships for but
         // Windows, where it is the ANSI code page.
@@ -342,39 +436,64 @@ impl ShellProcess {
         finished_effects(&self.command_line, code, &output, crashed)
     }
 
-    /// The `finished` handler's effects if the program has ended and its
-    /// output has been read: the pipe is closed, or [`OUTPUT_GRACE`] has
-    /// passed since the end (a program it started may hold the pipe open
-    /// for as long as it runs). Never blocks.
-    pub fn try_finish(&mut self) -> Option<Vec<Effect>> {
-        let (status, at) = match self.exited {
-            Some(exited) => exited,
-            None => match self.child.try_wait() {
-                Ok(Some(status)) => *self.exited.insert((status, Instant::now())),
-                _ => return None,
-            },
-        };
-        if self.reader.is_finished() || at.elapsed() >= OUTPUT_GRACE {
-            Some(self.finish(status))
-        } else {
-            None
+    /// Whether the program has ended (`state() == NotRunning` once Qt has
+    /// seen it), even if its output is still being read. Never blocks.
+    pub fn has_ended(&mut self) -> bool {
+        if self.exited.is_some() {
+            return true;
+        }
+        match self.child.try_wait() {
+            Ok(Some(status)) => {
+                self.exited = Some((status, Instant::now()));
+                true
+            }
+            _ => false,
         }
     }
 
-    /// `kill()`, as Stop does.
+    /// The `finished` handler's effects if the program has ended and its
+    /// output has been read: the pipe is closed, or it has been quiet for
+    /// [`OUTPUT_GRACE`] with the reader waiting on it (a program it started
+    /// may hold it open for as long as that runs), or [`OUTPUT_MAX_WAIT`]
+    /// has passed since the end. Never blocks.
+    pub fn try_finish(&mut self) -> Option<Vec<Effect>> {
+        if !self.has_ended() {
+            return None;
+        }
+        let (status, at) = self.exited?;
+        let read = {
+            let out = lock(&self.output);
+            out.eof
+                || (out.waiting && out.last.max(at).elapsed() >= OUTPUT_GRACE)
+                || at.elapsed() >= OUTPUT_MAX_WAIT
+        };
+        read.then(|| self.finish(status))
+    }
+
+    /// `kill()`, as Stop does: on Windows with Qt's exit code, so the end
+    /// is reported as killed.
     pub fn kill(&mut self) {
+        #[cfg(windows)]
+        if terminate_with_qt_code(self.child.id()) {
+            return;
+        }
         let _ = self.child.kill();
     }
 
-    /// Wait up to `timeout` for the program to end. `None` if it did not.
+    /// Wait up to `timeout` for the program to end (`waitForFinished`),
+    /// then for its output. `None` if it did not end in time.
     pub fn wait_for(&mut self, timeout: Duration) -> Option<Vec<Effect>> {
         let end = Instant::now().checked_add(timeout);
+        while !self.has_ended() {
+            if end.is_some_and(|end| Instant::now() >= end) {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // Ended in time: whatever the output still takes is no timeout.
         loop {
             if let Some(done) = self.try_finish() {
                 return Some(done);
-            }
-            if end.is_some_and(|end| Instant::now() >= end) {
-                return None;
             }
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -397,6 +516,23 @@ impl ShellProcess {
         effects.push(timed_out_effect(&self.command_line, seconds));
         effects
     }
+
+    /// Bytes stored and not yet taken: for tests that a let-go process
+    /// stores nothing more.
+    #[doc(hidden)]
+    pub fn stored_output_len(&self) -> usize {
+        lock(&self.output).bytes.len()
+    }
+}
+
+impl Drop for ShellProcess {
+    /// The `QProcess` is deleted: its pipe is closed and nothing more of
+    /// the output is kept.
+    fn drop(&mut self) {
+        let mut out = lock(&self.output);
+        out.closed = true;
+        out.bytes = Vec::new();
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -415,5 +551,146 @@ pub fn run(run: &ShellRun) -> (Vec<Effect>, Option<ShellProcess>) {
             Some(seconds) => (process.wait_or_kill(seconds), None),
             None => (Vec::new(), Some(process)),
         },
+    }
+}
+
+#[cfg(test)]
+mod process_tests {
+    use super::*;
+
+    #[cfg(unix)]
+    fn sh(script: &str, wait_seconds: Option<i32>) -> ShellRun {
+        ShellRun {
+            command_line: format!("sh -c {script}"),
+            program: "sh".into(),
+            arguments: vec!["-c".into(), script.into()],
+            working_directory: None,
+            wait_seconds,
+        }
+    }
+
+    #[cfg(unix)]
+    fn finished(process: &mut ShellProcess) -> Vec<Effect> {
+        let end = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(effects) = process.try_finish() {
+                return effects;
+            }
+            assert!(Instant::now() < end, "never reported");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// A program it started that keeps writing to the pipe: once the end is
+    /// reported nothing more is stored, and the reader lets the pipe go, so
+    /// that writer gets a broken pipe as with the C++'s deleted QProcess.
+    #[cfg(unix)]
+    #[test]
+    fn output_after_the_end_is_not_kept() {
+        let script = "echo first; (while echo more; do sleep 0.02; done) >&1 &";
+        let (_, process) = run(&sh(script, None));
+        let mut process = process.unwrap();
+        let effects = finished(&mut process);
+        assert!(format!("{effects:?}").contains("first"), "{effects:?}");
+        let shared = process.output.clone();
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(process.stored_output_len(), 0);
+        // The reader has gone and dropped the read end.
+        let end = Instant::now() + Duration::from_secs(3);
+        while Arc::strong_count(&shared) > 2 {
+            assert!(Instant::now() < end, "the reader kept the pipe");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// The same for a process let go before its end (Stop, undo, Delete,
+    /// tab close).
+    #[cfg(unix)]
+    #[test]
+    fn output_after_the_process_is_let_go_is_not_kept() {
+        let script = "(while echo more; do sleep 0.02; done) & sleep 30";
+        let (_, process) = run(&sh(script, None));
+        let process = process.unwrap();
+        let shared = process.output.clone();
+        std::thread::sleep(Duration::from_millis(100));
+        drop(process);
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(lock(&shared).bytes.is_empty());
+        let end = Instant::now() + Duration::from_secs(3);
+        while Arc::strong_count(&shared) > 1 {
+            assert!(Instant::now() < end, "the reader kept the pipe");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// A waited program that ends before its timeout is never reported as
+    /// timed out, however long its output then takes.
+    #[cfg(unix)]
+    #[test]
+    fn an_end_before_the_timeout_is_no_timeout() {
+        // Ends at 0.6 s; the child writes on, so the output is taken only
+        // OUTPUT_MAX_WAIT later, past the 1 s timeout.
+        let script = "(while echo more; do sleep 0.02; done) & sleep 0.6; echo own";
+        let (effects, process) = run(&sh(script, Some(1)));
+        assert!(process.is_none());
+        let text = format!("{effects:?}");
+        assert!(!text.contains("timed out"), "{text}");
+        assert!(text.contains("exited 0"), "{text}");
+        assert!(text.contains("own"), "{text}");
+    }
+
+    /// stdin is a pipe the client holds and never writes: a read waits, as
+    /// with `QProcess` opened ReadWrite, so a waited item times out.
+    #[cfg(unix)]
+    #[test]
+    fn a_read_from_stdin_waits() {
+        let (effects, _) = run(&sh("read line; echo R${line}ETURNED", Some(1)));
+        let text = format!("{effects:?}");
+        assert!(text.contains("timed out after 1s and was killed"), "{text}");
+        assert!(!text.contains("RETURNED"), "{text}");
+    }
+
+    /// `QProcessPrivate::findExitCode` on Windows.
+    #[test]
+    fn windows_crash_codes_are_qts() {
+        assert!(windows_crash_code(0xf291));
+        assert!(windows_crash_code(0xC000_0005_u32 as i32));
+        assert!(windows_crash_code(0x8000_0000_u32 as i32));
+        assert!(!windows_crash_code(0xD000_0000_u32 as i32));
+        assert!(!windows_crash_code(0));
+        assert!(!windows_crash_code(1));
+        assert!(!windows_crash_code(-1));
+    }
+
+    /// Stop reports the program as killed: a signal on Unix, Qt's kill
+    /// code 0xf291 (62097) on Windows.
+    #[test]
+    fn a_stopped_program_reports_killed() {
+        let run_ = if cfg!(windows) {
+            ShellRun {
+                command_line: "ping -n 30 127.0.0.1".into(),
+                program: "ping".into(),
+                arguments: vec!["-n".into(), "30".into(), "127.0.0.1".into()],
+                working_directory: None,
+                wait_seconds: None,
+            }
+        } else {
+            ShellRun {
+                command_line: "sleep 30".into(),
+                program: "sleep".into(),
+                arguments: vec!["30".into()],
+                working_directory: None,
+                wait_seconds: None,
+            }
+        };
+        let (_, process) = run(&run_);
+        let mut process = process.unwrap();
+        process.kill();
+        let effects = process.wait_for(Duration::from_secs(5)).expect("ended");
+        let text = format!("{effects:?}");
+        assert!(text.contains("killed or crashed"), "{text}");
+        if cfg!(windows) {
+            assert!(text.contains("exited 62097"), "{text}");
+        }
     }
 }

@@ -12,6 +12,10 @@ caspar-commands = { path = "../caspar-commands" }
 caspar-common = { path = "../caspar-common" }
 qtcompat = { path = "../qtcompat" }
 
+# Stop on Windows terminates with Qt's kill code (0xf291).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_Threading"] }
+
 [dev-dependencies]
 proptest = { workspace = true }
 tempfile = { workspace = true }
