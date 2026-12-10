@@ -16,6 +16,9 @@ use std::cmp::Ordering;
 
 pub mod color;
 pub mod file_info;
+pub mod ip;
+#[cfg(feature = "net")]
+pub mod net;
 pub mod percent;
 pub mod qchar;
 mod qchar_tables;

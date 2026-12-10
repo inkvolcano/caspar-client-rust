@@ -1094,7 +1094,6 @@ dependencies = [
  "serde_json",
  "sha1 0.11.0",
  "sha2 0.11.3",
- "socket2 0.5.10",
  "tempfile",
  "tokio",
 ]
@@ -4613,6 +4612,9 @@ dependencies = [
  "caspar-perf",
  "criterion",
  "idna",
+ "libc",
+ "socket2 0.5.10",
+ "tokio",
 ]
 
 [[package]]

@@ -5,14 +5,21 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-# QUrl, QUrlQuery, IP address parsing and IDNA (Qt's qt_ACE_do), which pull in
-# the `idna` crate.
+# QUrl, QUrlQuery and IDNA (Qt's qt_ACE_do), which pull in the `idna` crate.
 url = ["dep:idna"]
+# QTcpServer::listen (dual-stack QHostAddress::Any, scoped addresses) on tokio.
+net = ["dep:socket2", "dep:tokio", "dep:libc"]
 
 [dependencies]
 idna = { version = "1.1", optional = true }
+socket2 = { version = "0.5", features = ["all"], optional = true }
+tokio = { version = "1", features = ["net"], optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { version = "0.2", optional = true }
 
 [dev-dependencies]
+tokio = { version = "1", features = ["net", "rt", "macros"] }
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 caspar-perf = { path = "../caspar-perf" }
 
