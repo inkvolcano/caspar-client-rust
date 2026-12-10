@@ -259,6 +259,45 @@ pub fn serialize_tree(items: &[ItemData]) -> String {
     write_document(XmlWriter::to_string_target(), |_| {}, items)
 }
 
+/// `pasteItemsAsLinkedClones` writing the clipboard back: `text` read with
+/// `read_xml`, each top-level `<item>` under the first `<items>` and each
+/// `<item>` directly inside one numbered in that order, `id(n)` put into its
+/// `<clonegroupid>` where it gives one, and the whole written with Boost's
+/// `write_xml` (no indentation; whitespace the text held between elements is
+/// kept as Boost keeps it). `Err` where the original's `try` caught: the
+/// text is not XML or has no `<items>`.
+pub fn relink_clipboard(
+    text: &str,
+    mut id: impl FnMut(usize) -> Option<String>,
+) -> Result<String, PtreeError> {
+    let mut pt = ptree::read_xml(text)?;
+    let Some((_, items)) = pt.children.iter_mut().find(|(k, _)| k == "items") else {
+        return Err(PtreeError::NoSuchNode("items".to_string()));
+    };
+    let mut index = 0;
+    for (key, item) in items.children.iter_mut() {
+        if key != "item" {
+            continue;
+        }
+        if let Some(id) = id(index) {
+            item.put("clonegroupid", &id);
+        }
+        index += 1;
+        if let Some((_, children)) = item.children.iter_mut().find(|(k, _)| k == "items") {
+            for (key, child) in children.children.iter_mut() {
+                if key != "item" {
+                    continue;
+                }
+                if let Some(id) = id(index) {
+                    child.put("clonegroupid", &id);
+                }
+                index += 1;
+            }
+        }
+    }
+    Ok(ptree::write_xml(&pt))
+}
+
 /// `copySelectedItems`: what goes on the clipboard for these rows.
 pub fn copy_items(items: &[ItemData]) -> String {
     let writer = XmlWriter::to_string_target()

@@ -945,7 +945,6 @@ fn copy_item_properties_needs_a_current_row() {
     assert_eq!(clipboard.text(), "before");
 }
 
-// difference: rundown-tabs/paste-linked-clones-rewrites-clipboard-copy
 #[test]
 fn paste_as_linked_clones_links_back_to_the_rows_that_were_copied() {
     let (mut w, clipboard, tabs) = with_tabs(2);

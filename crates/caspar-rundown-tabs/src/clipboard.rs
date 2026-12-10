@@ -15,7 +15,7 @@
 //! None of these check the rundown's lock: in the original that is the
 //! tree's key handler and its context menu, which are the view's.
 
-use caspar_rundown::{Clipboard, PasteOptions, Place, RundownCommand};
+use caspar_rundown::{Clipboard, ItemData, PasteOptions, Place, RundownCommand};
 
 use crate::tab::TabId;
 use crate::workspace::Workspace;
@@ -260,6 +260,7 @@ impl<C: RundownCommand> Workspace<C> {
 
         // The clipboard's rows take the ids by position, whatever the text
         // now holds.
+        let before = linked_ids(&document.items);
         let mut linked = Clipboard {
             items: document.items,
             source: self
@@ -279,8 +280,13 @@ impl<C: RundownCommand> Workspace<C> {
         if let Some(entry) = source_tab.and_then(|source| self.tabs.get_mut(&source)) {
             entry.rundown.link_clipboard_to_sources(&mut linked);
         }
+        let ids: Vec<Option<String>> = linked_ids(&linked.items)
+            .into_iter()
+            .zip(before)
+            .map(|(after, before)| (after != before).then_some(after))
+            .collect();
         self.clipboard
-            .set_text(&self.codec.write_items(&linked.items));
+            .set_text(&self.codec.relink_clipboard(&text, &linked.items, &ids));
 
         let Some(entry) = self.tabs.get_mut(&tab) else {
             return false;
@@ -302,4 +308,18 @@ impl<C: RundownCommand> Workspace<C> {
         }
         true
     }
+}
+
+/// The clone group ids of copied rows in the order the original numbers them
+/// when it links a paste: each top-level row, then the rows directly inside
+/// it.
+fn linked_ids<C: RundownCommand>(items: &[ItemData<C>]) -> Vec<String> {
+    let mut ids = Vec::new();
+    for item in items {
+        ids.push(item.item.command.clone_group_id().to_string());
+        for child in &item.children {
+            ids.push(child.item.command.clone_group_id().to_string());
+        }
+    }
+    ids
 }
