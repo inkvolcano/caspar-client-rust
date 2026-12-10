@@ -465,6 +465,58 @@ impl MessageBox {
     }
 }
 
+/// `QInputDialog` (`getInt`, `getText`, `getItem`): a window of its own
+/// titled `title`, modal, as big as its contents and at least Qt's 200 px
+/// wide: `label`, the field `field` draws (it has the focus, as Qt gives
+/// it), and OK / Cancel in the platform's order. Enter presses OK, Esc and
+/// the title bar's close cancel. `Some(true)` on OK, `Some(false)` on
+/// Cancel, `None` while it waits.
+pub fn input_box(
+    ctx: &Context,
+    id: Id,
+    title: &str,
+    label: &str,
+    field: impl FnOnce(&mut Ui) -> egui::Response,
+) -> Option<bool> {
+    let window = crate::os_window::OsWindow::new(title)
+        .id(id)
+        .default_size(crate::os_window::INPUT_DIALOG_SIZE)
+        .fit_content(true)
+        .resizable(false)
+        .modal(true)
+        .show(ctx, |ui| {
+            let margins = 2.0 * f32::from(crate::os_window::TOP_LEVEL_MARGIN);
+            ui.set_min_width(INPUT_BOX_MIN_WIDTH - margins);
+            ui.label(label);
+            let response = field(ui);
+            let focus_key = id.with("input-box-focused");
+            if !ui.data(|d| d.get_temp::<bool>(focus_key).unwrap_or(false)) {
+                response.request_focus();
+                ui.data_mut(|d| d.insert_temp(focus_key, true));
+            }
+            let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
+            let r = ButtonBox::new(&spec).field_first(true).show(ui);
+            if r.accepted {
+                Some(true)
+            } else if r.rejected {
+                Some(false)
+            } else {
+                None
+            }
+        });
+    let answer = match window.inner {
+        None if window.close_requested => Some(false),
+        answer => answer,
+    };
+    if answer.is_some() {
+        ctx.data_mut(|d| d.remove::<bool>(id.with("input-box-focused")));
+    }
+    answer
+}
+
+/// The narrowest Qt lays out a `QInputDialog` (its field's 200 px).
+pub const INPUT_BOX_MIN_WIDTH: f32 = 200.0;
+
 /// Shows the message box `spec` under `id` until it is answered, keeping its
 /// state in egui's memory, so a caller need not hold a [`MessageBox`]. Pass
 /// the same spec every frame.

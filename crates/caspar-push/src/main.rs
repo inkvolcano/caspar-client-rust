@@ -443,35 +443,14 @@ impl App {
 
         // The machine name, asked as QInputDialog asked it.
         if let Some(name) = self.machine_name.as_mut() {
-            let mut done = None;
-            let window = OsWindow::new("Add machine")
-                .id(egui::Id::unique("add_machine"))
-                .default_size([340.0, 110.0])
-                .fit_content(true)
-                .resizable(false)
-                .modal(true)
-                .show(ctx, |ui| {
-                    ui.label("Machine name, exactly as that computer reports it:");
-                    let edit = ui.text_edit_singleline(name);
-                    if ui.memory(|m| m.focused().is_none()) {
-                        edit.request_focus();
-                    }
-                    // QInputDialog::getText: OK | Cancel in the platform's order,
-                    // Enter is OK, Esc cancels.
-                    use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
-                    let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
-                    let r = caspar_common::dialog::ButtonBox::new(&spec)
-                        .field_first(true)
-                        .show(ui);
-                    if r.accepted {
-                        done = Some(true);
-                    } else if r.rejected {
-                        done = Some(false);
-                    }
-                });
-            if window.close_requested && done.is_none() {
-                done = Some(false);
-            }
+            // QInputDialog::getText: Enter is OK, Esc cancels.
+            let done = caspar_common::dialog::input_box(
+                ctx,
+                egui::Id::unique("add_machine"),
+                "Add machine",
+                "Machine name, exactly as that computer reports it:",
+                |ui| ui.add(egui::TextEdit::singleline(name).desired_width(f32::INFINITY)),
+            );
             match done {
                 Some(true) => {
                     let typed = name.clone();

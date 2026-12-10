@@ -1,0 +1,357 @@
+//! The Rust half of `tests/visual/dialogs`: opens each dialog, message box
+//! and input box the way the client does, each in its own system window
+//! (`caspar_common::os_window`), and saves a picture of that window's client
+//! area per dialog, as the C++ half grabs each `QDialog`.
+//!
+//! ```text
+//! HOME=<fixture home> VISUAL_SCALE=1 cargo run -p caspar-ui --example visual_dialogs -- <out-dir> [name...]
+//! ```
+//!
+//! `tests/visual/dialogs/capture.sh` runs it beside the C++ harness on the
+//! same fixture home; see `docs/visual/dialogs.md`.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use caspar_common::button_box::{MessageSpec, StandardButton};
+use caspar_common::dialog::{self, MessageBox};
+use caspar_common::os_window::{self, OsWindow};
+use caspar_core::client::DatabaseSource;
+use caspar_panel_inspector::key_value_dialog::KeyValueDialog;
+use caspar_panel_library::presets::PresetDialog;
+use caspar_panel_rundown::open_from_url::OpenRundownFromUrlDialog;
+use caspar_panel_settings::device_dialog::ImportDeviceDialog;
+use caspar_panel_settings::info_dialogs::WhatsNewDialog;
+use caspar_panel_settings::mock::MemoryBackend;
+use caspar_panel_status::log_viewer::LogViewer;
+use caspar_ui::host::help::{Help, CHANGES_HTML};
+use caspar_ui::services::Services;
+use caspar_ui::theme::{self, Theme};
+use eframe::egui::{self, Id};
+
+/// Every scene: its name (the picture's) and the id of its window.
+const SCENES: &[&str] = &[
+    "about",
+    "help",
+    "whats-new",
+    "update",
+    "log-viewer",
+    "preset",
+    "import-servers",
+    "key-value",
+    "open-from-repository",
+    "server-download",
+    "input-auto-loop-delay",
+    "input-timed-lock",
+    "input-save-layout",
+    "input-as-run-day",
+    "box-information",
+    "box-warning",
+    "box-question",
+    "box-question-three",
+];
+
+enum Open {
+    None,
+    Preset(PresetDialog),
+    Import(ImportDeviceDialog),
+    KeyValue(KeyValueDialog),
+    Repository(OpenRundownFromUrlDialog),
+    Input(i32, String, usize),
+    Box(MessageBox),
+}
+
+struct Capture {
+    services: Services,
+    help: Help,
+    out: PathBuf,
+    scenes: Vec<String>,
+    at: usize,
+    frame: u32,
+    open: Open,
+    window: Id,
+    pending: Arc<Mutex<bool>>,
+}
+
+impl Capture {
+    fn start(&mut self) {
+        let name = self.scenes[self.at].clone();
+        self.help = Help::new(Some(&self.services));
+        self.open = Open::None;
+        let title_id = |title: &str| Id::unique(Some(title));
+        self.window = match name.as_str() {
+            "about" => {
+                self.help.about = true;
+                title_id(caspar_panel_settings::info_dialogs::ABOUT_TITLE)
+            }
+            "help" => {
+                self.help.view_help = true;
+                title_id("Help")
+            }
+            "whats-new" => {
+                self.help.whats_new = Some(WhatsNewDialog::new(
+                    &MemoryBackend::new(),
+                    Some(CHANGES_HTML),
+                ));
+                title_id("What's New")
+            }
+            "update" => {
+                self.help.open_update();
+                title_id(caspar_updater::ui::UpdateDialog::title())
+            }
+            "log-viewer" => {
+                let home = PathBuf::from(std::env::var("HOME").expect("HOME"));
+                self.help.log = Some(LogViewer::new(
+                    caspar_log::file::log_folder(&home.join(".CasparCG/Client")),
+                    chrono::Local::now().date_naive(),
+                ));
+                title_id("Client Log")
+            }
+            "preset" => {
+                let mut d = PresetDialog::new();
+                d.open();
+                self.open = Open::Preset(d);
+                title_id("Save Preset")
+            }
+            "import-servers" => {
+                let file = std::env::var("VISUAL_IMPORT_FILE").unwrap_or_default();
+                let text = std::fs::read_to_string(file).unwrap_or_default();
+                self.open = Open::Import(ImportDeviceDialog::new(&text));
+                title_id("Import CasparCG Servers")
+            }
+            "key-value" => {
+                self.open = Open::KeyValue(KeyValueDialog::new("New HTTP GET Data"));
+                Id::unique(("key-value-dialog", "New HTTP GET Data"))
+            }
+            "open-from-repository" => {
+                self.open = Open::Repository(OpenRundownFromUrlDialog::new(""));
+                Id::unique("open_rundown_from_url_dialog")
+            }
+            "server-download" => {
+                let server = self.services.core.database.get_devices()[0].name.clone();
+                self.help.open_server_download(&server);
+                Id::unique(("server-download", server.as_str()))
+            }
+            n if n.starts_with("input-") => {
+                self.open = Open::Input(10, String::new(), 0);
+                Id::unique(("visual-input", n))
+            }
+            n if n.starts_with("box-") => {
+                let spec = match n {
+                    "box-information" => MessageSpec::information(
+                        "Rundown Versions",
+                        "This rundown has not been saved yet, so it has no versions.",
+                    ),
+                    "box-warning" => {
+                        MessageSpec::warning("Put Back", "That version could not be read.")
+                    }
+                    "box-question" => MessageSpec::question(
+                        "Stop Download",
+                        "Stop the download? What has arrived so far is thrown away.",
+                        &[StandardButton::Yes, StandardButton::No],
+                        None,
+                    ),
+                    _ => MessageSpec::question(
+                        "Server Config",
+                        "Save the changes to casparcg.config?",
+                        &[
+                            StandardButton::Save,
+                            StandardButton::Discard,
+                            StandardButton::Cancel,
+                        ],
+                        Some(StandardButton::Save),
+                    ),
+                };
+                self.open = Open::Box(MessageBox::new(spec));
+                Id::unique(("visual-box", n))
+            }
+            other => panic!("unknown scene {other}"),
+        };
+    }
+
+    fn draw(&mut self, ctx: &egui::Context) {
+        let name = self.scenes[self.at.min(self.scenes.len() - 1)].clone();
+        let _ = self.help.ui(ctx);
+        let window = self.window;
+        match &mut self.open {
+            Open::None => {}
+            Open::Preset(d) => {
+                let _ = d.show(ctx);
+            }
+            Open::Import(d) => {
+                // As Settings draws it (`SettingsDialog::child_ui`).
+                let _ = OsWindow::new("Import CasparCG Servers")
+                    .default_size([680.0, 520.0])
+                    .modal(true)
+                    .show(ctx, |ui| d.ui(ui));
+            }
+            Open::KeyValue(d) => {
+                let _ = d.show(ctx);
+            }
+            Open::Repository(d) => {
+                let _ = d.ui(ctx);
+            }
+            Open::Input(number, text, item) => {
+                let _ = match name.as_str() {
+                    "input-auto-loop-delay" => dialog::input_box(
+                        ctx,
+                        window,
+                        "Auto-Loop Delay",
+                        "Seconds between fires:",
+                        |ui| {
+                            ui.add_sized(
+                                [ui.available_width(), 22.0],
+                                egui::DragValue::new(number).range(1..=3600),
+                            )
+                        },
+                    ),
+                    "input-timed-lock" => dialog::input_box(
+                        ctx,
+                        window,
+                        "Timed Channel Lock",
+                        "Lock Ch1 for how many minutes?",
+                        |ui| {
+                            *number = (*number).min(5);
+                            ui.add_sized(
+                                [ui.available_width(), 22.0],
+                                egui::DragValue::new(number).range(1..=120),
+                            )
+                        },
+                    ),
+                    "input-save-layout" => {
+                        dialog::input_box(ctx, window, "Save Layout", "Name this layout:", |ui| {
+                            ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY))
+                        })
+                    }
+                    _ => dialog::input_box(
+                        ctx,
+                        window,
+                        "Export As-Run Log",
+                        "Day to export:",
+                        |ui| {
+                            let days = ["2026-12-10", "2026-12-09"];
+                            let width = ui.available_width();
+                            egui::ComboBox::from_id_salt("visual-day")
+                                .width(width)
+                                .selected_text(days[*item])
+                                .show_ui(ui, |ui| {
+                                    for (i, day) in days.iter().enumerate() {
+                                        ui.selectable_value(item, i, *day);
+                                    }
+                                })
+                                .response
+                        },
+                    ),
+                };
+            }
+            Open::Box(b) => {
+                let _ = b.show(ctx, window);
+            }
+        }
+    }
+}
+
+impl eframe::App for Capture {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        egui::CentralPanel::default().show(ui, |_| {});
+        if *self.pending.lock().unwrap() {
+            // The picture is of a later frame: keep drawing the dialog.
+            self.draw(&ctx);
+            ctx.request_repaint();
+            return;
+        }
+        if self.frame == 0 {
+            if self.at == self.scenes.len() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                return;
+            }
+            self.start();
+        }
+        self.draw(&ctx);
+        self.frame += 1;
+        if self.frame == 20 {
+            let path = self.out.join(format!("{}.png", self.scenes[self.at]));
+            let title = self.scenes[self.at].clone();
+            let pending = self.pending.clone();
+            *pending.lock().unwrap() = true;
+            ctx.send_viewport_cmd_to(
+                os_window::viewport_id(self.window),
+                egui::ViewportCommand::Screenshot(egui::ScreenshotCallback::new(move |image| {
+                    let mut buf = image::RgbImage::new(image.width() as u32, image.height() as u32);
+                    for (i, px) in image.pixels().iter().enumerate() {
+                        buf.put_pixel(
+                            (i % image.width()) as u32,
+                            (i / image.width()) as u32,
+                            image::Rgb([px.r(), px.g(), px.b()]),
+                        );
+                    }
+                    buf.save(&path).expect("write picture");
+                    println!(
+                        "{} {}x{} {title}",
+                        path.display(),
+                        image.width(),
+                        image.height()
+                    );
+                    *pending.lock().unwrap() = false;
+                })),
+            );
+            self.frame = 0;
+            self.at += 1;
+        }
+        ctx.request_repaint();
+    }
+}
+
+fn main() -> eframe::Result {
+    let mut args = std::env::args().skip(1);
+    let out = PathBuf::from(args.next().unwrap_or_else(|| "visual-dialogs".into()));
+    let only: Vec<String> = args.collect();
+    let scenes: Vec<String> = SCENES
+        .iter()
+        .filter(|s| only.is_empty() || only.iter().any(|o| o == *s))
+        .map(|s| s.to_string())
+        .collect();
+    std::fs::create_dir_all(&out).expect("out dir");
+    let home = std::env::var("HOME").expect("HOME");
+    let database = PathBuf::from(home).join(".CasparCG/Client/Database.s3db");
+    let services = Services::start(&DatabaseSource::File(database)).expect("database");
+    let db = services.core.database.clone();
+    let theme_name = db.get_configuration_by_name("Theme").value;
+    let font = db.get_configuration_by_name("FontSize").value;
+    let scale: f32 = std::env::var("VISUAL_SCALE")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1.0);
+    let native = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1400.0, 1000.0])
+            .with_position([0.0, 0.0]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "visual dialogs",
+        native,
+        Box::new(move |cc| {
+            cc.egui_ctx.set_fonts(theme::fonts());
+            theme::apply(
+                &cc.egui_ctx,
+                Theme::from_config(&theme_name),
+                theme::font_size(&font),
+            );
+            cc.egui_ctx.set_zoom_factor(scale);
+            let help = Help::new(Some(&services));
+            Ok(Box::new(Capture {
+                services,
+                help,
+                out,
+                scenes,
+                at: 0,
+                frame: 0,
+                open: Open::None,
+                window: Id::NULL,
+                pending: Arc::new(Mutex::new(false)),
+            }))
+        }),
+    )
+}

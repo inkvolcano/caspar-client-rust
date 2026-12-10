@@ -157,7 +157,7 @@ impl AsRunExport {
     /// Draws the box that is up. Returns the day once the list box is
     /// accepted; the caller then asks for the file ([`AsRunExport::save`]).
     pub fn ui(&mut self, ctx: &egui::Context) -> Option<String> {
-        let mut close = false;
+        let close;
         let mut accepted = false;
         match &mut self.state {
             State::Closed => return None,
@@ -181,27 +181,28 @@ impl AsRunExport {
                 .is_some();
             }
             State::Picking { days, chosen } => {
-                let r = input_dialog().show(ctx, |ui| {
-                    ui.label("Day to export:");
-                    egui::ComboBox::from_id_salt("as-run-day")
-                        .selected_text(days.get(*chosen).cloned().unwrap_or_default())
-                        .show_ui(ui, |ui| {
-                            for (i, day) in days.iter().enumerate() {
-                                ui.selectable_value(chosen, i, day);
-                            }
-                        });
-                    ui.add_space(6.0);
-                    // QInputDialog::getItem: OK | Cancel in the platform's
-                    // order; the combo box has focus, Enter is OK, Esc cancels.
-                    use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
-                    let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
-                    let r = caspar_common::dialog::ButtonBox::new(&spec)
-                        .field_first(true)
-                        .show(ui);
-                    accepted = r.accepted;
-                    close = r.rejected;
-                });
-                close |= r.close_requested;
+                // QInputDialog::getItem: the combo box has focus, Enter is OK,
+                // Esc cancels.
+                let answer = caspar_common::dialog::input_box(
+                    ctx,
+                    egui::Id::unique("as-run-export-day"),
+                    TITLE,
+                    "Day to export:",
+                    |ui| {
+                        let width = ui.available_width();
+                        egui::ComboBox::from_id_salt("as-run-day")
+                            .width(width)
+                            .selected_text(days.get(*chosen).cloned().unwrap_or_default())
+                            .show_ui(ui, |ui| {
+                                for (i, day) in days.iter().enumerate() {
+                                    ui.selectable_value(chosen, i, day);
+                                }
+                            })
+                            .response
+                    },
+                );
+                accepted = answer == Some(true);
+                close = answer == Some(false);
             }
         }
         if accepted {
@@ -212,16 +213,6 @@ impl AsRunExport {
         }
         None
     }
-}
-
-/// `QInputDialog::getItem(this, "Export As-Run Log", ...)`: its own window,
-/// modal.
-fn input_dialog() -> caspar_common::os_window::OsWindow {
-    caspar_common::os_window::OsWindow::new(TITLE)
-        .default_size(caspar_common::os_window::INPUT_DIALOG_SIZE)
-        .fit_content(true)
-        .resizable(false)
-        .modal(true)
 }
 
 #[cfg(test)]
