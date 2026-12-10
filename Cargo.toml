@@ -18,6 +18,7 @@ repository = "https://github.com/inkvolcano/caspar-client-rust"
 # Versions shared by more than one crate. Crates opt in with `name = { workspace = true }`
 # and add their own features; see docs/dependencies.md.
 [workspace.dependencies]
+backtrace = "0.3"
 base64 = "0.23"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 chrono-tz = "0.10.4"

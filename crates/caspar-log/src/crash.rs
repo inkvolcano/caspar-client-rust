@@ -30,8 +30,8 @@
 //!   4th, 8th... time ([`Repeats`]), so a panel that fails on every frame
 //!   does not fill the log.
 //!
-//! At most [`MAX_DUMPS`] dumps are written per run, and only on the first
-//! panic at a place.
+//! At most [`MAX_DUMPS`] dumps are written per run, only for a panic nothing
+//! caught, and only on the first panic at a place.
 
 use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, PanicHookInfo};
@@ -147,7 +147,7 @@ pub fn install_with(folder: Option<PathBuf>) {
                     thread: thread.name().map(str::to_string),
                     location,
                     message,
-                    backtrace: std::backtrace::Backtrace::force_capture(),
+                    backtrace: capture(),
                     context,
                 };
                 if let Err(unsent) = reporter().send(Job::Report(Box::new(job))) {
@@ -163,7 +163,7 @@ pub fn install_with(folder: Option<PathBuf>) {
                 thread: thread.name().map(str::to_string),
                 location,
                 message,
-                backtrace: std::backtrace::Backtrace::force_capture(),
+                backtrace: capture(),
                 context,
             }
             .write(),
@@ -184,15 +184,40 @@ struct Report {
     thread: Option<String>,
     location: Option<String>,
     message: String,
-    backtrace: std::backtrace::Backtrace,
+    backtrace: backtrace::Backtrace,
     context: Option<String>,
 }
 
+/// The stack as raw addresses, named later by [`Report::write`].
+///
+/// Not `std::backtrace::Backtrace::force_capture`: std walks the stack under
+/// a process-wide lock that naming the frames also holds, for the whole
+/// 100-400 ms of it, so a second panic on the on-air engine's thread would
+/// wait for the first one's report with the engine's lock held. The
+/// `backtrace` crate's unsynchronised walk takes no lock.
+#[allow(unsafe_code)] // the unsynchronised stack walk: see docs/unsafe.md
+fn capture() -> backtrace::Backtrace {
+    let mut frames = Vec::new();
+    // SAFETY: the walk only reads this thread's own stack. On the platforms
+    // the client ships for (x86_64 and aarch64 on Windows, macOS and Linux)
+    // it is `_Unwind_Backtrace` or `RtlVirtualUnwind`, both safe to run
+    // while another thread walks or names frames; the crate's lock exists
+    // for dbghelp's stack walker, which it uses only on 32-bit Windows.
+    unsafe {
+        backtrace::trace_unsynchronized(|frame| {
+            frames.push(backtrace::BacktraceFrame::from(frame.clone()));
+            true
+        });
+    }
+    backtrace::Backtrace::from(frames)
+}
+
 impl Report {
-    /// Names the frames (slow: it reads the debug info), writes the entry
-    /// and the dump.
-    fn write(self) {
-        let backtrace = self.backtrace.to_string();
+    /// Names the frames (slow: it reads the debug info) and writes the
+    /// entry; for a panic nothing caught, also the dump.
+    fn write(mut self) {
+        self.backtrace.resolve();
+        let backtrace = backtrace_text(&self.backtrace);
         let mut text = panic_text(
             self.thread.as_deref(),
             self.location,
@@ -203,15 +228,77 @@ impl Report {
             text.push_str(&caught_note(context));
         }
         logger::write(self.level, &text);
-        if let Some(Some(folder)) = FOLDER.get() {
-            if let Some(path) = write_dump(folder, None) {
-                logger::write(
-                    self.level,
-                    &format!("Crash dump written to {}", path.display()),
-                );
+        // A caught panic gets no dump: written here, on the reporter thread
+        // after the panicking thread has moved on, it would show the wrong
+        // moment, and writing it on the panicking thread would stall it
+        // (the on-air engine's, perhaps). The log entry has the backtrace.
+        if self.context.is_none() {
+            if let Some(Some(folder)) = FOLDER.get() {
+                if let Some(path) = write_dump(folder, None) {
+                    logger::write(
+                        self.level,
+                        &format!("Crash dump written to {}", path.display()),
+                    );
+                }
             }
         }
     }
+}
+
+/// The frames as std prints them (`  3: name` then `at file:line:col`),
+/// starting below the panic machinery.
+fn backtrace_text(backtrace: &backtrace::Backtrace) -> String {
+    let mut lines: Vec<(String, Option<String>)> = Vec::new();
+    for frame in backtrace.frames() {
+        let symbols = frame.symbols();
+        if symbols.is_empty() {
+            lines.push((format!("{:?}", frame.ip()), None));
+        }
+        for symbol in symbols {
+            let name = symbol
+                .name()
+                .map_or_else(|| "<unknown>".to_string(), |n| format!("{n:#}"));
+            let at = symbol.filename().map(|file| {
+                format!(
+                    "{}:{}:{}",
+                    file.display(),
+                    symbol.lineno().unwrap_or(0),
+                    symbol.colno().unwrap_or(0)
+                )
+            });
+            lines.push((name, at));
+        }
+    }
+    // The walk, the hook and the panic machinery come first: skip them, up
+    // to the first frame that is none of those.
+    let machinery = |name: &str| {
+        [
+            "backtrace::",
+            "caspar_log::crash::",
+            "std::panicking::",
+            "core::panicking::",
+            "std::sys::backtrace::",
+            "rust_begin_unwind",
+            "__rustc::",
+            "<alloc::boxed::Box<",
+        ]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+            || name.contains("rust_begin_unwind")
+    };
+    let start = lines
+        .iter()
+        .position(|(name, _)| !machinery(name))
+        .unwrap_or(0);
+    let start = if start >= lines.len() { 0 } else { start };
+    let mut text = String::new();
+    for (n, (name, at)) in lines[start..].iter().enumerate() {
+        text.push_str(&format!("{n:>4}: {name}\n"));
+        if let Some(at) = at {
+            text.push_str(&format!("             at {at}\n"));
+        }
+    }
+    text
 }
 
 enum Job {
