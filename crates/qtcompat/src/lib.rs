@@ -21,6 +21,7 @@ use std::cmp::Ordering;
 
 pub mod case;
 pub mod color;
+pub mod file;
 pub mod file_info;
 pub mod ip;
 #[cfg(feature = "net")]
