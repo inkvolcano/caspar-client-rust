@@ -16,7 +16,7 @@
 //! - the Inspector switching a group's watch on polls at once, without
 //!   restarting the timer.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -26,7 +26,10 @@ use caspar_core::Subscription;
 use caspar_ops::deps::{ConfigStore, Devices, OpsEvent, Rundown as OpsRundown};
 use caspar_ops::watch_folders::{interval_seconds, WatchFolders};
 
-use super::ops::ShellDevices;
+use caspar_rundown_tabs::TabId;
+
+use super::ops::{Extras, ShellDevices, ShellRundown};
+use crate::rundown_vm::CoreRundownVm;
 
 /// The servers as the poller asks them: caspar-ops' view, plus the
 /// connection itself to ask for media and hear listings from.
@@ -50,6 +53,8 @@ struct Listening {
 /// Watch folders, polled from the window. See the module notes.
 pub struct WatchFolderPoller {
     folders: WatchFolders,
+    /// Per tab for [`Self::frame_tabs`]: each tab numbers its rows itself.
+    tabs: HashMap<TabId, WatchFolders>,
     /// What [`Self::now_ms`] counts from.
     epoch: Instant,
     /// When the timer fires next; `None` until the first frame starts it.
@@ -70,6 +75,7 @@ impl WatchFolderPoller {
     pub fn new() -> Self {
         WatchFolderPoller {
             folders: WatchFolders::new(),
+            tabs: HashMap::new(),
             epoch: Instant::now(),
             next_poll_ms: None,
             listening: BTreeMap::new(),
@@ -103,33 +109,81 @@ impl WatchFolderPoller {
         servers: &dyn WatchServers,
         events: &mut Vec<OpsEvent>,
     ) {
-        // `singleShot(0)`: what arrived last frame, now that the Library has
-        // had it.
-        for (server, media) in std::mem::take(&mut self.arrived) {
+        for (server, media) in self.take_ready(servers) {
             self.folders.apply(&media, &server, rundowns, events);
         }
-        self.hear(servers);
+        if self.due(now_ms, config, poll_now) {
+            let names = WatchFolders::servers_to_poll(rundowns, servers);
+            self.poll(names, servers);
+        }
+    }
 
-        match self.next_poll_ms {
-            // `WatchFolders::setArea`: the timer starts with the window.
+    /// [`Self::frame`] over every open rundown tab, as the original walks
+    /// every `RundownTreeWidget` in the rundown area. The watch settings and
+    /// what each group has had live in the groups' own commands.
+    pub fn frame_tabs(
+        &mut self,
+        now_ms: i64,
+        config: &dyn ConfigStore,
+        poll_now: bool,
+        vm: &mut CoreRundownVm,
+        servers: &dyn WatchServers,
+        events: &mut Vec<OpsEvent>,
+    ) {
+        let ready = self.take_ready(servers);
+        let poll = self.due(now_ms, config, poll_now);
+        let tabs = vm.tab_ids();
+        self.tabs.retain(|tab, _| tabs.contains(tab));
+        let mut names = BTreeSet::new();
+        for tab in tabs {
+            // Rows are numbered per tab, so the Ops extras (the active tab's,
+            // by row id) stay out of this; a watch needs none of them.
+            let mut extras = Extras::new();
+            let mut playout = Vec::new();
+            let mut view = ShellRundown::for_tab(vm, Some(tab), &mut extras, &mut playout);
+            let folders = self.tabs.entry(tab).or_default();
+            for (server, media) in &ready {
+                folders.apply(media, server, &mut [&mut view], events);
+            }
+            if poll {
+                names.extend(WatchFolders::servers_to_poll(&[&mut view], servers));
+            }
+        }
+        if poll {
+            self.poll(names, servers);
+        }
+    }
+
+    /// Listings heard last frame (`singleShot(0)`: the Library has had them
+    /// by now); this frame's are kept for the next.
+    fn take_ready(&mut self, servers: &dyn WatchServers) -> Vec<(String, Vec<Media>)> {
+        let ready = std::mem::take(&mut self.arrived);
+        self.hear(servers);
+        ready
+    }
+
+    /// Whether to poll now: the timer fired (`WatchFolders::setArea` starts
+    /// it with the window, a changed interval takes over at the next
+    /// timeout), or the Inspector asked.
+    fn due(&mut self, now_ms: i64, config: &dyn ConfigStore, poll_now: bool) -> bool {
+        let fired = match self.next_poll_ms {
             None => {
                 self.next_poll_ms = Some(now_ms + interval_ms(config));
+                false
             }
             Some(due) if now_ms >= due => {
-                self.poll(rundowns, servers);
                 self.next_poll_ms = Some(now_ms + interval_ms(config));
+                true
             }
-            Some(_) => {}
-        }
-        if poll_now {
-            self.poll(rundowns, servers);
-        }
+            Some(_) => false,
+        };
+        fired || poll_now
     }
 
     /// `WatchFolders::poll`: `CLS` to every connected server a watch names,
     /// listening to its listings from then on.
-    fn poll(&mut self, rundowns: &[&mut dyn OpsRundown], servers: &dyn WatchServers) {
-        for server in WatchFolders::servers_to_poll(rundowns, servers) {
+    fn poll(&mut self, names: impl IntoIterator<Item = String>, servers: &dyn WatchServers) {
+        for server in names {
             let Some(device) = servers.device(&server) else {
                 continue;
             };
@@ -409,59 +463,85 @@ mod tests {
         assert_eq!(down.main.cls(), 0, "not connected");
     }
 
-    #[test]
-    fn new_files_land_in_the_window_rundown_without_an_undo_step() {
-        use crate::host::ops::{item_data, Extras, ShellRundown};
-        use crate::rundown_vm::CoreRundownVm;
+    fn watched_xml(server: &str, folder: &str, seen: &str) -> String {
+        format!(
+            "<items><item><type>GROUP</type><label>Incoming</label>\
+             <watchenabled>true</watchenabled><watchserver>{server}</watchserver>\
+             <watchfolder>{folder}</watchfolder><watchchannel>2</watchchannel>\
+             <watchlayer>20</watchlayer><watchseen>{seen}</watchseen><items/></item></items>"
+        )
+    }
 
-        let mut vm = CoreRundownVm::demo();
-        let group = vm.rundown().tree().top_level()[1];
-        let before = vm.rundown().tree().children(Some(group)).len();
-        let steps = vm.rundown().undo_stack().count();
-        let mut extras = Extras::new();
-        let mut data = item_data(&vm, &extras, group);
-        data.group.as_mut().unwrap().watch = WatchSettings {
-            enabled: true,
-            server: "Main".into(),
-            folder: "incoming".into(),
-            channel: 2,
-            layer: 20,
-            seen: Vec::new(),
+    /// A group's rows (name, server, channel, layer) and its seen list.
+    type Group = (u64, Vec<(String, String, i32, i32)>, Vec<String>);
+
+    fn group_of(vm: &CoreRundownVm, tab: TabId) -> Group {
+        let rundown = vm.rundown_of(tab).unwrap();
+        let group = rundown.tree().top_level()[0];
+        let rows = rundown
+            .tree()
+            .children(Some(group))
+            .iter()
+            .map(|c| {
+                let item = &rundown.tree().node(*c).item;
+                (
+                    item.name.clone(),
+                    item.device_name.clone(),
+                    item.command.base().base_channel(),
+                    item.command.base().videolayer(),
+                )
+            })
+            .collect();
+        let seen = match &rundown.tree().node(group).item.command {
+            caspar_commands::Command::Group(g) => g.watch_seen().to_vec(),
+            _ => panic!("a group"),
         };
-        extras.insert(group.raw(), data);
+        (group.raw(), rows, seen)
+    }
+
+    #[test]
+    fn every_tab_s_groups_fill_from_their_own_commands_without_an_undo_step() {
+        let mut vm = CoreRundownVm::in_memory();
+        let first = vm.active_tab().unwrap();
+        vm.load_xml(first, &watched_xml("Main", "incoming", "INCOMING/OLD"))
+            .unwrap();
+        vm.workspace_mut().create_new_rundown();
+        vm.settle();
+        let second = *vm.tab_ids().iter().find(|t| **t != first).unwrap();
+        vm.load_xml(second, &watched_xml("Main", "other", ""))
+            .unwrap();
+        let steps = vm.rundown_of(first).unwrap().undo_stack().count();
 
         let s = servers(true);
         let config = MemoryConfig::default();
         let mut p = WatchFolderPoller::new();
-        let mut playout = Vec::new();
         let mut ev = Vec::new();
-        let mut frame = |p: &mut WatchFolderPoller, now: i64, poll: bool, extras: &mut Extras| {
-            let mut r = ShellRundown::new(&mut vm, extras, &mut playout);
-            p.frame(now, &config, poll, &mut [&mut r], &s, &mut ev);
-        };
-        frame(&mut p, 0, true, &mut extras);
-        assert_eq!(s.main.cls(), 1);
-        s.main.list(&["INCOMING/NEWS"]);
-        frame(&mut p, 10, false, &mut extras);
-        frame(&mut p, 20, false, &mut extras);
+        p.frame_tabs(0, &config, true, &mut vm, &s, &mut ev);
+        assert_eq!(s.main.cls(), 1, "one CLS for a server two tabs watch");
+        s.main
+            .list(&["INCOMING/OLD", "INCOMING/NEWS", "OTHER/WEATHER"]);
+        p.frame_tabs(10, &config, false, &mut vm, &s, &mut ev);
+        p.frame_tabs(20, &config, false, &mut vm, &s, &mut ev);
 
-        let children = vm.rundown().tree().children(Some(group)).to_vec();
-        assert_eq!(children.len(), before + 1);
-        let added = &vm.rundown().tree().node(*children.last().unwrap()).item;
+        let (_, rows, seen) = group_of(&vm, first);
+        assert_eq!(rows, [("INCOMING/NEWS".into(), "Main".into(), 2, 20)]);
         assert_eq!(
-            (
-                added.name.as_str(),
-                added.device_name.as_str(),
-                added.type_name.as_str()
-            ),
-            ("INCOMING/NEWS", "Main", "MOVIE")
+            seen,
+            ["INCOMING/OLD", "INCOMING/NEWS"],
+            "kept in the command"
         );
-        assert_eq!((added.command.channel, added.command.videolayer), (2, 20));
-        assert_eq!(vm.rundown().undo_stack().count(), steps);
-        assert_eq!(
-            extras[&group.raw()].group.as_ref().unwrap().watch.seen,
-            ["INCOMING/NEWS"],
-            "what the group has had is kept with it"
-        );
+        let (_, rows, seen) = group_of(&vm, second);
+        assert_eq!(rows, [("OTHER/WEATHER".into(), "Main".into(), 2, 20)]);
+        assert_eq!(seen, ["OTHER/WEATHER"]);
+        assert_eq!(vm.rundown_of(first).unwrap().undo_stack().count(), steps);
+        assert_eq!(ev.len(), 2, "one status line per group");
+
+        // The same listing again adds nothing anywhere.
+        s.main
+            .list(&["INCOMING/OLD", "INCOMING/NEWS", "OTHER/WEATHER"]);
+        p.frame_tabs(30, &config, false, &mut vm, &s, &mut ev);
+        p.frame_tabs(40, &config, false, &mut vm, &s, &mut ev);
+        assert_eq!(group_of(&vm, first).1.len(), 1);
+        assert_eq!(group_of(&vm, second).1.len(), 1);
     }
 }

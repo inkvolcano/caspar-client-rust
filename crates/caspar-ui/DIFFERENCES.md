@@ -346,3 +346,5 @@ the servers. What differs:
   takes the listing in first. Here the Library manager hears the same
   listing on its own subscription, so it has almost always taken it in by
   then, but nothing orders the two.
+- Every open tab is watched, and each group's settings and what it has had
+  are read from and written to its own command, as in the original.
