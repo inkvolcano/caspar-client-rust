@@ -1,0 +1,15 @@
+<items>
+<item><type>MOVIE</type><label>holds 3</label><triggerbank>3</triggerbank></item>
+<item><type>STILL</type><label>loses 3</label><triggerbank>3</triggerbank></item>
+<item><type>GROUP</type><label>group holds 4</label><triggerbank>4</triggerbank><items>
+  <item><type>MOVIE</type><label>child loses 4</label><triggerbank>4</triggerbank></item>
+  <item><type>MOVIE</type><label>child holds 5</label><triggerbank>5</triggerbank></item>
+  <item><type>GROUP</type><label>inner group loses 5</label><triggerbank>5</triggerbank><items>
+    <item><type>STILL</type><label>grandchild keeps 3 (never checked)</label><triggerbank>3</triggerbank></item>
+  </items></item>
+</items></item>
+<item><type>MOVIE</type><label>loses 5</label><triggerbank>5</triggerbank></item>
+<item><type>MOVIE</type><label>out of range kept</label><triggerbank>12</triggerbank></item>
+<item><type>MOVIE</type><label>out of range kept too</label><triggerbank>12</triggerbank></item>
+<item><type>MOVIE</type><label>negative kept</label><triggerbank>-2</triggerbank></item>
+</items>
