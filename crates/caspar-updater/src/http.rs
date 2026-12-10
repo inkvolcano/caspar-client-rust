@@ -70,6 +70,8 @@ pub struct Response {
     pub reason: String,
     /// The `Content-Length`, when given.
     pub content_length: Option<u64>,
+    /// The URL that answered, after redirects; `None` for the one requested.
+    pub url: Option<String>,
     /// The body.
     pub body: Body,
 }
@@ -157,6 +159,8 @@ pub async fn fetch(http: &dyn Http, request: Request) -> Reply {
         }
     }
 
+    // Qt names the request that failed, after any redirects.
+    let url = response.url.take().unwrap_or(url);
     let error = (response.status >= 400).then(|| qt_http_error(&url, &response.reason));
     Reply {
         status: response.status,
@@ -180,7 +184,9 @@ impl Default for ReqwestHttp {
 impl ReqwestHttp {
     /// A client using the system's proxy settings and trusted certificates.
     pub fn new() -> Self {
-        Self::with_tls(qtcompat::network::client_config().expect("the system's certificate store"))
+        // A machine without a certificate store still starts, as Qt does;
+        // only an https request then fails, naming the certificate.
+        Self::with_tls(qtcompat::network::client_config_or_untrusting().0)
     }
 
     /// [`ReqwestHttp::new`] with its own TLS configuration (tests trust a test CA).
@@ -235,10 +241,19 @@ impl Http for ReqwestHttp {
             }
             let response = builder.send().await.map_err(describe_error)?;
             let status = response.status();
+            // A redirect without a Location:
+            // Qt fails it rather than handing the 3xx back.
+            let location = response.headers().get(reqwest::header::LOCATION);
+            if qtcompat::network::is_redirect_status(status.as_u16())
+                && location.is_none_or(|l| l.is_empty())
+            {
+                return Err(qtcompat::network::UNKNOWN_PROTOCOL_SPECIFIED.to_string());
+            }
             Ok(Response {
                 status: status.as_u16(),
                 reason: status.canonical_reason().unwrap_or("").to_string(),
                 content_length: response.content_length(),
+                url: Some(response.url().as_str().to_string()),
                 body: response
                     .bytes_stream()
                     .map(|chunk| chunk.map(|b| b.to_vec()).map_err(describe_error))
@@ -377,6 +392,7 @@ pub mod scripted {
                     status: route.status,
                     reason: reason(route.status).to_string(),
                     content_length: Some(route.body.len() as u64),
+                    url: None,
                     body: futures_util::stream::iter(chunks).boxed(),
                 })
             })

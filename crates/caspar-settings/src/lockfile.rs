@@ -72,7 +72,9 @@ impl LockFile {
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
                     if is_apparently_stale(&self.path) {
                         let mut remover = LockFile::new(rmlock_path(&self.path));
-                        if remover.try_lock_once().is_ok()
+                        // Qt takes the remover with tryLock(), whose own stale
+                        // check clears a remover left by a killed process.
+                        if remover.try_lock(Some(Duration::ZERO)).is_ok()
                             && is_apparently_stale(&self.path)
                             && std::fs::remove_file(&self.path).is_ok()
                         {
@@ -109,11 +111,13 @@ impl LockFile {
             .write(true)
             .create_new(true)
             .open(&self.path)?;
-        if let Err(e) = file.write_all(&contents()).and_then(|_| file.sync_data()) {
+        if let Err(e) = file.write_all(&contents()) {
             drop(file);
             let _ = std::fs::remove_file(&self.path);
             return Err(e);
         }
+        // "Sync to disk if possible. Ignore errors (e.g. not supported)."
+        let _ = file.sync_data();
         self.held = true;
         Ok(())
     }
@@ -354,5 +358,21 @@ mod tests {
             .set_modified(old)
             .unwrap();
         assert!(is_apparently_stale(&path));
+    }
+
+    #[test]
+    fn a_remover_left_by_a_killed_process_is_cleared_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("c.conf.lock");
+        let host = gethostname::gethostname().to_string_lossy().into_owned();
+        let dead = format!("99999999\nTemplatePush\n{host}\n\n\n");
+        std::fs::write(&path, &dead).unwrap();
+        std::fs::write(rmlock_path(&path), &dead).unwrap();
+        if cfg!(target_os = "linux") {
+            let mut lock = LockFile::new(&path);
+            lock.try_lock(Some(Duration::from_secs(2))).unwrap();
+            assert_eq!(lock_info(&path).unwrap().pid, i64::from(std::process::id()));
+            assert!(!rmlock_path(&path).exists());
+        }
     }
 }

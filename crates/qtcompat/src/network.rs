@@ -25,6 +25,9 @@ pub const CONNECTION_CLOSED: &str = "Connection closed";
 pub const OPERATION_CANCELED: &str = "Operation canceled";
 /// `QNetworkReply::TooManyRedirectsError`.
 pub const TOO_MANY_REDIRECTS: &str = "Too many redirects";
+/// A redirect status without a `Location`: Qt's ProtocolUnknownError text
+/// from the HTTP layer (`QHttpNetworkConnectionPrivate::errorDetail`).
+pub const UNKNOWN_PROTOCOL_SPECIFIED: &str = "Unknown protocol specified";
 /// `QNetworkReply::InsecureRedirectError`: an `https` URL redirected to `http`
 /// under Qt 6's default `NoLessSafeRedirectPolicy`.
 pub const INSECURE_REDIRECT: &str = "Insecure redirect";
@@ -192,7 +195,9 @@ pub mod ssl_error {
 #[cfg(feature = "tls")]
 pub use rustls::ClientConfig;
 #[cfg(feature = "tls")]
-pub use tls::{client_config, client_config_with_roots};
+pub use tls::{
+    client_config, client_config_or_untrusting, client_config_with_roots, untrusting_config,
+};
 
 #[cfg(feature = "tls-testing")]
 #[doc(hidden)]
@@ -213,6 +218,76 @@ mod tls {
     /// (read it back with [`super::error_string`]).
     pub fn client_config() -> Result<rustls::ClientConfig, rustls::Error> {
         client_config_with_roots(Vec::new())
+    }
+
+    /// [`client_config`], or, when the system's store cannot be loaded (no
+    /// certificates installed), a configuration that trusts nothing, with the
+    /// reason. `QNetworkAccessManager` never fails to build for an empty
+    /// store: only an `https` request fails, naming its certificate.
+    pub fn client_config_or_untrusting() -> (rustls::ClientConfig, Option<rustls::Error>) {
+        match client_config() {
+            Ok(config) => (config, None),
+            Err(error) => (untrusting_config(), Some(error)),
+        }
+    }
+
+    /// A configuration whose trust store is empty: every certificate is
+    /// refused with the reason OpenSSL gives for an unknown issuer.
+    pub fn untrusting_config() -> rustls::ClientConfig {
+        #[allow(deprecated)]
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let inner = Arc::new(TrustsNothing {
+            algorithms: provider.signature_verification_algorithms,
+        });
+        rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .expect("ring supports the default protocol versions")
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(QtVerifier::new(inner)))
+            .with_no_client_auth()
+    }
+
+    /// An empty trust store.
+    #[derive(Debug)]
+    struct TrustsNothing {
+        algorithms: rustls::crypto::WebPkiSupportedAlgorithms,
+    }
+
+    impl ServerCertVerifier for TrustsNothing {
+        fn verify_server_cert(
+            &self,
+            _end_entity: &CertificateDer<'_>,
+            _intermediates: &[CertificateDer<'_>],
+            _server_name: &ServerName<'_>,
+            _ocsp_response: &[u8],
+            _now: UnixTime,
+        ) -> Result<ServerCertVerified, rustls::Error> {
+            Err(rustls::Error::InvalidCertificate(
+                CertificateError::UnknownIssuer,
+            ))
+        }
+
+        fn verify_tls12_signature(
+            &self,
+            message: &[u8],
+            cert: &CertificateDer<'_>,
+            dss: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, rustls::Error> {
+            rustls::crypto::verify_tls12_signature(message, cert, dss, &self.algorithms)
+        }
+
+        fn verify_tls13_signature(
+            &self,
+            message: &[u8],
+            cert: &CertificateDer<'_>,
+            dss: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, rustls::Error> {
+            rustls::crypto::verify_tls13_signature(message, cert, dss, &self.algorithms)
+        }
+
+        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+            self.algorithms.supported_schemes()
+        }
     }
 
     /// [`client_config`], also trusting `extra` (tests, or a venue's own CA).

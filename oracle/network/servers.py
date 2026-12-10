@@ -41,6 +41,8 @@ def handle(kind, c):
             path = read_request(c).split(" ")[1]
             if kind == "redirect" and path == "/insecure":
                 answer(c, "302 Found", "Location: http://localhost:9/\r\n")
+            elif kind == "redirect" and path == "/no-location":
+                answer(c, "302 Found")
             elif kind == "redirect" and path.startswith("/n") and int(path[2:]) > 0:
                 answer(c, "302 Found", "Location: /n%d\r\n" % (int(path[2:]) - 1))
             else:

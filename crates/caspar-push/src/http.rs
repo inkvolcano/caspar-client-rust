@@ -126,7 +126,9 @@ impl Default for Network {
 impl Network {
     /// A client with the original's 20 s inactivity timeout.
     pub fn new() -> Self {
-        Self::with_tls(qtcompat::network::client_config().expect("the system's certificate store"))
+        // A machine without a certificate store still starts, as Qt does;
+        // only an https request then fails, naming the certificate.
+        Self::with_tls(qtcompat::network::client_config_or_untrusting().0)
     }
 
     /// [`Network::new`] with its own TLS configuration (tests trust a test CA).
@@ -195,11 +197,19 @@ impl Http for Network {
                 }
             };
             let status = response.status();
-            let location = response.header("Location").map(str::to_string);
-            let Some(location) = location.filter(|_| qtcompat::network::is_redirect_status(status))
-            else {
+            if !qtcompat::network::is_redirect_status(status) {
                 break response;
+            }
+            // Qt fails a redirect without a usable Location rather than
+            // handing the 3xx back as an answer.
+            let Some(location) = response.header("Location").filter(|l| !l.is_empty()) else {
+                reply.status = status;
+                reply.reason = response.status_text().to_string();
+                reply.transport_error =
+                    Some(qtcompat::network::UNKNOWN_PROTOCOL_SPECIFIED.to_string());
+                return reply;
             };
+            let location = location.to_string();
             // QNetworkAccessManager follows redirects itself (Qt 6's default
             // NoLessSafeRedirectPolicy), keeping the headers set.
             let from = qtcompat::url::QUrl::parse(&current.url);
@@ -222,6 +232,8 @@ impl Http for Network {
             }
             current.method = method;
             current.url = to.to_encoded();
+            // Qt's "Error transferring <url>" names the request that failed.
+            reply.url = current.url.clone();
         };
 
         reply.status = response.status();

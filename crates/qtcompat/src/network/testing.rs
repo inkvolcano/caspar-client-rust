@@ -150,6 +150,8 @@ fn handle(kind: &str, mut stream: TcpStream) {
                 "Location: http://localhost:9/\r\n",
                 b"",
             );
+        } else if kind == "redirect" && path == "/no-location" {
+            answer(&mut tls, "302 Found", "", b"");
         } else if let Some(n) = path
             .strip_prefix("/n")
             .and_then(|n| n.parse::<u32>().ok())
