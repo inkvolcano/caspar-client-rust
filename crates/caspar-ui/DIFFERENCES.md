@@ -34,6 +34,15 @@
   tick, on it, so a ticked box looks empty (C++ known issue 98). Here the tick
   is drawn in the theme's text colour and reads on the box in every theme.
   nick chose this on 2026-12-10 (item 391). <!-- difference: ui/light-check-box-tick-shows -->
+- **egui's own disabled widgets are faded, not restyled.** Qt paints a
+  disabled control with its `:disabled` rules: a transparent fill, the same
+  border and `QWidget:disabled { color }` text. egui fades a disabled widget
+  as a whole, so the port sets the fade (`Palette::disabled_alpha`) so that
+  text on the window comes out at exactly the disabled grey (128 on Flat and
+  Curve, 160 on Light); its fill and border fade a little too. The Qt-style
+  controls (`caspar_widgets`: push buttons, check boxes, combo and spin
+  boxes) take the fade off and paint Qt's disabled look exactly (item 410,
+  `theme/states.rs`). <!-- difference: ui/egui-disabled-widgets-faded -->
 - **The dock tab bar grows with the font size.** 22 px at the 12 px default
   (24 in Curve, 26 for Curve's HTTP log), as the original; at other sizes
   Qt's font height or the tab's `min-height`, whichever is more, plus the

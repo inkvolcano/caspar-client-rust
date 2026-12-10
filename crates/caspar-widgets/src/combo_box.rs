@@ -115,7 +115,7 @@ impl ComboBox {
 
         if ui.is_rect_visible(rect) {
             let enabled = ui.is_enabled();
-            let painter = ui.painter();
+            let painter = &crate::style::qt_painter(ui);
             let inner = rect.shrink(1.0);
             let drop_down = Rect::from_min_max(
                 egui::pos2(inner.right() - DROP_DOWN_WIDTH, inner.top()),
@@ -170,7 +170,7 @@ impl ComboBox {
             painter.with_clip_rect(clip).galley(
                 crate::style::snap(ui.pixels_per_point(), pos),
                 galley,
-                ui.visuals().text_color(),
+                crate::style::text_colour(ui, &s),
             );
             if response.has_focus() {
                 painter.rect_stroke(
@@ -189,15 +189,13 @@ impl ComboBox {
             .close_behavior(PopupCloseBehavior::CloseOnClick)
             .show(|ui| {
                 ui.set_min_width(ui.available_width());
-                ScrollArea::vertical()
-                    .max_height(max_height)
-                    .show(ui, |ui| {
-                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                        menu(ui)
-                    })
-                    .inner
+                let area = ScrollArea::vertical().max_height(max_height);
+                crate::show_scroll(ui, area, |ui| {
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                    menu(ui)
+                })
             })
-            .map(|r| r.inner);
+            .and_then(|r| r.inner);
         InnerResponse { inner, response }
     }
 }
@@ -239,7 +237,7 @@ pub fn editable_combo<R>(
     button.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, ""));
     let open = Popup::is_id_open(ui.ctx(), popup_id);
     if ui.is_rect_visible(rect) {
-        let painter = ui.painter();
+        let painter = &crate::style::qt_painter(ui);
         let background = if enabled {
             s.spin.background
         } else {
@@ -309,15 +307,13 @@ pub fn editable_combo<R>(
         .close_behavior(PopupCloseBehavior::CloseOnClick)
         .show(|ui| {
             ui.set_min_width(ui.available_width());
-            ScrollArea::vertical()
-                .max_height(max_height)
-                .show(ui, |ui| {
-                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                    menu(ui)
-                })
-                .inner
+            let area = ScrollArea::vertical().max_height(max_height);
+            crate::show_scroll(ui, area, |ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                menu(ui)
+            })
         })
-        .map(|r| r.inner);
+        .and_then(|r| r.inner);
     if inner.is_some() {
         // A QComboBox's list: screen readers hear a list box, not a menu.
         ui.ctx()

@@ -31,6 +31,7 @@ pub mod high_contrast;
 pub mod menu_chrome;
 pub mod qss;
 pub mod semantic;
+pub mod states;
 
 use crate::color::ToColor32;
 use eframe::egui::{
@@ -410,8 +411,16 @@ pub struct Palette {
     pub selection: Rgba,
     /// `QPushButton { background-color }` (gradient middle).
     pub button: Rgba,
+    /// `QPushButton:hover { background-color }` (gradient middle; Flat
+    /// keeps the plain fill).
+    pub button_hover: Rgba,
+    /// `QPushButton:pressed { background-color }`, as the cascade gives it.
+    pub button_pressed: Rgba,
     /// `QPushButton:hover { border-color }`.
     pub button_hover_border: Rgba,
+    /// The border of a pressed `QPushButton` (`:pressed` also holds
+    /// `:hover`, so Flat's blue).
+    pub button_pressed_border: Rgba,
     /// `QMenu { background-color }`.
     pub menu: Rgba,
     /// `QTabBar::tab { background-color }` (gradient middle).
@@ -665,6 +674,12 @@ impl Palette {
             .or_else(|| sheet.color("QTabWidget::pane", "border-color"))
             .unwrap_or(border);
         let lightness = u32::from(window.r) + u32::from(window.g) + u32::from(window.b);
+        // A push button's fill (gradient middle) and border in a state, by
+        // Qt's cascade (`states`).
+        let push = |state: states::State| {
+            let look = states::look(sheet, states::Kind::PushButton, state);
+            (look.background.map(|f| f.representative()), look.border)
+        };
         Palette {
             dark: lightness < 3 * 128,
             window,
@@ -678,7 +693,10 @@ impl Palette {
             accent,
             selection: selection.unwrap_or(accent),
             button: mid(sheet, &["QPushButton"], "background-color").unwrap_or(window),
+            button_hover: push(states::State::NORMAL.hovered()).0.unwrap_or(window),
+            button_pressed: push(states::State::NORMAL.pressed()).0.unwrap_or(window),
             button_hover_border: hover,
+            button_pressed_border: push(states::State::NORMAL.pressed()).1.unwrap_or(hover),
             menu: mid(sheet, &["QMenu"], "background-color").unwrap_or(window),
             tab: mid(sheet, &["QTabBar::tab"], "background-color").unwrap_or(transparent),
             tab_selected: mid(sheet, &["QTabBar::tab:selected"], "background-color")
@@ -707,6 +725,31 @@ impl Palette {
                 .map(|(_, name)| TabGeometry::from_stylesheet(sheet, Some(name))),
         }
         .with_readable_link()
+    }
+
+    /// How much a disabled egui widget is faded: so far that text in the
+    /// theme's colour on the window reads as `QWidget:disabled { color }`
+    /// does in the original. egui fades a disabled widget as a whole, where
+    /// Qt changes only its text and makes its fill transparent; the
+    /// `caspar_widgets` controls undo the fade and paint Qt's disabled look
+    /// exactly (see DIFFERENCES.md).
+    pub fn disabled_alpha(&self) -> f32 {
+        let channel = |text: u8, disabled: u8, window: u8| {
+            let span = f32::from(text) - f32::from(window);
+            (span.abs() > 8.0).then(|| (f32::from(disabled) - f32::from(window)) / span)
+        };
+        let parts: Vec<f32> = [
+            channel(self.text.r, self.disabled.r, self.window.r),
+            channel(self.text.g, self.disabled.g, self.window.g),
+            channel(self.text.b, self.disabled.b, self.window.b),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if parts.is_empty() {
+            return 0.5;
+        }
+        (parts.iter().sum::<f32>() / parts.len() as f32).clamp(0.2, 1.0)
     }
 
     /// egui's visuals for the theme.
@@ -750,14 +793,24 @@ impl Palette {
             state.fg_stroke = Stroke::new(1.0, c(self.text));
             state.corner_radius = radius;
         }
-        for state in [&mut w.hovered, &mut w.active] {
-            state.bg_fill = c(self.button);
-            state.weak_bg_fill = c(self.button);
-            state.bg_stroke = Stroke::new(1.0, c(self.button_hover_border));
+        // Hovered and pressed as `QPushButton:hover` / `:pressed` paint them
+        // (Curve and Light lighten the gradient; Flat turns the border blue).
+        for (state, fill, border) in [
+            (&mut w.hovered, self.button_hover, self.button_hover_border),
+            (
+                &mut w.active,
+                self.button_pressed,
+                self.button_pressed_border,
+            ),
+        ] {
+            state.bg_fill = c(fill);
+            state.weak_bg_fill = c(fill);
+            state.bg_stroke = Stroke::new(1.0, c(border));
             state.fg_stroke = Stroke::new(1.0, c(self.text));
             state.corner_radius = radius;
             state.expansion = 0.0;
         }
+        v.disabled_alpha = self.disabled_alpha();
         if self.high_contrast {
             // As Windows draws its own controls in high contrast: the
             // highlight behind the hovered control, its text in
