@@ -28,9 +28,13 @@ import sys
 from PIL import Image, ImageChops
 
 GREEN = (0, 255, 0)
-TAB_BAR = 26  # above the first row: the rundown's tab bar
-ROWS_HEIGHT = 820  # rows compared in the diff, from the first row down
-SCENES = ["opened", "active", "middle", "bottom"]
+SCALE = float(os.environ.get("SCALE", "1"))
+TAB_BAR = round(26 * SCALE)  # above the first row: the rundown's tab bar
+ROWS_HEIGHT = round(820 * SCALE)  # rows compared in the diff, from the first row down
+# shoot.py's scenes, in its order; a scene missing from a run is skipped.
+SCENES = ["opened", "multi-select", "group-collapsed", "group-expanded", "active", "frozen",
+          "auto-loop", "disabled", "search", "drag", "middle", "bottom", "closed-group-opened",
+          "remote-locked"]
 TOLERANCE = 48  # per channel: anti-aliasing and font hinting are not differences
 
 
@@ -58,12 +62,15 @@ def main():
     rust_box = first_row(os.path.join(rust_dir, "opened.png"))
     width = min(cpp_box[2] - cpp_box[0], rust_box[2] - rust_box[0])
     for scene in SCENES:
+        if not (os.path.exists(os.path.join(cpp_dir, scene + ".png"))
+                and os.path.exists(os.path.join(rust_dir, scene + ".png"))):
+            continue
         cpp = Image.open(os.path.join(cpp_dir, scene + ".png")).convert("RGB")
         rust = Image.open(os.path.join(rust_dir, scene + ".png")).convert("RGB")
 
         def panel(image, box):
             left, top, right, _ = box
-            return image.crop((left - 2, top - TAB_BAR, right + 16, image.size[1]))
+            return image.crop((left - round(2 * SCALE), top - TAB_BAR, right + round(16 * SCALE), image.size[1]))
 
         a, b = panel(cpp, cpp_box), panel(rust, rust_box)
         gap = 8
