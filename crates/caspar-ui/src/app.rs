@@ -2809,30 +2809,45 @@ impl Viewer<'_> {
         // `own_tab_widget_header` below.
         let own_tab_widget =
             matches!(tab, Tab::Panel(id) if dock::OWN_TAB_WIDGET.contains(&id.as_str()));
-        let tab_colors = (!dock::has_title_tab(tab) && !own_tab_widget)
-            .then(|| {
-                let owner = match tab {
-                    Tab::Rundown => HeaderOwner::Rundown,
-                    Tab::Panel(_) | Tab::SimpleMode => HeaderOwner::Panel(&key),
-                };
-                let header = self.cx.host.shell.appearance.header(owner);
-                (header != Default::default()).then(|| {
-                    let saved = caspar_common::panel_tabs::colors(ui.ctx());
-                    let mut colors = saved;
-                    if let Some(block) = header.block {
-                        colors.tab_selected = block.to_color32();
-                    }
-                    if let Some(text) = header.text {
-                        colors.selected_text = text.to_color32();
-                    }
-                    if let Some(line) = header.line {
-                        colors.pane_line = line.to_color32();
-                    }
-                    caspar_common::panel_tabs::set_colors(ui.ctx(), colors);
-                    saved
+        // The rundown's own tab row takes the Rundown header colours
+        // (`#tabWidgetRundown QTabBar::tab:selected`, `#treeWidgetRundown {
+        // border-top-color }`).
+        if matches!(tab, Tab::Rundown) {
+            let header = self.cx.host.shell.appearance.header(HeaderOwner::Rundown);
+            caspar_panel_rundown::panel::set_header_colors(
+                ui.ctx(),
+                caspar_panel_rundown::panel::HeaderColors {
+                    block: header.block.map(|c| c.to_color32()),
+                    text: header.text.map(|c| c.to_color32()),
+                    line: header.line.map(|c| c.to_color32()),
+                },
+            );
+        }
+        let tab_colors =
+            (!dock::has_title_tab(tab) && !own_tab_widget && !matches!(tab, Tab::Rundown))
+                .then(|| {
+                    let owner = match tab {
+                        Tab::Rundown => HeaderOwner::Rundown,
+                        Tab::Panel(_) | Tab::SimpleMode => HeaderOwner::Panel(&key),
+                    };
+                    let header = self.cx.host.shell.appearance.header(owner);
+                    (header != Default::default()).then(|| {
+                        let saved = caspar_common::panel_tabs::colors(ui.ctx());
+                        let mut colors = saved;
+                        if let Some(block) = header.block {
+                            colors.tab_selected = block.to_color32();
+                        }
+                        if let Some(text) = header.text {
+                            colors.selected_text = text.to_color32();
+                        }
+                        if let Some(line) = header.line {
+                            colors.pane_line = line.to_color32();
+                        }
+                        caspar_common::panel_tabs::set_colors(ui.ctx(), colors);
+                        saved
+                    })
                 })
-            })
-            .flatten();
+                .flatten();
         let Viewer {
             cx,
             compact,
@@ -2872,8 +2887,13 @@ impl Viewer<'_> {
         if crate::dock::sizes_to_content(&key) {
             content_heights.push((key, ui.min_rect().bottom() - content_top));
         }
-        // Curve's and Light's box, over the panel's edge.
-        frame.paint_pane(ui, self.style);
+        // Curve's and Light's box, over the panel's edge. Not round the
+        // rundown column or Simple Mode: `#tabWidgetRundown::pane {
+        // border-width: 0px }` in every theme, and Simple Mode is a bare
+        // widget in a margin-less container.
+        if !matches!(tab, Tab::Rundown | Tab::SimpleMode) {
+            frame.paint_pane(ui, self.style);
+        }
     }
 
     /// The title tab's colours: the theme's, the panel's own tab fill
@@ -2914,8 +2934,10 @@ impl Viewer<'_> {
         if let Some(text) = colors.text {
             look.text = text.to_color32();
         }
+        // `WidgetHeaderCSS`: the line colour is the pane's top edge, the
+        // line the tab stands on; it never boxes the tab.
         if let Some(line) = colors.line {
-            look.outline = line.to_color32();
+            look.line = Some(line.to_color32());
         }
         look
     }

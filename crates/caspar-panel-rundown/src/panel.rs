@@ -818,6 +818,34 @@ fn close_button(ui: &mut Ui) -> egui::Response {
     response
 }
 
+/// Settings > Appearance's Rundown header colours (`WidgetHeaderCSS` for
+/// `tabWidgetRundown`): the current tab's fill and text, and the line under
+/// the tab row. `None` keeps the theme's.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HeaderColors {
+    /// `#tabWidgetRundown QTabBar::tab:selected { background-color }`.
+    pub block: Option<Color32>,
+    /// `#tabWidgetRundown QTabBar::tab:selected { color }`.
+    pub text: Option<Color32>,
+    /// `#treeWidgetRundown { border-top-color }`.
+    pub line: Option<Color32>,
+}
+
+fn header_colors_id() -> Id {
+    Id::unique("caspar-panel-rundown/header-colors")
+}
+
+/// Stores the Rundown header colours for the tab rows to draw with; the
+/// window sets them every frame.
+pub fn set_header_colors(ctx: &egui::Context, colors: HeaderColors) {
+    ctx.data_mut(|d| d.insert_temp(header_colors_id(), colors));
+}
+
+fn header_colors(ctx: &egui::Context) -> HeaderColors {
+    ctx.data(|d| d.get_temp(header_colors_id()))
+        .unwrap_or_default()
+}
+
 fn tab_bar(
     ui: &mut Ui,
     view: &RundownView,
@@ -837,7 +865,14 @@ fn tab_bar(
         .map(|d| d.index);
     // What the dragged tab painted, for its picture (see below).
     let mut picture: Option<(TabId, (usize, usize), Rect)> = None;
+    let header = header_colors(ui.ctx());
     let bar = ui.horizontal(|ui| {
+        if let Some(block) = header.block {
+            ui.visuals_mut().selection.bg_fill = block;
+        }
+        if let Some(text) = header.text {
+            ui.visuals_mut().selection.stroke.color = text;
+        }
         for (index, tab) in pane.tabs.iter().enumerate() {
             let painted_from = drag_look::mark(ui.ctx(), ui.layer_id());
             let title = format::tab_title(&tab.path, tab.locked);
@@ -1007,6 +1042,16 @@ fn tab_bar(
             .accessible_name("Menu");
         });
     });
+    // `#treeWidgetRundown { border-top: 1px }`: the line under the tab row,
+    // in the theme's pane colour or the Rundown header line colour.
+    let line = header
+        .line
+        .unwrap_or_else(|| caspar_common::panel_tabs::colors(ui.ctx()).pane_line);
+    ui.painter().hline(
+        bar.response.rect.x_range(),
+        bar.response.rect.bottom() + 0.5,
+        Stroke::new(1.0, line),
+    );
     slide_tabs(
         ui,
         pane_index,
@@ -4226,6 +4271,66 @@ mod tree_keys {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn the_rundown_header_colours_paint_the_tab_row() {
+        // WidgetHeaderCSS: `#tabWidgetRundown QTabBar::tab:selected {
+        // background-color; color }` and `#treeWidgetRundown {
+        // border-top-color }`.
+        let pane = Pane {
+            tabs: vec![
+                RundownTab::new(1, "/shows/a.xml"),
+                RundownTab::new(2, "/shows/b.xml"),
+            ],
+            current: 0,
+        };
+        let view = RundownView {
+            panes: vec![pane.clone()],
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let block = Color32::from_rgb(178, 34, 34);
+        let line = Color32::from_rgb(255, 0, 0);
+        let ctx = egui::Context::default();
+        set_header_colors(
+            &ctx,
+            HeaderColors {
+                block: Some(block),
+                text: Some(Color32::WHITE),
+                line: Some(line),
+            },
+        );
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(800.0, 100.0))),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            let mut actions = Vec::new();
+            tab_bar(
+                ui,
+                &view,
+                &pane,
+                0,
+                2,
+                &mut ViewState::default(),
+                &mut actions,
+            );
+        });
+        output.textures_delta.clear();
+        let fills = output.shapes.iter().any(|c| match &c.shape {
+            egui::Shape::Rect(r) => r.fill == block,
+            _ => false,
+        });
+        assert!(fills, "the current tab is filled with the block colour");
+        let lines = output.shapes.iter().any(|c| match &c.shape {
+            egui::Shape::LineSegment { stroke, .. } => stroke.color == line,
+            _ => false,
+        });
+        assert!(lines, "the line under the tab row takes the line colour");
     }
 
     fn tab_bar_texts() -> Vec<(String, Pos2)> {
