@@ -151,7 +151,6 @@ fn dump(services: &Services) -> Dump {
             let mut statement = c.prepare(&format!("SELECT * FROM {table}")).unwrap();
             let names: Vec<String> = statement
                 .column_names()
-                .iter()
                 .map(|s| s.to_string())
                 .collect();
             let mut rows: Vec<String> = statement
