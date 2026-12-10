@@ -13,7 +13,9 @@
 /// `Qt::TransformationMode`, with Qt's values (the viewer stores it as an int).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum TransformationMode {
+    /// `Qt::FastTransformation`: nearest pixel.
     Fast = 0,
+    /// `Qt::SmoothTransformation`: filtered (the viewer's default).
     #[default]
     Smooth = 1,
 }
