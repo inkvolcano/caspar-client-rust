@@ -34,8 +34,6 @@ why.
 - **Go to top / bottom buttons** sit at the right of the tab bar instead of
   inside the ends of the scroll bar, and are always shown. egui's scroll area
   has no place for widgets in its bar. <!-- difference: panel-rundown/go-top-bottom-buttons -->
-- **Tab close buttons** are a small × after each tab title rather than
-  inside the tab. What closing does (`tabs::close_effect`) is the original's. <!-- difference: panel-rundown/tab-close-buttons -->
 - **Tabs are dragged and dropped, not slid.** A tab dragged along its bar
   moves when it is let go on another tab (`tab_drop`), where `QTabBar` slid
   it live; dragged onto the other split pane it moves there, as in the

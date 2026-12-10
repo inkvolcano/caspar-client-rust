@@ -162,6 +162,7 @@ pub fn display_settings(config: &Config) -> DisplaySettings {
             _ => 30,
         },
         tree: crate::theme::Theme::from_config(config.get("Theme")).rundown_tree_colors(),
+        tab_row: crate::theme::Theme::from_config(config.get("Theme")).rundown_tab_row(),
     }
 }
 

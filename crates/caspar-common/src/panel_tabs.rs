@@ -764,7 +764,7 @@ impl Scroll {
 /// A 1 px border round `rect` with 2 px rounded top corners (and bottom
 /// ones where `bottom` is drawn), the corner pixels showing `behind` as Qt's
 /// rounded border leaves them.
-fn boxed_border(
+pub fn boxed_border(
     painter: &egui::Painter,
     rect: Rect,
     border: Color32,

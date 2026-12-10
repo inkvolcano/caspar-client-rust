@@ -167,6 +167,50 @@ pub const COMPACT_ICON_SIZE: f32 = rundown::COMPACT_ICON_WIDTH as f32;
 /// Default rundown name.
 pub const DEFAULT_NAME: &str = rundown::DEFAULT_NAME;
 
+/// How the rundown's own tab row (`#tabWidgetRundown QTabBar::tab`) is laid
+/// out by the theme's style sheets: what decides where the first row starts
+/// (item 406). The default is Flat's on Linux, which the C++ client draws
+/// 22 px tall over the tree's 1 px top border.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TabRowMetrics {
+    /// A tab's height, top border to the tree's line: `margin-top`,
+    /// `border-top-width`, `padding-top`, the content, the larger of the
+    /// selected and unselected `padding-bottom` and `border-bottom-width`,
+    /// and `margin-bottom`.
+    pub height: f32,
+    /// `padding-left` and `padding-right`.
+    pub pad_x: f32,
+    /// `border-width` round each tab (Curve, Light: 1; Flat: none).
+    pub border: f32,
+    /// Where the title's box starts under the tab's top: `margin-top`,
+    /// the top border and `padding-top`.
+    pub content_top: f32,
+    /// What is under an unselected title's box: `padding-bottom` and the
+    /// bottom border and margin.
+    pub below: f32,
+    /// What is under the selected title's box.
+    pub below_selected: f32,
+}
+
+/// What Qt gives a rundown tab's content box: the title's line, the
+/// RemoteTriggeringSmall icon and the 16 px close button, measured on the
+/// C++ client (Open Sans 12 px, Linux) as 20 px; `min-height` only wins
+/// when it is larger.
+pub const TAB_CONTENT_HEIGHT: f32 = 20.0;
+
+impl Default for TabRowMetrics {
+    fn default() -> Self {
+        Self {
+            height: 22.0,
+            pad_x: 10.0,
+            border: 0.0,
+            content_top: 0.0,
+            below: 2.0,
+            below_selected: 2.0,
+        }
+    }
+}
+
 /// The rundown tree's own colours, from the theme's stylesheets: the rows
 /// (`#treeWidgetRundown` and `QWidget { alternate-background-color }`, the
 /// tree has `alternatingRowColors`), the selection

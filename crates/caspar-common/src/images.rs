@@ -36,6 +36,8 @@ images!(
     "ChromaSmall",
     "ClearSmall",
     "ClipSmall",
+    "Close",
+    "CloseHover",
     "CommitSmall",
     "ContrastSmall",
     "CropSmall",

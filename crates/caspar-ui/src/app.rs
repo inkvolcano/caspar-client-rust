@@ -2019,6 +2019,34 @@ impl Viewer<'_> {
             ..
         } = self;
         let content_top = ui.min_rect().top();
+        // A panel without a title tab draws its header itself, as its own
+        // tab row (the rundowns, Audio Levels' channels): Settings >
+        // Appearance's header colours go to that row for its draw.
+        let saved_tab_colors = (!dock::has_title_tab(tab))
+            .then(|| {
+                let owner = match tab {
+                    Tab::Rundown => HeaderOwner::Rundown,
+                    Tab::Panel(id) => HeaderOwner::Panel(id),
+                    Tab::SimpleMode => return None,
+                };
+                let header = cx.host.shell.appearance.header(owner);
+                (header != Default::default()).then(|| {
+                    let saved = caspar_common::panel_tabs::colors(ui.ctx());
+                    let mut colors = saved;
+                    if let Some(block) = header.block {
+                        colors.tab_selected = block.to_color32();
+                    }
+                    if let Some(text) = header.text {
+                        colors.selected_text = text.to_color32();
+                    }
+                    if let Some(line) = header.line {
+                        colors.pane_line = line.to_color32();
+                    }
+                    caspar_common::panel_tabs::set_colors(ui.ctx(), colors);
+                    saved
+                })
+            })
+            .flatten();
         // Each panel is a named region; Ctrl+F6 lands here (item 120).
         focus.region(ui, &title);
         let _timed = crate::frame_stats::PanelTimer::start(&key);
@@ -2036,6 +2064,9 @@ impl Viewer<'_> {
                 Tab::SimpleMode => panels::simple_mode(ui, cx),
             })
         });
+        if let Some(saved) = saved_tab_colors {
+            caspar_common::panel_tabs::set_colors(ui.ctx(), saved);
+        }
         if crate::dock::sizes_to_content(&key) {
             content_heights.push((key, ui.min_rect().bottom() - content_top));
         }

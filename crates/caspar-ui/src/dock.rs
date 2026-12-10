@@ -149,9 +149,10 @@ impl Chrome {
 
     /// What panel `id`'s leaf has on top of the C++ panel's height.
     pub fn over(&self, id: &str) -> f32 {
-        // A panel without a title tab (`NO_TITLE_TAB`) is a bare widget in
-        // the column: no bar, no page margins.
-        if NO_TITLE_TAB.contains(&id) {
+        // A panel without a title tab (`NO_TITLE_TAB`, the rundown, Simple
+        // Mode: `has_title_tab`) is a bare widget in the column: no bar, no
+        // page margins.
+        if NO_TITLE_TAB.contains(&id) || id == "Rundown" || id == "SimpleMode" {
             return 0.0;
         }
         let own = self.tab_bar + self.body_margin;
@@ -844,14 +845,20 @@ pub const CLOCK_SIDE_BY_SIDE_MIN_WIDTH: f32 = 130.0 * 2.0 + 1.0 + 2.0 + 8.0;
 
 /// Panels that have no title tab in the original: `StatusBarWidget` is a
 /// bare row added to the column, not wrapped in a tab widget, so nothing is
-/// drawn above or around it (window-chrome item 7).
-pub const NO_TITLE_TAB: &[&str] = &["StatusBar"];
+/// drawn above or around it (window-chrome item 7). Audio Levels' only tab
+/// row is its channels' (`tabWidgetAudioLevels`), which the panel draws
+/// itself.
+pub const NO_TITLE_TAB: &[&str] = &["StatusBar", "AudioLevels"];
 
-/// Whether `tab` is drawn under a title tab.
+/// Whether `tab` is drawn under a title tab. The rundown and Simple Mode
+/// have none either: `RundownWidget` starts with its search bar and its own
+/// tab row (the rundowns), and Simple Mode is that widget alone. Their
+/// first row then sits where the C++ client's does (item 406: a title tab
+/// put it 34 px lower with the old tab row).
 pub fn has_title_tab(tab: &Tab) -> bool {
     match tab {
         Tab::Panel(id) => !NO_TITLE_TAB.contains(&id.as_str()),
-        Tab::Rundown | Tab::SimpleMode => true,
+        Tab::Rundown | Tab::SimpleMode => false,
     }
 }
 
@@ -2215,6 +2222,27 @@ mod tests {
         assert_eq!(rect(&g, "StatusBar").height(), 220.0);
         assert!(!has_title_tab(&Tab::Panel("StatusBar".into())));
         assert!(has_title_tab(&Tab::Panel("Library".into())));
+    }
+
+    // Item 406: the C++ rundown, Simple Mode and Audio Levels start with
+    // their own rows, not under a title tab.
+    #[test]
+    fn the_rundown_simple_mode_and_audio_levels_have_no_title_tab() {
+        let style = FrameStyle::plain(&egui::Style::default());
+        let rect = Rect::from_min_size(egui::pos2(209.0, 26.0), egui::vec2(975.0, 920.0));
+        for tab in [
+            Tab::Rundown,
+            Tab::SimpleMode,
+            Tab::Panel("AudioLevels".into()),
+        ] {
+            assert!(!has_title_tab(&tab), "{tab:?}");
+            let frame = PanelFrame::new(rect, has_title_tab(&tab), &style);
+            assert_eq!(frame.content, rect, "{tab:?} draws from the box's top left");
+            assert_eq!(Chrome::DEFAULT.over(tab.key()), 0.0, "{tab:?}");
+        }
+        for id in ["Library", "Inspector", "Clock", "Preview"] {
+            assert!(has_title_tab(&Tab::Panel(id.into())), "{id}");
+        }
     }
 
     #[test]
