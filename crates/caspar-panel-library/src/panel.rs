@@ -242,6 +242,10 @@ pub struct LibraryPanel<V: LibraryViewModel> {
     /// A row (page, index among the visible rows) the tree must scroll into
     /// view on its next frame (`scrollTo` after a keyboard move).
     pub(crate) reveal: Option<(Page, usize)>,
+    /// The last mouse press on a row (page, row, `egui` time): Qt scrolls
+    /// the row into view only `delayed_auto_scroll_ms` later, if it is still
+    /// current and no key was pressed (`delayedAutoScroll`, item 424).
+    pub(crate) pressed: Option<(Page, usize, f64)>,
 }
 
 impl<V: LibraryViewModel> LibraryPanel<V> {
@@ -281,6 +285,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             loaded: false,
             tree_views: [(0.0, 0.0); 7],
             reveal: None,
+            pressed: None,
         }
     }
 

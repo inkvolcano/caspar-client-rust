@@ -59,7 +59,7 @@ pub use basic::BasicCommand;
 pub use clipboard::{Clipboard, PasteOptions};
 pub use clone_sync::{CloneCommand, CloneSync};
 pub use edit::Place;
-pub use effect::Effect;
+pub use effect::{Effect, ScrollHint};
 pub use file::CommandRundown;
 pub use item::{GatewayProps, Item, ItemData, ItemKind, RundownCommand};
 pub use playout::{ActionSource, PlayoutType, PlayoutTypeExt};

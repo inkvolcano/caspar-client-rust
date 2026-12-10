@@ -1,0 +1,188 @@
+//! Where the C++ client's lists scroll to (work item 424), as Qt 6.4 moves
+//! them. Recorded by `oracle/scroll_to/build.sh`; the replay is
+//! `tests/scroll_to.rs`, the write-up `docs/parity/scroll-to.md`.
+//!
+//! - **Item views.** The rundown and the Library are `QTreeWidget`s in
+//!   `ScrollPerPixel` mode. Whenever the current row changes on a shown
+//!   tree, `QAbstractItemView::currentChanged` calls `scrollTo(current,
+//!   EnsureVisible)`; on a hidden one (a rundown tab not in front) the
+//!   scroll waits until the tree is shown. The rundown also calls
+//!   `scrollToItem` itself: `EnsureVisible` after a gateway jump and a
+//!   search hit, `PositionAtTop`/`PositionAtBottom` when the first or last
+//!   row is selected by hotkey. [`tree_per_pixel`] is
+//!   `QTreeView::scrollTo`'s vertical part.
+//! - **Mouse presses** do not scroll at once: `mousePressEvent` switches
+//!   auto-scroll off while it sets the current row, and starts a timer of
+//!   [`delayed_auto_scroll_ms`]; if the pressed row is still current when
+//!   it fires, the view scrolls it into view then. Any key press stops it.
+//! - **Rows rebuilt** (undo/redo's `restoreFromSnapshot`, the Library's
+//!   `clear()` and refill on refresh or search) keep the scroll value,
+//!   clamped to the new range: the layout is deferred, so the range never
+//!   shrinks to nothing in between.
+//! - **Log Viewer** (`LogViewerDialog::refreshView`): within two lines of
+//!   the bottom it follows the end; otherwise `setPlainText` puts it back
+//!   at the top. See [`log_viewer_after_refresh`].
+//! - **HTTP log** (`HttpResponsePanelWidget`): every new line scrolls to the
+//!   bottom, wherever the operator had scrolled to.
+//!
+//! The Activity panel has no scroll area in either client: its rows grow
+//! the panel.
+
+/// `QAbstractItemView::ScrollHint`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
+pub enum ScrollHint {
+    /// Scroll as little as shows the row.
+    #[default]
+    EnsureVisible,
+    /// The row at the top of the view.
+    PositionAtTop,
+    /// The row at the bottom of the view.
+    PositionAtBottom,
+    /// The row in the middle of the view.
+    PositionAtCenter,
+}
+
+/// `QTreeView::scrollTo` in `ScrollPerPixel` mode, vertically: the new
+/// scroll value for the row whose top is `row_top` (from the top of all
+/// rows) and whose height is `row_height`, with the view `viewport` high,
+/// scrolled to `value` and able to scroll to `max`.
+///
+/// Qt works in `QRect`s, whose `bottom()` is one pixel above the edge, so
+/// a row brought in from below ends one pixel under the view's bottom edge,
+/// and a row taller than the view is put at the top. Rows of no height do
+/// not move the view.
+pub fn tree_per_pixel(
+    row_top: i64,
+    row_height: i64,
+    value: i64,
+    viewport: i64,
+    max: i64,
+    hint: ScrollHint,
+) -> i64 {
+    if row_height <= 0 {
+        return value;
+    }
+    // In viewport coordinates, as `visualRect` gives them.
+    let top = row_top - value;
+    let bottom = top + row_height - 1;
+    let area_bottom = viewport - 1;
+    let contains = top >= 0 && bottom <= area_bottom;
+    if hint == ScrollHint::EnsureVisible && contains {
+        return value;
+    }
+    let above = hint == ScrollHint::EnsureVisible && (top < 0 || viewport < row_height);
+    let below = hint == ScrollHint::EnsureVisible && bottom > area_bottom && row_height < viewport;
+    let mut next = value;
+    if hint == ScrollHint::PositionAtTop || above {
+        next += top;
+    } else if hint == ScrollHint::PositionAtBottom || below {
+        next += bottom - viewport;
+    } else if hint == ScrollHint::PositionAtCenter {
+        next += top - (viewport - row_height) / 2;
+    }
+    // `QAbstractSlider::setValue` keeps it in range.
+    next.clamp(0, max.max(0))
+}
+
+/// [`tree_per_pixel`] over a list of row heights (whole pixels, top to
+/// bottom, as the view shows them): the new value for row `row`.
+pub fn tree_rows(heights: &[i64], row: usize, value: i64, viewport: i64, hint: ScrollHint) -> i64 {
+    let total: i64 = heights.iter().sum();
+    let max = (total - viewport).max(0);
+    let Some(&height) = heights.get(row) else {
+        return value;
+    };
+    let top: i64 = heights[..row].iter().sum();
+    tree_per_pixel(top, height, value, viewport, max, hint)
+}
+
+/// The same in egui's floating-point offsets: the offset to set, or `None`
+/// when the view stays where it is. Positions are rounded to whole pixels
+/// first, as Qt's are.
+pub fn tree_offset(
+    row_top: f32,
+    row_height: f32,
+    offset: f32,
+    viewport: f32,
+    content: f32,
+    hint: ScrollHint,
+) -> Option<f32> {
+    let value = offset.round() as i64;
+    let max = (content - viewport).round() as i64;
+    let next = tree_per_pixel(
+        row_top.round() as i64,
+        row_height.round() as i64,
+        value,
+        viewport.round() as i64,
+        max,
+        hint,
+    );
+    (next != value).then_some(next as f32)
+}
+
+/// `QApplication::doubleClickInterval()` as Qt reads it by default on this
+/// OS: 400 ms from the generic Unix theme, the system's default (500 ms) on
+/// Windows and macOS. The user's own setting is not read.
+pub const fn double_click_interval_ms() -> u64 {
+    if cfg!(any(windows, target_os = "macos")) {
+        500
+    } else {
+        400
+    }
+}
+
+/// How long after a mouse press on a row the view scrolls that row into
+/// view (`delayedAutoScroll`: `doubleClickInterval() + 100`).
+pub const fn delayed_auto_scroll_ms() -> u64 {
+    double_click_interval_ms() + 100
+}
+
+/// `LogViewerDialog::refreshView`'s "kept at the bottom when it was there":
+/// at the end when the scroll value is at most two steps (lines) short of
+/// the maximum.
+pub fn log_viewer_at_end(value: i64, max: i64) -> bool {
+    value >= max - 2
+}
+
+/// Where the Log Viewer is after a refresh: at the new end when it was at
+/// the end ([`log_viewer_at_end`]), otherwise back at the top, because
+/// `setPlainText` starts the text over and nothing scrolls it back.
+pub fn log_viewer_after_refresh(value: i64, max: i64, new_max: i64) -> i64 {
+    if log_viewer_at_end(value, max) {
+        new_max.max(0)
+    } else {
+        0
+    }
+}
+
+/// Where a list whose rows were all made again stays: the same value,
+/// clamped to the new range.
+pub fn after_rebuild(value: i64, new_max: i64) -> i64 {
+    value.clamp(0, new_max.max(0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_row_coming_in_from_below_ends_a_pixel_under_the_edge() {
+        // Rows of 20, view 50 at the top: row 3 (60..80) is below.
+        let heights = [20, 20, 20, 20, 20, 20];
+        assert_eq!(tree_rows(&heights, 3, 0, 50, ScrollHint::EnsureVisible), 29);
+        assert_eq!(tree_rows(&heights, 0, 29, 50, ScrollHint::EnsureVisible), 0);
+        assert_eq!(tree_rows(&heights, 1, 0, 50, ScrollHint::EnsureVisible), 0);
+    }
+
+    #[test]
+    fn a_row_taller_than_the_view_goes_to_the_top() {
+        let heights = [20, 200, 20];
+        assert_eq!(tree_rows(&heights, 1, 0, 50, ScrollHint::EnsureVisible), 20);
+    }
+
+    #[test]
+    fn log_viewer_follows_only_near_the_end() {
+        assert_eq!(log_viewer_after_refresh(58, 60, 62), 62);
+        assert_eq!(log_viewer_after_refresh(57, 60, 62), 0);
+    }
+}

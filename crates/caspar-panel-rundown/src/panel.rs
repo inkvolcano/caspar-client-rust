@@ -64,6 +64,11 @@ struct ViewState {
     double_tap: keys::DoubleTap,
     /// The current row last drawn, by tab: a new one is scrolled into view.
     last_current: HashMap<TabId, Option<ItemId>>,
+    /// The last mouse press on a row, waiting for Qt's delayed scroll.
+    pressed: Option<Pressed>,
+    /// The last [`ScrollRequest::serial`](crate::model::ScrollRequest) each
+    /// tab's tree acted on.
+    scroll_serials: HashMap<TabId, u64>,
     /// The Custom Delay... dialog while it is open: the tab it was opened
     /// on and the number in it.
     auto_loop_dialog: Option<(TabId, i32)>,
@@ -72,6 +77,19 @@ struct ViewState {
     drags_inside: HashSet<TabId>,
     /// The panes a tab drag is over now (`QEvent::DragEnter` on a pane).
     tab_drags_over: HashSet<usize>,
+}
+
+/// A mouse press on a row (`QAbstractItemView::mousePressEvent`): the row it
+/// makes current is not scrolled to then, but [`delayed_auto_scroll_ms`]
+/// later, if it is still current and no key was pressed in between.
+///
+/// [`delayed_auto_scroll_ms`]: caspar_common::scroll_to::delayed_auto_scroll_ms
+#[derive(Debug, Clone, Copy)]
+struct Pressed {
+    tab: TabId,
+    item: ItemId,
+    /// `egui::InputState::time` of the press.
+    at: f64,
 }
 
 /// How wide the outline over a row a held release hotkey will fire is
@@ -957,22 +975,12 @@ fn tree_ui(
     let mut drop_line: Option<f32> = None;
     let mut last_row_bottom: Option<f32> = None;
 
-    // The tree keeps its current row in view (`scrollTo`, ensure visible)
-    // when the current row changes, in the same paint as the new selection:
-    // egui's scroll_to_rect lands a frame later, so for one frame the
-    // selection had gone off the bottom before the list followed (item 388).
-    let current_moved = state.last_current.insert(tab.id, tab.current) != Some(tab.current);
     let scroll_salt = egui::IdSalt::new(("rundown-scroll", tab.id.0));
     let mut scroll = egui::ScrollArea::vertical()
         .id_salt(scroll_salt)
         .auto_shrink([false, false]);
-    if current_moved {
-        let id = ui.make_persistent_id(scroll_salt);
-        let offset =
-            egui::scroll_area::State::load(ui.ctx(), id).map_or(0.0, |s| s.clamped_offset().y);
-        if let Some(y) = ensure_visible(tab, offset, ui.available_height()) {
-            scroll = scroll.vertical_scroll_offset(y);
-        }
+    if let Some(y) = scroll_target(ui, tab, state, has_focus, scroll_salt) {
+        scroll = scroll.vertical_scroll_offset(y);
     }
     let scrolled = scroll.show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -994,9 +1002,6 @@ fn tree_ui(
                 state.play_counts.insert(key, row.item.play_count);
                 state.flashes.remove(&key);
                 last_row_bottom = Some(rect.bottom());
-                if current_moved && tab.current == Some(row.item.id) {
-                    ui.scroll_to_rect(rect, None);
-                }
                 continue;
             }
             let rect = row_ui(
@@ -1017,13 +1022,12 @@ fn tree_ui(
                 dropped_image.as_deref(),
             );
             last_row_bottom = Some(rect.bottom());
-            if current_moved && tab.current == Some(row.item.id) {
-                ui.scroll_to_rect(rect, None);
-            }
         }
 
-        // The space under the last row: past the end of the rundown.
-        let rest = ui.available_size().max(vec2(0.0, 40.0));
+        // The space under the last row: past the end of the rundown. Only
+        // what is left of the view, as a QTreeView scrolls no further than
+        // its last row (`scroll_to`'s maximum is the rows' height).
+        let rest = ui.available_size().max(vec2(0.0, 0.0));
         // Not a Tab stop: the tree is (as one QTreeWidget).
         let (rect, response) = ui.allocate_exact_size(rest, Sense::CLICK);
         if response.clicked() {
@@ -1841,6 +1845,14 @@ fn row_ui(
     // Interaction.
     let mods = ui.input(|i| i.modifiers);
     let ctrl = mods.command || mods.ctrl;
+    // A press, with any button, starts Qt's delayed scroll to the row.
+    if response.contains_pointer() && ui.input(|i| i.pointer.any_pressed()) {
+        state.pressed = Some(Pressed {
+            tab: tab.id,
+            item: item.id,
+            at: ui.input(|i| i.time),
+        });
+    }
     if response.clicked() || response.secondary_clicked() {
         ui.memory_mut(|m| m.request_focus(tree_id));
         if !(response.secondary_clicked() && selected) {
@@ -2441,23 +2453,97 @@ pub fn search_bar_shown(ctx: &egui::Context) -> bool {
 /// The offset that brings the current row into a view `view_height` tall,
 /// scrolled to `offset`, moving as little as `QAbstractItemView::scrollTo`
 /// (EnsureVisible) does; `None` when it is in view already.
-fn ensure_visible(tab: &RundownTab, offset: f32, view_height: f32) -> Option<f32> {
-    let current = tab.current?;
-    let mut top = 0.0;
-    for row in rows::visible_rows(tab) {
-        let height = rows::row_height(row.item, tab.compact_view);
-        if row.item.id == current {
-            return if top < offset {
-                Some(top)
-            } else if top + height > offset + view_height {
-                Some(top + height - view_height)
-            } else {
-                None
-            };
+/// Where the tree scrolls this frame, as the C++ tree does (work item 424,
+/// `caspar_common::scroll_to`): `scrollTo(current, EnsureVisible)` when the
+/// current row changed (on a tab coming into view too, as Qt scrolls a
+/// hidden view when it is shown), but not straight after a mouse press,
+/// which scrolls [`delayed_auto_scroll_ms`] later instead; then the
+/// rundown's own `scrollToItem` with its hint. Worked out before the
+/// scroll area is drawn, so the rows land in the same paint as the new
+/// selection (egui's `scroll_to_rect` acts a frame late, item 388).
+///
+/// [`delayed_auto_scroll_ms`]: caspar_common::scroll_to::delayed_auto_scroll_ms
+fn scroll_target(
+    ui: &Ui,
+    tab: &RundownTab,
+    state: &mut ViewState,
+    has_focus: bool,
+    salt: egui::IdSalt,
+) -> Option<f32> {
+    use caspar_common::scroll_to::{delayed_auto_scroll_ms, ScrollHint};
+    let now = ui.input(|i| i.time);
+    let id = ui.make_persistent_id(salt);
+    let mut offset =
+        egui::scroll_area::State::load(ui.ctx(), id).map_or(0.0, |s| s.clamped_offset().y);
+    let viewport = ui.available_height();
+    let mut target = None;
+    let mut scroll = |item: ItemId, hint: ScrollHint, offset: &mut f32| {
+        if let Some(y) = row_scroll(tab, item, *offset, viewport, hint) {
+            *offset = y;
+            target = Some(y);
         }
-        top += height;
+    };
+
+    let current_moved = state.last_current.insert(tab.id, tab.current) != Some(tab.current);
+    if let Some(current) = tab.current.filter(|_| current_moved) {
+        // A press set the current row with auto-scroll off.
+        let by_press = state
+            .pressed
+            .is_some_and(|p| p.tab == tab.id && p.item == current);
+        if !by_press {
+            scroll(current, ScrollHint::EnsureVisible, &mut offset);
+        }
     }
-    None
+
+    // Any key to the tree stops the delayed scroll.
+    let pressed = state.pressed.filter(|p| p.tab == tab.id);
+    if pressed.is_some() && has_focus && ui.input(|i| i.events.iter().any(is_key_press)) {
+        state.pressed = None;
+    }
+
+    if let Some(p) = state.pressed.filter(|p| p.tab == tab.id) {
+        let due = p.at + delayed_auto_scroll_ms() as f64 / 1000.0;
+        if now >= due {
+            state.pressed = None;
+            if tab.current == Some(p.item) {
+                scroll(p.item, ScrollHint::EnsureVisible, &mut offset);
+            }
+        } else {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs_f64(due - now));
+        }
+    }
+
+    if let Some(request) = tab.scroll_request {
+        if state.scroll_serials.insert(tab.id, request.serial) != Some(request.serial) {
+            scroll(request.item, request.hint, &mut offset);
+        }
+    }
+    target
+}
+
+fn is_key_press(event: &egui::Event) -> bool {
+    matches!(event, egui::Event::Key { pressed: true, .. })
+}
+
+/// `QTreeView::scrollTo(item, hint)` over the tab's shown rows: the offset
+/// to scroll to, or `None` when the view stays (or the row is not shown).
+fn row_scroll(
+    tab: &RundownTab,
+    item: ItemId,
+    offset: f32,
+    viewport: f32,
+    hint: caspar_common::scroll_to::ScrollHint,
+) -> Option<f32> {
+    let rows = rows::visible_rows(tab);
+    let heights: Vec<f32> = rows
+        .iter()
+        .map(|row| rows::row_height(row.item, tab.compact_view))
+        .collect();
+    let at = rows.iter().position(|row| row.item.id == item)?;
+    let top: f32 = heights[..at].iter().sum();
+    let total: f32 = heights.iter().sum();
+    caspar_common::scroll_to::tree_offset(top, heights[at], offset, viewport, total, hint)
 }
 
 #[cfg(test)]
@@ -2776,23 +2862,180 @@ mod tests {
         tab
     }
 
-    // Qt: QAbstractItemView::scrollTo, item 388
+    // Qt: QTreeView::scrollTo, items 388 and 424
     #[test]
-    fn the_current_row_comes_into_view_in_the_same_frame_moving_least() {
+    fn the_current_row_comes_into_view_like_qt_moving_least() {
+        use caspar_common::scroll_to::ScrollHint::*;
         let mut t = RundownTab::new(1, "");
         t.items = (0..20).map(|i| RundownItem::new(i, "MOVIE", "m")).collect();
         let h = rows::row_height(&t.items[0], false);
         let view = h * 5.0;
-        t.current = Some(ItemId(2));
-        assert_eq!(ensure_visible(&t, 0.0, view), None);
-        // Just past the bottom: scrolls one row, the row at the bottom.
-        t.current = Some(ItemId(5));
-        assert_eq!(ensure_visible(&t, 0.0, view), Some(h));
+        assert_eq!(row_scroll(&t, ItemId(2), 0.0, view, EnsureVisible), None);
+        // Just past the bottom: scrolls one row less a pixel, as Qt's
+        // `QRect::bottom()` is a pixel inside the row.
+        assert_eq!(
+            row_scroll(&t, ItemId(5), 0.0, view, EnsureVisible),
+            Some(h - 1.0)
+        );
         // Above the top: the row at the top.
-        t.current = Some(ItemId(1));
-        assert_eq!(ensure_visible(&t, 3.0 * h, view), Some(h));
-        t.current = None;
-        assert_eq!(ensure_visible(&t, 0.0, view), None);
+        assert_eq!(
+            row_scroll(&t, ItemId(1), 3.0 * h, view, EnsureVisible),
+            Some(h)
+        );
+        // The hints of `selectEdgeItem`.
+        assert_eq!(
+            row_scroll(&t, ItemId(19), 0.0, view, PositionAtBottom),
+            Some(15.0 * h - 1.0)
+        );
+        assert_eq!(
+            row_scroll(&t, ItemId(0), 7.0 * h, view, PositionAtTop),
+            Some(0.0)
+        );
+        // A row that is not shown does not move the view.
+        assert_eq!(row_scroll(&t, ItemId(99), 0.0, view, EnsureVisible), None);
+    }
+
+    /// [`scroll_target`] in one frame at `time` seconds, with `events`.
+    fn scroll_frame(
+        ctx: &egui::Context,
+        tab: &RundownTab,
+        state: &mut ViewState,
+        time: f64,
+        events: Vec<egui::Event>,
+        has_focus: bool,
+    ) -> (Option<f32>, f32) {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                vec2(400.0, 300.0),
+            )),
+            time: Some(time),
+            events,
+            ..Default::default()
+        };
+        let mut out = (None, 0.0);
+        let mut output = ctx.run_ui(input, |ui| {
+            let salt = egui::IdSalt::new(("scroll-test", tab.id.0));
+            out = (
+                scroll_target(ui, tab, state, has_focus, salt),
+                ui.available_height(),
+            );
+        });
+        output.textures_delta.clear();
+        out
+    }
+
+    // Qt: QAbstractItemView::mousePressEvent/delayedAutoScroll, item 424
+    #[test]
+    fn a_pressed_row_scrolls_into_view_only_after_qts_delay() {
+        use caspar_common::scroll_to::{delayed_auto_scroll_ms, ScrollHint};
+        let delay = delayed_auto_scroll_ms() as f64 / 1000.0;
+        let mut tab = RundownTab::new(1, "");
+        tab.items = (0..30).map(|i| RundownItem::new(i, "MOVIE", "m")).collect();
+        tab.current = Some(ItemId(0));
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        let (first, viewport) = scroll_frame(&ctx, &tab, &mut state, 0.0, Vec::new(), true);
+        assert_eq!(first, None);
+        let h = rows::row_height(&tab.items[0], false);
+        // The row cut by the bottom edge.
+        let cut = ItemId((viewport / h).floor() as u64);
+        let expected = row_scroll(&tab, cut, 0.0, viewport, ScrollHint::EnsureVisible);
+        assert!(expected.is_some());
+
+        // Pressed: current at once, but no scroll until the delay is over.
+        state.pressed = Some(Pressed {
+            tab: tab.id,
+            item: cut,
+            at: 1.0,
+        });
+        tab.current = Some(cut);
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 1.05, Vec::new(), true).0,
+            None
+        );
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 1.0 + delay - 0.01, Vec::new(), true).0,
+            None
+        );
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 1.0 + delay, Vec::new(), true).0,
+            expected
+        );
+        assert!(state.pressed.is_none());
+
+        // A key press in between stops it.
+        let mut state = ViewState::default();
+        tab.current = Some(ItemId(0));
+        scroll_frame(&ctx, &tab, &mut state, 2.0, Vec::new(), true);
+        state.pressed = Some(Pressed {
+            tab: tab.id,
+            item: cut,
+            at: 2.0,
+        });
+        tab.current = Some(cut);
+        assert_eq!(
+            scroll_frame(
+                &ctx,
+                &tab,
+                &mut state,
+                2.1,
+                vec![key(egui::Key::Space)],
+                true
+            )
+            .0,
+            None
+        );
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 2.0 + delay, Vec::new(), true).0,
+            None
+        );
+
+        // Moved some other way (keys, the rundown): at once.
+        let mut state = ViewState::default();
+        tab.current = Some(ItemId(0));
+        scroll_frame(&ctx, &tab, &mut state, 3.0, Vec::new(), true);
+        tab.current = Some(cut);
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 3.01, Vec::new(), true).0,
+            expected
+        );
+    }
+
+    // Qt: QTreeWidget::scrollToItem from the rundown, item 424
+    #[test]
+    fn the_rundowns_scroll_requests_act_once_each_with_their_hint() {
+        use crate::model::ScrollRequest;
+        use caspar_common::scroll_to::ScrollHint;
+        let mut tab = RundownTab::new(1, "");
+        tab.items = (0..30).map(|i| RundownItem::new(i, "MOVIE", "m")).collect();
+        tab.current = Some(ItemId(29));
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        let (_, viewport) = scroll_frame(&ctx, &tab, &mut state, 0.0, Vec::new(), true);
+        // The current row is scrolled to even when already current.
+        tab.scroll_request = Some(ScrollRequest {
+            serial: 1,
+            item: ItemId(29),
+            hint: ScrollHint::PositionAtBottom,
+        });
+        let expected = row_scroll(
+            &tab,
+            ItemId(29),
+            0.0,
+            viewport,
+            ScrollHint::PositionAtBottom,
+        );
+        assert!(expected.is_some());
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 0.1, Vec::new(), true).0,
+            expected
+        );
+        // Seen: not again.
+        assert_eq!(
+            scroll_frame(&ctx, &tab, &mut state, 0.2, Vec::new(), true).0,
+            None
+        );
     }
 
     #[test]

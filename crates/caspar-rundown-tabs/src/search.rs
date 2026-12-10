@@ -173,7 +173,10 @@ impl<C: RundownCommand> Workspace<C> {
                 entry.rundown.set_current(Some(item));
                 self.out.push(Out::Rundown {
                     tab,
-                    effect: Effect::ScrollTo { item },
+                    effect: Effect::ScrollTo {
+                        item,
+                        hint: caspar_rundown::ScrollHint::EnsureVisible,
+                    },
                 });
             }
         }

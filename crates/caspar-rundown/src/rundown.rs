@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::banks::{RundownId, TriggerBanks};
-use crate::effect::Effect;
+use crate::effect::{Effect, ScrollHint};
 use crate::item::{ItemData, RundownCommand};
 use crate::playout_engine::AutoPlayQueue;
 use crate::repository::RepositoryChange;
@@ -337,7 +337,14 @@ impl<C: RundownCommand> Rundown<C> {
                 previous,
             });
         }
-        self.effects.push(Effect::ScrollTo { item: target });
+        self.effects.push(Effect::ScrollTo {
+            item: target,
+            hint: if bottom {
+                ScrollHint::PositionAtBottom
+            } else {
+                ScrollHint::PositionAtTop
+            },
+        });
     }
 
     // ----- disabled -----

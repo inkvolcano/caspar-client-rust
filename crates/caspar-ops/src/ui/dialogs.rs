@@ -182,62 +182,76 @@ fn list_view(
         }
     }
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(body).id_salt(salt));
-    egui::ScrollArea::vertical()
+    let rows_salt = egui::IdSalt::new("list-view-rows");
+    let mut area = egui::ScrollArea::vertical()
+        .id_salt(rows_salt)
         .auto_shrink([false, false])
-        .max_height(body.height())
-        .show(&mut child, |ui| {
-            // Rows touch, as a QTreeWidget's do.
-            ui.spacing_mut().item_spacing.y = 0.0;
-            for (r, cells) in rows.iter().enumerate() {
-                let (row_rect, response) = ui.allocate_exact_size(
-                    egui::vec2(body.width(), ROW_HEIGHT),
-                    egui::Sense::click(),
-                );
-                let response = match tips.get(r) {
-                    Some(tip) if !tip.is_empty() => response.on_hover_text(*tip),
-                    _ => response,
-                };
-                if selected == Some(r) {
-                    ui.painter()
-                        .rect_filled(row_rect, 0.0, visuals.selection.bg_fill);
-                }
-                let colour = if selected == Some(r) {
-                    visuals.selection.stroke.color
-                } else {
-                    text
-                };
-                let mut x = row_rect.left();
-                for (i, w) in widths.iter().enumerate() {
-                    let g = galley(
-                        ui,
-                        cells.get(i).copied().unwrap_or(""),
-                        w - 2.0 * CELL_PAD,
-                        colour,
-                    );
-                    let left = if columns[i].2 {
-                        x + w - CELL_PAD - g.size().x
-                    } else {
-                        x + CELL_PAD
-                    };
-                    ui.painter().galley(
-                        egui::pos2(left, row_rect.center().y - g.size().y / 2.0),
-                        g,
-                        colour,
-                    );
-                    x += w;
-                }
-                if moved_to == Some(r) {
-                    ui.scroll_to_rect(row_rect, None);
-                }
-                if response.clicked() || response.double_clicked() {
-                    stop.request_focus();
-                    clicked = Some(Clicked {
-                        row: r,
-                        double: response.double_clicked(),
-                    });
-                }
+        .max_height(body.height());
+    // `scrollTo(current, EnsureVisible)` as QTreeView works it out
+    // (`caspar_common::scroll_to`, item 424), in the same paint as the move.
+    if let Some(row) = moved_to {
+        let id = child.make_persistent_id(rows_salt);
+        let offset =
+            egui::scroll_area::State::load(ui.ctx(), id).map_or(0.0, |s| s.clamped_offset().y);
+        if let Some(y) = caspar_common::scroll_to::tree_offset(
+            row as f32 * ROW_HEIGHT,
+            ROW_HEIGHT,
+            offset,
+            body.height(),
+            rows.len() as f32 * ROW_HEIGHT,
+            caspar_common::scroll_to::ScrollHint::EnsureVisible,
+        ) {
+            area = area.vertical_scroll_offset(y);
+        }
+    }
+    area.show(&mut child, |ui| {
+        // Rows touch, as a QTreeWidget's do.
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for (r, cells) in rows.iter().enumerate() {
+            let (row_rect, response) =
+                ui.allocate_exact_size(egui::vec2(body.width(), ROW_HEIGHT), egui::Sense::click());
+            let response = match tips.get(r) {
+                Some(tip) if !tip.is_empty() => response.on_hover_text(*tip),
+                _ => response,
+            };
+            if selected == Some(r) {
+                ui.painter()
+                    .rect_filled(row_rect, 0.0, visuals.selection.bg_fill);
             }
-        });
+            let colour = if selected == Some(r) {
+                visuals.selection.stroke.color
+            } else {
+                text
+            };
+            let mut x = row_rect.left();
+            for (i, w) in widths.iter().enumerate() {
+                let g = galley(
+                    ui,
+                    cells.get(i).copied().unwrap_or(""),
+                    w - 2.0 * CELL_PAD,
+                    colour,
+                );
+                let left = if columns[i].2 {
+                    x + w - CELL_PAD - g.size().x
+                } else {
+                    x + CELL_PAD
+                };
+                ui.painter().galley(
+                    egui::pos2(left, row_rect.center().y - g.size().y / 2.0),
+                    g,
+                    colour,
+                );
+                x += w;
+            }
+            if response.clicked() || response.double_clicked() {
+                stop.request_focus();
+                clicked = Some(Clicked {
+                    row: r,
+                    double: response.double_clicked(),
+                });
+            }
+        }
+    });
     painter.rect_stroke(rect, 0.0, border, egui::StrokeKind::Inside);
     clicked
 }

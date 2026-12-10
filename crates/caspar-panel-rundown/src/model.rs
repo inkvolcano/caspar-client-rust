@@ -320,6 +320,21 @@ pub struct RundownTab {
     /// template, group), for the context menu's Auto-Loop submenu. A row
     /// missing here shows the defaults (off, 5 seconds).
     pub auto_loops: std::collections::HashMap<ItemId, crate::menus::AutoLoop>,
+    /// The last `scrollToItem` the rundown asked for. The tree acts on each
+    /// new [`ScrollRequest::serial`] once, whether the row was current
+    /// already or not.
+    pub scroll_request: Option<ScrollRequest>,
+}
+
+/// `QTreeWidget::scrollToItem(item, hint)` asked of a tab's tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScrollRequest {
+    /// Counts up with each request, so a repeat of the same one still acts.
+    pub serial: u64,
+    /// The row.
+    pub item: ItemId,
+    /// Where the row goes.
+    pub hint: caspar_common::scroll_to::ScrollHint,
 }
 
 impl RundownTab {
@@ -338,6 +353,7 @@ impl RundownTab {
             selected: Vec::new(),
             repository_changes_pending: false,
             auto_loops: std::collections::HashMap::new(),
+            scroll_request: None,
         }
     }
 

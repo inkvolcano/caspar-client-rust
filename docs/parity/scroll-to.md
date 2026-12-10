@@ -1,0 +1,83 @@
+# Where lists scroll to: C++ client vs Rust client (work item 424)
+
+When the rundown plays, autoplays, selects by hotkey, finds a search hit,
+pastes, undoes or opens a file, the C++ client moves its lists in a
+particular way. This page records how, and what the Rust client does to match.
+The rules live in `caspar_common::scroll_to`; `oracle/scroll_to/build.sh`
+records Qt 6.4.2 doing them (2,445 cases, about 20 s, offscreen) and
+`crates/caspar-common/tests/scroll_to.rs` replays every case.
+
+## Where the C++ client scrolls
+
+Every place in `src/` that moves a list, by search for `scrollTo`,
+`ensureVisible`, `verticalScrollBar` and `moveCursor`:
+
+| Where | What it calls | Hint |
+|---|---|---|
+| Rundown: any new current row (play, autoplay, hotkeys, keys, paste, add, open) | `setCurrentItem` → `QAbstractItemView::currentChanged` → `scrollTo` | `EnsureVisible` |
+| Rundown: gateway focus jumps (`RundownTreeWidget.cpp` 3091, 3112, 3173, 5489, 5522) | `setCurrentItem` then `scrollToItem` | `EnsureVisible` |
+| Rundown: first/last row by hotkey (`selectEdgeItem`) | `setCurrentItem` then `scrollToItem` | `PositionAtTop` / `PositionAtBottom` |
+| Rundown: search hit (`RundownWidget.cpp` 1627) | `scrollToItem` | `EnsureVisible` |
+| Find and Replace, Readiness results | `scrollToItem` | `EnsureVisible` |
+| Library: keys and clicks | `currentChanged` → `scrollTo` | `EnsureVisible` |
+| Library: refresh and search (`mediaChanged` etc.) | `clear()`, `addTopLevelItems()` | none |
+| Rundown: undo/redo (`restoreFromSnapshot`) | rows deleted and made again | none |
+| Log Viewer (`refreshView`) | `setPlainText`, `moveCursor(End)` when within 2 lines of the end | end or top |
+| HTTP Log | `appendPlainText`, `setValue(maximum())` | bottom |
+| Activity panel | no scroll area: rows grow the panel | none |
+| Settings search, Simple Mode | `ensureWidgetVisible` | (widgets, not lists) |
+
+`PositionAtCenter` is used nowhere in the client.
+
+## What Qt does with them
+
+Both trees are `QTreeWidget`s in `ScrollPerPixel` mode (the rundown sets it in
+its constructor, the Library in `LibraryWidget.ui`).
+
+- **`EnsureVisible`** moves the view as little as shows the row. A row above
+  the top goes to the top. A row below the bottom goes to the bottom, but one
+  pixel short: `QTreeView::scrollTo` uses `QRect::bottom()`, a pixel inside
+  the row, so the row's last pixel line sits just under the view's edge. A row
+  taller than the view goes to the top.
+- **`PositionAtTop` / `PositionAtBottom`** put the row there (the bottom with
+  the same pixel), within the scroll range.
+- **A hidden view** (a rundown tab not in front) does not move; it scrolls to
+  its current row when it is shown.
+- **A mouse press** sets the current row with auto-scroll off, so a row only
+  partly in view is not moved under the pointer. `doubleClickInterval() + 100`
+  ms later (500 ms on Linux, 600 ms on Windows and macOS by default), if the
+  pressed row is still current, the view scrolls it into view. Any key press
+  on the view in between stops that.
+- **Rows made again** (undo/redo, a Library refresh or search) keep the scroll
+  value, clamped to the new range: the layout is deferred, so the range never
+  drops to nothing in between. No row is current after a Library refill.
+- **Log Viewer**: `atEnd = value >= maximum - 2` (lines). At the end it
+  follows the new end. Anywhere else, `setPlainText` puts the view back at the
+  top on every refresh (each time the followed log grows, or the filter or
+  search changes): kept, as the C++ client does it.
+- **HTTP Log**: every new line scrolls to the bottom, even when the operator
+  had scrolled up to read.
+
+## What the Rust client does
+
+- Rundown (`caspar-panel-rundown` `panel.rs` `scroll_target`): the scroll
+  offset is worked out before the tree is drawn, with
+  `caspar_common::scroll_to::tree_offset`, for a new current row (on a tab
+  coming into view too), for the delayed scroll after a press, and for the
+  rundown's own `Effect::ScrollTo { item, hint }`, which now carries Qt's hint.
+  The window's on-air host hands those to the tab
+  (`CoreRundownVm::request_scroll`, `RundownTab::scroll_request`), so Go to
+  Top/Bottom and gateway jumps scroll even when the row was current already.
+  The tree no longer has 40 px of empty space under the last row when the rows
+  fill the view: it scrolls no further than its last row, as a QTreeView.
+- Library (`caspar-panel-library` `view.rs`): keyboard moves use the same
+  rule; a click scrolls its row into view after the same delay. A refresh
+  keeps the scroll offset (egui keeps it, clamped).
+- Log Viewer: follows the end from within two lines of it, otherwise goes to
+  the top after each refresh.
+- HTTP Log: every new entry scrolls to the bottom.
+
+Not matched: the delay uses the default double-click interval of each OS
+rather than the system setting (`common/delayed-scroll-default-double-click`
+in `crates/caspar-common/DIFFERENCES.md`). Horizontal scrolling is not
+recorded: neither tree scrolls sideways.

@@ -5,7 +5,7 @@
 //! leads to by label, with an optional time condition choosing another.
 
 use crate::edit::Place;
-use crate::effect::Effect;
+use crate::effect::{Effect, ScrollHint};
 use crate::item::{types, Item, ItemKind, RundownCommand};
 use crate::playout::{ActionSource, PlayoutType};
 use crate::playout_engine::{AutoPlayQueue, Host};
@@ -166,6 +166,7 @@ impl<C: RundownCommand> Rundown<C> {
                 self.set_current(Some(location.item));
                 self.effects.push(Effect::ScrollTo {
                     item: location.item,
+                    hint: ScrollHint::EnsureVisible,
                 });
                 true
             }

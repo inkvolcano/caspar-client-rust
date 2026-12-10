@@ -291,23 +291,58 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         let mut area = egui::ScrollArea::vertical()
             .id_salt(page.tree_name())
             .auto_shrink([false, false]);
-        // `scrollTo(current, EnsureVisible)` after a keyboard move: the least
-        // scrolling that shows the whole row.
-        if let Some((_, to)) = self.reveal.take_if(|(p, _)| *p == page) {
-            let (viewport, offset) = self.tree_views[page.index()];
-            let top = to as f32 * height;
-            if top < offset {
-                area = area.vertical_scroll_offset(top);
-            } else if top + height > offset + viewport {
-                area = area.vertical_scroll_offset(top + height - viewport);
+        // A press scrolls its row into view only after Qt's delay, and a key
+        // to the tree stops that (`delayedAutoScroll`).
+        let now = ui.input(|i| i.time);
+        if self.pressed.is_some_and(|(p, ..)| p == page)
+            && ui.memory(|m| m.has_focus(tree_focus_id(page)))
+            && ui.input(|i| {
+                i.events
+                    .iter()
+                    .any(|e| matches!(e, egui::Event::Key { pressed: true, .. }))
+            })
+        {
+            self.pressed = None;
+        }
+        if let Some((_, row, at)) = self.pressed.filter(|(p, ..)| *p == page) {
+            let due = at + caspar_common::scroll_to::delayed_auto_scroll_ms() as f64 / 1000.0;
+            if now >= due {
+                self.pressed = None;
+                if self.tree(page).current() == Some(row) {
+                    if let Some(to) = visible.iter().position(|&r| r == row) {
+                        self.reveal = Some((page, to));
+                    }
+                }
+            } else {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_secs_f64(due - now));
             }
         }
+        // `scrollTo(current, EnsureVisible)` after a keyboard move, as
+        // `QTreeView::scrollTo` works it out (`caspar_common::scroll_to`).
+        if let Some((_, to)) = self.reveal.take_if(|(p, _)| *p == page) {
+            let (viewport, offset) = self.tree_views[page.index()];
+            if let Some(y) = caspar_common::scroll_to::tree_offset(
+                to as f32 * height,
+                height,
+                offset,
+                viewport,
+                visible.len() as f32 * height,
+                caspar_common::scroll_to::ScrollHint::EnsureVisible,
+            ) {
+                area = area.vertical_scroll_offset(y);
+            }
+        }
+        let mut pressed: Option<usize> = None;
         let scrolled = area.show_rows(ui, height, visible.len(), |ui, range| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for &row in &visible[range] {
                 let response = self.row_ui(ui, page, row, enabled);
                 if !enabled {
                     continue;
+                }
+                if response.contains_pointer() && ui.input(|i| i.pointer.any_pressed()) {
+                    pressed = Some(row);
                 }
                 if response.double_clicked() {
                     double_clicked = Some(row);
@@ -352,6 +387,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             scrolled.inner_rect.height(),
             scrolled.state.clamped_offset().y,
         );
+        if let Some(row) = pressed {
+            self.pressed = Some((page, row, now));
+        }
 
         if clicked.is_some() || double_clicked.is_some() || secondary.is_some() {
             ui.memory_mut(|m| m.request_focus(tree_focus_id(page)));
@@ -766,6 +804,79 @@ mod tests {
         }
     }
 
+    /// A click on a row cut by the bottom edge makes it current at once, but
+    /// the tree scrolls it into view only after Qt's delay
+    /// (`delayedAutoScroll`: double-click interval + 100 ms), item 424.
+    #[test]
+    fn a_clicked_row_scrolls_into_view_after_qts_delay() {
+        use crate::view_model::{DeviceModel, LibraryModel};
+        let delay = caspar_common::scroll_to::delayed_auto_scroll_ms() as f64 / 1000.0;
+        let mut vm = MockViewModel::new();
+        vm.devices = vec![DeviceModel {
+            name: "Studio".into(),
+            address: "10.0.0.1".into(),
+            shadow: "No".into(),
+            ..DeviceModel::default()
+        }];
+        vm.library = (0..200)
+            .map(|i| {
+                let name = format!("CLIP{i:03}");
+                LibraryModel::new(i, &name, &name, "Studio", "MOVIE", 0, "")
+            })
+            .collect();
+        let mut panel = LibraryPanel::new(vm);
+        panel.load_library();
+        MockViewModel::deliver(&mut panel);
+        panel.set_page(Page::Movie);
+        let ctx = egui::Context::default();
+        let at = |time: f64, events: Vec<egui::Event>| egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                egui::Pos2::ZERO,
+                Vec2::new(400.0, 600.0),
+            )),
+            time: Some(time),
+            events,
+            ..Default::default()
+        };
+        let run = |panel: &mut LibraryPanel<MockViewModel>, input| {
+            let mut out = ctx.run_ui(input, |ui| panel.ui(ui));
+            out.textures_delta.clear();
+        };
+        run(&mut panel, at(0.0, Vec::new()));
+        run(&mut panel, at(0.1, Vec::new()));
+        let (viewport, offset) = panel.tree_views[Page::Movie.index()];
+        assert_eq!(offset, 0.0);
+        let pos = egui::pos2(100.0, panel.tree_rect.top() + viewport - 2.0);
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        run(
+            &mut panel,
+            at(1.0, vec![egui::Event::PointerMoved(pos), button(true)]),
+        );
+        run(&mut panel, at(1.05, vec![button(false)]));
+        let current = panel
+            .tree(Page::Movie)
+            .current()
+            .expect("clicked row current");
+        run(&mut panel, at(1.1, Vec::new()));
+        assert_eq!(panel.tree_views[Page::Movie.index()].1, 0.0, "not at once");
+        run(&mut panel, at(1.0 + delay - 0.02, Vec::new()));
+        assert_eq!(
+            panel.tree_views[Page::Movie.index()].1,
+            0.0,
+            "not before the delay"
+        );
+        run(&mut panel, at(1.0 + delay, Vec::new()));
+        run(&mut panel, at(1.0 + delay + 0.05, Vec::new()));
+        let (_, offset) = panel.tree_views[Page::Movie.index()];
+        assert!(offset > 0.0, "scrolled to row {current}");
+        assert_eq!(panel.tree(Page::Movie).current(), Some(current));
+    }
+
     /// Page Up/Down on a Library tree move by its visible height
     /// (`QTreeView::moveCursor`) at two window heights, scroll the row into
     /// view, and with Shift extend the selection (extended selection).
@@ -827,12 +938,13 @@ mod tests {
                 "{height}"
             );
             assert_eq!(panel.tree(Page::Movie).selection(), [per_page]);
-            // Scrolled so the new row shows, at the bottom.
+            // Scrolled so the new row shows, at the bottom: as Qt does it,
+            // its last pixel row just under the edge (`QRect::bottom()`).
             frame_at(&ctx, &mut panel, Vec::new(), height);
             let (_, offset) = panel.tree_views[Page::Movie.index()];
             let bottom = (per_page + 1) as f32 * rh;
             assert!(
-                offset > 0.0 && bottom <= offset + viewport + 0.5,
+                offset > 0.0 && (bottom - (offset + viewport + 1.0)).abs() <= 0.5,
                 "{offset} {bottom} {viewport}"
             );
             // Shift+Page Down: from the anchor to a page further.
