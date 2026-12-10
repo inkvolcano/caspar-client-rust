@@ -249,3 +249,14 @@ pub fn pretty_product_name() -> String {
     }
     std::env::consts::OS.to_string()
 }
+
+/// `QFileInfo::completeBaseName()` (stand-in: caspar-common keeps its copy
+/// crate-private; move to qtcompat at merge). Both separators count, as Qt's
+/// own path handling on Windows does.
+pub fn complete_base_name(path: &str) -> String {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    match name.rfind('.') {
+        Some(at) => name[..at].to_string(),
+        None => name.to_string(),
+    }
+}
