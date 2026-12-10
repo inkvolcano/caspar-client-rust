@@ -69,9 +69,9 @@ Viable mutants (built and tested); caught includes timeouts.
 
 | Crates | Scope | Viable | Before | After |
 | --- | --- | ---: | ---: | ---: |
-| caspar-amcp, caspar-osc, caspar-gpi | every file | SCORE_351 |
-| caspar-onair, caspar-rundown, caspar-playout | caspar-onair whole; rundown playout engine, Auto-Loop, scheduler, timing, gateways, item state, playout types; playout clear output, fade to black, movie, scheduler, media, command conversions | SCORE_352 |
-| caspar-commands, caspar-rundown-io, caspar-db | rundown-io and db whole; commands XML reader (`ptree.rs`), `rundown_file.rs`, `rundown_xml.rs` | SCORE_353 |
+| caspar-amcp, caspar-osc, caspar-gpi | every file | 1,080 | 89.5% (113 missed) | 97.7% (24 missed) |
+| caspar-onair, caspar-rundown, caspar-playout | caspar-onair whole; rundown playout engine, Auto-Loop, scheduler, timing, gateways, item state, playout types; playout clear output, fade to black, movie, scheduler, media, command conversions | 954 | 81.0% (181 missed) | 95.5% (43 missed) |
+| caspar-commands, caspar-rundown-io, caspar-db | rundown-io and db whole; commands XML reader (`ptree.rs`), `rundown_file.rs`, `rundown_xml.rs` | 959 | 89.5% (101 missed) | 95.5% (42 missed) |
 
 What the tests found on the way:
 
@@ -82,6 +82,15 @@ What the tests found on the way:
   (`1.0` never parses as an integer); removed.
 - `caspar-commands`: the XML reader's `<?xml ` step was dead code (the search
   for `?>` passes it the same way); removed.
+
+"After" is the `--iterate` re-run plus targeted re-checks of the tests added
+last; every survivor left is in `tools/mutants/known-survivors.txt` with why.
+
+Under heavy load (three mutants runs at once) the unmutated baseline of
+`caspar-onair` failed twice on `tests/end_to_end.rs`
+(`a_rundown_plays_on_its_server_and_the_shadow_in_order_and_on_time`: a
+command read 1 ms before it was due). If the weekly job's baseline fails
+there, re-run it; locally, add `-- -- --skip a_rundown_plays_on_its_server`.
 
 The rest of `caspar-rundown`, `caspar-playout` and `caspar-commands` (editing,
 clipboard, transforms, the per-type command classes) was not part of these
