@@ -127,9 +127,7 @@ impl Capture {
                 self.child = Some(Child::Osc(OscOutputDialog::new(form)));
             }
             View::ServerConfig => {
-                let devices = self.services.with_settings(|env, _| {
-                    env.backend.devices()
-                });
+                let devices = self.services.with_settings(|env, _| env.backend.devices());
                 let devices = DbDevices(devices);
                 let server = devices.0[0].name.clone();
                 let host = ShellServerHost::new(Arc::new(System), self.runtime.handle().clone());
