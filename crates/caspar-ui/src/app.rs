@@ -62,11 +62,13 @@ pub struct Options {
 
 /// A window step waiting for its file dialog, run again each pass until the
 /// dialog is answered ([`crate::picker`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 enum Picking {
-    /// A menu command whose handler asks for a file (Import/Export Preset,
-    /// Export Run Sheet).
+    /// A menu command whose handler asks for a file (Import/Export Preset).
     Command(Command),
+    /// Export Run Sheet: what it asked with and the rundown it read when
+    /// the dialog opened.
+    RunSheet(Box<crate::host::sheets::RunSheetExport>),
     /// Export As-Run Log: the day chosen, its file asked for.
     AsRun(String),
 }
@@ -479,11 +481,13 @@ impl CasparApp {
         }
         match self.picking.take() {
             None => {}
-            Some(Picking::Command(command @ (Command::ImportPreset | Command::ExportPreset))) => {
+            Some(Picking::Command(command)) => {
                 self.preset_command(command);
             }
-            Some(Picking::Command(command)) => {
-                self.sheets_command(command);
+            Some(Picking::RunSheet(export)) => {
+                let left =
+                    crate::host::sheets::finish_export(*export, &mut self.shell, &mut self.hosted);
+                self.picking = left.map(|export| Picking::RunSheet(Box::new(export)));
             }
             Some(Picking::AsRun(day)) => self.export_as_run(day),
         }
@@ -492,10 +496,12 @@ impl CasparApp {
     /// The sheet commands ([`crate::host::sheets::run`]); Export Run Sheet
     /// waits for its dialog.
     fn sheets_command(&mut self, command: Command) -> bool {
-        let mut waiting = false;
+        let mut waiting = None;
         let handled =
             crate::host::sheets::run(command, &mut self.shell, &mut self.hosted, &mut waiting);
-        self.pick_later(waiting, command);
+        if let Some(export) = waiting {
+            self.picking = Some(Picking::RunSheet(Box::new(export)));
+        }
         handled
     }
 
