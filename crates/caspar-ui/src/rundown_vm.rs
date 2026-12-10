@@ -1868,13 +1868,12 @@ impl RundownViewModel for CoreRundownVm {
                     entry.hard_out = hard_out;
                 }
             }
-            RundownAction::Reveal {
-                pane,
-                tab_index,
-                item,
-            } => {
+            RundownAction::Reveal { pane, tab, item } => {
+                // By id, and only while the tab is still in that pane: a
+                // closed or moved tab is skipped, never another rundown.
                 let pane = pane_of(pane);
-                if let Some(&tab) = self.workspace.pane_tabs(pane).get(tab_index) {
+                let tab = self.tab_of(tab);
+                if self.workspace.pane_tabs(pane).contains(&tab) {
                     if let Some(id) = self.id_of(tab, item) {
                         self.workspace.reveal(pane, tab, id);
                     }
@@ -2415,6 +2414,58 @@ mod tests {
     fn new_tab(vm: &mut CoreRundownVm) -> TabId {
         vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
         vm.active_tab().unwrap()
+    }
+
+    #[test]
+    fn a_search_hit_in_a_closed_tab_never_lands_in_another_rundown() {
+        use caspar_panel_rundown::search::SearchState;
+        let mut vm = vm_with(&["Intro"]);
+        let second = new_tab(&mut vm);
+        add(&mut vm, &["Weather"]);
+        let third = new_tab(&mut vm);
+        add(&mut vm, &["Weather close"]);
+
+        let mut search = SearchState {
+            text: "weather".into(),
+            ..SearchState::default()
+        };
+        let hit = search.update(&vm.view().panes).unwrap();
+        assert_eq!(hit.tab, ViewTab(second.0));
+
+        // The tab with the first hit closes: the third slides into its
+        // index. Enter on the stale hit must not select in the third.
+        vm.apply(RundownAction::CloseTab { pane: 0, index: 1 });
+        for request in vm.take_file_requests() {
+            if let FileRequest::Close { tab } = request {
+                vm.finish_close(tab);
+            }
+        }
+        vm.settle();
+        vm.apply(RundownAction::SelectTab { pane: 0, index: 0 });
+        vm.rundown_of_mut(third).unwrap().set_current(None);
+        let front = vm.active_tab();
+        assert_ne!(front, Some(third));
+        let before = vm.rundown_of(third).unwrap().current();
+        search.next();
+        let stale = search.next().unwrap();
+        assert_eq!(stale.tab, ViewTab(second.0));
+        vm.apply(RundownAction::Reveal {
+            pane: stale.pane,
+            tab: stale.tab,
+            item: stale.item,
+        });
+        assert_eq!(vm.active_tab(), front, "the closed tab's hit is skipped");
+        assert_eq!(vm.rundown_of(third).unwrap().current(), before);
+
+        // The live hit still goes to its own tab.
+        let live = search.next().unwrap();
+        assert_eq!(live.tab, ViewTab(third.0));
+        vm.apply(RundownAction::Reveal {
+            pane: live.pane,
+            tab: live.tab,
+            item: live.item,
+        });
+        assert_eq!(vm.active_tab(), Some(third));
     }
 
     #[test]

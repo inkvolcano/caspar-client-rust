@@ -71,6 +71,8 @@ pub struct CasparApp {
     /// Keeps each column of panels sized as its QVBoxLayout would.
     column_fit: crate::dock::ColumnFit,
     status_bar_fit: crate::dock::HeightFit,
+    /// The layout rows the panels' Size Mode / Anchor / Move / Span entries read.
+    layout_menu_rows: crate::panel_menu::LayoutMenuRows,
     data: MockData,
     started: Instant,
     start_commands: Vec<Command>,
@@ -85,6 +87,15 @@ pub struct CasparApp {
     /// What's New has still to be offered, [`WHATS_NEW_AFTER`] after start.
     whats_new_pending: bool,
     show_settings: bool,
+    /// The rundown search field had the keys when the last frame ended.
+    /// egui drops the focus on Esc before the frame's keys are read, so
+    /// [`Self::handle_keys`] asks this instead of egui's memory.
+    search_focused: bool,
+    /// A modal dialog was up when the last frame's keys were read.
+    was_modal: bool,
+    /// The shortcut context the last frame's keys were read in.
+    #[cfg(test)]
+    last_context: Option<shortcuts::map::Context>,
     styled: Option<(theme::Theme, f32, Option<theme::Palette>)>,
     /// The theme and section line the Library was last painted for.
     library_styled: Option<(theme::Theme, String)>,
@@ -321,6 +332,7 @@ impl CasparApp {
             dock,
             column_fit,
             status_bar_fit: crate::dock::HeightFit,
+            layout_menu_rows: crate::panel_menu::LayoutMenuRows::default(),
             data: MockData::new(),
             started: Instant::now(),
             start_commands: options.start_commands,
@@ -332,6 +344,10 @@ impl CasparApp {
             help,
             whats_new_pending: true,
             show_settings: false,
+            search_focused: false,
+            was_modal: false,
+            #[cfg(test)]
+            last_context: None,
             styled: None,
             library_styled: None,
             fullscreen,
@@ -421,9 +437,7 @@ impl CasparApp {
         match command {
             Command::ImportPreset => {
                 // QDir::homePath(), with forward slashes.
-                let home = std::env::home_dir()
-                    .map(|h| h.to_string_lossy().replace('\\', "/"))
-                    .unwrap_or_default();
+                let home = caspar_settings::paths::home_path();
                 PresetHost.import(&mut self.hosted.library, self.dialogs.as_mut(), &home);
             }
             Command::ExportPreset => {
@@ -831,9 +845,12 @@ impl CasparApp {
     /// before each frame and, while hidden, whenever a repaint is asked for;
     /// asks for one when the next item timer is due.
     fn playout(&mut self, ctx: &egui::Context) {
-        self.hosted.preview_redirect = self.shell.preview_mode || self.shell.preview_modifier_held;
+        self.hosted.preview_redirect = self.shell.preview_redirect();
+        self.hosted
+            .autostep_mode(self.shell.autostep, self.services.as_ref());
         if let Some(services) = self.services.as_mut() {
             services.pump();
+            crate::frame_stats::section("core-pump");
             let pulses = services
                 .gpi_updates()
                 .iter()
@@ -843,22 +860,20 @@ impl CasparApp {
                     core: &services.core,
                     config: &self.shell.config,
                 };
-                let preview = self.shell.preview_mode || self.shell.preview_modifier_held;
+                let preview = self.shell.preview_redirect();
                 let updates = services.gpi_updates();
-                // Every tab's rundown hears the box, as every
-                // `RundownTreeWidget` connects to `gpiTriggered`.
-                let vm = self.hosted.rundown_vm_mut();
-                vm.with_rundowns(|rundowns| {
-                    crate::gpi::ShellGpi::deliver(
-                        updates,
-                        rundowns.iter_mut().map(|r| &mut **r),
-                        &host,
-                        preview,
-                    )
-                });
-                vm.settle();
+                self.hosted.gpi_pulses(updates, &host, preview);
             }
         }
+        // Time triggers, watch folders and the as-run log run on their
+        // clocks while hidden too; what they fire plays now.
+        crate::host::ops::OpsHost::background(
+            &mut self.hosted,
+            &self.shell.config,
+            self.services.as_ref(),
+            chrono::Local::now(),
+        );
+        self.hosted.ops_playout(self.services.as_ref());
         if let Some(services) = self.services.as_mut() {
             // The rows' server and GPI icons follow the connections.
             let names = self.hosted.rundown_vm_mut().device_names();
@@ -880,6 +895,7 @@ impl CasparApp {
         if let Some(tab) = self.hosted.rundown_vm_mut().take_focus() {
             caspar_panel_rundown::panel::focus_tree(ctx, caspar_panel_rundown::model::TabId(tab.0));
         }
+        crate::frame_stats::section("gpi-connections");
         // OSC triggers before the frame's drawing, so what they play goes out
         // first (work item 190), and also while the window is hidden.
         self.remote_triggers();
@@ -1223,24 +1239,50 @@ impl CasparApp {
         }
         self.had_focus = focused;
 
+        // A modal box shadows the main window: Qt's `tryModalHelper` then
+        // refuses even its application shortcuts, so Esc answers the box and
+        // is never the panic clear's press. Modal here is every egui modal
+        // (`caspar_common::dialog::MessageBox`, the window's own prompts, the
+        // input dialogs; egui knows the top one from the last frame, the
+        // frame the box was drawn in before this key arrived), and every
+        // dialog the original `exec()`s that is drawn as a plain window: the
+        // rundown files' Close/Quit/Recover/warning boxes, Settings (with a
+        // database and without), Help/About/What's New/Update/Bug Report and
+        // the help menu's server dialogs, Open Rundown from Repository and
+        // the As-Run export; and the panels' own `exec()` dialogs, which say
+        // so with `caspar_common::dialog::mark_exec` (the Inspector's
+        // key/value dialog).
+        let modal_open = ctx.memory(|m| m.top_modal_layer()).is_some()
+            || caspar_common::dialog::exec_open(ctx)
+            || self.files.dialog_open()
+            || self.window_prompt.is_some()
+            || self.preset_dialog.is_open()
+            || self.show_settings
+            || self.services.as_ref().is_some_and(|s| s.settings_open())
+            || self.help.any_open()
+            || self.repository.dialog_open()
+            || self.as_run_export.is_open()
+            || caspar_common::dialog::modal_box_open(ctx);
+        // `WindowDeactivate` (MainWindow::eventFilter): a box coming up
+        // deactivates the main window, which drops a held release hotkey.
+        if modal_open && !self.was_modal {
+            let effects = self.keyboard.focus_lost();
+            self.apply_key_effects(ctx, effects);
+        }
+        self.was_modal = modal_open;
+        // An open menu takes Esc, the arrows and Enter itself (QMenu accepts
+        // their `ShortcutOverride`), so no shortcut sees them.
+        let popup_open = egui::Popup::is_any_open(ctx);
+        // The search bar is never hidden (in the original either), so its Esc
+        // (a window shortcut) is live whenever the main window is: with the
+        // panic clear on, Esc in the main window is ambiguous and does
+        // nothing (difference ui/panic-double-esc-esc-does-nothing).
+        let search_visible = true;
         let situation = Situation {
             context: shortcuts::map::Context {
-                // A modal dialog is its own window in Qt: the main window's
-                // shortcuts stop while it is up. Settings on the database is
-                // the services' dialog, not `show_settings` (found by
-                // tests/keys.rs: F2 played from behind Settings).
-                main_window_active: focused
-                    && !self.show_settings
-                    && !self.services.as_ref().is_some_and(Services::settings_open)
-                    && self.window_prompt.is_none()
-                    && !self.preset_dialog.is_open()
-                    && !self.help.any_open()
-                    && !self.repository.dialog_open()
-                    && !self.files.dialog_open()
-                    && !self.as_run_export.is_open()
-                    && !egui::Popup::is_any_open(ctx),
-                application_active: focused,
-                search_visible: false,
+                main_window_active: focused && !modal_open && !popup_open,
+                application_active: focused && !modal_open,
+                search_visible,
             },
             // egui says only that a text field has the keys, not which kind.
             // A text field has the keys; the rundown tree, which also takes
@@ -1253,6 +1295,10 @@ impl CasparApp {
             split_view: false,
             now_ms: self.started.elapsed().as_millis() as u64,
         };
+        #[cfg(test)]
+        {
+            self.last_context = Some(situation.context);
+        }
         // eframe sends Ctrl+X/C/V as Cut, Copy and Paste with no key press;
         // outside a text field they are the keys the rundown and the
         // shortcut map read (found by tests/keys.rs: the rundown's Ctrl+C
@@ -1267,6 +1313,22 @@ impl CasparApp {
         let mut taken = vec![false; events.len()];
         let mut effects = Vec::new();
         for (index, event) in events.iter().enumerate() {
+            if popup_open
+                && matches!(
+                    event,
+                    egui::Event::Key {
+                        key: egui::Key::Escape
+                            | egui::Key::Enter
+                            | egui::Key::ArrowUp
+                            | egui::Key::ArrowDown
+                            | egui::Key::ArrowLeft
+                            | egui::Key::ArrowRight,
+                        ..
+                    }
+                )
+            {
+                continue;
+            }
             let key_events =
                 shortcuts::key_events(std::slice::from_ref(event), &mut self.last_modifiers);
             // The last one is the event's own key; any before it are the
@@ -1290,6 +1352,34 @@ impl CasparApp {
                 }
                 effects.extend(out);
             }
+        }
+        // An Esc the map ate as ambiguous (panic clear on, search field in
+        // use) leaves the field as it was in Qt. egui dropped the field's
+        // focus on Esc before these keys were read, so it is given back.
+        let esc_eaten = events.iter().zip(&taken).any(|(event, taken)| {
+            *taken
+                && matches!(
+                    event,
+                    egui::Event::Key {
+                        key: egui::Key::Escape,
+                        pressed: true,
+                        ..
+                    }
+                )
+        });
+        if self.search_focused
+            && esc_eaten
+            && !effects.iter().any(|e| {
+                matches!(
+                    e,
+                    shortcuts::Effect::Run {
+                        action: Action::HideSearch,
+                        ..
+                    }
+                )
+            })
+        {
+            ctx.memory_mut(|m| m.request_focus(caspar_panel_rundown::panel::search_field_id()));
         }
         if taken.iter().any(|t| *t) {
             ctx.input_mut(|i| {
@@ -1698,11 +1788,15 @@ impl CasparApp {
         crate::frame_stats::mark("sheets-dialogs");
         self.window_prompts(ctx);
         if let Some(day) = self.as_run_export.ui(ctx) {
-            let home = std::env::home_dir().unwrap_or_default();
+            let home = std::path::PathBuf::from(caspar_settings::paths::home_path());
             let saved = self.as_run_export.save(&day, &home, |suggested| {
-                let mut dialog = rfd::FileDialog::new()
-                    .set_title(crate::host::as_run_export::TITLE)
-                    .add_filter("CSV files", &["csv"]);
+                let mut dialog =
+                    rfd::FileDialog::new().set_title(crate::host::as_run_export::TITLE);
+                for (name, extensions) in
+                    crate::settings_host::qt_filters(crate::host::as_run_export::FILTER)
+                {
+                    dialog = dialog.add_filter(name, &extensions);
+                }
                 if let Some(name) = suggested.file_name() {
                     dialog = dialog.set_file_name(name.to_string_lossy());
                 }
@@ -1969,12 +2063,25 @@ impl TabViewer for Viewer<'_> {
 
 impl eframe::App for CasparApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        crate::frame_stats::watchdog_begin_pass();
         self.screen.apply(ctx);
-        self.playout(ctx);
+        crate::frame_stats::section("screen");
+        // Runs while the window is hidden too, outside the frame's own
+        // catch: a panic in a GPI pulse, an OSC trigger or a timer is logged
+        // and shown like one in the frame, and playout goes on next time.
+        if let Err(caught) = caspar_log::crash::catch("the window's playout", || self.playout(ctx))
+        {
+            self.guard.record(crate::panel_guard::FRAME, caught);
+            ctx.request_repaint();
+        }
+        crate::frame_stats::section("on-air");
+        crate::frame_stats::watchdog_pause();
     }
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         let began = Instant::now();
+        // When the frame had no `logic` call first.
+        crate::frame_stats::watchdog_begin();
         self.waker.frame_began();
         self.frame_stats.begin();
         let ctx = ui.ctx().clone();
@@ -1999,6 +2106,7 @@ impl eframe::App for CasparApp {
         self.guard.window_banner(&ctx);
         self.frame_stats.frame(&ctx, began, frame.info().cpu_usage);
         self.first_frame.frame_built();
+        crate::frame_stats::watchdog_end();
     }
 
     /// The window has closed: `main` after `application.exec()`.
@@ -2052,10 +2160,13 @@ impl CasparApp {
         self.handle_keys(&ctx);
         self.panel_keys(&ctx);
         self.startup_timers(&ctx);
+        crate::frame_stats::section("keys");
         self.rundown_files(&ctx);
+        crate::frame_stats::section("rundown-files");
         self.window_events(&ctx);
         self.smoke_test(&ctx);
         self.repository_host();
+        crate::frame_stats::section("repository");
         self.follow_menus();
         crate::frame_stats::mark("pre");
 
@@ -2092,6 +2203,7 @@ impl CasparApp {
 
         let release_outline = self.release_hint(&ctx).map(|h| h.outline());
         let sheet_status = self.hosted.sheets.status();
+        self.layout_menu_rows.provide(&ctx, &self.shell.config);
         let central = egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -2175,7 +2287,10 @@ impl CasparApp {
                     std::mem::take(&mut viewer.cx.host.server_configs),
                 )
             });
-        let (mut writes, rebuild_layout, server_downloads, server_configs) = central.inner;
+        let (mut writes, mut rebuild_layout, server_downloads, server_configs) = central.inner;
+        // The panels' Size Mode / Anchor / Move / Span entries.
+        rebuild_layout |=
+            crate::panel_menu::apply_requests(&ctx, &mut self.shell.config, &mut writes);
         crate::frame_stats::mark("dock");
         for server in server_downloads {
             self.help.open_server_download(&server);
@@ -2259,6 +2374,8 @@ impl CasparApp {
         if let Some(due) = self.hosted.next_due() {
             ctx.request_repaint_after(due);
         }
+        self.search_focused =
+            ctx.memory(|m| m.has_focus(caspar_panel_rundown::panel::search_field_id()));
     }
 }
 
@@ -2433,6 +2550,305 @@ mod window_prompt_tests {
         assert_eq!(vm.path(), path);
     }
 
+    fn panic_app() -> (egui::Context, CasparApp) {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut config = Config::schema_defaults();
+        config.set("PanicDoubleEsc", "true");
+        let app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(config),
+                ..Default::default()
+            },
+        );
+        (ctx, app)
+    }
+
+    fn press_esc(ctx: &egui::Context, app: &mut CasparApp) {
+        let mut frame = eframe::Frame::_new_kittest();
+        let key = |pressed| egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let input = egui::RawInput {
+            events: vec![key(true), key(false)],
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            eframe::App::logic(app, ui.ctx(), &mut frame);
+            eframe::App::ui(app, ui, &mut frame)
+        });
+        out.textures_delta.clear();
+    }
+
+    /// The original's search bar is never hidden and its Esc is a window
+    /// shortcut, so in the main window Esc is the search's and the panic's
+    /// at once: Qt calls that ambiguous and neither fires, whatever has the
+    /// focus (difference ui/panic-double-esc-esc-does-nothing).
+    #[test]
+    fn esc_in_the_bare_window_is_never_the_panic_clear() {
+        let (ctx, mut app) = panic_app();
+        frame(&ctx, &mut app);
+        for _ in 0..3 {
+            press_esc(&ctx, &mut app);
+            assert!(!app.shell.panic_is_armed());
+        }
+        let context = app.last_context.unwrap();
+        assert!(context.main_window_active && context.application_active);
+        assert!(context.search_visible);
+    }
+
+    /// With the panic clear off, Esc anywhere in the main window is the
+    /// search's `hideSearch`: the search text goes.
+    #[test]
+    fn esc_in_the_main_window_hides_the_search_without_the_panic_clear() {
+        let (ctx, mut app) = app();
+        frame(&ctx, &mut app);
+        ctx.memory_mut(|m| m.request_focus(caspar_panel_rundown::panel::search_field_id()));
+        frame(&ctx, &mut app);
+        let mut f = eframe::Frame::_new_kittest();
+        let input = egui::RawInput {
+            events: vec![egui::Event::Text("clip".into())],
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            eframe::App::logic(&mut app, ui.ctx(), &mut f);
+            eframe::App::ui(&mut app, ui, &mut f)
+        });
+        out.textures_delta.clear();
+        assert_eq!(app.hosted.rundown.search_text(), "clip");
+        // The focus goes to the tree first; Esc is the search's from there.
+        ctx.memory_mut(|m| m.surrender_focus(caspar_panel_rundown::panel::search_field_id()));
+        frame(&ctx, &mut app);
+        press_esc(&ctx, &mut app);
+        assert_eq!(app.hosted.rundown.search_text(), "");
+        assert!(!app.shell.panic_is_armed());
+    }
+
+    fn key_frame(ctx: &egui::Context, app: &mut CasparApp, key: egui::Key, pressed: bool) {
+        let mut f = eframe::Frame::_new_kittest();
+        let input = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            eframe::App::logic(app, ui.ctx(), &mut f);
+            eframe::App::ui(app, ui, &mut f)
+        });
+        out.textures_delta.clear();
+    }
+
+    /// An open menu takes Esc itself (QMenu accepts its
+    /// `ShortcutOverride`): neither the panic nor the search's Esc sees it.
+    #[test]
+    fn esc_on_an_open_menu_is_the_menus() {
+        let (ctx, mut app) = panic_app();
+        frame(&ctx, &mut app);
+        egui::Popup::open_id(&ctx, egui::Id::unique("a test menu"));
+        assert!(egui::Popup::is_any_open(&ctx));
+        // With the panic on, the search's Esc would make the key ambiguous
+        // and eat it; the menu must get it instead. The map never sees it.
+        let before = app.last_context;
+        key_frame(&ctx, &mut app, egui::Key::Escape, true);
+        let context = app.last_context.unwrap();
+        assert!(!context.main_window_active, "{before:?} {context:?}");
+        // The key was left in the input for the menu.
+        assert!(ctx.input(|i| i.events.iter().any(|e| matches!(
+            e,
+            egui::Event::Key {
+                key: egui::Key::Escape,
+                ..
+            }
+        ))));
+        assert!(!app.shell.panic_is_armed());
+        assert!(app.keyboard.armed_action().is_none());
+    }
+
+    /// `WindowDeactivate`: a box coming up while a release hotkey is held
+    /// drops the hold, so letting go after the box sends nothing.
+    #[test]
+    fn a_box_coming_up_drops_a_held_release_hotkey() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut config = Config::schema_defaults();
+        config.set("HotkeyOnRelease", "true");
+        let mut app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(config),
+                ..Default::default()
+            },
+        );
+        frame(&ctx, &mut app);
+        key_frame(&ctx, &mut app, egui::Key::F2, true);
+        assert!(app.keyboard.armed_action().is_some());
+        app.shell.notices.push(("Title".into(), "Text".into()));
+        frame(&ctx, &mut app);
+        frame(&ctx, &mut app);
+        assert!(app.keyboard.armed_action().is_none());
+    }
+
+    /// Every dialog the original `exec()`s shadows the main window: no
+    /// window or application shortcut runs behind it.
+    #[test]
+    fn exec_dialogs_refuse_every_shortcut() {
+        type Open = fn(&mut CasparApp);
+        let dialogs: [(&str, Open); 6] = [
+            ("About", |app| app.help.about = true),
+            ("Help", |app| app.help.view_help = true),
+            ("fallback Settings", |app| app.show_settings = true),
+            ("rundown warning", |app| {
+                app.files.warn("Open Rundown", "No.")
+            }),
+            ("window notice", |app| {
+                app.shell.notices.push(("Title".into(), "Text".into()))
+            }),
+            ("Settings", |app| {
+                app.services.as_mut().unwrap().open_settings("")
+            }),
+        ];
+        for (name, open) in dialogs {
+            let ctx = egui::Context::default();
+            let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+            let mut config = Config::schema_defaults();
+            config.set("PanicDoubleEsc", "true");
+            let mut app = CasparApp::new(
+                &cc,
+                Options {
+                    config: Some(config),
+                    database: Some(caspar_core::client::DatabaseSource::Memory),
+                    ..Default::default()
+                },
+            );
+            frame(&ctx, &mut app);
+            open(&mut app);
+            frame(&ctx, &mut app);
+            frame(&ctx, &mut app);
+            let context = app.last_context.unwrap();
+            assert!(
+                !context.main_window_active && !context.application_active,
+                "{name}: {context:?}"
+            );
+        }
+    }
+
+    /// The rundown files' boxes (Close/Quit/Recover/warnings) are plain
+    /// windows, not egui modals, but `exec()`'d in the original: Esc there
+    /// answers the box and is never the panic clear's press.
+    #[test]
+    fn esc_on_a_rundown_file_box_answers_it_and_is_never_the_panic_clear() {
+        let (ctx, mut app) = panic_app();
+        app.files.warn("Open Rundown", "Cannot read the file.");
+        app.files
+            .warn("Open Rundown", "Cannot read that one either.");
+        frame(&ctx, &mut app);
+        assert!(app.files.dialog_open());
+        for _ in 0..2 {
+            press_esc(&ctx, &mut app);
+            assert!(!app.shell.panic_is_armed());
+        }
+        assert!(!app.files.dialog_open(), "Esc answers the boxes");
+    }
+
+    /// With the rundown search field focused, Esc is both the search's and
+    /// the panic's: Qt calls that ambiguous and nothing fires
+    /// (difference ui/panic-double-esc-esc-does-nothing).
+    #[test]
+    fn esc_in_the_rundown_search_field_is_not_the_panic_clear() {
+        let (ctx, mut app) = panic_app();
+        frame(&ctx, &mut app);
+        ctx.memory_mut(|m| m.request_focus(caspar_panel_rundown::panel::search_field_id()));
+        frame(&ctx, &mut app);
+        assert!(ctx.memory(|m| m.has_focus(caspar_panel_rundown::panel::search_field_id())));
+        app.shell.status.clear();
+        for _ in 0..2 {
+            press_esc(&ctx, &mut app);
+            assert!(!app.shell.panic_is_armed());
+        }
+        assert!(
+            !app.shell
+                .status
+                .iter()
+                .any(|m| m.text.contains("CLEAR ALL")),
+            "{:?}",
+            app.shell.status
+        );
+    }
+
+    /// With the panic clear off, Esc in the search field is the search's
+    /// alone: it leaves the field (`hideSearch`), which keeps no focus.
+    #[test]
+    fn esc_in_the_rundown_search_field_leaves_it_without_the_panic_clear() {
+        let (ctx, mut app) = app();
+        frame(&ctx, &mut app);
+        let field = caspar_panel_rundown::panel::search_field_id();
+        ctx.memory_mut(|m| m.request_focus(field));
+        frame(&ctx, &mut app);
+        press_esc(&ctx, &mut app);
+        frame(&ctx, &mut app);
+        assert!(!ctx.memory(|m| m.has_focus(field)));
+        assert!(!app.shell.panic_is_armed());
+    }
+
+    /// A message box shadows the main window (Qt's `tryModalHelper`): Esc
+    /// answers the box and neither press reaches the panic clear, so closing
+    /// a box with Esc twice in a row never clears every output.
+    #[test]
+    fn esc_on_a_message_box_answers_it_and_is_never_the_panic_clear() {
+        let (ctx, mut app) = panic_app();
+        app.shell
+            .notices
+            .push(("Rundown Versions".into(), "Not saved.".into()));
+        app.shell
+            .notices
+            .push(("Rundown Versions".into(), "Still not saved.".into()));
+        frame(&ctx, &mut app);
+        assert!(app.window_prompt.is_some());
+        app.shell.status.clear();
+
+        // Two presses in two frames, well inside the panic window: the first
+        // answers the first box, the second comes while the next box takes
+        // its place.
+        for _ in 0..2 {
+            press_esc(&ctx, &mut app);
+            assert!(!app.shell.panic_is_armed());
+        }
+        // Answer whatever is still up.
+        for _ in 0..4 {
+            if app.window_prompt.is_none() && app.shell.notices.is_empty() {
+                break;
+            }
+            press_esc(&ctx, &mut app);
+            assert!(!app.shell.panic_is_armed());
+        }
+        assert!(app.window_prompt.is_none() && app.shell.notices.is_empty());
+
+        assert!(!app.shell.panic_is_armed());
+        assert!(
+            !app.shell
+                .status
+                .iter()
+                .any(|m| m.text.contains("CLEAR ALL")),
+            "{:?}",
+            app.shell.status
+        );
+        assert!(
+            !app.data.activity.iter().any(|a| a.starts_with("CLEAR")),
+            "{:?}",
+            app.data.activity
+        );
+    }
+
     #[test]
     fn a_cancelled_close_is_not_a_restart() {
         let (_, mut app) = app();
@@ -2605,5 +3021,222 @@ mod command_line_rundown_tests {
         );
         let active = model.active_tab().unwrap();
         assert_eq!(workspace.tab(active).unwrap().text(), "smoke");
+    }
+}
+
+#[cfg(test)]
+mod rundown_menu_open_recent_tests {
+    //! Item 273: Open Recent in the rundown panel's own ≡ menu, clicked in
+    //! the window, opens the file as File > Open Recent does: the tab is
+    //! named after the file, its path is the file, nothing is unsaved, and
+    //! the recent list is left as that leaves it.
+
+    use super::*;
+    use crate::config::Config;
+    use egui::accesskit::{Role, TreeUpdate};
+    use egui::{Event, PointerButton, Pos2, Rect};
+
+    const SIZE: egui::Vec2 = egui::vec2(1400.0, 900.0);
+
+    struct Win {
+        ctx: egui::Context,
+        app: CasparApp,
+        seen: Vec<(Role, String, Rect)>,
+    }
+
+    fn seen(update: &TreeUpdate) -> Vec<(Role, String, Rect)> {
+        update
+            .nodes
+            .iter()
+            .filter_map(|(_, node)| {
+                let b = node.bounds()?;
+                let text = node
+                    .label()
+                    .map(str::to_string)
+                    .or_else(|| node.value().map(str::to_string))
+                    .unwrap_or_default();
+                Some((
+                    node.role(),
+                    text.trim().to_string(),
+                    Rect::from_min_max(
+                        Pos2::new(b.x0 as f32, b.y0 as f32),
+                        Pos2::new(b.x1 as f32, b.y1 as f32),
+                    ),
+                ))
+            })
+            .collect()
+    }
+
+    impl Win {
+        fn new() -> Self {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+            let app = CasparApp::new(
+                &cc,
+                Options {
+                    config: Some(Config::schema_defaults()),
+                    database: Some(caspar_core::client::DatabaseSource::Memory),
+                    ..Default::default()
+                },
+            );
+            Win {
+                ctx,
+                app,
+                seen: Vec::new(),
+            }
+        }
+
+        fn frame(&mut self, events: Vec<Event>) {
+            let raw = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SIZE)),
+                events,
+                ..Default::default()
+            };
+            let mut frame = eframe::Frame::_new_kittest();
+            let app = &mut self.app;
+            let mut out = self.ctx.run_ui(raw, |ui| {
+                eframe::App::logic(app, ui.ctx(), &mut frame);
+                eframe::App::ui(app, ui, &mut frame)
+            });
+            out.textures_delta.clear();
+            if let Some(update) = out.platform_output.accesskit_update.take() {
+                self.seen = seen(&update);
+            }
+        }
+
+        fn idle(&mut self, frames: usize) {
+            for _ in 0..frames {
+                self.frame(Vec::new());
+            }
+        }
+
+        fn click(&mut self, at: Pos2) {
+            self.frame(vec![Event::PointerMoved(at)]);
+            for pressed in [true, false] {
+                self.frame(vec![Event::PointerButton {
+                    pos: at,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                }]);
+            }
+            self.idle(2);
+        }
+
+        fn find(&self, text: &str) -> Option<Rect> {
+            self.seen
+                .iter()
+                .find(|(role, t, _)| *role != Role::Window && t == text)
+                .map(|(_, _, rect)| *rect)
+        }
+
+        /// Opens the rundown panel's ≡ menu: the one whose menu has the
+        /// rundown's entries.
+        fn open_rundown_menu(&mut self) {
+            let menus: Vec<Rect> = self
+                .seen
+                .iter()
+                .filter(|(role, t, _)| *role == Role::Button && (t == "Menu" || t == "\u{2261}"))
+                .map(|(_, _, rect)| *rect)
+                .collect();
+            for menu in menus {
+                self.click(menu.center());
+                if self.find("Open Recent Rundown").is_some() {
+                    return;
+                }
+                self.frame(vec![Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }]);
+                self.idle(1);
+            }
+            panic!(
+                "no ≡ menu with Open Recent Rundown: {:?}",
+                self.seen
+                    .iter()
+                    .filter(|(r, _, _)| *r == Role::Button || *r == Role::MenuItem)
+                    .map(|(r, t, _)| format!("{r:?} {t}"))
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+
+    #[test]
+    fn open_recent_in_the_rundown_menu_names_the_tab_after_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let late = dir.path().join("Late show.xml");
+        let early = dir.path().join("Early show.xml");
+        let rundown = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<items>\n    \
+            <item>\n        <type>SEPARATOR</type>\n        <label>Opening</label>\n    \
+            </item>\n</items>\n";
+        // Written as the client writes it, so an open file has nothing unsaved.
+        let mut canonical = crate::rundown_vm::CoreRundownVm::in_memory();
+        canonical.edit(|r| {
+            r.open_xml(rundown).expect("opens");
+        });
+        let rundown = canonical.rundown().save_xml(false, "");
+        std::fs::write(&late, &rundown).unwrap();
+        std::fs::write(&early, &rundown).unwrap();
+        let late = late.to_string_lossy().to_string();
+        let early = early.to_string_lossy().to_string();
+
+        let mut win = Win::new();
+        let db = win
+            .app
+            .services
+            .as_ref()
+            .expect("database")
+            .core
+            .database
+            .clone();
+        // Early show is the most recent; Late show the one below it.
+        db.insert_open_recent(&late);
+        db.insert_open_recent(&early);
+        // As the window reads the list at start (`refreshOpenRecent`).
+        win.app
+            .with_files(|files, tabs, store, _| files.refresh_recent(tabs, store));
+        win.idle(3);
+        let tabs_before = win.app.hosted.rundown_vm_mut().tab_ids().len();
+
+        win.open_rundown_menu();
+        let entry = win.find("Open Recent Rundown").expect("submenu");
+        win.click(entry.center());
+        let file = win.find(&late).unwrap_or_else(|| {
+            panic!(
+                "Late show not in {:?}",
+                win.seen
+                    .iter()
+                    .map(|(r, t, _)| format!("{r:?} {t}"))
+                    .collect::<Vec<_>>()
+            )
+        });
+        win.click(file.center());
+        win.idle(3);
+
+        let vm = win.app.hosted.rundown_vm_mut();
+        assert_eq!(vm.tab_ids().len(), tabs_before + 1, "a new tab");
+        assert_eq!(vm.path(), late);
+        assert_eq!(vm.title(), "Late show");
+        let labels: Vec<String> = vm
+            .rundown()
+            .tree()
+            .top_level()
+            .iter()
+            .map(|&id| vm.rundown().tree().item(id).label.clone())
+            .collect();
+        assert_eq!(labels, ["Opening"]);
+        // The recent list is as File > Open Recent leaves it: a path already
+        // in it keeps its place (`insertOpenRecent` and the table's UNIQUE).
+        assert_eq!(db.get_open_recent(), [early.clone(), late.clone()]);
+        assert_eq!(win.app.files.recent(), [early, late]);
+        // Nothing unsaved: closing it asks nothing.
+        win.app.file_command(Command::CloseRundown);
+        win.idle(2);
+        assert!(!win.app.files.dialog_open(), "no save prompt");
+        assert_eq!(win.app.hosted.rundown_vm_mut().tab_ids().len(), tabs_before);
     }
 }

@@ -57,7 +57,15 @@ pub fn button_row_sized(
                 // Qt::NoFocus: clickable, never a Tab stop.
                 button = button.sense(Sense::CLICK);
             }
-            let response = ui.add_enabled(enabled(i), button);
+            let on = enabled(i);
+            let mut response = ui.add_enabled(on, button);
+            if !b.tooltip.is_empty() {
+                response = if on {
+                    response.on_hover_text(&b.tooltip)
+                } else {
+                    response.on_disabled_hover_text(&b.tooltip)
+                };
+            }
             if response.has_focus() {
                 out.focused = Some(i);
             }
@@ -135,6 +143,15 @@ pub fn dialog_keys(
         return Some(DialogKey::Button(d));
     }
     None
+}
+
+/// Whether a modal box ([`MessageBox`], [`message_box`] or any other
+/// `egui::Modal`) was open last frame. A window's shortcut handling must treat
+/// its own window as inactive then, application-wide shortcuts included: Qt's
+/// `QShortcutMap` does not fire an `ApplicationShortcut` while a modal dialog
+/// blocks the window, so the box gets Esc as its escape button.
+pub fn modal_box_open(ctx: &Context) -> bool {
+    ctx.memory(|m| m.top_modal_layer()).is_some()
 }
 
 /// Whether a modeless dialog window has the keyboard, as an activated Qt
@@ -487,4 +504,62 @@ pub fn draw_icon(ui: &mut Ui, icon: Icon) {
         egui::FontId::proportional(20.0),
         Color32::WHITE,
     );
+}
+
+/// Where [`mark_exec`] keeps the pass it was last called in.
+fn exec_key() -> Id {
+    Id::NULL.with("caspar-common-exec-dialog")
+}
+
+/// Says that a dialog the original `exec()`s, drawn as a plain window, is up
+/// this pass. Call it from the dialog's `show` every pass it is drawn. The
+/// window then counts it as modal ([`exec_open`]): Qt's `tryModalHelper`
+/// refuses every shortcut of the main window behind such a dialog, so its
+/// keys (Esc above all, which is the panic clear's) go to the dialog. An
+/// `egui::Modal` needs no mark: egui reports it as the top modal layer.
+pub fn mark_exec(ctx: &Context) {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(exec_key(), pass));
+}
+
+/// A dialog called [`mark_exec`] in this pass or the one before: true while
+/// the keys of a pass are read, before the dialog is drawn again.
+pub fn exec_open(ctx: &Context) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<u64>(exec_key()))
+        .is_some_and(|marked| marked + 1 >= pass)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::button_box::{MessageSpec, StandardButton};
+
+    #[test]
+    fn an_open_message_box_counts_as_modal() {
+        let ctx = Context::default();
+        let frame = |open: bool| {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                if open {
+                    message_box(ui.ctx(), Id::NULL.with("test-box"), || {
+                        MessageSpec::question(
+                            "Close",
+                            "Save changes?",
+                            &[StandardButton::Yes, StandardButton::No],
+                            None,
+                        )
+                    });
+                }
+            });
+            out.textures_delta.clear();
+        };
+        frame(false);
+        assert!(!modal_box_open(&ctx));
+        frame(true);
+        frame(true);
+        assert!(modal_box_open(&ctx), "the box keeps the keys");
+        frame(false);
+        frame(false);
+        assert!(!modal_box_open(&ctx));
+    }
 }

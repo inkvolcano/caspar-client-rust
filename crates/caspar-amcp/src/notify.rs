@@ -80,10 +80,13 @@ pub fn interpret(reply: &Reply) -> Vec<DeviceEvent> {
     }
 
     let body = lines.get(1..).unwrap_or(&[]);
+    // `ReplyParser` always puts the header first; a reply made by hand may
+    // have no lines at all.
+    let header = lines.first().cloned().unwrap_or_default();
 
     match reply.command {
         AmcpCommand::Cls => {
-            events.push(DeviceEvent::ResponseChanged(lines[0].clone()));
+            events.push(DeviceEvent::ResponseChanged(header.clone()));
             let items = body
                 .iter()
                 .map(|line| media_listing::parse_line(line))
@@ -108,7 +111,7 @@ pub fn interpret(reply: &Reply) -> Vec<DeviceEvent> {
             events.push(DeviceEvent::MediaChanged(items));
         }
         AmcpCommand::Tls => {
-            events.push(DeviceEvent::ResponseChanged(lines[0].clone()));
+            events.push(DeviceEvent::ResponseChanged(header.clone()));
             let items = body
                 .iter()
                 .map(|l| CasparTemplate {
@@ -120,7 +123,7 @@ pub fn interpret(reply: &Reply) -> Vec<DeviceEvent> {
         AmcpCommand::Info => events.push(DeviceEvent::InfoChanged(body.to_vec())),
         AmcpCommand::InfoSystem => events.push(DeviceEvent::InfoSystemChanged(body.to_vec())),
         AmcpCommand::DataList => {
-            events.push(DeviceEvent::ResponseChanged(lines[0].clone()));
+            events.push(DeviceEvent::ResponseChanged(header.clone()));
             let items = body
                 .iter()
                 .map(|l| CasparData {
@@ -130,7 +133,7 @@ pub fn interpret(reply: &Reply) -> Vec<DeviceEvent> {
             events.push(DeviceEvent::DataChanged(items));
         }
         AmcpCommand::ThumbnailList => {
-            events.push(DeviceEvent::ResponseChanged(lines[0].clone()));
+            events.push(DeviceEvent::ResponseChanged(header.clone()));
             // A row without a timestamp and a size would crash the original;
             // here it is left out.
             let items = body
@@ -182,6 +185,27 @@ mod tests {
             .filter_map(|l| parser.feed_line(l))
             .flat_map(|r| interpret(&r))
             .collect()
+    }
+
+    #[test]
+    fn a_reply_without_lines_reads_as_empty() {
+        for command in [
+            AmcpCommand::Cls,
+            AmcpCommand::Tls,
+            AmcpCommand::DataList,
+            AmcpCommand::ThumbnailList,
+            AmcpCommand::Info,
+        ] {
+            for code in [200, 404] {
+                let reply = Reply {
+                    code,
+                    command,
+                    lines: Vec::new(),
+                };
+                // Nothing to read, and nothing to panic on.
+                let _ = interpret(&reply);
+            }
+        }
     }
 
     #[test]

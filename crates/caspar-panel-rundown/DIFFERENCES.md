@@ -7,8 +7,9 @@ why.
 ## Kept for now, to be closed by other crates
 
 - **Fonts.** The row texts are the original's, with its symbols (⏳ ⏱ ⧉ ⇥ 🔌
-  🔗). egui's built-in fonts lack several; the shell must load a font that has
-  them (the example loads DejaVu Sans where it is installed). <!-- difference: panel-rundown/fonts -->
+  🔗). egui's built-in fonts lack several; the window bundles fonts that have
+  them (caspar-ui `assets/fonts`), and the example loads DejaVu Sans where it
+  is installed. <!-- difference: panel-rundown/fonts -->
 - **The playing clip's time display** draws what `OscTimeWidget` shows
   (time, in and out points, progress bar, paused colour, loop mark) in the
   row's status strip rather than in its own 220x31 widget layout. The values
@@ -17,13 +18,6 @@ why.
   (`ReverseOscTime`) and Disable in and out points (`DisableInAndOutPoints`)
   apply as in the original. Before a clip plays, the row shows no start time
   (the original shows the Library timecode there). <!-- difference: panel-rundown/playing-clip-s-time-display -->
-  🔗). egui's built-in fonts lack several; the window bundles fonts that have
-  them (caspar-ui `assets/fonts`), and the example loads DejaVu Sans where it
-  is installed. <!-- difference: panel-rundown/fonts -->
-- **The playing clip's time display** is a minimal stand-in for
-  `OscTimeWidget` (time text, progress bar, paused colour, loop mark). Item 18
-  ported the whole widget as `caspar_panel_status::osc_time`; the row does not
-  draw with it yet. <!-- difference: panel-rundown/playing-clip-s-time-display -->
 - **Reference image hover** decodes the stored data URI and shows it with
   `egui::Image`, which needs the app to install egui's image loaders
   (`egui_extras::install_image_loaders`). The original's tooltip is HTML; here
@@ -59,6 +53,13 @@ why.
   accepts as different is listed there. <!-- difference: panel-rundown/selection-alternating-row-colours -->
 
 ## Behaviour that has no counterpart
+
+- **Log lines for drags and the timing bar.** "Tab drag entered/dropped over
+  ..." names the pane's tab widget (`tabWidgetRundown`,
+  `tabWidgetRundownSecondary`), where the original names whichever widget
+  is under the cursor. "Rundown timing took N ms" is written at most once a
+  second: the bar is computed on every frame it is drawn, the original's only
+  when the rundown changed. <!-- difference: panel-rundown/drag-and-timing-log-lines -->
 
 - The original's markers (`SimpleModeMarker`, `ReferenceImageMarker`,
   `MissingMediaScanner`) are QLabels hung on each row and kept in step by
