@@ -88,6 +88,8 @@ pub struct ScreenClamp {
     /// The window's frame has been fitted inside its screen's work area
     /// since it opened or since the screens last changed.
     placed: bool,
+    /// The first placement (where Qt puts a new window) is done.
+    opened: bool,
 }
 
 /// A size the clamp set because the screen was too small.
@@ -158,6 +160,7 @@ impl ScreenClamp {
             shrunk: None,
             stranded: None,
             placed: false,
+            opened: false,
         }
     }
 
@@ -330,6 +333,7 @@ impl ScreenClamp {
         let decorations = inner
             .zip(outer)
             .map_or(Vec2::ZERO, |(i, o)| (o.size() - i.size()).max(Vec2::ZERO));
+        let inner_size = inner.map_or(Vec2::ZERO, |r| r.size());
         let resized = inner.is_some_and(|inner| {
             self.fit_size(
                 ctx,
@@ -338,11 +342,32 @@ impl ScreenClamp {
             )
         });
         if !self.placed && !resized {
-            // Just opened, or the screens changed: Windows opens a window at
-            // its default spot without checking that it fits.
             if let (Some(frame), Some(available)) = (frame, available) {
                 self.placed = true;
-                if let Some(to) = caspar_screens::fit_inside(frame, available) {
+                let to = if std::mem::replace(&mut self.opened, true) {
+                    // The screens changed: back inside the work area.
+                    caspar_screens::fit_inside(frame, available)
+                } else {
+                    // Just opened: where Qt puts the C++ window, judged by
+                    // the size it asked for before any shrinking.
+                    let wanted = self.shrunk.map_or(inner_size, |s| s.wanted);
+                    inner
+                        .map(|i| {
+                            let inside = to_desktop(i, per_point);
+                            let requested = wanted * per_point;
+                            caspar_screens::initial_position(
+                                frame,
+                                inside,
+                                caspar_screens::Size::new(
+                                    requested.x.round() as i32,
+                                    requested.y.round() as i32,
+                                ),
+                                available,
+                            )
+                        })
+                        .filter(|&to| to != frame.top_left())
+                };
+                if let Some(to) = to {
                     ctx.send_viewport_cmd(ViewportCommand::OuterPosition(
                         Pos2::new(to.x as f32, to.y as f32) / per_point,
                     ));
@@ -583,7 +608,17 @@ mod tests {
         }
     }
 
+    /// A clamp for a window that has been open a while: its first placement
+    /// is done.
     fn clamp_on(screens: Rc<RefCell<Screens>>) -> ScreenClamp {
+        let mut clamp = opening(screens);
+        clamp.opened = true;
+        clamp.placed = true;
+        clamp
+    }
+
+    /// A clamp for a window that is just opening.
+    fn opening(screens: Rc<RefCell<Screens>>) -> ScreenClamp {
         ScreenClamp::with_source(Box::new(move || Some(screens.borrow().clone())))
     }
 
@@ -1022,7 +1057,7 @@ mod tests {
     // difference: ui/new-window-frame-fitted-work-area
     #[test]
     fn a_window_opening_at_250_percent_fits_its_frame_on_the_screen() {
-        let mut clamp = clamp_on(Rc::new(RefCell::new(uhd_250())));
+        let mut clamp = opening(Rc::new(RefCell::new(uhd_250())));
         let ppp = 2.5;
         // eframe opens 1460x950 points at Windows' default spot, 488,488.
         let commands = framed(&mut clamp, Pos2::new(488.0, 488.0), DEFAULT_SIZE, ppp);
@@ -1031,13 +1066,14 @@ mod tests {
         let sent = sizes(&commands);
         assert!(sent.len() == 1 && near(sent[0], fitted), "{commands:?}");
         assert!(positions(&commands).is_empty(), "{commands:?}");
-        // The size has landed: now the frame is moved inside, 3682 px wide
-        // and 2280 tall in a 3840x2280 work area.
+        // The size has landed. 950 points is more than 8/9 of 912, so Qt
+        // would not centre it: the frame goes to the work area's corner, as
+        // the C++ window opens at 0,0.
         let commands = framed(&mut clamp, Pos2::new(488.0, 488.0), fitted, ppp);
         assert!(sizes(&commands).is_empty(), "{commands:?}");
-        assert_eq!(positions(&commands), [Pos2::new(158.0, 0.0) / ppp]);
-        // Where it fits, it is left alone.
-        let commands = framed(&mut clamp, Pos2::new(158.0, 0.0), fitted, ppp);
+        assert_eq!(positions(&commands), [Pos2::ZERO]);
+        // Where it is then, it is left alone.
+        let commands = framed(&mut clamp, Pos2::ZERO, fitted, ppp);
         assert!(
             sizes(&commands).is_empty() && positions(&commands).is_empty(),
             "{commands:?}"
@@ -1047,15 +1083,32 @@ mod tests {
         assert!(positions(&commands).is_empty(), "{commands:?}");
     }
 
+    // difference: ui/new-window-frame-fitted-work-area
     #[test]
-    fn a_window_that_fits_where_it_opens_is_not_moved() {
-        let mut clamp = clamp_on(Rc::new(RefCell::new(uhd_250())));
-        // 2500x1500 px inside: 488 + 2532 < 3840 and 488 + 1594 < 2280.
+    fn a_window_that_fits_opens_centred_as_qt_centres_it() {
+        let mut clamp = opening(Rc::new(RefCell::new(uhd_250())));
+        // 2500x1500 px inside, under 8/9 of 3840x2280: its inside is centred
+        // on (1919, 1139), at 670,390, so its frame at 654,312.
         let inner = Vec2::new(1000.0, 600.0);
         let commands = framed(&mut clamp, Pos2::new(488.0, 488.0), inner, 2.5);
+        assert!(sizes(&commands).is_empty(), "{commands:?}");
+        let to = positions(&commands);
         assert!(
-            sizes(&commands).is_empty() && positions(&commands).is_empty(),
+            to.len() == 1 && (to[0] - Pos2::new(654.0, 312.0) / 2.5).length() < 0.01,
             "{commands:?}"
         );
+    }
+
+    #[test]
+    fn after_a_display_change_a_window_past_the_edge_is_moved_in() {
+        let screens = Rc::new(RefCell::new(uhd_250()));
+        let mut clamp = clamp_on(screens.clone());
+        let inner = Vec2::new(1000.0, 600.0);
+        framed(&mut clamp, Pos2::new(1200.0, 700.0), inner, 2.5);
+        // The same screen at 200%, the window keeping its pixels: the frame
+        // is 2532x1594 px, and 700 + 1594 runs past the 2280 px work area.
+        let commands = framed(&mut clamp, Pos2::new(1200.0, 700.0), inner * 1.25, 2.0);
+        let to = positions(&commands);
+        assert!(to.len() == 1, "{commands:?}");
     }
 }
