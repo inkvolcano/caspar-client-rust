@@ -1171,6 +1171,27 @@ impl FormSection {
         }
     }
 
+    /// The Auto-Loop row's box (`switch`) or delay spin box.
+    fn write_auto_loop(&mut self, cx: &mut Ctx, i: usize, switch: bool) {
+        let Some(item) = cx.alive(self.item) else {
+            return;
+        };
+        let Row::AutoLoop { multi } = self.spec.rows[i] else {
+            return;
+        };
+        let st = &self.state[i];
+        let (prop, value) = if switch {
+            ("autoLoop", Value::Bool(st.on))
+        } else {
+            ("autoLoopDelay", Value::Int(st.int))
+        };
+        if multi {
+            cx.apply(item, prop, value);
+        } else {
+            cx.set(item, prop, value);
+        }
+    }
+
     fn write(&mut self, cx: &mut Ctx, i: usize) {
         let Some(item) = cx.alive(self.item) else {
             return;
@@ -1246,10 +1267,7 @@ impl FormSection {
             Row::Text { prop, .. } | Row::Color { prop, .. } => {
                 cx.set(item, prop, Value::Text(st.text))
             }
-            Row::AutoLoop { multi } => {
-                set(cx, "autoLoop", Value::Bool(st.on), multi);
-                set(cx, "autoLoopDelay", Value::Int(st.int), multi);
-            }
+            Row::AutoLoop { .. } => self.write_auto_loop(cx, i, true),
             Row::Rotation { .. } => {}
         }
     }
@@ -1259,6 +1277,7 @@ impl FormSection {
         let id = (self.spec.kind, i);
         let enabled_base = self.state[i].enabled;
         let mut changed = false;
+        let (mut switch_changed, mut delay_changed) = (false, false);
         match &row {
             Row::Combo { .. } => {
                 let st = &mut self.state[i];
@@ -1395,17 +1414,28 @@ impl FormSection {
             Row::AutoLoop { .. } => {
                 let st = &mut self.state[i];
                 layout.wide(ui, |ui| {
-                    changed |= section::check(ui, &mut st.on, "", true);
+                    switch_changed = section::check(ui, &mut st.on, "", true);
                     // What the tick box really took (it is at least the field's height).
                     let rest = ui.available_width();
                     section::field_of_width(ui, rest, |ui| {
-                        changed |= section::spin(ui, &mut st.int, st.min, st.max, " sec", true);
+                        delay_changed =
+                            section::spin(ui, &mut st.int, st.min, st.max, " sec", true);
                     });
                 });
             }
         }
         if changed && !matches!(row, Row::Rotation { .. }) {
             self.write(cx, i);
+        }
+        // The box and the delay are two slots in the C++ widget
+        // (`autoLoopChanged` / `autoLoopDelayChanged`): each writes only its
+        // own property, so a new delay never sets the switch again (which
+        // would restart a running loop's countdown).
+        if switch_changed {
+            self.write_auto_loop(cx, i, true);
+        }
+        if delay_changed {
+            self.write_auto_loop(cx, i, false);
         }
     }
 }
@@ -1626,5 +1656,152 @@ mod tests {
         assert!(text.starts_with("Item Control\n/control/#UID#/stop\n"));
         assert!(text.contains("\n\nRundown Control\n/control/up\n/control/down\n"));
         assert!(text.ends_with("/control/playnowifchannel"));
+    }
+
+    fn fill_section() -> FormSection {
+        FormSection::new(
+            specs()
+                .into_iter()
+                .find(|s| s.kind == ItemKind::Fill)
+                .unwrap(),
+        )
+    }
+
+    /// Runs `f` with a context for `selection` on `host`.
+    fn with_cx<R>(
+        host: &mut crate::mock::MockHost,
+        selection: &crate::section::Selection,
+        f: impl FnOnce(&mut Ctx) -> R,
+    ) -> R {
+        let mut out = Vec::new();
+        let mut cx = Ctx {
+            host,
+            selection: Some(selection),
+            out: &mut out,
+        };
+        f(&mut cx)
+    }
+
+    // difference: panel-inspector/out-range-channel-lookups-guarded
+    #[test]
+    fn a_channel_past_the_servers_formats_is_no_format() {
+        let mut host = crate::mock::MockHost::new();
+        // Studio has two channels; the item is on channel 5.
+        let id = host.add(
+            ItemKind::Fill,
+            "FILL",
+            "f",
+            &[
+                ("channel", Value::Int(5)),
+                ("positionX", Value::Float(0.25)),
+            ],
+        );
+        let selection = host.select(id);
+        let mut section = fill_section();
+        with_cx(&mut host, &selection, |cx| {
+            assert_eq!(FormSection::resolution(cx, "Studio", 5), Some(None));
+            assert_eq!(FormSection::resolution(cx, "Studio", 0), Some(None));
+            assert_eq!(FormSection::resolution(cx, "Nowhere", 1), None);
+            section.rundown_item_selected(cx);
+            section.device_changed(cx, "Studio");
+        });
+        // No format: the rows are not measured.
+        assert_eq!((section.width, section.height), (0, 0));
+    }
+
+    // difference: panel-inspector/devicechanged-no-longer-leaves-signals-blocked
+    #[test]
+    fn an_unknown_server_does_not_leave_the_section_dead() {
+        let mut host = crate::mock::MockHost::new();
+        let id = host.add(
+            ItemKind::Fill,
+            "FILL",
+            "f",
+            &[("useMipmap", Value::Bool(true))],
+        );
+        host.devices[1].channel_formats = "720p5000".into();
+        let selection = host.select(id);
+        let mut section = fill_section();
+        with_cx(&mut host, &selection, |cx| {
+            section.rundown_item_selected(cx);
+            assert_eq!((section.width, section.height), (1920, 1080));
+            cx.set(id, "useMipmap", Value::Bool(false));
+            section.device_changed(cx, "Nowhere");
+            // The other rows still reloaded.
+            let mipmap = section
+                .spec
+                .rows
+                .iter()
+                .position(|r| r.label() == "Use Mipmapping")
+                .unwrap();
+            assert!(!section.state[mipmap].on);
+            // And the section still follows the next change.
+            section.device_changed(cx, "Backup");
+            assert_eq!((section.width, section.height), (1280, 720));
+        });
+    }
+
+    // difference: panel-inspector/resolution-0-writes-inf-into-width
+    #[test]
+    fn a_resolution_of_zero_writes_inf() {
+        let mut host = crate::mock::MockHost::new();
+        let id = host.add(ItemKind::Fill, "FILL", "f", &[("channel", Value::Int(9))]);
+        let selection = host.select(id);
+        let mut section = fill_section();
+        with_cx(&mut host, &selection, |cx| {
+            section.rundown_item_selected(cx);
+            assert_eq!(section.width, 0);
+            section.state[0].int = 100;
+            section.write(cx, 0);
+        });
+        use crate::host::InspectorHost;
+        assert_eq!(host.get(id, "positionX"), Value::Float(f32::INFINITY));
+    }
+
+    // difference: panel-inspector/solidcolor-fadetoblack-never-load-use-auto
+    #[test]
+    fn solid_colour_and_fade_to_black_never_load_use_auto() {
+        for kind in [ItemKind::SolidColor, ItemKind::FadeToBlack] {
+            let mut host = crate::mock::MockHost::new();
+            let id = host.add(kind, "", "x", &[("useAuto", Value::Bool(true))]);
+            let selection = host.select(id);
+            let mut section =
+                FormSection::new(specs().into_iter().find(|s| s.kind == kind).unwrap());
+            let row = section
+                .spec
+                .rows
+                .iter()
+                .position(|r| r.label() == "Use auto")
+                .unwrap();
+            with_cx(&mut host, &selection, |cx| {
+                section.rundown_item_selected(cx)
+            });
+            assert!(!section.state[row].on, "{kind:?}");
+        }
+        // Other kinds load it.
+        let mut host = crate::mock::MockHost::new();
+        let id = host.add(
+            ItemKind::Still,
+            "STILL",
+            "x",
+            &[("useAuto", Value::Bool(true))],
+        );
+        let selection = host.select(id);
+        let mut section = FormSection::new(
+            specs()
+                .into_iter()
+                .find(|s| s.kind == ItemKind::Still)
+                .unwrap(),
+        );
+        let row = section
+            .spec
+            .rows
+            .iter()
+            .position(|r| r.label() == "Use auto")
+            .unwrap();
+        with_cx(&mut host, &selection, |cx| {
+            section.rundown_item_selected(cx)
+        });
+        assert!(section.state[row].on);
     }
 }

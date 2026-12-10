@@ -46,3 +46,7 @@ tempfile = { workspace = true }
 
 [[example]]
 name = "preview"
+
+[[example]]
+name = "template_parity"
+required-features = ["webview"]

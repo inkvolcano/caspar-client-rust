@@ -73,10 +73,19 @@ jobs:
       - run: cargo clippy --workspace --all-targets ${{ matrix.features }} -- -D warnings
       - name: cargo test
         if: runner.os != 'Linux'
-        run: cargo test --workspace ${{ matrix.features }}
+        run: cargo test --workspace --no-fail-fast ${{ matrix.features }}
       - name: cargo test (under Xvfb)
         if: runner.os == 'Linux'
-        run: xvfb-run -a cargo test --workspace ${{ matrix.features }}
+        run: xvfb-run -a cargo test --workspace --no-fail-fast ${{ matrix.features }}
+      # Item 134: pictures the operator tests (crates/caspar-client/tests/e2e)
+      # drew differently from their snapshots, with a diff of each.
+      - name: Upload e2e snapshot differences
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-snapshots-${{ matrix.os }}
+          path: target/tmp/e2e-snapshots/
+          if-no-files-found: ignore
       # Item 132: rundowns, recovery, the database and the update scripts in
       # non-ASCII, long, UNC, OneDrive and read-only folders, run by name so
       # a failure here is easy to find (docs/windows-paths.md).
@@ -143,6 +152,25 @@ jobs:
         with:
           command: check ${{ matrix.checks }}
 
+  # Code behind cfg(windows) compiled and linted from Linux, on every PR, in
+  # minutes: main broke on Windows twice (missing docs, unsafe in a crate that
+  # forbade it) while every Linux check was green and the Windows runner queue
+  # was hours long. Same lints as `test`, all features, mingw-w64 toolchain.
+  windows-cross:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-cross
+      - name: mingw-w64, nasm and cmake for the C dependencies (sqlite, aws-lc)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 nasm cmake
+      - run: cargo clippy --locked --target x86_64-pc-windows-gnu --workspace --all-targets --all-features -- -D warnings
+
   # The workspace still builds on its declared MSRV (rust-version in the root
   # Cargo.toml). --locked: the MSRV is checked against the committed lockfile,
   # the one releases build from. Keep the toolchain here equal to rust-version.
@@ -170,6 +198,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: packaging/test-check-build-number.sh
+      - run: packaging/test-release-body.sh
 
   # The Python tools that read this repository's audits (tools/tests).
   tools:
@@ -185,6 +214,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 -I tools/differences-index.py --check --allow-gaps
+
+  # docs/strings.md and docs/log-messages.md against the pinned original
+  # (docs/text-audits.ORIGINAL_COMMIT): fails when a user-visible string or a
+  # log line that was ported goes missing again (item 255).
+  text-audits:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pinned original commit
+        id: pin
+        run: echo "commit=$(cat docs/text-audits.ORIGINAL_COMMIT)" >> "$GITHUB_OUTPUT"
+      - name: Check out the original client
+        uses: actions/checkout@v4
+        with:
+          repository: inkvolcano/casparcg-client
+          ref: ${{ steps.pin.outputs.commit }}
+          path: target/text-audits/casparcg-client
+          token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
+      - run: python3 -I tools/ci/text-audits.py target/text-audits/casparcg-client --summary "$GITHUB_STEP_SUMMARY"
 
   # THIRD-PARTY-NOTICES.txt still generates (packaging/notices): every crate
   # built into the client has an accepted licence and a licence text, and

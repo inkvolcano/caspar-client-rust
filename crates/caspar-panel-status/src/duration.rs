@@ -50,6 +50,7 @@ impl Duration {
         }
         self.duration = event.duration as i64;
         self.started = Some(now);
+        log::debug!("DurationWidget::durationChanged {}", self.total_text());
     }
 
     /// Stop, Clear, Clear videolayer and Clear channel end the countdown.
@@ -189,6 +190,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_new_duration_is_logged_as_the_original() {
+        caspar_log::capture::start();
+        let mut d = Duration::new(false);
+        d.duration_changed(DurationChanged { duration: 0 }, 0);
+        d.duration_changed(DurationChanged { duration: 65_000 }, 0);
+        assert_eq!(
+            caspar_log::capture::taken(),
+            ["[D] DurationWidget::durationChanged 00:01:05:00"]
+        );
+    }
+
+    #[test]
     fn counts_down_and_stops() {
         let mut d = Duration::new(true);
         d.duration_changed(DurationChanged { duration: 65_430 }, 1000);
@@ -200,6 +213,7 @@ mod tests {
         assert_eq!(d.remaining(1000 + 70_000), None);
     }
 
+    // difference: panel-status/duration-countdown-without-drop-frame-notation
     #[test]
     fn non_drop_frame_counts_down_too() {
         // The original parsed "00:00:00:00" with QTime::fromString, which is

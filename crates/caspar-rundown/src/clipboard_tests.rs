@@ -149,6 +149,7 @@ fn a_cut_keeps_clone_links_for_one_paste() {
     assert_eq!(r.tree().command(last).clone_group_id, "");
 }
 
+// difference: rundown/pasted-bank-number-settled-every-depth
 #[test]
 fn a_pasted_bank_is_taken_when_free_and_dropped_when_held() {
     let banks = TriggerBanks::new();
@@ -175,6 +176,7 @@ fn a_pasted_bank_is_taken_when_free_and_dropped_when_held() {
     assert_eq!(r.tree().command(x).trigger_bank, 3);
 }
 
+// difference: rundown/pasted-bank-number-settled-every-depth
 #[test]
 fn a_row_inside_an_inner_group_keeps_a_duplicate_bank() {
     // pasteXml settles banks on top-level rows and their children only.
@@ -378,6 +380,7 @@ fn a_copy_from_another_rundown_is_linked_there_first() {
     assert_eq!(cmd(&mut to, "a").clone_group_id, "uuid-1");
 }
 
+// difference: rundown/linked-clone-ctrl-drag-copy-keep
 #[test]
 fn a_ctrl_drag_drops_linked_clones_and_skips_groups() {
     let mut r = build("a G[b] c");
@@ -405,7 +408,10 @@ fn a_drop_that_moves_removes_the_dragged_rows_where_they_came_from() {
     pick(&mut to, "z");
     to.paste(&clip.items, Place::AfterCurrent, plain());
     assert_eq!(to.last_paste_count(), 2);
+    from.take_effects();
     from.remove_dragged_rows(&dragged);
     assert_eq!(outline(&from), "c");
     assert_eq!(outline(&to), "z a G[b]");
+    // On-air drops the removed rows' timers and loops on this.
+    assert!(from.take_effects().contains(&Effect::StructureChanged));
 }

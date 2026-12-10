@@ -31,6 +31,12 @@ use std::time::{Duration, Instant};
 /// a picture for nothing.
 const PREVIEW_MAX_WIDTH: u32 = 960;
 
+/// The filter that keeps a previewed clip at most [`PREVIEW_MAX_WIDTH`]
+/// wide, height to match (even), never scaled up.
+fn clip_scale_filter() -> String {
+    format!("scale='min({PREVIEW_MAX_WIDTH},iw)':-2:flags=fast_bilinear")
+}
+
 /// Where the two programs are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FfmpegBackend {
@@ -387,8 +393,10 @@ impl StreamPlayer for FfmpegStreamPlayer {
             .pictures
             .cancelled
             .store(true, Ordering::Relaxed);
+        // The reader looks at `stop` every 100 ms (its socket's read
+        // timeout); the window does not wait for that.
         if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
+            caspar_common::join_later::join_later(thread, "LiveStream");
         }
     }
 }
@@ -438,6 +446,30 @@ fn feed_stdin(mut stdin: ChildStdin, queue: mpsc::Receiver<Arc<[u8]>>) {
     }
 }
 
+/// How long a new stream waits for its port to come free: the player it
+/// replaces (a channel switch, the Live window opened or closed) is let go
+/// without waiting for its reader (item 268), which closes the port within
+/// one read timeout (100 ms) and its decoders' ends.
+const PORT_FREE_WAIT: Duration = Duration::from_secs(1);
+
+/// Binds the stream's port, trying again while it is in use for up to
+/// [`PORT_FREE_WAIT`] (unless the new player is stopped meanwhile).
+fn bind_stream_port(port: u16, stop: &AtomicBool) -> std::io::Result<UdpSocket> {
+    let until = Instant::now() + PORT_FREE_WAIT;
+    loop {
+        match UdpSocket::bind(("0.0.0.0", port)) {
+            Err(e)
+                if e.kind() == std::io::ErrorKind::AddrInUse
+                    && Instant::now() < until
+                    && !stop.load(Ordering::Relaxed) =>
+            {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            other => return other,
+        }
+    }
+}
+
 fn receive(
     backend: &FfmpegBackend,
     options: &StreamOptions,
@@ -445,7 +477,7 @@ fn receive(
 ) -> Result<(), String> {
     let port = u16::try_from(options.port)
         .map_err(|_| format!("{} is not a port a stream can arrive on.", options.port))?;
-    let socket = UdpSocket::bind(("0.0.0.0", port))
+    let socket = bind_stream_port(port, &shared.stop)
         .map_err(|e| format!("Port {port} could not be opened for the stream: {e}. Another program, or another client, may be using it."))?;
     socket
         .set_read_timeout(Some(Duration::from_millis(100)))
@@ -795,10 +827,7 @@ impl FfmpegFilePlayer {
             .arg("-i")
             .arg(&self.path);
             c.args(["-map", "0:v:0", "-an", "-sn"]);
-            c.args([
-                "-vf",
-                &format!("scale='min({PREVIEW_MAX_WIDTH},iw)':-2:flags=fast_bilinear"),
-            ]);
+            c.args(["-vf", &clip_scale_filter()]);
             c.args([
                 "-f",
                 "image2pipe",
@@ -853,7 +882,9 @@ impl FfmpegFilePlayer {
     }
 
     fn start_audio(&self, seconds: &str, pictures: &Arc<Pictures>) -> Option<Process> {
-        let sink = audio_out::open_default()?;
+        if !audio_out::available() {
+            return None;
+        }
         let mut c = command(&self.backend.ffmpeg);
         c.args([
             "-hide_banner",
@@ -875,7 +906,14 @@ impl FfmpegFilePlayer {
         let (cancel, clock) = (pictures.clone(), self.clock.clone());
         std::thread::Builder::new()
             .name("PreviewAudio".to_string())
-            .spawn(move || play_file_audio(stdout, sink, &cancel, &clock))
+            .spawn(move || {
+                // Opening the sound device can take a few hundred
+                // milliseconds; it is done here, not on the window's thread.
+                // With no device the decoder's output is let go and it ends.
+                if let Some(sink) = audio_out::open_default() {
+                    play_file_audio(stdout, sink, &cancel, &clock);
+                }
+            })
             .ok()?;
         Some(process)
     }
@@ -1298,6 +1336,72 @@ mod tests {
         );
     }
 
+    fn args(c: &Command) -> Vec<String> {
+        c.get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    fn after<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
+        let i = args.iter().position(|a| a == flag)?;
+        args.get(i + 1).map(String::as_str)
+    }
+
+    fn stream(log_level: &str, cache: &str) -> Vec<String> {
+        let backend = FfmpegBackend {
+            ffmpeg: "ffmpeg".into(),
+            ffprobe: "ffprobe".into(),
+        };
+        args(&stream_video_command(
+            &backend,
+            &StreamOptions {
+                port: 5004,
+                log_level: log_level.into(),
+                network_cache_ms: cache.into(),
+                no_audio: false,
+                muted: false,
+            },
+        ))
+    }
+
+    // difference: preview/ffmpeg-child-process
+    // difference: preview/networkcache
+    #[test]
+    fn network_cache_becomes_ffmpegs_max_delay() {
+        let with = stream("0", "300");
+        assert_eq!(
+            after(&with, "-max_delay"),
+            Some("300000"),
+            "milliseconds to microseconds"
+        );
+        assert_eq!(
+            after(&with, "-i"),
+            Some("pipe:0"),
+            "the stream is fed to an ffmpeg child"
+        );
+        assert_eq!(after(&stream("0", ""), "-max_delay"), None);
+        assert_eq!(after(&stream("0", "-1"), "-max_delay"), None);
+    }
+
+    // difference: preview/loglevel
+    #[test]
+    fn the_log_level_setting_reaches_ffmpeg() {
+        assert_eq!(after(&stream("2", ""), "-loglevel"), Some("info"));
+        assert_eq!(after(&stream("1", ""), "-loglevel"), Some("error"));
+        assert_eq!(after(&stream("0", ""), "-loglevel"), Some("fatal"));
+    }
+
+    // difference: preview/clips-decoded-most-960-pixels-wide
+    #[test]
+    fn clips_are_scaled_down_to_960_wide_at_most() {
+        assert_eq!(PREVIEW_MAX_WIDTH, 960);
+        assert_eq!(
+            clip_scale_filter(),
+            "scale='min(960,iw)':-2:flags=fast_bilinear"
+        );
+    }
+
+    // difference: preview/loglevel
     #[test]
     fn vlcs_verbosity_becomes_a_log_level() {
         assert_eq!(
@@ -1309,5 +1413,19 @@ mod tests {
             ),
             ("fatal", "error", "info", "fatal")
         );
+    }
+
+    #[test]
+    fn a_new_stream_waits_for_the_port_the_old_one_is_letting_go() {
+        let held = UdpSocket::bind(("0.0.0.0", 0)).unwrap();
+        let port = held.local_addr().unwrap().port();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            drop(held);
+        });
+        let stop = AtomicBool::new(false);
+        let socket = bind_stream_port(port, &stop).expect("bound once the old reader let go");
+        assert_eq!(socket.local_addr().unwrap().port(), port);
+        release.join().unwrap();
     }
 }

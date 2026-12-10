@@ -68,9 +68,22 @@ impl<C: RundownCommand> Rundown<C> {
         let selected = self.selected.clone();
         let any_enabled = selected.iter().any(|&id| !self.tree.command(id).disabled());
         for id in selected {
-            self.tree.command_mut(id).set_disabled(any_enabled);
+            self.set_item_disabled(id, any_enabled);
         }
         self.end_undo();
+    }
+
+    /// One row's `setDisabled`, as Ctrl+D and the Inspector's Disabled box
+    /// set it: the row's widget hears `disabledChanged`
+    /// ([`Effect::DisabledChanged`]) and, when disabled, stops its
+    /// Auto-Loop.
+    pub fn set_item_disabled(&mut self, item: ItemId, disabled: bool) {
+        if !self.tree.contains(item) {
+            return;
+        }
+        self.tree.command_mut(item).set_disabled(disabled);
+        self.effects
+            .push(Effect::DisabledChanged { item, disabled });
     }
 
     /// Whether Group would do anything for the current selection: what the

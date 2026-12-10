@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 const WINDOW: Vec2 = Vec2::new(1460.0, 950.0);
 
 /// Every text the shell paints, with where (in points), after a few frames.
-fn texts_at(pixels_per_point: f32) -> BTreeMap<String, Vec<Rect>> {
+fn texts_at(pixels_per_point: f32) -> BTreeMap<String, Vec<(Rect, bool)>> {
     let ctx = Context::default();
     let cc = eframe::CreationContext::_new_kittest(ctx.clone());
     let mut app = CasparApp::new(
@@ -52,7 +52,21 @@ fn texts_at(pixels_per_point: f32) -> BTreeMap<String, Vec<Rect>> {
     texts
 }
 
-fn collect(shape: &Shape, clip: Rect, texts: &mut BTreeMap<String, Vec<Rect>>) {
+/// How far inside its clip a text must be to count as surely visible: a
+/// panel cut by the window's bottom edge can show a row at one scale and
+/// hide it at another, as rows drift by up to [`DRIFT`] points.
+const EDGE: f32 = DRIFT + 1.0;
+
+/// The most a text may move between scales (see the test).
+const DRIFT: f32 = 3.0;
+
+/// Whether a text is well inside its clip ([`EDGE`]): every place it was
+/// drawn.
+fn inside(rects: &[(Rect, bool)]) -> bool {
+    rects.iter().all(|(_, inner)| *inner)
+}
+
+fn collect(shape: &Shape, clip: Rect, texts: &mut BTreeMap<String, Vec<(Rect, bool)>>) {
     match shape {
         Shape::Vec(shapes) => shapes.iter().for_each(|s| collect(s, clip, texts)),
         Shape::Text(t) => {
@@ -62,7 +76,8 @@ fn collect(shape: &Shape, clip: Rect, texts: &mut BTreeMap<String, Vec<Rect>>) {
             // its clip, so a line cut by the window's edge does not count at
             // one scale and not the other for a fraction of a point.
             if !text.is_empty() && clip.contains(rect.center()) {
-                texts.entry(text).or_default().push(rect);
+                let inner = clip.shrink(EDGE).contains(rect.center());
+                texts.entry(text).or_default().push((rect, inner));
             }
         }
         _ => {}
@@ -85,19 +100,34 @@ fn the_window_lays_out_the_same_at_100_150_and_200_percent() {
     );
     for scale in [1.5f32, 2.0] {
         let scaled = texts_at(scale);
-        let missing: Vec<_> = base.keys().filter(|k| !scaled.contains_key(*k)).collect();
+        // A text at the very edge of a cut panel may show at one scale
+        // only; anything further in must show at both.
+        let missing: Vec<_> = base
+            .iter()
+            .filter(|(k, r)| inside(r) && !scaled.contains_key(*k))
+            .map(|(k, _)| k)
+            .collect();
         assert!(missing.is_empty(), "{scale}: missing {missing:?}");
-        let extra: Vec<_> = scaled.keys().filter(|k| !base.contains_key(*k)).collect();
+        let extra: Vec<_> = scaled
+            .iter()
+            .filter(|(k, r)| inside(r) && !base.contains_key(*k))
+            .map(|(k, _)| k)
+            .collect();
         assert!(extra.is_empty(), "{scale}: new texts {extra:?}");
         let mut worst = (0.0f32, String::new());
         for (text, rects) in &base {
-            let other = &scaled[text];
+            let Some(other) = scaled.get(text) else {
+                continue;
+            };
+            if !(inside(rects) && inside(other)) {
+                continue;
+            }
             assert_eq!(
                 rects.len(),
                 other.len(),
                 "{scale}: {text:?} drawn a different number of times"
             );
-            for (a, b) in rects.iter().zip(other) {
+            for ((a, _), (b, _)) in rects.iter().zip(other) {
                 let moved = (a.min - b.min).length();
                 if moved > worst.0 {
                     worst = (moved, text.clone());
@@ -119,8 +149,12 @@ fn the_window_lays_out_the_same_at_100_150_and_200_percent() {
             worst.1,
             worst.0
         );
+        // Every row snaps to whole device pixels on its own, so the further
+        // down a panel a text sits, the more it can drift. The Server Status
+        // and Activity panels are sized to what they drew, so the panels
+        // under them move with their rounding too.
         assert!(
-            worst.0 <= 3.0,
+            worst.0 <= DRIFT,
             "{scale}: {:?} moved {} points",
             worst.1,
             worst.0
