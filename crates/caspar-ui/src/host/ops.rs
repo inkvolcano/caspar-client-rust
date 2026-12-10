@@ -37,7 +37,7 @@ use caspar_core::{DeviceManagerEvent, Subscription};
 use caspar_ops::host::{
     CommandKind, ConfigStore, DeviceInfo, Devices, GroupData, ItemData, ItemId as OpsId,
     LibraryEntry, OpsEvent, PlayoutType, Rundown as OpsRundown, SheetConnection, Sheets,
-    SheetsProject, SimpleModeProps, TemplateData, TriggerBankSource,
+    SheetsProject, SimpleModeProps, TemplateData, TriggerBankSource, WatchSettings,
 };
 use caspar_ops::media_info_client::MediaInfoClient;
 use caspar_ops::rundown_versions::{RundownVersions, NOT_SAVED};
@@ -50,12 +50,13 @@ use caspar_ops::ui::dialogs::{
 use caspar_ops::ui::shotbox::{ShotboxContext, ShotboxPanel};
 use caspar_ops::ui::simple_mode::{SimpleModeContext, SimpleModePanel};
 use caspar_ops::ui::trigger_banks::TriggerBanksPanel;
-use caspar_ops::{as_run_writer::AsRunWriter, keep_awake, safe_start};
+use caspar_ops::{as_run_writer::AsRunThread, keep_awake, safe_start};
 use caspar_rundown::{ItemId, Rundown, RundownCommand};
 use caspar_rundown_tabs::TabId;
 use chrono::{DateTime, Local};
 use eframe::egui;
 
+use super::triggers::WatchFolderPoller;
 use crate::config::Config;
 use crate::host::missing_media::ReadinessScan;
 use crate::hosted::HostedPanels;
@@ -263,6 +264,7 @@ pub fn item_data(rundown: &Rundown<RowCommand>, extras: &TabExtras, id: ItemId) 
     data.videolayer = command.base().videolayer();
     data.disabled = command.base().disabled();
     data.note = command.base().note().to_string();
+    data.fire_at = command.base().fire_at().to_string();
     data.auto_play = RundownCommand::auto_play(command);
     data.color = item.color.clone();
     // What the rundown file says about the row's Simple Mode key, its time
@@ -292,6 +294,16 @@ pub fn item_data(rundown: &Rundown<RowCommand>, extras: &TabExtras, id: ItemId) 
         let group = data.group.get_or_insert_with(GroupData::default);
         group.treat_as_dropdown = RundownCommand::treat_as_dropdown(command);
         group.dropdown_index = RundownCommand::dropdown_index(command);
+        if let RowCommand::Group(g) = command {
+            group.watch = WatchSettings {
+                enabled: g.watch_enabled(),
+                server: g.watch_server().to_string(),
+                folder: g.watch_folder().to_string(),
+                channel: g.watch_channel(),
+                layer: g.watch_layer(),
+                seen: g.watch_seen().to_vec(),
+            };
+        }
     } else {
         data.group = None;
     }
@@ -400,12 +412,15 @@ pub struct ShellRundown<'a> {
     dirty: BTreeSet<u64>,
 }
 
-/// Which rundown a [`ShellRundown`] is: the active tab, through the view
-/// model, or one tab's rundown handed out by [`CoreRundownVm::with_tabs`]
-/// (Find and Replace over all open rundowns), which says in `touched`
-/// whether it changed it.
+/// Which rundown a [`ShellRundown`] is: one tab's, through the view model,
+/// or one tab's rundown handed out by [`CoreRundownVm::with_tabs`] (Find
+/// and Replace over all open rundowns), which says in `touched` whether it
+/// changed it.
 enum Target<'a> {
-    Active(&'a mut CoreRundownVm),
+    Vm {
+        vm: &'a mut CoreRundownVm,
+        tab: TabId,
+    },
     Tab {
         tab: TabId,
         path: String,
@@ -417,21 +432,27 @@ enum Target<'a> {
 impl Target<'_> {
     fn tab(&self) -> Option<TabId> {
         match self {
-            Target::Active(vm) => vm.active_tab(),
-            Target::Tab { tab, .. } => Some(*tab),
+            Target::Vm { tab, .. } | Target::Tab { tab, .. } => Some(*tab),
         }
     }
 
     fn rundown(&self) -> &caspar_rundown::Rundown<RowCommand> {
         match self {
-            Target::Active(vm) => vm.rundown(),
+            Target::Vm { vm, tab } => vm.rundown_of(*tab).unwrap_or_else(|| vm.rundown()),
             Target::Tab { rundown, .. } => rundown,
         }
     }
 
     fn edit<R>(&mut self, f: impl FnOnce(&mut caspar_rundown::Rundown<RowCommand>) -> R) -> R {
         match self {
-            Target::Active(vm) => vm.edit(f),
+            Target::Vm { vm, tab } => match vm.rundown_of_mut(*tab) {
+                Some(rundown) => {
+                    let r = f(rundown);
+                    vm.settle();
+                    r
+                }
+                None => vm.edit(f),
+            },
             Target::Tab {
                 rundown, touched, ..
             } => {
@@ -450,14 +471,30 @@ impl<'a> ShellRundown<'a> {
         playout: &'a mut Vec<OpsPlayout>,
     ) -> Self {
         let tab = shown_tab(vm);
+        Self::for_tab(vm, tab, extras, playout)
+    }
+
+    /// The same over one tab's rundown, with that tab's extras; the active
+    /// tab when `tab` is not open.
+    pub fn for_tab(
+        vm: &'a mut CoreRundownVm,
+        tab: TabId,
+        extras: &'a mut Extras,
+        playout: &'a mut Vec<OpsPlayout>,
+    ) -> Self {
+        let tab = if vm.rundown_of(tab).is_some() {
+            tab
+        } else {
+            shown_tab(vm)
+        };
         let extras = extras.entry(tab).or_default();
-        Self::over(Target::Active(vm), extras, playout)
+        Self::over(Target::Vm { vm, tab }, extras, playout)
     }
 
     /// One tab's rundown, as [`CoreRundownVm::with_tabs`] hands it out,
     /// with that tab's extras; `touched` is set when anything in it is
     /// changed, for [`CoreRundownVm::tabs_changed`].
-    pub fn for_tab(
+    pub fn handed_out(
         tab: TabId,
         path: String,
         rundown: &'a mut caspar_rundown::Rundown<RowCommand>,
@@ -549,6 +586,9 @@ impl<'a> ShellRundown<'a> {
                 if base.note() != data.note {
                     base.set_note(&data.note);
                 }
+                if base.fire_at() != data.fire_at {
+                    base.set_fire_at(&data.fire_at);
+                }
                 if RundownCommand::auto_play(command) != data.auto_play {
                     command.set_auto_play(data.auto_play);
                 }
@@ -559,6 +599,25 @@ impl<'a> ShellRundown<'a> {
                     }
                     if g.dropdown_index() != group.dropdown_index {
                         g.set_dropdown_index(group.dropdown_index);
+                    }
+                    let w = &group.watch;
+                    if g.watch_enabled() != w.enabled {
+                        g.set_watch_enabled(w.enabled);
+                    }
+                    if g.watch_server() != w.server {
+                        g.set_watch_server(&w.server);
+                    }
+                    if g.watch_folder() != w.folder {
+                        g.set_watch_folder(&w.folder);
+                    }
+                    if g.watch_channel() != w.channel {
+                        g.set_watch_channel(w.channel);
+                    }
+                    if g.watch_layer() != w.layer {
+                        g.set_watch_layer(w.layer);
+                    }
+                    if g.watch_seen() != w.seen.as_slice() {
+                        g.set_watch_seen(w.seen.clone());
                     }
                 }
             }
@@ -584,21 +643,24 @@ impl Drop for ShellRundown<'_> {
 impl OpsRundown for ShellRundown<'_> {
     fn path(&self) -> String {
         match &self.target {
-            Target::Active(vm) => vm.path(),
+            Target::Vm { vm, tab } => vm
+                .workspace()
+                .tab(*tab)
+                .map_or_else(|| vm.path(), |t| t.active_rundown().to_string()),
             Target::Tab { path, .. } => path.clone(),
         }
     }
     /// `reloadRundown()` (Rundown Versions' Put Back): Rundown > Reload
     /// Rundown, run by the shell.
     fn reload(&mut self) {
-        if let Target::Active(vm) = &mut self.target {
+        if let Target::Vm { vm, .. } = &mut self.target {
             vm.push_shell_command(crate::menu::Command::ReloadRundown);
         }
     }
     /// `rundown->checkMissingMedia()` (a watch folder's missing files
     /// changed): scanned on the next frame ([`crate::host::missing_media`]).
     fn check_missing_media(&mut self) {
-        if let Target::Active(vm) = &mut self.target {
+        if let Target::Vm { vm, .. } = &mut self.target {
             if let Some(tab) = vm.active_tab() {
                 vm.check_missing_media_later(tab);
             }
@@ -920,10 +982,13 @@ pub struct OpsHost {
     pub versions: Option<RundownVersionsWindow>,
     /// Time triggers.
     pub time_triggers: TimeTriggers,
+    /// Watch folders: `CLS` on the interval, new files into their groups.
+    pub watch: WatchFolderPoller,
     /// The second the time triggers last looked at the clock.
     last_second: Option<i64>,
-    /// As-run log writer.
-    pub as_run: AsRunWriter,
+    /// As-run log writer, writing on a thread of its own (the folder may be
+    /// on a NAS).
+    pub as_run: AsRunThread,
     /// Every server's written commands: (address, port, subscription).
     written: Vec<(String, i32, Subscription<String>)>,
     /// `MediaInfoClient::getInstance()`: the Inspector asks it, a Library
@@ -983,8 +1048,9 @@ impl OpsHost {
             readiness: None,
             versions: None,
             time_triggers: TimeTriggers::new(),
+            watch: WatchFolderPoller::new(),
             last_second: None,
-            as_run: AsRunWriter::new(),
+            as_run: AsRunThread::new(),
             written: Vec::new(),
             media_info: Arc::new(Mutex::new(MediaInfoClient::new())),
             refreshes: None,
@@ -1230,7 +1296,7 @@ impl OpsHost {
                             None => own_queue,
                         };
                         let extras = own.remove(id)?;
-                        Some(ShellRundown::for_tab(
+                        Some(ShellRundown::handed_out(
                             *id,
                             path.clone(),
                             rundown,
@@ -1332,7 +1398,7 @@ impl OpsHost {
             if again {
                 rundown.commit();
                 let missing = match &mut rundown.target {
-                    Target::Active(vm) => ReadinessScan::of(vm, services),
+                    Target::Vm { vm, .. } => ReadinessScan::of(vm, services),
                     Target::Tab { .. } => {
                         unreachable!("the readiness window is over the active tab")
                     }
@@ -1369,11 +1435,15 @@ impl OpsHost {
         let _ = &mut config;
     }
 
-    /// Once a frame, after the panels: Library refreshes, the as-run log, the
-    /// time triggers' clock, and what the operations posted.
-    pub fn pump(
+    /// What runs on the clock, also while the window is hidden
+    /// (`App::logic`), as the original's `QTimer`s on the GUI thread keep
+    /// firing when it is minimized: Library refreshes, the as-run log, the
+    /// time triggers' clock and the watch folders. What they fire waits in
+    /// the playout queue ([`OpsHost::take_playout`]); their status lines
+    /// wait for [`OpsHost::pump`].
+    pub fn background(
         hosted: &mut HostedPanels,
-        shell: &mut Shell,
+        config: &Config,
         services: Option<&Services>,
         now: DateTime<Local>,
     ) {
@@ -1411,7 +1481,7 @@ impl OpsHost {
                 u16::try_from(port).unwrap_or(0),
             );
             ops.as_run
-                .command_sent(&shell.config, &server, &message, now.naive_local());
+                .command_sent(config, &server, &message, now.naive_local());
         }
         // TimeTriggers: the clock is looked at once a second.
         let second = now.timestamp();
@@ -1429,6 +1499,28 @@ impl OpsHost {
                 }
             });
         }
+        // WatchFolders: the timer, the Inspector's "poll now", and listings
+        // heard last frame.
+        let poll_now = hosted.inspector.take_watch_poll_request();
+        let watch_ms = ops.watch.now_ms();
+        ops.watch.frame_tabs(
+            watch_ms,
+            config,
+            poll_now,
+            &mut hosted.rundown.model,
+            &mut ops.extras,
+            &devices,
+            &mut ops.events,
+        );
+    }
+
+    /// Once a frame, after the panels: what the operations posted.
+    pub fn pump(
+        hosted: &mut HostedPanels,
+        shell: &mut Shell,
+        _services: Option<&Services>,
+        now: DateTime<Local>,
+    ) {
         let events = std::mem::take(&mut hosted.ops.events);
         let now_ms = now.timestamp_millis();
         let time = now.format("%H:%M:%S").to_string();
@@ -1588,6 +1680,12 @@ mod tests {
             )
             .earliest()
             .unwrap()
+    }
+
+    /// A frame: the clock-driven part (`App::logic`), then the window's.
+    fn tick(hosted: &mut HostedPanels, shell: &mut Shell, now: DateTime<Local>) {
+        OpsHost::background(hosted, &shell.config, None, now);
+        OpsHost::pump(hosted, shell, None, now);
     }
 
     fn menu(shell: &mut Shell, hosted: &mut HostedPanels, command: Command) -> bool {
@@ -1814,6 +1912,7 @@ mod tests {
         );
     }
 
+    // difference: ui/time-triggers-watch-folders-run-log
     // difference: ops/items-fired-simple-mode-shotbox-time
     #[test]
     fn arming_time_triggers_says_so_and_fires_due_rows() {
@@ -1825,10 +1924,10 @@ mod tests {
         });
         assert!(menu(&mut shell, &mut hosted, Command::ArmTimeTriggers));
         assert!(hosted.ops.time_triggers.is_armed());
-        OpsHost::pump(&mut hosted, &mut shell, None, now());
+        tick(&mut hosted, &mut shell, now());
         assert!(shell.status.iter().any(|m| m.text.contains("ARMED")));
         let later = now() + chrono::Duration::seconds(2);
-        OpsHost::pump(&mut hosted, &mut shell, None, later);
+        tick(&mut hosted, &mut shell, later);
         assert_eq!(
             hosted.ops.take_playout(),
             [OpsPlayout::Item {
@@ -1947,12 +2046,11 @@ mod tests {
         let front = second_tab(&mut hosted, &["Weather", "Sports"]);
         assert_ne!(front, first_tab);
         assert!(menu(&mut shell, &mut hosted, Command::ArmTimeTriggers));
-        OpsHost::pump(&mut hosted, &mut shell, None, now());
+        tick(&mut hosted, &mut shell, now());
         assert!(hosted.ops.take_playout().is_empty(), "not yet");
-        OpsHost::pump(
+        tick(
             &mut hosted,
             &mut shell,
-            None,
             now() + chrono::Duration::seconds(2),
         );
         assert_eq!(
@@ -2049,7 +2147,7 @@ mod tests {
         hosted.rundown.model.finish_close(second);
         hosted.ops.extras.entry(second).or_default();
         let (mut shell, _) = setup();
-        OpsHost::pump(&mut hosted, &mut shell, None, now());
+        tick(&mut hosted, &mut shell, now());
         assert!(!hosted.ops.extras.contains_key(&second));
     }
     // difference: ops/run-writer-hears-every-command-through
@@ -2067,7 +2165,9 @@ mod tests {
             .push(("10.0.0.9".into(), 5250, written.subscribe()));
         written.publish("PLAY 1-10 \"AMB\" LOOP ".into());
         written.publish("INFO 1".into());
-        OpsHost::pump(&mut hosted, &mut shell, None, now());
+        tick(&mut hosted, &mut shell, now());
+        // Written on the as-run thread (item 268): wait for it.
+        hosted.ops.as_run.flush();
         let text = std::fs::read_to_string(dir.path().join("AsRun_2026-12-10.csv")).unwrap();
         // One line, for the playout command only, by address:port (no
         // server of that name).

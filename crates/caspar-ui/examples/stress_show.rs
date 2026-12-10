@@ -1294,7 +1294,9 @@ fn probe(app: &mut CasparApp) -> String {
             keys[keys.len() - 1]
         );
         for hit in &hits {
-            let tab = &view.panes[hit.pane].tabs[hit.tab_index];
+            let Some(tab) = view.panes[hit.pane].tabs.iter().find(|t| t.id == hit.tab) else {
+                continue;
+            };
             let label = tab
                 .walk()
                 .into_iter()

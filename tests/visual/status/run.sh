@@ -10,6 +10,10 @@
 # Needs what oracle/smoke/build.sh needs to build the client (cmake, Qt 6,
 # boost, libvlc), plus xvfb, imagemagick and faketime (Debian/Ubuntu
 # packages). The C++ build is cached in target/visual/cpp.
+#
+# VISUAL_STATUS_CPP_ONLY=1 renders only the C++ side into golden/ (no Rust
+# build, no side-by-side pictures): oracle/visual_status/build.sh, which the
+# oracle nightly runs, uses that.
 set -euo pipefail
 
 CLIENT="$(cd "${1:?usage: tests/visual/status/run.sh /path/to/casparcg-client}" && pwd)"
@@ -26,7 +30,8 @@ fi
 cmake -S "$CLIENT/src" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-w \
     -DCMAKE_PROJECT_Solution_INCLUDE="$ROOT/oracle/visual_status/hook.cmake" > "$BUILD/cmake.log"
 cmake --build "$BUILD" --target visual_status > "$BUILD/build.log"
-(cd "$ROOT" && cargo build -q -p caspar-ui --example visual_status)
+CPP_ONLY="${VISUAL_STATUS_CPP_ONLY:-}"
+[ -n "$CPP_ONLY" ] || (cd "$ROOT" && cargo build -q -p caspar-ui --example visual_status)
 
 PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 python3 "$ROOT/oracle/smoke/fake_server.py" "$PORT" "$OUT/fake-server.log" > /dev/null &
@@ -46,6 +51,13 @@ for fixture in "$HERE"/fixtures/*.fixture; do
     HOME="$OUT/home" TZ=UTC QT_QPA_PLATFORM=offscreen FAKE_SERVER_PORT="$PORT" \
         LD_PRELOAD="$FAKETIME_LIB" FAKETIME="$now" FAKETIME_DONT_FAKE_MONOTONIC=1 \
         "$BUILD/visual_status" "$fixture" "$OUT/$name-cpp.png" "$OUT/$name-cpp.txt" 2> "$OUT/$name-cpp.log"
+    mkdir -p "$HERE/golden"
+    cp "$OUT/$name-cpp.png" "$HERE/golden/$name.png"
+    cp "$OUT/$name-cpp.txt" "$HERE/golden/$name.txt"
+    if [ -n "$CPP_ONLY" ]; then
+        echo "$name: $HERE/golden/$name.png"
+        continue
+    fi
     DISPLAY="$DISPLAY_NUMBER" TZ=UTC "$ROOT/target/debug/examples/visual_status" "$fixture" "$OUT/$name-rust.ppm" \
         2> "$OUT/$name-rust.log"
     convert "$OUT/$name-rust.ppm" "$OUT/$name-rust.png"
@@ -53,9 +65,6 @@ for fixture in "$HERE"/fixtures/*.fixture; do
         "$OUT/$name-diff.png" 2> /dev/null || true
     montage -background '#666' -fill white -pointsize 11 -label '%t' \
         "$OUT/$name-cpp.png" "$OUT/$name-rust.png" "$OUT/$name-diff.png" -tile 3x -geometry +6+6 "$DOCS/$name-side.png"
-    mkdir -p "$HERE/golden"
-    cp "$OUT/$name-cpp.png" "$HERE/golden/$name.png"
-    cp "$OUT/$name-cpp.txt" "$HERE/golden/$name.txt"
     echo "$name: $DOCS/$name-side.png"
 done
 git -C "$CLIENT" rev-parse HEAD > "$HERE/golden/ORIGINAL_COMMIT" 2> /dev/null || echo unknown > "$HERE/golden/ORIGINAL_COMMIT"

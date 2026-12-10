@@ -72,10 +72,26 @@ pub fn original_path(auto_save_path: &str) -> Option<String> {
 /// unsaved was offered and declined. `.part` files are half-written copies
 /// from a crash mid-write; they go too.
 pub fn clear(home: &str) {
+    clear_except(home, &[]);
+}
+
+/// [`clear`], but the copies in `keep` stay: recovery copies a crashed run
+/// left that this run has not dealt with yet (the offer was answered Not
+/// Now, was never answered, or had no tab for them). The original removes
+/// those too on a clean quit, although the offer said Not Now would keep
+/// them (DIFFERENCES.md).
+pub fn clear_except(home: &str, keep: &[String]) {
     let directory = directory(home);
     for name in qt::entry_list(&directory, &[".xml", ".xml.part"]) {
-        let _ = fs::remove_file(format!("{directory}/{name}"));
+        let path = format!("{directory}/{name}");
+        if !keep.iter().any(|kept| same_path(kept, &path)) {
+            let _ = fs::remove_file(&path);
+        }
     }
+}
+
+fn same_path(a: &str, b: &str) -> bool {
+    a.replace('\\', "/").to_lowercase() == b.replace('\\', "/").to_lowercase()
 }
 
 /// `RundownWidget::autoSaveTick()`: write a recovery copy of every tab that
@@ -90,6 +106,17 @@ pub fn tick<'a, I>(env: &mut Env, tabs: I) -> usize
 where
     I: IntoIterator<Item = (&'a mut RundownFile, &'a dyn Tab)>,
 {
+    tick_keeping(env, tabs, &[])
+}
+
+/// [`tick`], never writing over the copies in `keep` (see
+/// [`clear_except`]): a tab whose stem is taken by one gets the next
+/// number instead, so a crashed run's copy of `Show.xml` survives this run
+/// auto-saving its own `Show.xml`.
+pub fn tick_keeping<'a, I>(env: &mut Env, tabs: I, keep: &[String]) -> usize
+where
+    I: IntoIterator<Item = (&'a mut RundownFile, &'a dyn Tab)>,
+{
     if !enabled(env.store) {
         return 0;
     }
@@ -99,6 +126,13 @@ where
 
     // Each tab with unsaved changes gets a stem of its own, in tab order.
     let mut taken: HashSet<String> = HashSet::new();
+    for kept in keep {
+        let name = kept.replace('\\', "/").to_lowercase();
+        let name = name.rsplit('/').next().unwrap_or_default();
+        if let Some(stem) = name.strip_suffix(".xml") {
+            taken.insert(stem.to_string());
+        }
+    }
     let mut unsaved = Vec::new();
     for (file, tab) in tabs {
         let Some((rundown, content_hash)) = file.unsaved_rundown(tab) else {
@@ -190,11 +224,13 @@ pub struct DetachedOutcome {
 /// [`tick`] over tabs copied by [`Detached::of`]: the same decisions and
 /// files, made away from the window's thread (work item 288: ten unsaved
 /// 2,000-item tabs took 200 ms of a frame). Whether auto-save is on was
-/// asked before the copies were taken.
+/// asked before the copies were taken. Like [`tick_keeping`], never writes
+/// over the copies in `keep`.
 pub fn tick_detached(
     home: &str,
     now: chrono::NaiveDateTime,
     tabs: Vec<Detached>,
+    keep: &[String],
 ) -> DetachedOutcome {
     /// The bytes, made before the tick reads them.
     struct Made {
@@ -255,9 +291,10 @@ pub fn tick_detached(
             home,
             now,
         };
-        tick(
+        tick_keeping(
             &mut env,
             after.iter_mut().zip(made.iter().map(|m| m as &dyn Tab)),
+            keep,
         )
     };
     DetachedOutcome {
@@ -317,10 +354,17 @@ impl AutoSaveTimer {
     /// nothing behind to be offered at the next launch. Turned on, the timer
     /// starts again from now with the interval set.
     pub fn apply(&mut self, store: &dyn Store, home: &str, now: Instant) {
+        self.apply_keeping(store, home, now, &[]);
+    }
+
+    /// [`apply`](Self::apply), leaving the copies in `keep` when it is off
+    /// (see [`clear_except`]): a crashed run's copies are not this run's
+    /// to drop.
+    pub fn apply_keeping(&mut self, store: &dyn Store, home: &str, now: Instant, keep: &[String]) {
         if !enabled(store) {
             self.interval = None;
             self.next = None;
-            clear(home);
+            clear_except(home, keep);
             return;
         }
 

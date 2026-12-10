@@ -188,7 +188,7 @@ rundowns (ten need more than the container's 16 GB).
 | Library filter cleared (34,752 videos) | 650-790 ms | 75 ms |
 | Auto-save tick, nothing changed | 430 ms, window held | none on the window |
 | Auto-save tick, every tab written | 500 ms, window held | frames 33 ms p95, input 11 ms p95 |
-| Recovery after kill -9, ten tabs open | nine back, one lost (known issue 57) | all ten, row for row |
+| Recovery after kill -9, ten tabs open | nine back, one lost (known issue 65) | all ten, row for row |
 
 * **The same rows, in the same order.** Every rundown search lists the same
   hits in both clients, the Library filter the same videos, and Find All

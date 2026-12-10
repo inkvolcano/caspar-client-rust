@@ -423,6 +423,7 @@ impl PerformancePanel {
         self.poll(host);
 
         style::panel_header(ui, "Performance", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "Performance");
             if ui
                 .button(if self.collapsed { "Expand" } else { "Collapse" })
                 .clicked()

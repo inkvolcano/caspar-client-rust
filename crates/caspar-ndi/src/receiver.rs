@@ -533,8 +533,35 @@ impl ReceiverHandle {
 }
 
 impl Drop for ReceiverHandle {
+    /// Let go (the panel switched source or closed): the loop is asked to
+    /// stop, and waited for on a thread of its own, since it only looks
+    /// once per capture timeout (100 ms) and the window drops it. Use
+    /// [`ReceiverHandle::stop`] to wait.
     fn drop(&mut self) {
-        self.stop_and_join();
+        self.controls.request_stop();
+        let Some(thread) = self.thread.take() else {
+            return;
+        };
+        if thread.is_finished() {
+            let _ = thread.join();
+            return;
+        }
+        let slot = std::sync::Arc::new(std::sync::Mutex::new(Some(thread)));
+        let for_joiner = std::sync::Arc::clone(&slot);
+        let joiner = std::thread::Builder::new()
+            .name("NdiReceiverStop".into())
+            .spawn(move || {
+                let thread = for_joiner.lock().unwrap_or_else(|p| p.into_inner()).take();
+                if let Some(thread) = thread {
+                    let _ = thread.join();
+                }
+            });
+        if joiner.is_err() {
+            let thread = slot.lock().unwrap_or_else(|p| p.into_inner()).take();
+            if let Some(thread) = thread {
+                let _ = thread.join();
+            }
+        }
     }
 }
 

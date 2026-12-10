@@ -29,6 +29,9 @@ pub struct Rundown<C> {
     pub(crate) tree: Tree<C>,
     pub(crate) current: Option<ItemId>,
     pub(crate) selected: Vec<ItemId>,
+    /// The rows of the last [`Rundown::select`] in the order they were
+    /// given: the order the operator picked them in. Only Copy reads it.
+    pub(crate) selection_order: Vec<ItemId>,
     pub(crate) locked: bool,
     pub(crate) banks: TriggerBanks,
     pub(crate) effects: Vec<Effect>,
@@ -57,6 +60,12 @@ pub struct Rundown<C> {
     /// were read in (a number from `caspar_commands::signals::next_sequence`),
     /// and the clone group id they were read with.
     pub(crate) read_rows: Vec<(u64, ItemId, String)>,
+
+    /// Command gateway entrances being followed by the `execute_command` on
+    /// the stack, outermost first. An entrance that leads back to itself,
+    /// directly or through other gateways, stops there instead of recursing
+    /// until the stack overflows.
+    pub(crate) following_gateways: Vec<ItemId>,
 }
 
 impl<C: RundownCommand> Default for Rundown<C> {
@@ -74,6 +83,7 @@ impl<C: RundownCommand> Rundown<C> {
             tree: Tree::new(),
             current: None,
             selected: Vec::new(),
+            selection_order: Vec::new(),
             locked: false,
             banks,
             effects: Vec::new(),
@@ -95,6 +105,7 @@ impl<C: RundownCommand> Rundown<C> {
             allow_remote_triggering: false,
             repository_changes: Vec::new(),
             read_rows: Vec::new(),
+            following_gateways: Vec::new(),
         }
     }
 
@@ -187,7 +198,9 @@ impl<C: RundownCommand> Rundown<C> {
     }
 
     /// The operator's selection: `current` with any number of rows selected.
-    /// Rows that are not in the rundown are dropped.
+    /// Rows that are not in the rundown are dropped. `selected` is in the
+    /// order the operator picked the rows (Ctrl+click order; a Shift range
+    /// top down), which is the order Copy writes them in.
     pub fn select(&mut self, current: Option<ItemId>, selected: &[ItemId]) {
         self.current = current.filter(|&id| self.tree.contains(id));
         let order = self.tree.all();
@@ -195,6 +208,32 @@ impl<C: RundownCommand> Rundown<C> {
             .into_iter()
             .filter(|id| selected.contains(id))
             .collect::<Vec<ItemId>>();
+        self.selection_order.clear();
+        for &id in selected {
+            if self.tree.contains(id) && !self.selection_order.contains(&id) {
+                self.selection_order.push(id);
+            }
+        }
+    }
+
+    /// The selected rows in the order the operator picked them:
+    /// `QTreeWidget::selectedItems()`, which lists them in the order they
+    /// were selected, not in document order (checked against the original
+    /// by caspar-rundown-tabs/tests/clipboard_oracle.rs). Rows selected
+    /// some other way than [`Rundown::select`] follow in document order.
+    pub fn selected_in_pick_order(&self) -> Vec<ItemId> {
+        let mut rows: Vec<ItemId> = self
+            .selection_order
+            .iter()
+            .copied()
+            .filter(|id| self.selected.contains(id))
+            .collect();
+        for &id in &self.selected {
+            if !rows.contains(&id) {
+                rows.push(id);
+            }
+        }
+        rows
     }
 
     /// Takes a row that is about to be destroyed out of the selection. When it
@@ -310,11 +349,15 @@ impl<C: RundownCommand> Rundown<C> {
 
     /// Whether the item is disabled itself or sits in a disabled group, at
     /// any depth: what `refreshDisabledVisual` shows and `executeCommand`
-    /// refuses.
+    /// refuses. False for a row that is gone.
     pub fn effective_disabled(&self, id: ItemId) -> bool {
         let mut at = Some(id);
         while let Some(row) = at {
-            if self.tree.command(row).disabled() {
+            if self
+                .tree
+                .get(row)
+                .is_some_and(|node| node.item.command.disabled())
+            {
                 return true;
             }
             at = self.tree.parent(row);
