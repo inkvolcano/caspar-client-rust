@@ -5,15 +5,18 @@ project(inspector_window_oracle LANGUAGES C CXX)
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 set(CMAKE_AUTOMOC ON)
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Sql Widgets Core5Compat Test)
-qt_add_executable(inspector_window_oracle inspector_window_oracle.cpp)
-add_external_dependencies(inspector_window_oracle)
-set(AUTOGEN_INCLUDE_DIR ${CMAKE_CURRENT_BINARY_DIR}/../Widgets/widgets_autogen/include)
-target_include_directories(inspector_window_oracle PRIVATE
-    ${CMAKE_CURRENT_BINARY_DIR}/../Common
-    ${CMAKE_CURRENT_BINARY_DIR}/../Widgets
-    ${AUTOGEN_INCLUDE_DIR}
-    ../Caspar ../Common ../Core ../Gpi ../Osc ../Repository ../Web ../Widgets)
-target_link_libraries(inspector_window_oracle PRIVATE
-    caspar common core gpi ndi osc repository web widgets
-    Qt::Core Qt::Gui Qt::Multimedia Qt::Network Qt::Sql Qt::Widgets Qt::Core5Compat Qt::WebSockets Qt::Test
-    ${Boost_LIBRARIES} ${LIBVLC_LIBRARY} ${LIBVLCCORE_LIBRARY})
+# inspector_sequence_oracle includes inspector_window_oracle.cpp (item 349).
+foreach(oracle inspector_window_oracle inspector_sequence_oracle)
+    qt_add_executable(${oracle} ${oracle}.cpp)
+    add_external_dependencies(${oracle})
+    set(AUTOGEN_INCLUDE_DIR ${CMAKE_CURRENT_BINARY_DIR}/../Widgets/widgets_autogen/include)
+    target_include_directories(${oracle} PRIVATE
+        ${CMAKE_CURRENT_BINARY_DIR}/../Common
+        ${CMAKE_CURRENT_BINARY_DIR}/../Widgets
+        ${AUTOGEN_INCLUDE_DIR}
+        ../Caspar ../Common ../Core ../Gpi ../Osc ../Repository ../Web ../Widgets)
+    target_link_libraries(${oracle} PRIVATE
+        caspar common core gpi ndi osc repository web widgets
+        Qt::Core Qt::Gui Qt::Multimedia Qt::Network Qt::Sql Qt::Widgets Qt::Core5Compat Qt::WebSockets Qt::Test
+        ${Boost_LIBRARIES} ${LIBVLC_LIBRARY} ${LIBVLCCORE_LIBRARY})
+endforeach()

@@ -293,8 +293,13 @@ static QString edit(QWidget* field, const Edit& c)
         if (target == nullptr)
             return "not a text field";
         QTest::mouseClick(target, Qt::LeftButton, Qt::NoModifier, QPoint(4, target->height() / 2));
-        selectAllAndType(target, c.value);
-        QTest::keyClick(target, Qt::Key_Return);
+        // The keys go where the keyboard sends them: the focus widget. A spin
+        // box's or an editable list's text box has its box as focus proxy, so
+        // the press is on the text box and the keys on the box, and
+        // InspectorUndo sees two fields (item 349).
+        QWidget* keys = QApplication::focusWidget() != nullptr ? QApplication::focusWidget() : target;
+        selectAllAndType(keys, c.value);
+        QTest::keyClick(keys, Qt::Key_Return);
         return QString();
     }
     if (c.action == "plain")

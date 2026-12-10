@@ -768,3 +768,303 @@ fn every_inspector_edit_saves_what_the_original_saves() {
         "listed as known differences but now the same: {stale:?}"
     );
 }
+
+/// Random Inspector edit sequences against the original's (item 349).
+///
+/// `oracle/inspector_window/sequences.txt` (gen_sequences.py) opens rundowns
+/// of a few rows and takes random steps on them: another row made current,
+/// edits of the current row's fields (with random values), target changes,
+/// Edit > Undo and Edit > Redo. After every step the rundown is saved and
+/// each row that changed is written out with the undo and redo texts; the
+/// transcript must match what `inspector_sequence_oracle` recorded from the
+/// C++ window, except for the sequences listed in
+/// `tests/golden/inspector_sequences.known` with the reason.
+mod sequences {
+    use super::*;
+    use std::io::Read as _;
+
+    #[derive(Debug)]
+    enum Step {
+        Select(usize),
+        Edit(Vec<Edit>),
+        Undo,
+        Redo,
+    }
+
+    #[derive(Debug)]
+    struct Sequence {
+        head: String,
+        types: Vec<String>,
+        steps: Vec<(String, Step)>,
+    }
+
+    fn read_sequences() -> Vec<Sequence> {
+        let text = std::fs::read_to_string(format!("{ROOT}/oracle/inspector_window/sequences.txt"))
+            .expect("sequences.txt");
+        let mut out: Vec<Sequence> = Vec::new();
+        for line in text.lines().map(str::trim) {
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            if let Some(head) = line.strip_prefix("== ") {
+                let types = head
+                    .split_once(':')
+                    .map(|(_, t)| t.split_whitespace().map(str::to_string).collect())
+                    .unwrap_or_default();
+                out.push(Sequence {
+                    head: head.to_string(),
+                    types,
+                    steps: Vec::new(),
+                });
+                continue;
+            }
+            let steps = &mut out.last_mut().expect("a step after a sequence").steps;
+            if let Some(rest) = line.strip_prefix('+') {
+                let parts: Vec<&str> = rest.split('|').collect();
+                assert_eq!(parts.len(), 4, "bad edit {line}");
+                let Some((text, Step::Edit(edits))) = steps.last_mut() else {
+                    panic!("+ after a step that is not an edit: {line}");
+                };
+                edits.push(read_edit(&parts));
+                text.push('\n');
+                text.push_str(line);
+                continue;
+            }
+            let step = if let Some(row) = line.strip_prefix("select ") {
+                Step::Select(row.parse().expect("row"))
+            } else if let Some(rest) = line.strip_prefix("edit ") {
+                let parts: Vec<&str> = rest.split('|').collect();
+                assert_eq!(parts.len(), 4, "bad edit {line}");
+                Step::Edit(vec![read_edit(&parts)])
+            } else if line == "undo" {
+                Step::Undo
+            } else if line == "redo" {
+                Step::Redo
+            } else {
+                panic!("bad step {line}");
+            };
+            steps.push((line.to_string(), step));
+        }
+        out
+    }
+
+    /// The transcript by sequence head.
+    fn split(text: &str) -> BTreeMap<String, String> {
+        text.split("\n== ")
+            .skip(1)
+            .map(|block| {
+                let (head, body) = block.split_once('\n').unwrap_or((block, ""));
+                (head.to_string(), body.trim_end().to_string())
+            })
+            .collect()
+    }
+
+    fn read_golden() -> BTreeMap<String, String> {
+        let path = format!("{ROOT}/crates/caspar-ui/tests/golden/inspector_sequences.golden.gz");
+        let file = std::fs::File::open(path).expect("inspector_sequences.golden.gz");
+        let mut text = String::new();
+        flate2::read::GzDecoder::new(file)
+            .read_to_string(&mut text)
+            .expect("gzip");
+        split(&text)
+    }
+
+    /// Sequence heads the window answers differently, on purpose, with the reason.
+    fn read_known() -> BTreeMap<String, String> {
+        let path = format!("{ROOT}/crates/caspar-ui/tests/golden/inspector_sequences.known");
+        let Ok(text) = std::fs::read_to_string(path) else {
+            return BTreeMap::new();
+        };
+        let mut out = BTreeMap::new();
+        let mut reason = String::new();
+        for line in text.lines() {
+            if let Some(r) = line.strip_prefix("# ") {
+                reason = r.to_string();
+            } else if !line.trim().is_empty() {
+                out.insert(line.trim().to_string(), reason.clone());
+            }
+        }
+        out
+    }
+
+    /// The saved rundown's top-level rows, as File > Save writes each.
+    fn rows_of(saved: &[u8]) -> Vec<String> {
+        let text = String::from_utf8_lossy(saved);
+        let mut rows = Vec::new();
+        let mut rest = &text[..];
+        while let Some(at) = rest.find("\n    <item>\n") {
+            let Some(end) = rest[at..].find("\n    </item>") else {
+                break;
+            };
+            let end = at + end + 12;
+            rows.push(rest[at + 1..end].to_string());
+            rest = &rest[end..];
+        }
+        rows
+    }
+
+    fn texts(w: &Window) -> String {
+        let stack = w.vm.rundown().undo_stack();
+        format!(
+            "undo: \"{}\" redo: \"{}\"",
+            stack.undo_text().unwrap_or_default(),
+            stack.redo_text().unwrap_or_default()
+        )
+    }
+
+    impl Window {
+        fn play(&mut self, s: &Sequence, defaults: &BTreeMap<String, String>) -> String {
+            let mut out = Vec::new();
+            let mut items = String::new();
+            for kind in &s.types {
+                let Some(item) = defaults.get(kind) else {
+                    return format!("error: no item of type {kind} in defaults.xml");
+                };
+                items.push_str(item);
+            }
+            let mut rows = rows_of(&self.open(&items));
+            out.push(format!("start: {} rows", rows.len()));
+            for (i, row) in rows.iter().enumerate() {
+                out.push(format!("row {i}:\n{row}"));
+            }
+            let mut current = 0;
+            for (line, step) in &s.steps {
+                out.push(format!("-- {line}"));
+                match step {
+                    Step::Select(row) => {
+                        let id = self.vm.rundown().tree().top_level().get(*row).copied();
+                        let Some(id) = id else {
+                            out.push(format!("error: no row {row}"));
+                            continue;
+                        };
+                        self.vm.edit(|r| r.select(Some(id), &[id]));
+                        current = *row;
+                    }
+                    Step::Undo
+                        if self.vm.rundown().undo_stack().undo_text() == Some("Paste Items") =>
+                    {
+                        // As the oracle: the open is never undone.
+                        out.push("skipped: the open (Paste Items) is not undone".to_string());
+                    }
+                    Step::Undo | Step::Redo => {
+                        if matches!(step, Step::Undo) {
+                            crate::host::undo::undo(&mut self.vm);
+                        } else {
+                            crate::host::undo::redo(&mut self.vm);
+                        }
+                        self.idle(3);
+                        // The oracle clicks the row again: the original's
+                        // Inspector is left on the deleted row after an undo
+                        // (known issue 66).
+                        let id = self.vm.rundown().tree().top_level().get(current).copied();
+                        if let Some(id) = id {
+                            self.vm.edit(|r| r.select(Some(id), &[id]));
+                        }
+                    }
+                    Step::Edit(edits) => {
+                        for e in edits {
+                            match self.edit(e) {
+                                Ok(Some(note)) => out.push(note),
+                                Ok(None) => {}
+                                Err(problem) => {
+                                    self.idle(2);
+                                    out.push(format!("skipped: {problem}"));
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                self.idle(3);
+                let now = rows_of(&self.save());
+                if now.len() != rows.len() {
+                    out.push(format!("rows: {}", now.len()));
+                }
+                for (i, row) in now.iter().enumerate() {
+                    if rows.get(i) != Some(row) {
+                        out.push(format!("row {i}:\n{row}"));
+                    }
+                }
+                rows = now;
+                out.push(texts(self));
+            }
+            out.join("\n")
+        }
+    }
+
+    /// The first step where the two transcripts part, with a few lines
+    /// around it, so a failure reads without the whole sequence.
+    fn first_difference(expected: &str, got: &str) -> String {
+        let a: Vec<&str> = expected.lines().collect();
+        let b: Vec<&str> = got.lines().collect();
+        let at = a
+            .iter()
+            .zip(&b)
+            .position(|(x, y)| x != y)
+            .unwrap_or(a.len().min(b.len()));
+        // Back to the step's own line.
+        let step = (0..=at.min(a.len().saturating_sub(1)))
+            .rev()
+            .find(|&i| a.get(i).is_some_and(|l| l.starts_with("-- ")))
+            .unwrap_or(0);
+        let window = |lines: &[&str]| {
+            lines
+                .iter()
+                .skip(step)
+                .take(at - step + 12)
+                .copied()
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        format!("--- original\n{}\n--- window\n{}", window(&a), window(&b))
+    }
+
+    #[test]
+    fn random_inspector_sequences_save_what_the_original_saves() {
+        let sequences = read_sequences();
+        let golden = read_golden();
+        let known = read_known();
+        let defaults = read_defaults();
+        // INSPECTOR_SEQUENCES=<n> plays only the first n (while fixing).
+        let limit = std::env::var("INSPECTOR_SEQUENCES")
+            .ok()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(usize::MAX);
+        let mut window = Window::new();
+        let mut transcript = String::from("# The Rust window, same sequences.\n");
+        for s in sequences.iter().take(limit) {
+            transcript.push_str(&format!("\n== {}\n{}\n", s.head, window.play(s, &defaults)));
+        }
+        if let Ok(dir) = std::env::var("INSPECTOR_WINDOW_OUT") {
+            std::fs::write(format!("{dir}/inspector_sequences.rust.txt"), &transcript).ok();
+        }
+        let ours = split(&transcript);
+
+        let mut differ = Vec::new();
+        let mut stale = Vec::new();
+        for s in sequences.iter().take(limit) {
+            let expected = golden.get(&s.head).map(String::as_str).unwrap_or("(not in the golden)");
+            let got = ours.get(&s.head).map(String::as_str).unwrap_or("(not run)");
+            let listed = known.contains_key(&s.head);
+            if got != expected && !listed {
+                differ.push(format!("== {}\n{}", s.head, first_difference(expected, got)));
+            } else if got == expected && listed {
+                stale.push(s.head.clone());
+            }
+        }
+        if limit == usize::MAX {
+            assert_eq!(golden.len(), sequences.len(), "the golden has every sequence");
+        }
+        assert!(
+            differ.is_empty(),
+            "{} of {} sequences differ from the original:\n\n{}",
+            differ.len(),
+            sequences.len().min(limit),
+            differ.join("\n\n")
+        );
+        assert!(
+            stale.is_empty(),
+            "listed as known differences but now the same: {stale:?}"
+        );
+    }
+}
