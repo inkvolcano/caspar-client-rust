@@ -6,7 +6,8 @@
 //! what they decide. The panels are placeholders fed by [`mock`] until the
 //! core crates land.
 // `deny`, not `forbid`: the Windows high-contrast query (theme::high_contrast,
-// two user32 calls) is the one module allowed unsafe code. See docs/unsafe.md.
+// two user32 calls) and the Windows region-format query (number_locale, two
+// kernel32 calls) are the modules allowed unsafe code. See docs/unsafe.md.
 #![deny(
     unsafe_code,
     unsafe_op_in_unsafe_fn,

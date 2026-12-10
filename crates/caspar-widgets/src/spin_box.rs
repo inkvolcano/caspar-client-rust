@@ -203,6 +203,9 @@ struct Editing {
     /// An input method's pre-edit text is in the line edit: not validated
     /// until it is committed (Qt's line edit holds pre-edit text apart).
     composing: Option<(String, usize, usize)>,
+    /// The owner's value at the end of the last frame: a different one now
+    /// was set from outside.
+    owner: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -322,8 +325,10 @@ impl Widget for SpinBox<'_> {
         let was_editing = stored.is_some();
         let mut editing = match stored {
             Some(mut e) => {
-                if !e.edit.pending && e.edit.value != value {
-                    // Changed from outside (undo, another view).
+                if value != e.owner {
+                    // Changed from outside (undo, another view, the next
+                    // row): Qt's setValue drops typed text that is still
+                    // pending and shows the new value.
                     e.edit.set_value(&config, &locale, value);
                     e.anchor = e.edit.cursor;
                 }
@@ -341,6 +346,7 @@ impl Widget for SpinBox<'_> {
                         ..edit
                     },
                     composing: None,
+                    owner: value,
                 }
             }
         };
@@ -722,15 +728,15 @@ impl Widget for SpinBox<'_> {
             )
         };
         ui.data_mut(|d| d.insert_temp(edit_id.with("line"), line));
-        if now_focused {
-            ui.data_mut(|d| d.insert_temp(editing_id, editing));
-        } else {
-            ui.data_mut(|d| d.remove::<Editing>(editing_id));
-        }
-
         if new_value != value {
             (self.get_set)(Some(new_value));
             response.mark_changed();
+        }
+        if now_focused {
+            editing.owner = (self.get_set)(None);
+            ui.data_mut(|d| d.insert_temp(editing_id, editing));
+        } else {
+            ui.data_mut(|d| d.remove::<Editing>(editing_id));
         }
         // To a screen reader the spin box is one control: the line edit's
         // node, as a spin button with the value. The returned response has
@@ -835,6 +841,49 @@ mod tests {
         frame(&ctx, vec![key(Key::Enter, Modifiers::NONE)], &mut v);
         frame(&ctx, vec![], &mut v);
         assert_eq!(v, 8);
+    }
+
+    /// A value set from outside while typed text is pending (empty here)
+    /// replaces that text, as `QAbstractSpinBoxPrivate::setValue` does; the
+    /// focus leaving then keeps the new value instead of writing back the
+    /// old one.
+    #[test]
+    fn a_new_value_replaces_pending_text() {
+        let ctx = egui::Context::default();
+        let mut v = 5;
+        let r = frame(&ctx, vec![], &mut v);
+        let at = egui::pos2(r.rect.left() + 4.0, r.rect.center().y);
+        let click = |pressed: bool| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        frame(&ctx, vec![egui::Event::PointerMoved(at)], &mut v);
+        frame(&ctx, vec![click(true)], &mut v);
+        frame(&ctx, vec![click(false)], &mut v);
+        frame(&ctx, vec![], &mut v);
+        let key = |key: Key, modifiers: Modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        frame(&ctx, vec![key(Key::A, Modifiers::COMMAND)], &mut v);
+        frame(&ctx, vec![key(Key::Backspace, Modifiers::NONE)], &mut v);
+        assert_eq!(v, 5, "empty text is pending, the value stays");
+        // The owner moves on (another row) with a value of its own.
+        v = 3;
+        let r = frame(&ctx, vec![], &mut v);
+        assert_eq!(v, 3);
+        assert!(!r.changed(), "the new value is not reported as an edit");
+        // The focus leaves: the box keeps 3, not the old row's 5.
+        ctx.memory_mut(|m| m.surrender_focus(m.focused().expect("focused")));
+        let r = frame(&ctx, vec![], &mut v);
+        frame(&ctx, vec![], &mut v);
+        assert_eq!(v, 3);
+        assert!(!r.changed());
     }
 
     #[test]

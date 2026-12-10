@@ -229,11 +229,12 @@ Every spin box shows and reads numbers in the system locale, as the
 original's `QSpinBox`es do (`0,500` under `nl_NL`); files, the database and
 AMCP keep C-locale numbers (`a_comma_locale_shows_commas_and_saves_points`).
 
-- **Separators changed by hand in Windows or macOS region settings are not
-  followed.** Qt asks the OS for the decimal and group characters
-  (`GetLocaleInfo`, `CFLocale`), which include a user's own choice; here the
-  region's locale name picks them from Qt's locale table. Linux reads
-  `LC_ALL`/`LC_NUMERIC`/`LANG` exactly as Qt does. <!-- difference: ui/number-locale-custom-separators (no test: needs a changed region setting on Windows or macOS) -->
+- **On Windows and macOS only the separators come from the OS.** Qt asks the
+  OS's region format for every number symbol; here the decimal and group
+  separators are the OS's (`GetLocaleInfoEx`, `NSLocale.currentLocale`, so a
+  user's own choice is followed), while the minus sign and digits come from
+  Qt's locale table for the region format's name. Linux reads
+  `LC_ALL`/`LC_NUMERIC`/`LANG` exactly as Qt does. <!-- difference: ui/number-locale-other-symbols-from-table (no test: needs a changed region setting on Windows or macOS) -->
 
 ## Window (`src/app.rs`, `src/window.rs`, `src/dock.rs`)
 
