@@ -1253,6 +1253,255 @@ fn fake_server() -> (u16, Arc<Mutex<Vec<String>>>) {
     (port, heard)
 }
 
+// ---------------------------------------------------------------------------
+// The rundown search bar against the original's.
+
+/// Tab A of the search cases (`tests/golden/rundown_search.cases`): the
+/// rows the oracle builds (oracle/rundown_search/search_oracle.cpp).
+const SEARCH_A: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <item><type>MOVIE</type><devicename>fake</devicename><label>One</label><name>AMB</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+    <item><type>MOVIE</type><devicename>fake</devicename><label>Two</label><name>CG1080I50</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+    <item><type>GROUP</type><label>Opening</label><expanded>false</expanded><items>
+        <item><type>MOVIE</type><devicename>fake</devicename><label>Intro</label><name>GO1080P25</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+        <item><type>MOVIE</type><devicename>fake</devicename><label>Café</label><name>cafe_loop</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+    </items></item>
+    <item><type>MOVIE</type><devicename>fake</devicename><label>Three</label><name>amb_loop</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+</items>
+"#;
+
+/// Tab B of the search cases.
+const SEARCH_B: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <item><type>MOVIE</type><devicename>fake</devicename><label>Ending</label><name>SPLIT</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+    <item><type>MOVIE</type><devicename>fake</devicename><label>STRASSE</label><name>straße_bg</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+</items>
+"#;
+
+/// Every step of `rundown_search.cases` in the real window, written as the
+/// oracle writes the original's search bar (`RundownWidget::setupSearchBar`
+/// and its slots, cut out of the C++ source and run on Qt): the field's
+/// text, the count label, where the keyboard focus is, the tab in front,
+/// its current and selected rows, and whether the group is open.
+#[test]
+fn rundown_search_bar_matches_the_original() {
+    let golden = include_str!("golden/rundown_search.golden");
+    let cases = include_str!("golden/rundown_search.cases");
+    let mut out = String::new();
+    let mut w: Option<SearchWindow> = None;
+    for line in cases.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(name) = line.strip_prefix("case ") {
+            drop(w.take());
+            let s = SearchWindow::open();
+            out.push_str(&format!("case {name}\n"));
+            w = Some(s);
+            let s = w.as_mut().expect("open");
+            let state = s.state();
+            out.push_str(&format!("  start: {state}\n"));
+            continue;
+        }
+        if line == "panic on" {
+            // The panic double-Esc is a setting read at start: the case
+            // starts again with it on.
+            drop(w.take());
+            w = Some(SearchWindow::open_with(&[("PanicDoubleEsc", "true")]));
+            let s = w.as_mut().expect("open");
+            s.panic = Some(0);
+            s.w.app.record_keys(KeyRecording::Record);
+            let state = s.state();
+            out.push_str(&format!("  {line}: {state}\n"));
+            continue;
+        }
+        let s = w.as_mut().expect("a case first");
+        s.step(line);
+        let state = s.state();
+        out.push_str(&format!("  {line}: {state}\n"));
+    }
+    drop(w);
+    if out != golden {
+        let diff: Vec<String> = golden
+            .lines()
+            .zip(out.lines())
+            .filter(|(a, b)| a != b)
+            .map(|(a, b)| format!("C++:  {a}\nRust: {b}"))
+            .collect();
+        panic!(
+            "the search bar differs from the original's:\n{}\n(full Rust output:\n{out})",
+            diff.join("\n")
+        );
+    }
+}
+
+struct SearchWindow {
+    w: Window,
+    a: caspar_rundown_tabs::TabId,
+    b: caspar_rundown_tabs::TabId,
+    other: Option<eframe::egui::Id>,
+    /// With the panic double-Esc on: how many times its Esc fired.
+    panic: Option<usize>,
+}
+
+impl SearchWindow {
+    fn open() -> Self {
+        Self::open_with(&[])
+    }
+
+    fn open_with(settings: &[(&str, &str)]) -> Self {
+        let mut w = Window::open(SEARCH_A, settings);
+        let a = w.active_tab().expect("tab A");
+        let path = std::env::temp_dir().join(format!("caspar-search-b-{}.xml", std::process::id()));
+        std::fs::write(&path, SEARCH_B).expect("tab B's file");
+        w.app
+            .hosted()
+            .rundown
+            .model
+            .open_rundown(&path.to_string_lossy().replace('\\', "/"));
+        w.frames(2);
+        let b = w.active_tab().expect("tab B");
+        assert_ne!(a, b, "B opened in a tab of its own");
+        let index = |w: &mut Window, tab| {
+            let ws = w.app.hosted().rundown.model.workspace();
+            ws.pane_tabs(caspar_rundown_tabs::PaneId::Primary)
+                .iter()
+                .position(|t| *t == tab)
+                .expect("in the pane")
+        };
+        let ia = index(&mut w, a);
+        caspar_panel_rundown::RundownViewModel::apply(
+            &mut w.app.hosted().rundown.model,
+            caspar_panel_rundown::model::RundownAction::SelectTab { pane: 0, index: ia },
+        );
+        w.frames(2);
+        w.select("One");
+        w.frames(1);
+        SearchWindow {
+            w,
+            a,
+            b,
+            other: None,
+            panic: None,
+        }
+    }
+
+    fn step(&mut self, step: &str) {
+        let w = &mut self.w;
+        if let Some(keys) = step.strip_prefix("key ") {
+            // egui has one Enter: the keypad's comes as the same key.
+            let keys = match keys {
+                "KP_Enter" => "Return",
+                k => k,
+            };
+            w.press(keys);
+        } else if let Some(text) = step.strip_prefix("type ") {
+            w.type_text(text);
+        } else if step == "click next" {
+            w.click_named("Find next");
+        } else if step == "click prev" {
+            w.click_named("Find previous");
+        } else if step == "click clear" {
+            let rect = w
+                .ctx()
+                .read_response(caspar_panel_rundown::panel::search_field_id())
+                .expect("the search field")
+                .rect;
+            // caspar_common::line_edit: the button sits inside the right
+            // margin of the field, right of the text.
+            let pad = w.ctx().global_style().spacing.button_padding.x;
+            let half = caspar_common::line_edit::CLEAR_BUTTON_WIDTH / 2.0;
+            w.click(eframe::egui::pos2(
+                rect.right() - pad - half,
+                rect.center().y,
+            ));
+        } else if step == "click field" {
+            w.click_text("Find in all rundowns...", |_| true);
+        } else if step == "click other" {
+            w.click_text("Filter the Library", |_| true);
+            self.other = w.ctx().memory(|m| m.focused());
+        } else if let Some(label) = step.strip_prefix("click row ") {
+            w.click_text(label, |r| r.min.x < 1100.0 && r.min.x > 280.0);
+        } else {
+            panic!("unknown step {step}");
+        }
+        w.frames(2);
+        if let Some(fired) = self.panic.as_mut() {
+            *fired += w
+                .ran()
+                .iter()
+                .filter(|a| **a == Action::Command(Command::PanicClearAll))
+                .count();
+        }
+    }
+
+    fn state(&mut self) -> String {
+        let (a, b, other) = (self.a, self.b, self.other);
+        let text = self.w.app.hosted().rundown.search_text().to_string();
+        let count = self.w.app.hosted().rundown.search_count_label();
+        let focused = self.w.ctx().memory(|m| m.focused());
+        let (prev, next) = caspar_panel_rundown::panel::search_button_ids(self.w.ctx())
+            .expect("the search bar is drawn");
+        let tree = |tab: caspar_rundown_tabs::TabId| {
+            caspar_panel_rundown::panel::tree_focus_id(caspar_panel_rundown::model::TabId(tab.0))
+        };
+        let focus = match focused {
+            None => "none".to_string(),
+            Some(id) if id == caspar_panel_rundown::panel::search_field_id() => "field".into(),
+            Some(id) if id == prev => "prev".into(),
+            Some(id) if id == next => "next".into(),
+            Some(id) if id == tree(a) => "tree:A".into(),
+            Some(id) if id == tree(b) => "tree:B".into(),
+            Some(id) if Some(id) == other => "other".into(),
+            Some(id) => format!("widget:{id:?}"),
+        };
+        let front = self.w.active_tab();
+        let tab = if front == Some(a) {
+            "A"
+        } else if front == Some(b) {
+            "B"
+        } else {
+            "?"
+        };
+        let model = &self.w.app.hosted().rundown.model;
+        let rundown = model.rundown();
+        let tree = rundown.tree();
+        let label = |id| tree.item(id).label.clone();
+        let current = rundown.current().map_or("-".to_string(), label);
+        let selected: Vec<String> = tree
+            .all()
+            .into_iter()
+            .filter(|id| rundown.selected().contains(id))
+            .map(label)
+            .collect();
+        let ra = model.rundown_of(a).expect("tab A");
+        let groups: Vec<String> = ra
+            .tree()
+            .top_level()
+            .iter()
+            .filter(|&&id| ra.tree().item(id).is_group())
+            .map(|&id| {
+                let open = if ra.tree().node(id).expanded {
+                    "+"
+                } else {
+                    "-"
+                };
+                format!("{}{open}", ra.tree().item(id).label)
+            })
+            .collect();
+        let mut line = format!(
+            "text=\"{text}\" count=\"{count}\" focus={focus} tab={tab} current={current} selected=[{}] groups=[{}]",
+            selected.join(","),
+            groups.join(",")
+        );
+        if let Some(fired) = self.panic {
+            line.push_str(&format!(" panic={fired}"));
+        }
+        line
+    }
+}
+
 mod harness {
     use std::path::PathBuf;
     use std::sync::{Arc, Mutex, MutexGuard, OnceLock};

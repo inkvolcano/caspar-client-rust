@@ -175,41 +175,9 @@ impl NdiInput {
     }
 }
 
-/// `NdiInputRules::quoted`: AMCP strings are quoted, with a quote or
-/// backslash inside escaped.
-///
-/// This and [`command`] duplicate the header-only rules owned by the common
-/// rules port; they move there at merge.
-pub fn quoted(source: &str) -> String {
-    format!("\"{}\"", source.replace('\\', "\\\\").replace('"', "\\\""))
-}
-
-/// `NdiInputRules::command`: verb is PLAY or LOADBG; the transition words
-/// are left out when the transition is empty.
-#[allow(clippy::too_many_arguments)]
-pub fn command(
-    verb: &str,
-    channel: i32,
-    videolayer: i32,
-    source: &str,
-    transition: &str,
-    duration: i32,
-    tween: &str,
-    direction: &str,
-    low_bandwidth: bool,
-) -> String {
-    let mut text = format!(
-        "{verb} {channel}-{videolayer} [NDI] {}",
-        quoted(source.trim())
-    );
-    if !transition.is_empty() {
-        text += &format!(" {transition} {duration} {tween} {direction}");
-    }
-    if low_bandwidth {
-        text += " LOW_BANDWIDTH";
-    }
-    text.trim().to_string()
-}
+/// `NdiInputRules::quoted` and `NdiInputRules::command`: the header-only
+/// rules, from the common rules port.
+pub use caspar_common::ndi_input_rules::{command, quoted};
 
 #[cfg(test)]
 mod tests {
@@ -261,7 +229,6 @@ mod tests {
     }
 
     /// The command checks of tools/test-ndiinput.cpp, same wording.
-    // difference: playout/ndiinputrules-command-quoted-duplicated-media-ndi
     #[test]
     fn test_ndiinput_commands() {
         let cases = [

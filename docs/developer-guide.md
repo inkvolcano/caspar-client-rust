@@ -383,7 +383,11 @@ workspace, which executes it there (`HostedPanels::played`).
    port branch. Put a private copy in your crate (`src/qt.rs`, or a module
    named `pending_<crate>.rs`) and say so in the PR; it is moved when merged.
    Do the same for a type another in-flight crate will own, and leave a note
-   at the top of the stand-in saying who will replace it.
+   at the top of the stand-in saying who will replace it. CI's `stand-ins`
+   job (`tools/ci/stand-ins.py`) fails on a stand-in, or a crate-local
+   `qt.rs` / `qjson.rs` / `deps.rs` / `pending_*.rs`, that is not listed with its reason and
+   item in `tools/ci/stand-ins-allow.json`; add the entry in the same PR and
+   take it out when the stand-in goes.
 8. **Record what you changed on purpose** in `crates/<name>/DIFFERENCES.md`,
    and add a reproduction for each bug the original has to
    [known-issues-in-cpp-client.md](known-issues-in-cpp-client.md). See
