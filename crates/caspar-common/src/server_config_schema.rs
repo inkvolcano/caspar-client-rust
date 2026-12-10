@@ -1015,8 +1015,10 @@ pub fn is_valid_ipv4(text: &str) -> bool {
 
 pub fn is_valid_timespan(text: &str) -> bool {
     static SPAN: OnceLock<Regex> = OnceLock::new();
-    SPAN.get_or_init(|| Regex::new(r"^([0-9]+|[0-9]+(\.[0-9]+)?(s|ms|us|\x{b5}s|\x{3bc}s|ns))$").unwrap())
-        .is_match(text.trim())
+    SPAN.get_or_init(|| {
+        Regex::new(r"^([0-9]+|[0-9]+(\.[0-9]+)?(s|ms|us|\x{b5}s|\x{3bc}s|ns))$").unwrap()
+    })
+    .is_match(text.trim())
 }
 
 fn equal_ci(a: &str, b: &str) -> bool {

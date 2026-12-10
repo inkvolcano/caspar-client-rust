@@ -214,7 +214,11 @@ fn expected(r: &Value) -> Value {
 /// which serde_json refuses. A Rust string cannot hold one either: the port
 /// gives U+FFFD in its place, as Qt does when the text is written as UTF-8.
 fn lone_surrogates_to_fffd(line: &str) -> String {
-    let surrogate = |s: &str| u16::from_str_radix(s, 16).ok().filter(|u| (0xD800..0xE000).contains(u));
+    let surrogate = |s: &str| {
+        u16::from_str_radix(s, 16)
+            .ok()
+            .filter(|u| (0xD800..0xE000).contains(u))
+    };
     let bytes = line.as_bytes();
     let mut out = String::with_capacity(line.len());
     let mut i = 0;

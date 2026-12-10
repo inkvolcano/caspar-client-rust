@@ -6,7 +6,6 @@
 //! listing gives, which is exactly this value. One function, so the two can
 //! never disagree.
 
-
 /// `gitBlobShaOf`: forty lowercase hex digits, as `git hash-object` prints.
 pub fn git_blob_sha_of(content: &[u8]) -> String {
     let mut hash = sha1_smol::Sha1::new();

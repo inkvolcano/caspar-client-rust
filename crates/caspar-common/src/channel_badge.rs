@@ -43,7 +43,6 @@ fn div_257(value: i32) -> i32 {
     (x - (x >> 8)) >> 8
 }
 
-
 /// `QColor::fromHslF(h, s, l).name()`, the `#rrggbb` text Qt gives.
 ///
 /// The arguments are `double` at the call site and `float` in Qt 6's
