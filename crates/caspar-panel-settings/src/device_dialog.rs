@@ -551,12 +551,21 @@ impl DeviceDialog {
                 );
                 ui.label("Port");
                 ui.horizontal(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut form.port)
-                            .hint_text(DeviceForm::PORT_PLACEHOLDER)
-                            .desired_width(80.0),
-                    );
-                    if ui.button("Test Connection").clicked() {
+                    // DeviceDialog.ui: the port is Qt::ClickFocus and Test
+                    // Connection Qt::NoFocus, so Tab passes over both.
+                    caspar_common::focus::click_focus(ui, |ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut form.port)
+                                .hint_text(DeviceForm::PORT_PLACEHOLDER)
+                                .desired_width(80.0),
+                        )
+                    });
+                    if caspar_common::focus::no_focus_button(
+                        ui,
+                        egui::Button::new("Test Connection"),
+                    )
+                    .clicked()
+                    {
                         let port = if form.port.is_empty() {
                             None
                         } else {
@@ -582,8 +591,8 @@ impl DeviceDialog {
                         egui::TextEdit::singleline(&mut form.template_path)
                             .hint_text("Optional - path to template files"),
                     );
-                    if ui
-                        .button("...")
+                    // The browse buttons are Qt::NoFocus.
+                    if caspar_common::focus::no_focus_button(ui, egui::Button::new("..."))
                         .on_hover_text("Browse for template folder")
                         .clicked()
                     {
@@ -597,8 +606,8 @@ impl DeviceDialog {
                         egui::TextEdit::singleline(&mut form.media_path)
                             .hint_text("Optional - path to media files"),
                     );
-                    if ui
-                        .button("...")
+                    // The browse buttons are Qt::NoFocus.
+                    if caspar_common::focus::no_focus_button(ui, egui::Button::new("..."))
                         .on_hover_text("Browse for media folder")
                         .clicked()
                     {
@@ -642,8 +651,8 @@ impl DeviceDialog {
                         egui::TextEdit::singleline(&mut form.server_path)
                             .hint_text("Optional - casparcg.exe, or the folder holding it"),
                     );
-                    if ui
-                        .button("...")
+                    // The browse buttons are Qt::NoFocus.
+                    if caspar_common::focus::no_focus_button(ui, egui::Button::new("..."))
                         .on_hover_text("Browse for server executable")
                         .clicked()
                     {
@@ -771,14 +780,17 @@ impl OscOutputDialog {
                     address_bad,
                     false,
                 );
-                field(
-                    ui,
-                    "Port",
-                    &mut form.port,
-                    OscOutputForm::PORT_PLACEHOLDER,
-                    false,
-                    false,
-                );
+                // OscOutputDialog.ui: the port is Qt::ClickFocus.
+                caspar_common::focus::click_focus(ui, |ui| {
+                    field(
+                        ui,
+                        "Port",
+                        &mut form.port,
+                        OscOutputForm::PORT_PLACEHOLDER,
+                        false,
+                        false,
+                    )
+                });
                 field(
                     ui,
                     "Description",
@@ -1053,5 +1065,65 @@ mod tests {
         dialog.selected[2] = true;
         assert_eq!(dialog.chosen().len(), 1);
         assert_eq!(imported_model(&dialog.chosen()[0]).name, "Backup");
+    }
+}
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::*;
+    use crate::mock::{MemoryBackend, RecordingServices};
+
+    /// The Tab stops in the C++ dialogs (dialog_behaviour.golden): the
+    /// fields and check boxes only; OK and Cancel are `Qt::NoFocus`.
+    #[test]
+    fn server_dialog_tab_order_is_qts() {
+        let backend = MemoryBackend::new();
+        let mut services = RecordingServices::default();
+        let mut dialog = DeviceDialog::new(DeviceForm::default());
+        let ctx = egui::Context::default();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    dialog.ui(ui, &backend, &mut services);
+                });
+            },
+            40,
+        );
+        let f = "?";
+        assert_eq!(
+            chain,
+            [
+                f,
+                f,
+                f,
+                f,
+                f,
+                f,
+                f, // name, address, description, user, password, paths
+                "Preview on channel (requires restart)",
+                "Locked on channel",
+                "Shadow server",
+                f, // server path
+            ]
+        );
+    }
+
+    #[test]
+    fn osc_output_dialog_tab_order_is_qts() {
+        let backend = MemoryBackend::new();
+        let mut dialog = OscOutputDialog::new(OscOutputForm::default());
+        let ctx = egui::Context::default();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    dialog.ui(ui, &backend);
+                });
+            },
+            40,
+        );
+        // Name, address, description: the port is Qt::ClickFocus.
+        assert_eq!(chain, ["?", "?", "?"]);
     }
 }

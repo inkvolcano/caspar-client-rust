@@ -47,6 +47,7 @@ pub struct OsWindow {
     at: Option<Pos2>,
     margin: i8,
     fit: bool,
+    fit_width_free: bool,
     grow: bool,
     esc: bool,
 }
@@ -78,6 +79,7 @@ impl OsWindow {
             at: None,
             margin: TOP_LEVEL_MARGIN,
             fit: false,
+            fit_width_free: false,
             grow: false,
             esc: false,
         }
@@ -156,6 +158,15 @@ impl OsWindow {
     /// [`Self::default_size`] is only the first guess.
     pub fn fit_content(mut self, fit: bool) -> Self {
         self.fit = fit;
+        self
+    }
+
+    /// With [`Self::fit_content`]: only the height follows the contents and
+    /// stays fixed; the width opens at the contents' width and can be
+    /// dragged wider, as a `QInputDialog`'s (`maximumSize` 524287 x its
+    /// height), whose field then grows with it.
+    pub fn fit_width_free(mut self, free: bool) -> Self {
+        self.fit_width_free = free;
         self
     }
 
@@ -245,10 +256,16 @@ impl OsWindow {
             .with_title(self.title.clone())
             .with_inner_size(size)
             .with_position(position)
-            .with_resizable(self.resizable)
+            .with_resizable(self.resizable || self.fit && self.fit_width_free)
             .with_minimize_button(false)
-            .with_maximize_button(self.resizable);
-        if let Some(min) = self.min_size {
+            .with_maximize_button(self.resizable && !self.fit);
+        let width_free = self.fit && self.fit_width_free;
+        if width_free {
+            // Qt's QWIDGETSIZE_MAX wide, exactly its height high.
+            builder = builder
+                .with_min_inner_size(size)
+                .with_max_inner_size(Vec2::new(16_777_215.0, size.y));
+        } else if let Some(min) = self.min_size {
             builder = builder.with_min_inner_size(min);
         } else if !self.resizable && !self.fit {
             builder = builder.with_min_inner_size(size).with_max_inner_size(size);
@@ -281,11 +298,15 @@ impl OsWindow {
                             return (inner, ui.min_rect().size());
                         }
                         // Lay out at the contents' own size, not the
-                        // window's, so the window can grow or shrink to it.
-                        let room = Rect::from_min_size(
-                            ui.min_rect().min,
-                            Vec2::new(FIT_MAX_WIDTH, f32::INFINITY),
-                        );
+                        // window's, so the window can grow or shrink to it;
+                        // once measured, a width-free window lays out at
+                        // the width the operator gave it.
+                        let width = match fitted {
+                            Some(_) if width_free => ui.available_width(),
+                            _ => FIT_MAX_WIDTH,
+                        };
+                        let room =
+                            Rect::from_min_size(ui.min_rect().min, Vec2::new(width, f32::INFINITY));
                         let mut child = ui.new_child(
                             egui::UiBuilder::new()
                                 .max_rect(room)
@@ -313,7 +334,12 @@ impl OsWindow {
                     }
                 }
                 if fit {
-                    let want = (used + Vec2::splat(2.0 * f32::from(margin))).round();
+                    let mut want = (used + Vec2::splat(2.0 * f32::from(margin))).round();
+                    if width_free && fitted.is_some() {
+                        // The width is the operator's now: only the height
+                        // follows the contents.
+                        want.x = size.x;
+                    }
                     if (want - size).abs().max_elem() >= 1.0 {
                         // Centred again at the size it settles at.
                         ui.ctx().data_mut(|d| {

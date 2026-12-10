@@ -80,10 +80,15 @@ pub fn button_row_sized(
             draw(ui, slot, &mut out);
         }
         if !right.is_empty() {
+            // Right-aligned as a group, but drawn left to right, so Tab
+            // meets the buttons in the order they stand, as in Qt (the box
+            // sets its focus chain in layout order).
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                for slot in right.iter().rev() {
-                    draw(ui, slot, &mut out);
-                }
+                ui.horizontal(|ui| {
+                    for slot in right {
+                        draw(ui, slot, &mut out);
+                    }
+                });
             });
         }
     });
@@ -467,7 +472,7 @@ impl MessageBox {
 
 /// `QInputDialog` (`getInt`, `getText`, `getItem`): a window of its own
 /// titled `title`, modal, as big as its contents and at least Qt's 200 px
-/// wide: `label`, the field `field` draws (it has the focus, as Qt gives
+/// wide; its width can be dragged wider, its height is fixed, as Qt's: `label`, the field `field` draws (it has the focus, as Qt gives
 /// it), and OK / Cancel in the platform's order. Enter presses OK, Esc and
 /// the title bar's close cancel. `Some(true)` on OK, `Some(false)` on
 /// Cancel, `None` while it waits.
@@ -482,6 +487,7 @@ pub fn input_box(
         .id(id)
         .default_size(crate::os_window::INPUT_DIALOG_SIZE)
         .fit_content(true)
+        .fit_width_free(true)
         .resizable(false)
         .modal(true)
         .show(ctx, |ui| {
