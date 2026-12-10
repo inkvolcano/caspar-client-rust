@@ -35,10 +35,20 @@ Settings (`set NAME VALUE` lines in the scenario): settle (ms after each
 step), gpi-inputs, channels, preview-channel, shadow on (a second fake server
 as a shadow, its lines as `shadow:`), sinks on (OSC Output, HTTP and Shell
 Command land in the driver: `osc:`, `http:`, `shell:`; GPI outputs come out
-as `gpo:`), allow-shell on (AllowShellCommands), round (ms for mark times).
+as `gpo:`), allow-shell on (AllowShellCommands), round (ms for mark times),
+surfaces on (after each step, what the window shows that a failed reply can
+change, read over AT-SPI by oracle/server_errors/surfaces.py, as `ui+`/`ui-`
+lines against the step before, and the client's new log lines about replies
+and failures as `log:`; see oracle/server_errors/README.md).
+
+Fault verbs (oracle/server_errors): fault TARGET KIND (how the fake server
+answers from now on, see fake_server.py), restart (quit the client and start
+it again on the same database and rundown, so the server's faults meet a
+fresh connection and the first listing).
 """
 import os
 import pty
+import re
 import shutil
 import signal
 import socket
@@ -55,7 +65,53 @@ import tty
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, "..", "..", "crates", "caspar-e2e", "tests", "fixtures")
 WINDOW = os.environ.get("WINDOW_TITLE", "CasparCG Client v")
-POLLING = ("VERSION", "INFO", "CLS", "TLS", "DATA LIST", "THUMBNAIL", "NDI LIST", "MARK")
+POLLING = ("VERSION", "INFO", "CLS", "TLS", "DATA LIST", "THUMBNAIL", "NDI LIST", "MARK", "FAKE")
+SURFACES = os.path.join(HERE, "..", "server_errors", "surfaces.py")
+SURFACES_PYTHON = os.environ.get("SURFACES_PYTHON", "/usr/bin/python3.12")
+LOG_PREFIX = re.compile(r"^\[[^]]*\] \[[^]]*\] ")
+# The log lines a failed reply can cause: every warning and error, and the
+# replies that were not a 2xx.
+LOG_KEEP = re.compile(r"^\[[WCF]\] |^\[D\] Received message from .*: (?![2]\d\d )")
+
+
+class Surfaces:
+    """The window's failure surfaces and log, step by step (`surfaces on`)."""
+
+    def __init__(self, home):
+        self.logs = os.path.join(home, ".CasparCG", "Client", "Logs")
+        self.shown = set()
+        self.log_seen = {}
+
+    def dump(self, pid):
+        r = subprocess.run([SURFACES_PYTHON, SURFACES, str(pid)], capture_output=True, text=True, timeout=120)
+        return set(line for line in r.stdout.splitlines() if line)
+
+    def log_lines(self):
+        out = []
+        if not os.path.isdir(self.logs):
+            return out
+        for name in sorted(os.listdir(self.logs)):
+            path = os.path.join(self.logs, name)
+            with open(path, encoding="utf-8", errors="replace") as f:
+                lines = f.read().splitlines()
+            seen = self.log_seen.get(name, 0)
+            self.log_seen[name] = len(lines)
+            for line in lines[seen:]:
+                line = LOG_PREFIX.sub("", line)
+                if LOG_KEEP.search(line):
+                    out.append("log: " + re.sub(r"127\.0\.0\.1:\d+", "127.0.0.1:PORT", line))
+        return out
+
+    def baseline(self, pid):
+        self.shown = self.dump(pid)
+        self.log_lines()
+
+    def step(self, pid):
+        now = self.dump(pid)
+        out = ["ui- " + line for line in sorted(self.shown - now)]
+        out += ["ui+ " + line for line in sorted(now - self.shown)]
+        self.shown = now
+        return out + self.log_lines()
 
 
 def free_port(kind=socket.SOCK_STREAM):
@@ -285,13 +341,17 @@ def main():
     home = os.path.join(work, "home")
     os.makedirs(home, exist_ok=True)
     db_path = os.path.join(work, "Database.s3db")
-    rundown = os.path.join(work, name + ".xml")
-    shutil.copy(os.path.join(FIXTURES, name + ".xml"), rundown)
+    # `set rundown NAME` opens fixtures/NAME.xml instead of the scenario's own.
+    rundown = os.path.join(work, settings.get("rundown", name) + ".xml")
+    shutil.copy(os.path.join(FIXTURES, settings.get("rundown", name) + ".xml"), rundown)
     server_log = os.path.join(work, "server.log")
 
     amcp_port = free_port()
     osc_port = free_port(socket.SOCK_DGRAM)
     env = dict(os.environ, HOME=home, QT_QPA_PLATFORM="xcb", LANG="C.UTF-8")
+    surfaces = Surfaces(home) if settings.get("surfaces") == "on" else None
+    if surfaces:
+        env["QT_LINUX_ACCESSIBILITY_ALWAYS_ON"] = "1"
 
     server = subprocess.Popen([sys.executable, os.path.join(HERE, "fake_server.py"),
                                str(amcp_port), server_log], stdout=subprocess.PIPE, text=True)
@@ -324,9 +384,9 @@ def main():
     first.send_signal(signal.SIGTERM)
     first.wait(30)
     # A start the guard saw no end of would ask for a safe start.
-    marker = os.path.join(home, ".CasparCG", "Client", "starting.marker")
-    if os.path.exists(marker):
-        os.remove(marker)
+    marker_file = os.path.join(home, ".CasparCG", "Client", "starting.marker")
+    if os.path.exists(marker_file):
+        os.remove(marker_file)
 
     db = sqlite3.connect(db_path)
     db.execute("DELETE FROM Device")
@@ -353,12 +413,37 @@ def main():
     db.commit()
     db.close()
 
-    client = subprocess.Popen([binary, "--sqlitepath", db_path, "--rundown", rundown], env=env,
-                              stdout=open(os.path.join(work, "client.log"), "w"), stderr=subprocess.STDOUT)
-    try:
-        win = window_id(WINDOW)
-        subprocess.run(["xdotool", "windowsize", win, "1600", "1000"], check=False)
+    def start():
+        process = subprocess.Popen([binary, "--sqlitepath", db_path, "--rundown", rundown], env=env,
+                                   stdout=open(os.path.join(work, "client.log"), "a"), stderr=subprocess.STDOUT)
+        window = window_id(WINDOW)
+        subprocess.run(["xdotool", "windowsize", window, "1600", "1000"], check=False)
         time.sleep(8)  # connect, library refresh, rundown open, GPI handshake
+        return process, window
+
+    def stop(process):
+        process.send_signal(signal.SIGTERM)
+        try:
+            process.wait(15)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(15)
+        # Gone, so the next start does not find this window.
+        deadline = time.time() + 15
+        while time.time() < deadline and subprocess.run(
+                ["xdotool", "search", "--name", WINDOW], capture_output=True, text=True).stdout.split():
+            time.sleep(0.2)
+        if os.path.exists(marker_file):
+            os.remove(marker_file)
+        # Nor offer to recover what auto-save kept from a run ended this way
+        # (the C++ client asks in a modal box before it connects).
+        shutil.rmtree(os.path.join(home, ".CasparCG", "Client", "AutoSave"), ignore_errors=True)
+
+    client = None
+    try:
+        client, win = start()
+        if surfaces:
+            surfaces.baseline(client.pid)
         settle = int(settings.get("settle", "800")) / 1000
         osc = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         # Our own connection to the server: MARK puts the start of a timed
@@ -428,6 +513,12 @@ def main():
                     osc.sendto(packet, ("127.0.0.1", monitor_port))
             elif verb == "wait":
                 time.sleep(int(arg) / 1000)
+            elif verb == "fault":
+                marker.sendall(("FAKE %s\r\n" % arg).encode())
+                marker.recv(64)
+            elif verb == "restart":
+                stop(client)
+                client, win = start()
             elif verb == "discard":
                 pass  # what came before is set-up: dropped below
             else:
@@ -451,14 +542,13 @@ def main():
             transcript.extend("gpo: " + two for two in box.take())
             if sinks:
                 transcript.extend(sinks.take())
+            if surfaces:
+                transcript.extend(surfaces.step(client.pid))
             if verb == "discard":
                 transcript = ["== discard"]
     finally:
-        client.send_signal(signal.SIGTERM)
-        try:
-            client.wait(15)
-        except subprocess.TimeoutExpired:
-            client.kill()
+        if client:
+            stop(client)
         server.kill()
         if shadow:
             shadow.kill()

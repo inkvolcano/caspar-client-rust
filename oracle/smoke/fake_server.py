@@ -7,6 +7,15 @@ line a client writes to a log as `<ms since start>\t<line>`. The same script
 serves the C++ client (the capture) and the Rust client.
 
     fake_server.py PORT LOGFILE
+
+Faults (oracle/server_errors): a client line `FAKE <target> <kind>` sets how
+the server answers from then on, and is answered `202 FAKE OK` on that
+connection. <target> is `play` (every command that is not a listing or a
+poll), or a listing/poll verb (`CLS`, `TLS`, `VERSION`, `INFO`, `DATA`,
+`THUMBNAIL`, `CINF`). <kind> is a failure code (400, 401, 402, 403, 404, 500,
+501, 502: the reply a CasparCG 2.3 server writes for it), `silent` (no reply
+at all), `drop` (half a reply, then the connection closes) or `ok` (back to
+normal). `FAKE reset` clears every fault.
 """
 import socket
 import sys
@@ -21,11 +30,63 @@ CLIPS = ['"AMB"  MOVIE  6445960 20170413094041 268 1/25',
 TEMPLATES = ['"CASPAR_TEXT"  6159792 20170413094041 HTML']
 
 
+# target -> kind, set by FAKE lines.
+FAULTS = {}
+POLLS = ("VERSION", "INFO", "CLS", "TLS", "DATA", "THUMBNAIL", "CINF")
+
+
+def command_name(line):
+    """The command's name as a server writes it back in a reply: `CG` and
+    `DATA`, `THUMBNAIL` and `INFO` take their sub-command along, as
+    AMCPCommandRepository names them (`CG ADD`, `DATA LIST`, ...)."""
+    words = line.upper().split()
+    if not words:
+        return "EMPTY"
+    verb = words[0]
+    if verb in ("CG", "MIXER") and len(words) > 2:
+        return "%s %s" % (verb, words[2]) if verb == "CG" else verb
+    if verb in ("DATA", "THUMBNAIL", "INFO") and len(words) > 1 and not words[1][0].isdigit():
+        return "%s %s" % (verb, words[1])
+    return verb
+
+
+def failure(code, line):
+    """What a CasparCG 2.3 server writes when a command fails with code."""
+    name = command_name(line)
+    if code == 400:
+        return "400 ERROR\r\n%s\r\n" % line
+    if code == 500:
+        return "500 FAILED\r\n"
+    if code in (401, 403, 404):
+        return "%d %s ERROR\r\n" % (code, name)
+    return "%d %s FAILED\r\n" % (code, name)
+
+
+def fault_for(line):
+    verb = line.split()[0].upper() if line.split() else ""
+    if verb in ("MARK", "FAKE"):
+        return None
+    return FAULTS.get(verb if verb in POLLS else "play")
+
+
 def reply(line):
     """The reply to one command line, as the server writes it."""
     words = line.split()
     verb = words[0].upper() if words else ""
     rest = " ".join(words[1:]).upper()
+    if verb == "FAKE":
+        if rest == "RESET":
+            FAULTS.clear()
+        elif len(words) == 3:
+            target = words[1].upper()
+            if words[2].lower() == "ok":
+                FAULTS.pop(target if target in POLLS else "play", None)
+            else:
+                FAULTS[target if target in POLLS else "play"] = words[2].lower()
+        return "202 FAKE OK\r\n"
+    kind = fault_for(line)
+    if kind and kind.isdigit():
+        return failure(int(kind), line)
     if verb == "VERSION":
         return "201 VERSION OK\r\n2.3.3 LTS\r\n"
     if verb == "INFO" and not rest:
@@ -62,7 +123,19 @@ def serve(conn, log):
                 with LOCK:
                     log.write("%d\t%s\n" % ((time.monotonic() - START) * 1000, line))
                     log.flush()
-                conn.sendall(reply(line).encode("utf-8"))
+                kind = fault_for(line)
+                if kind == "silent":
+                    continue
+                answer = reply(line).encode("utf-8")
+                if kind == "drop":
+                    # Half the reply - for a listing the header and part of
+                    # the first entry - then the connection goes.
+                    cut = answer.index(b"\r\n") + 2 + 6 if answer.startswith(b"200") else 6
+                    conn.sendall(answer[:cut])
+                    time.sleep(0.05)
+                    conn.shutdown(socket.SHUT_RDWR)
+                    return
+                conn.sendall(answer)
 
 
 def main():
