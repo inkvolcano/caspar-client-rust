@@ -132,6 +132,8 @@ pub struct CasparApp {
     menu_labels: BTreeMap<Command, String>,
     /// The menu bar title that was open or hovered on the last frame.
     lit_title: Option<usize>,
+    /// The menu bar by keyboard: the Alt tap and the bar's keys.
+    menu_keys: crate::menu_keys::MenuKeys,
     /// Open, save, auto-save, recovery and the unsaved-changes prompts.
     files: RundownFiles<caspar_rundown_tabs::TabId>,
     /// The file state of every rundown tab.
@@ -374,6 +376,7 @@ impl CasparApp {
             smoke: crate::smoke::Smoke::from_env(),
             menu_labels: BTreeMap::new(),
             lit_title: None,
+            menu_keys: Default::default(),
             guard: crate::panel_guard::PanelGuard::new(),
             selection_menu: Default::default(),
             as_run_export: Default::default(),
@@ -1252,17 +1255,7 @@ impl CasparApp {
         // the As-Run export; and the panels' own `exec()` dialogs, which say
         // so with `caspar_common::dialog::mark_exec` (the Inspector's
         // key/value dialog).
-        let modal_open = ctx.memory(|m| m.top_modal_layer()).is_some()
-            || caspar_common::dialog::exec_open(ctx)
-            || self.files.dialog_open()
-            || self.window_prompt.is_some()
-            || self.preset_dialog.is_open()
-            || self.show_settings
-            || self.services.as_ref().is_some_and(|s| s.settings_open())
-            || self.help.any_open()
-            || self.repository.dialog_open()
-            || self.as_run_export.is_open()
-            || caspar_common::dialog::modal_box_open(ctx);
+        let modal_open = self.modal_open(ctx);
         // `WindowDeactivate` (MainWindow::eventFilter): a box coming up
         // deactivates the main window, which drops a held release hotkey.
         if modal_open && !self.was_modal {
@@ -1280,7 +1273,10 @@ impl CasparApp {
         let search_visible = true;
         let situation = Situation {
             context: shortcuts::map::Context {
-                main_window_active: focused && !modal_open && !popup_open,
+                main_window_active: focused
+                    && !modal_open
+                    && !popup_open
+                    && !self.menu_keys.active(),
                 application_active: focused && !modal_open,
                 search_visible,
             },
@@ -1503,10 +1499,12 @@ impl CasparApp {
                     chrome.separator(ui);
                 }
                 Entry::Submenu { label, entries } => {
-                    ui.menu_button(*label, |ui| self.menu_entries(ui, chrome, entries, fired));
+                    let button =
+                        ui.menu_button(*label, |ui| self.menu_entries(ui, chrome, entries, fired));
+                    self.menu_keys.submenu_button(button.response.id);
                 }
                 Entry::OpenRecent => {
-                    ui.menu_button("Open Recent Rundown", |ui| {
+                    let button = ui.menu_button("Open Recent Rundown", |ui| {
                         // `openRecentMenuHovered`: the list is read again each
                         // time the submenu shows.
                         if let Some(services) = &self.services {
@@ -1524,6 +1522,7 @@ impl CasparApp {
                             }
                         }
                     });
+                    self.menu_keys.submenu_button(button.response.id);
                 }
                 Entry::Action {
                     label,
@@ -1594,36 +1593,42 @@ impl CasparApp {
         let config = egui::containers::menu::MenuConfig::new()
             .style(move |style: &mut egui::Style| menu_style.apply_menu(style));
         let mut lit = None;
+        let mut titles = Vec::with_capacity(menus.len());
+        self.menu_keys.before_bar(ui.ctx());
+        let keyboard = self.menu_keys.highlighted();
         egui::MenuBar::new()
             .config(config)
             .style(move |style: &mut egui::Style| bar_style.apply_bar(style))
             .ui(ui, |ui| {
                 for (index, menu) in menus.iter().enumerate() {
-                    let (now, _) =
-                        chrome.title(ui, menu.title, self.lit_title == Some(index), |ui| {
-                            // `editMenu` `aboutToShow` -> `InspectorUndo::commit`:
-                            // the Undo the menu offers is the edit in progress.
-                            if menu.entries.iter().any(|e| {
-                                matches!(
-                                    e,
-                                    Entry::Action {
-                                        command: Command::Undo,
-                                        ..
-                                    }
-                                )
-                            }) {
-                                crate::host::undo::about_to_show_edit_menu(
-                                    &mut self.hosted.rundown.model,
-                                );
-                                self.follow_undo();
-                            }
-                            self.menu_entries(ui, &chrome, &menu.entries, &mut fired);
-                        });
+                    let highlighted = self.lit_title == Some(index) || keyboard == Some(index);
+                    let (now, _, id) = chrome.title(ui, menu.title, highlighted, |ui| {
+                        // `editMenu` `aboutToShow` -> `InspectorUndo::commit`:
+                        // the Undo the menu offers is the edit in progress.
+                        if menu.entries.iter().any(|e| {
+                            matches!(
+                                e,
+                                Entry::Action {
+                                    command: Command::Undo,
+                                    ..
+                                }
+                            )
+                        }) {
+                            crate::host::undo::about_to_show_edit_menu(
+                                &mut self.hosted.rundown.model,
+                            );
+                            self.follow_undo();
+                        }
+                        self.menu_entries(ui, &chrome, &menu.entries, &mut fired);
+                    });
+                    titles.push(id);
                     if now {
                         lit = Some(index);
                     }
                 }
             });
+        self.menu_keys
+            .after_bar(ui.ctx(), titles, !fired.is_empty());
         if lit != self.lit_title {
             self.lit_title = lit;
             ui.ctx().request_repaint();
@@ -2062,6 +2067,10 @@ impl TabViewer for Viewer<'_> {
 }
 
 impl eframe::App for CasparApp {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.menu_raw_input(ctx, raw_input);
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         crate::frame_stats::watchdog_begin_pass();
         self.screen.apply(ctx);
@@ -2117,6 +2126,38 @@ impl eframe::App for CasparApp {
 }
 
 impl CasparApp {
+    /// Where the keyboard is in the menu bar (tests).
+    pub fn menu_mode(&self) -> crate::menu_keys::Mode {
+        self.menu_keys.mode()
+    }
+
+    /// The menu bar's keys ([`crate::menu_keys`]), before egui reads the
+    /// input. Not on macOS, where the system's menu bar has them.
+    pub fn menu_raw_input(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if cfg!(target_os = "macos") {
+            return;
+        }
+        let blocked = !raw_input.focused || self.modal_open(ctx);
+        self.menu_keys.raw_input(ctx, raw_input, blocked);
+    }
+
+    /// A dialog is up that Qt would show as a window of its own (see
+    /// `handle_keys`): the main window's menu bar and shortcuts do not get
+    /// the keys.
+    fn modal_open(&self, ctx: &egui::Context) -> bool {
+        ctx.memory(|m| m.top_modal_layer()).is_some()
+            || caspar_common::dialog::exec_open(ctx)
+            || self.files.dialog_open()
+            || self.window_prompt.is_some()
+            || self.preset_dialog.is_open()
+            || self.show_settings
+            || self.services.as_ref().is_some_and(|s| s.settings_open())
+            || self.help.any_open()
+            || self.repository.dialog_open()
+            || self.as_run_export.is_open()
+            || caspar_common::dialog::modal_box_open(ctx)
+    }
+
     /// Quit ([`crate::shutdown`]): once, after the window agreed to close.
     pub fn shut_down(&mut self) -> Option<crate::shutdown::Report> {
         if std::mem::replace(&mut self.shut_down, true) {
