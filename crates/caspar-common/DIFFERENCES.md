@@ -118,16 +118,3 @@ element, checks repeated attributes after the whole tag, and words the `<`,
   `TrackedChild` kills it, waits `DROP_WAIT` (20 ms), and leaves the rest of
   the wait to a `child-reaper` thread; the program stays tracked, so the
   quit sequence still waits for it. <!-- difference: common/tracked-child-drop-waits-briefly -->
-
-## Menus (`menu`, item 382)
-
-Every menu of the window is drawn by `caspar_common::menu` the way the
-stylesheets make `QMenu` draw it (pictures in `docs/visual/menus.md`).
-
-- **A menu stays inside the window.** A `QMenu` is a top-level window of its
-  own and may hang past the client's edge: the ≡ menus of the right-hand
-  column open to the right of their button and leave the window (onto the
-  screen beside it). egui draws every popup inside the one window, so those
-  menus open to the left of their button instead, with the same entries and
-  look. Closing this needs each menu in its own OS window (an egui viewport
-  per popup). <!-- difference: common/menus-stay-inside-the-window (no test: window placement by the OS, seen only in the side-by-side pictures) -->

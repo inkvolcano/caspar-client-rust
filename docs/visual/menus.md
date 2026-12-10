@@ -88,8 +88,13 @@ the menu). Fixed.
   added from the window cannot tell which entries are enabled; it needs a
   shared text field widget that every panel uses; the thread making text
   fields behave like `QLineEdit` owns it and can draw it with `menu::Item`.
-- **A menu stays inside the window** (`common/menus-stay-inside-the-window`
-  in `crates/caspar-common/DIFFERENCES.md`): Qt's ≡ menus in the right-hand
-  column open past the window's edge, egui's flip to the left of the button.
+- **A menu stays inside the window, for now.** Qt's ≡ menus in the
+  right-hand column (and long submenus near the bottom) open past the
+  window's edge; egui draws every popup inside the window, so they flip to
+  the left of the button or move up. This is not accepted as a difference:
+  the plan is to show a menu that does not fit in its own borderless OS
+  popup window (an egui immediate viewport placed in screen coordinates,
+  drawn with the same `caspar_common::menu` code), handed to the thread that
+  makes dialogs real OS windows.
 - Panels whose ≡ button or rows sit elsewhere (items 181-188 own the
   panels) open their menus a few pixels away from where the C++ ones open.
