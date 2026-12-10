@@ -202,3 +202,21 @@ fn the_settings_gpi_tab_reaches_the_box_and_the_bindings() {
     services.gpi_binding_changed(1, SettingsPlayout::Next);
     assert_eq!(services.gpi_bindings, [(1, PlayoutType::Next)]);
 }
+
+// difference: ui/gpi-box-closes-when-worker-s
+#[test]
+fn the_gpi_worker_ends_when_its_last_handle_is_let_go() {
+    use tokio::sync::mpsc::error::TryRecvError;
+    let mut f = fake();
+    // The Settings dialog still holds a handle: the box stays open.
+    let settings = f.gpi.handle();
+    drop(f.gpi);
+    assert_eq!(f.commands.try_recv().err(), Some(TryRecvError::Empty));
+    // The last one goes (Stage::Gpi drops both): the worker's command channel
+    // closes, so it ends and the port with it, with no close call.
+    drop(settings);
+    assert_eq!(
+        f.commands.try_recv().err(),
+        Some(TryRecvError::Disconnected)
+    );
+}

@@ -1,0 +1,40 @@
+{
+    "page": {
+        "calls": [
+            {
+                "args": [
+                    "{\"f0\":\"Anna Brandt\",\"f1\":\"Quote \\\" & <b>bold</b> \\\\ back\"}"
+                ],
+                "fn": "update"
+            },
+            {
+                "args": [
+                ],
+                "fn": "play"
+            },
+            {
+                "args": [
+                ],
+                "fn": "next"
+            },
+            {
+                "args": [
+                ],
+                "fn": "next"
+            }
+        ],
+        "html": "\n<div class=\"box in\" id=\"box\"><div class=\"f0\" id=\"f0\">Anna Brandt</div><div class=\"f1\" id=\"f1\">Quote \" &amp; <b>bold</b> \\ back</div></div>\n<div class=\"step\" id=\"step\">2</div>\n\n\n\n"
+    },
+    "scenario": "rundown-classic-json",
+    "scripts": [
+        "(function () { var id = 'casparcg-preview-fit'; var style = document.getElementById(id); if (!style) { style = document.createElement('style'); style.id = id;   (document.head || document.documentElement).appendChild(style); } style.textContent = 'html { width: 1280px; height: 720px; overflow: hidden; transform-origin: 0 0; transform: translate(0.00px, 0.00px) scale(0.50000); } body { overflow: hidden; }';})();",
+        "try { if (window.update) window.update(\"{\\\"f0\\\":\\\"Anna Brandt\\\",\\\"f1\\\":\\\"Quote \\\\\\\" & <b>bold</b> \\\\\\\\ back\\\"}\"); } catch (e) {}",
+        "try { if (window.play) window.play(); } catch (e) {}",
+        "try { if (window.next) window.next(); } catch (e) {}",
+        "try { if (window.next) window.next(); } catch (e) {}"
+    ],
+    "shots": [
+        "played",
+        "next2"
+    ]
+}

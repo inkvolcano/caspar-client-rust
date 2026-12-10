@@ -60,6 +60,7 @@ pub fn source(resource: &str) -> Option<egui::ImageSource<'static>> {
 
 #[cfg(test)]
 mod tests {
+    // difference: panel-library/icons
     #[test]
     fn every_resource_the_rows_use_is_embedded() {
         for row in &crate::panel::Tree::tools().rows {

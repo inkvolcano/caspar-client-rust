@@ -693,6 +693,7 @@ pub fn time_zone_choices(
 mod tests {
     use super::*;
 
+    // difference: panel-settings/settings-rows-data
     #[test]
     fn search_finds_rows_by_text_and_tooltip() {
         let hits = search("thumbnail", false);

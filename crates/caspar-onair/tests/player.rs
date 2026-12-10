@@ -7,7 +7,11 @@ use caspar_onair::{Event, Output, Player};
 use caspar_playout::control::stop_auto_loops::StopAutoLoopsItem;
 use caspar_playout::control::ItemBase;
 use caspar_rundown::{
+<<<<<<< HEAD
     ActionSource, Effect, Item, ItemId, PlayoutType, Rundown, RundownCommand, TriggerBanks,
+=======
+    ActionSource, Effect, Item, ItemId, PasteOptions, Place, PlayoutType, Rundown, TriggerBanks,
+>>>>>>> origin/main
 };
 use common::*;
 
@@ -102,6 +106,7 @@ fn timeline(entries: &[(u64, &str)]) -> Timeline {
 
 const PLAY_A: &str = "PLAY 1-10 \"a\" CUT 0 Linear RIGHT   ";
 
+// difference: onair/delay-0-not-now
 #[test]
 fn a_group_schedules_all_its_items_and_then_they_play_in_rundown_order() {
     let mut stage = Stage::new(FakeEnv::new().with_shadow("backup", true));
@@ -138,6 +143,8 @@ fn a_group_schedules_all_its_items_and_then_they_play_in_rundown_order() {
     assert_eq!(stage.player.next_deadline(), None);
 }
 
+// difference: onair/every-command-offered-every-shadow
+// difference: onair/servers-settings-read-again-every-command
 #[test]
 fn only_connected_servers_are_sent_to_and_a_shadow_does_not_need_the_primary() {
     let env = FakeEnv::new()
@@ -170,6 +177,7 @@ fn only_connected_servers_are_sent_to_and_a_shadow_does_not_need_the_primary() {
     );
 }
 
+// difference: onair/every-command-offered-every-shadow
 #[test]
 fn a_server_that_is_its_own_shadow_gets_every_command_twice() {
     let mut stage = Stage::new(FakeEnv::new().with_shadow(SERVER, true));
@@ -184,6 +192,8 @@ fn a_server_that_is_its_own_shadow_gets_every_command_twice() {
     );
 }
 
+// difference: onair/stop-due-delay-duration-after-item
+// difference: onair/frames-converted-channel-s-rate-truncated
 #[test]
 fn delay_and_duration_are_counted_in_frames_of_the_items_channel() {
     let mut stage = Stage::new(FakeEnv::new().frames());
@@ -215,6 +225,7 @@ fn delay_and_duration_are_counted_in_frames_of_the_items_channel() {
     );
 }
 
+// difference: onair/scheduler-reads-delaytype-durationunit-when-called
 #[test]
 fn the_units_are_read_when_the_item_is_scheduled() {
     let mut stage = Stage::new(FakeEnv::new());
@@ -287,6 +298,7 @@ fn playing_again_restarts_the_delay_and_drops_the_old_stop() {
     );
 }
 
+// difference: onair/cleardelayedcommands-differs-per-item-type
 #[test]
 fn clear_delayed_commands_drops_what_was_waiting_and_sends_nothing() {
     let mut stage = Stage::new(FakeEnv::new());
@@ -323,6 +335,62 @@ fn a_row_that_is_removed_takes_its_timers_with_it() {
         stage.take_sent(),
         timeline(&[(500, "main: PLAY 1-10 \"b\" CUT 0 Linear RIGHT   ")])
     );
+}
+
+/// A drag that moves rows pastes copies at the drop and then removes the
+/// dragged rows. The removed row's loop must not keep playing.
+#[test]
+fn a_row_moved_by_drag_takes_its_auto_loop_with_it() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(
+        None,
+        movie("a", |c| {
+            c.auto_loop = true;
+            c.auto_loop_delay = 2;
+        }),
+    );
+    stage.add(None, movie("b", |_| {}));
+    stage.press(PlayoutType::PlayNow, a);
+    stage.run_until(1000);
+    assert!(stage.player.engine().auto_loop_active(a));
+
+    let rundown = stage.player.rundown_mut();
+    rundown.select(Some(a), &[a]);
+    let clip = rundown.copy_selected_items();
+    let dragged = rundown.selected().to_vec();
+    rundown.paste(&clip.items, Place::AfterCurrent, PasteOptions::default());
+    rundown.remove_dragged_rows(&dragged);
+    let events = stage.player.settle(&FakeHost, &stage.env, 1000);
+    assert!(events.contains(&Event::Rundown(Effect::StructureChanged)));
+    assert!(!stage.player.engine().contains(a));
+
+    stage.run_until(20_000);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[(0, &format!("main: {PLAY_A}"))])
+    );
+    assert_eq!(stage.player.next_deadline(), None);
+}
+
+/// Reload and Versions Put Back empty the rundown with `remove_all_items`.
+/// A Duration STOP that was waiting must not fire afterwards.
+#[test]
+fn removing_all_items_drops_a_pending_duration_stop() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(None, movie("a", |c| c.duration = 500));
+    stage.press(PlayoutType::Play, a);
+    stage.run_until(100);
+    stage.player.rundown_mut().remove_all_items();
+    let events = stage.player.settle(&FakeHost, &stage.env, 100);
+    assert!(events.contains(&Event::Rundown(Effect::StructureChanged)));
+    assert!(!stage.player.engine().contains(a));
+
+    stage.run_until(5000);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[(0, &format!("main: {PLAY_A}"))])
+    );
+    assert_eq!(stage.player.next_deadline(), None);
 }
 
 #[test]
@@ -369,6 +437,7 @@ fn stills_with_autoplay_hand_over_when_their_duration_ends() {
     assert_eq!(stage.player.next_deadline(), None);
 }
 
+// difference: onair/timer-started-another-timer-s-slot
 #[test]
 fn a_hand_over_schedules_the_next_item_for_the_next_pass_of_the_same_moment() {
     let mut stage = Stage::new(FakeEnv::new());
@@ -482,6 +551,7 @@ fn movies_with_autoplay_follow_what_the_server_reports() {
     );
 }
 
+// difference: onair/auto-loop-ticks-exactly-once-second
 #[test]
 fn an_auto_loop_plays_the_item_again_every_delay_until_it_is_stopped() {
     let mut stage = Stage::new(FakeEnv::new());
@@ -525,6 +595,7 @@ fn an_auto_loop_plays_the_item_again_every_delay_until_it_is_stopped() {
 /// playing starts its countdown at once (`autoLoopChanged` ->
 /// `restartCountdown`); a new delay is taken at the next restart; switching
 /// it off stops the countdown.
+// difference: onair/auto-loop-ticks-exactly-once-second
 #[test]
 fn the_context_menus_auto_loop_entries_reach_the_rows_loop() {
     let mut stage = Stage::new(FakeEnv::new());
@@ -563,6 +634,7 @@ fn the_context_menus_auto_loop_entries_reach_the_rows_loop() {
     assert_eq!(stage.countdowns().last(), Some(&(9500, 0, false)));
 }
 
+<<<<<<< HEAD
 /// Enable Auto-Loop again over a row whose loop is running, and an
 /// `AutoLoopChanged` that repeats the switch as it is (a rundown that did not
 /// see the old value): neither pushes the running countdown back.
@@ -600,6 +672,9 @@ fn a_repeated_auto_loop_switch_does_not_restart_a_running_loop() {
     );
 }
 
+=======
+// difference: onair/stop-from-duration-timer-does-not
+>>>>>>> origin/main
 #[test]
 fn a_duration_stop_does_not_end_the_loop() {
     let mut stage = Stage::new(FakeEnv::new());
@@ -821,6 +896,7 @@ fn a_pending_invoke_override_is_used_once() {
     );
 }
 
+// difference: onair/frozen-clips-follow-item-s-own
 #[test]
 fn a_playing_clip_whose_time_stands_still_is_frozen() {
     use caspar_onair::MovieOscMessage as M;
@@ -909,4 +985,55 @@ fn the_frozen_clip_alarm_time_comes_from_settings() {
     assert_eq!(caspar_onair::env::frozen_after_ms("0"), 3000);
     assert_eq!(caspar_onair::env::frozen_after_ms("7"), 7000);
     assert_eq!(caspar_onair::env::frozen_after_ms("x"), 3000);
+}
+
+// difference: onair/servers-settings-read-again-every-command
+#[test]
+fn a_shadow_that_connects_between_play_and_stop_gets_the_stop() {
+    let mut stage = Stage::new(FakeEnv::new().with_shadow("backup", false));
+    let a = stage.add(
+        None,
+        movie("a", |c| {
+            c.delay = 100;
+            c.duration = 300;
+        }),
+    );
+    stage.press(PlayoutType::Play, a);
+    stage.run_until(200);
+    stage.env.targets.borrow_mut().shadows[0].connected = true;
+    stage.run_until(5000);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[
+            (100, &format!("main: {PLAY_A}")),
+            (400, "main: STOP 1-10"),
+            (400, "backup: STOP 1-10"),
+        ])
+    );
+}
+
+// difference: onair/removed-row-sends-no-loop-ended
+#[test]
+fn a_removed_row_with_a_running_loop_sends_no_loop_ended() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(
+        None,
+        movie("a", |c| {
+            c.auto_loop = true;
+            c.auto_loop_delay = 3;
+        }),
+    );
+    stage.press(PlayoutType::PlayNow, a);
+    stage.run_until(1500);
+    let before = stage.countdowns();
+    stage.take_sent();
+    assert!(before.last().is_some_and(|&(_, _, active)| active));
+    stage.player.rundown_mut().select(Some(a), &[a]);
+    stage.player.rundown_mut().remove_selected_items();
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    stage.run_until(10_000);
+    // No countdown at all after the removal, not even an inactive one.
+    assert_eq!(stage.countdowns(), before);
+    assert_eq!(stage.take_sent(), []);
 }

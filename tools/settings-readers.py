@@ -27,6 +27,7 @@ GOLDEN = os.path.join(ROOT, "crates/caspar-ui/tests/golden/settings_window.golde
 # key -> why the port having no reader is right.
 WAIVED = {
     "ShowLegacyPanels": "read by the Settings window's own layout editor in both (LayoutEditorWidget / layout_editor.rs)",
+    "ShowThumbnailTooltip": "the original reads it only for the rows' thumbnail label, which is hidden and never shown (setThumbnail returns early), so it changes nothing there either",
 }
 
 PREFIXES = ["PanelSizeMode_", "Hotkey", "HeaderLine_", "HeaderBlock_", "HeaderText_", "SimpleLayoutPanel"]

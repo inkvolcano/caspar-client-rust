@@ -16,6 +16,7 @@ pub mod ops;
 pub mod presets;
 pub mod preview;
 pub mod repository;
+pub mod rescan;
 pub mod rundown_file;
 pub mod server_config;
 pub mod sheets;

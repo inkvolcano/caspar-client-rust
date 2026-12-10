@@ -248,6 +248,7 @@ mod tests {
         );
     }
 
+    // difference: playout/html-item-stops-layer-clear-clear
     #[test]
     fn every_clear_is_a_stop() {
         let t = targets();

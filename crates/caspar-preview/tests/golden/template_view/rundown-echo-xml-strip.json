@@ -1,0 +1,21 @@
+{
+    "page": {
+        "calls": [
+            {
+                "args": [
+                    "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"onetwothree&#9;four\"/></componentData><componentData id=\"f1\"><data id=\"text\" value=\" sep  &lt;/script&gt; é😀\"/></componentData></templateData>"
+                ],
+                "fn": "update"
+            }
+        ],
+        "html": "\n<pre id=\"out\">update(string, 203)\n\n&lt;templateData&gt;&lt;componentData id=\"f0\"&gt;&lt;data id=\"text\" value=\"onetwothree&amp;#9;four\"/&gt;&lt;/componentData&gt;&lt;componentData id=\"f1\"&gt;&lt;data id=\"text\" value=\" sep  &amp;lt;/script&amp;gt; é😀\"/&gt;&lt;/componentData&gt;&lt;/templateData&gt;\n\n144:U+2028 148:U+2029 166:U+00E9 167:U+D83D 168:U+DE00</pre>\n\n\n\n"
+    },
+    "scenario": "rundown-echo-xml-strip",
+    "scripts": [
+        "(function () { var id = 'casparcg-preview-fit'; var style = document.getElementById(id); if (!style) { style = document.createElement('style'); style.id = id;   (document.head || document.documentElement).appendChild(style); } style.textContent = 'html { width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; transform: translate(0.00px, 0.00px) scale(0.33333); } body { overflow: hidden; }';})();",
+        "try { if (window.update) window.update(\"<templateData><componentData id=\\\"f0\\\"><data id=\\\"text\\\" value=\\\"onetwothree&#9;four\\\"/></componentData><componentData id=\\\"f1\\\"><data id=\\\"text\\\" value=\\\"\\u2028sep\\u2029 &lt;/script&gt; é😀\\\"/></componentData></templateData>\"); } catch (e) {}"
+    ],
+    "shots": [
+        "updated"
+    ]
+}

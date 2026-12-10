@@ -16,6 +16,8 @@ port's tests state the behaviour chosen here.
   note, story id and embedded transforms, and took the preview channel as its
   own channel when it was made during a preview
   (`command_impl::tests::a_duplicate_keeps_the_command_but_not_its_bank_or_simple_mode_slot`). <!-- difference: rundown/linked-clone-ctrl-drag-copy-keep -->
+  `oracle/clone_factory` gives the original's Create Linked Clone the same
+  whole-command copy, so its random cases check everything else.
 - **An inner group moves up and down inside its outer group.** The original
   took the row number inside the outer group and used it at the top level, so
   Move Up put an inner group somewhere in the top level and Move Down never
@@ -25,9 +27,11 @@ port's tests state the behaviour chosen here.
   original re-registered only top level rows, so a bank on a row inside a
   group stopped answering after any undo until it was assigned again
   (`bank_assignments_follow_the_rebuilt_rows_at_every_depth`). <!-- difference: rundown/after-undo-redo-trigger-banks-registered -->
-- **A pasted bank number is settled at every depth** in the same way (taken
-  when free, dropped when another row holds it); the original looked at top
-  level rows only. <!-- difference: rundown/pasted-bank-number-settled-every-depth -->
+- **A pasted bank number is settled on top-level rows and the rows directly
+  in them**, as in the original (taken when free, dropped when another row
+  holds it); a row inside an inner group keeps the number it arrived with
+  (`a_row_inside_an_inner_group_keeps_a_duplicate_bank`). This entry once
+  said "at every depth"; the port was changed back to the original's rule. <!-- difference: rundown/pasted-bank-number-settled-every-depth -->
 - **Removed and moved rows are forgotten by autoplay completely.** The
   original removed the row itself from its queue but left rows under a removed
   group in the queues, kept queues whose group was gone, and kept the autoplay

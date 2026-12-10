@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<!-- A template that navigates itself: play() moves to a #fragment (same
+     document) and stop() reloads the page, as some templates do to reset.
+     Whether the client sees those as new page loads decides whether it fits
+     the page again and what runs next. -->
+<html><head><meta charset="utf-8">
+<style> body { margin: 0; width: 1920px; height: 1080px; background: #432; color: #fff; font: 72px "DejaVu Sans"; } p { margin: 160px; } </style>
+</head><body><p id="out">loaded</p>
+<script>
+  function show(what) { document.getElementById('out').textContent += ' ' + what; }
+  function update(s) { show('update'); }
+  function play() { show('play'); location.hash = 'played'; }
+  function next() { show('next' + location.hash); }
+  function stop() { show('stop'); location.reload(); }
+</script>
+</body></html>

@@ -14,9 +14,9 @@ fake server ([`fake_caspar.py`](../tools/acceptance/fake_caspar.py)), which reco
 comes from a box on a pty and OSC over UDP. Each step's AMCP must be the same lines in the same order as the
 C++ client's.
 
-- Run: 2026-12-10 08:27 UTC
+- Run: 2026-12-10 09:07 UTC
 - C++ client: `073ece65c4`
-- Rust client: `0aa9122a41`
+- Rust client: `a21b0c4656`
 
 **Result: PASS**
 
