@@ -246,6 +246,7 @@ fn open_from_repository_then_apply_and_insert_changes() {
     vm.apply(RundownAction::Key {
         tab: caspar_panel_rundown::model::TabId(news.0),
         command: caspar_panel_rundown::keys::KeyCommand::ApplyRepositoryChanges,
+        held: None,
     });
     assert_eq!(vm.take_shell_commands(), [Command::InsertRepositoryChanges]);
     let handled = host.run(Command::InsertRepositoryChanges, &config, &mut vm);

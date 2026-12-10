@@ -77,6 +77,10 @@ pub trait RundownTabs {
     fn remove_tab(&mut self, key: &Self::Key);
     /// `ActiveRundownChangedEvent`: the focused tab now belongs to `path`.
     fn active_rundown_changed(&mut self, path: &str);
+    /// Brings the tab to the front of its pane and focuses that pane, so
+    /// [`active_rundown_changed`](Self::active_rundown_changed) names it (a
+    /// new tab is already there: `NewRundownEvent` makes it current).
+    fn make_active(&mut self, key: &Self::Key);
     /// `RundownTreeWidget::reloadRundown` before the file is read: rows and
     /// play state cleared.
     fn clear_for_reload(&mut self, key: &Self::Key);
@@ -266,6 +270,12 @@ enum AutoSaveJob<K> {
         keys: Vec<K>,
         thread: std::thread::JoinHandle<autosave::DetachedOutcome>,
     },
+    /// Written, waited for where the tabs were out of reach (Settings
+    /// closing): taken into the tabs on the next frame.
+    Written {
+        keys: Vec<K>,
+        outcome: autosave::DetachedOutcome,
+    },
 }
 
 /// Tabs whose rows one frame copies for auto-save: a 2,000-item tab takes
@@ -357,8 +367,14 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     /// `applyAutoSaveSettings()`: at startup and after Settings is closed.
     pub fn apply_settings(&mut self, store: &dyn Store, now: Instant) {
         // Turned off, the timer clears the copies: not while one is written.
-        if let Some(AutoSaveJob::Writing { thread, .. }) = self.auto_save_job.take() {
-            let _ = thread.join();
+        // The original's tick ran to its end (copies recorded in the tabs,
+        // closed tabs' copies removed) before Settings could close, so what
+        // the thread wrote is kept and taken into the tabs on the next
+        // frame, not dropped.
+        if let Some(AutoSaveJob::Writing { keys, thread }) = self.auto_save_job.take() {
+            if let Ok(outcome) = thread.join() {
+                self.auto_save_job = Some(AutoSaveJob::Written { keys, outcome });
+            }
         }
         if self.real {
             self.timer.apply_keeping(store, &self.home, now, &self.kept);
@@ -796,7 +812,12 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
             let key = match tabs.new_tab() {
                 NewTab::Ready(key) => key,
                 NewTab::CloseFirst(_) | NewTab::Full => match spare.pop_front() {
-                    Some(key) => key,
+                    // In front first, as a new tab would be: reading the
+                    // copy names the front tab after the rundown.
+                    Some(key) => {
+                        tabs.make_active(&key);
+                        key
+                    }
                     None => {
                         kept += 1;
                         return Recovered::NotRead;
@@ -978,6 +999,9 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
                 let Ok(outcome) = thread.join() else {
                     return;
                 };
+                self.adopt_auto_save(tabs, &keys, outcome);
+            }
+            Some(AutoSaveJob::Written { keys, outcome }) => {
                 self.adopt_auto_save(tabs, &keys, outcome);
             }
         }
@@ -1183,6 +1207,11 @@ mod tests {
             self.active = self.active.min(self.tabs.len().saturating_sub(1));
         }
         fn active_rundown_changed(&mut self, _path: &str) {}
+        fn make_active(&mut self, key: &u32) {
+            if let Some(at) = self.tabs.iter().position(|t| t.0 == *key) {
+                self.active = at;
+            }
+        }
         fn clear_for_reload(&mut self, key: &u32) {
             if let Some(t) = self.tabs.iter_mut().find(|t| t.0 == *key) {
                 t.2 .0.clear();
@@ -1763,6 +1792,46 @@ mod tests {
             s.files
                 .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(121));
         }
+        assert!(autosave::pending(&s.home).is_empty());
+    }
+
+    /// Settings closing while a tick is written (`applyAutoSaveSettings`)
+    /// keeps what the tick did: the tab records its copy, and a tab closed
+    /// meanwhile has its fresh copy removed, as the original's tick, which
+    /// always ran to its end first, left things (deep review of #374).
+    #[test]
+    fn closing_settings_during_a_tick_keeps_what_it_wrote() {
+        let mut s = setup(true, true);
+        s.store.0.insert("AutoSaveMinutes", "2");
+        s.files.apply_settings(&s.store, s.now);
+        s.tabs.edit(1, ROWS);
+        s.tabs.tabs[0].2 .1 = true;
+        s.files
+            .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(120));
+        assert!(s.files.auto_save_running());
+        s.files
+            .apply_settings(&s.store, s.now + Duration::from_secs(120));
+        s.files
+            .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(121));
+        assert!(!s.files.auto_save_running());
+        let pending = autosave::pending(&s.home);
+        assert_eq!(pending.len(), 1);
+        assert_eq!(s.tabs.tabs[0].1.auto_save_path(), pending[0]);
+
+        // A tab closed during the write: its copy goes once taken in.
+        let mut s = setup(true, true);
+        s.store.0.insert("AutoSaveMinutes", "2");
+        s.files.apply_settings(&s.store, s.now);
+        s.tabs.edit(1, ROWS);
+        s.tabs.tabs[0].2 .1 = true;
+        s.files
+            .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(120));
+        assert!(s.files.auto_save_running());
+        s.tabs.tabs.clear();
+        s.files
+            .apply_settings(&s.store, s.now + Duration::from_secs(120));
+        s.files
+            .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(121));
         assert!(autosave::pending(&s.home).is_empty());
     }
 

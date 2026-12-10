@@ -805,12 +805,15 @@ pub enum Handle {
         /// The column on its left.
         left: usize,
     },
-    /// The handle right of sub-column `left` in every segment row of the
-    /// spanned column `column` (they move together, as the C++ syncs its
-    /// segment splitters on `splitterMoved`).
+    /// The handle right of sub-column `left` in the segment row `row` of
+    /// the spanned column `column`. Each segment row has its own (the C++
+    /// has one QSplitter per segment), and they move together, as the C++
+    /// syncs its segment splitters on `splitterMoved`.
     Segment {
         /// The spanned column.
         column: usize,
+        /// The column's row the splitter is in.
+        row: usize,
         /// The sub-column on its left.
         left: usize,
     },
@@ -1428,7 +1431,12 @@ impl PanelDock {
         let heights = box_layout(&items, rect.height(), GRID_SPACING);
         let mut y = rect.top();
         let mut previous = false;
-        for ((row, h), (item, _subs)) in rows.iter().zip(&heights).zip(items.iter().zip(&boxes)) {
+        for (row_index, ((row, h), (item, _subs))) in rows
+            .iter()
+            .zip(&heights)
+            .zip(items.iter().zip(&boxes))
+            .enumerate()
+        {
             if !item.empty {
                 if previous {
                     y += GRID_SPACING;
@@ -1489,6 +1497,7 @@ impl PanelDock {
                             geometry.pieces.push(Piece::Handle {
                                 handle: Handle::Segment {
                                     column: index,
+                                    row: row_index,
                                     left: c,
                                 },
                                 rect: Rect::from_min_max(
@@ -1532,7 +1541,7 @@ impl PanelDock {
                     self.widths.insert(right, (pair - new_left).max(rmin));
                 }
             }
-            Handle::Segment { column, left } => {
+            Handle::Segment { column, left, .. } => {
                 let delta = pos.x - drag.from.x;
                 let mut widths = drag.widths.clone();
                 let right = left + 1;
@@ -1595,14 +1604,19 @@ impl PanelDock {
         shown: &mut Shown,
     ) {
         let id = egui::Id::unique(("caspar-dock-handle", handle_key(handle)));
-        let response = ui.interact(rect, id, egui::Sense::drag());
+        // Mouse only: QSplitterHandle and the C++ PanelResizeHandle (a
+        // QFrame) take no keyboard focus, so no Tab stop.
+        let response = ui.interact(rect, id, egui::Sense::DRAG);
         let vertical = matches!(handle, Handle::Panel { .. });
         ui.ctx().accesskit_node_builder(response.id, |node| {
             node.set_role(egui::accesskit::Role::Splitter);
+            // ARIA: a separator's orientation is the direction of its line.
+            // The resize handle is a horizontal bar between stacked panels;
+            // the splitters are vertical bars between side-by-side ones.
             node.set_orientation(if vertical {
-                egui::accesskit::Orientation::Vertical
-            } else {
                 egui::accesskit::Orientation::Horizontal
+            } else {
+                egui::accesskit::Orientation::Vertical
             });
         });
         if response.hovered() || response.dragged() {
@@ -1618,7 +1632,9 @@ impl PanelDock {
         }
         paint_grip(&painter, rect, !vertical);
         let _ = style;
-        if response.drag_started() {
+        // `PanelResizeHandle::mousePressEvent` (and QSplitterHandle) start a
+        // drag on the left button only; right and middle drags do nothing.
+        if response.drag_started_by(egui::PointerButton::Primary) {
             if let Some(from) = response.interact_pointer_pos() {
                 let (start, widths) = match handle {
                     Handle::Column { left } => {
@@ -1697,7 +1713,7 @@ impl PanelDock {
 fn handle_key(handle: &Handle) -> String {
     match handle {
         Handle::Column { left } => format!("column-{left}"),
-        Handle::Segment { column, left } => format!("segment-{column}-{left}"),
+        Handle::Segment { column, row, left } => format!("segment-{column}-{row}-{left}"),
         Handle::Panel { id, .. } => format!("panel-{id}"),
     }
 }
@@ -2525,9 +2541,122 @@ mod tests {
         assert!(handles
             .iter()
             .any(|(h, _)| matches!(h, Handle::Panel { id, .. } if id == "Preview")));
-        assert!(handles
-            .iter()
-            .any(|(h, _)| matches!(h, Handle::Segment { column: 0, left: 0 })));
+        assert!(handles.iter().any(|(h, _)| matches!(
+            h,
+            Handle::Segment {
+                column: 0,
+                left: 0,
+                ..
+            }
+        )));
+    }
+
+    /// A spanned panel between two segment rows: each row's splitter is a
+    /// widget of its own (one QSplitter per segment in the C++), so both
+    /// can be grabbed (deep review of #373).
+    #[test]
+    fn each_segment_row_has_its_own_splitter() {
+        let d = dock(&[
+            ("LayoutColumnOrder", "panel1,panel2,mainwindow"),
+            ("LayoutPanel1", "Clock,Preview,Library"),
+            ("LayoutPanel2", "Live,Performance"),
+            ("PanelSpan_Preview", "1"),
+        ]);
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        let segments: Vec<(Handle, Rect)> = handles(&g)
+            .into_iter()
+            .filter(|(h, _)| matches!(h, Handle::Segment { .. }))
+            .collect();
+        let keys: std::collections::HashSet<String> =
+            segments.iter().map(|(h, _)| handle_key(h)).collect();
+        assert!(segments.len() >= 2, "{segments:?}");
+        assert_eq!(keys.len(), segments.len(), "{segments:?}");
+    }
+
+    /// Only the left button drags a handle (`PanelResizeHandle::
+    /// mousePressEvent`, QSplitterHandle): a right or middle drag neither
+    /// resizes nor writes `<id>PanelHeight`, and no handle is a Tab stop.
+    #[test]
+    fn only_the_left_button_drags_a_handle() {
+        let style = FrameStyle::plain(&egui::Style::default());
+        for button in [
+            egui::PointerButton::Secondary,
+            egui::PointerButton::Middle,
+            egui::PointerButton::Primary,
+        ] {
+            let ctx = egui::Context::default();
+            let mut d = resizable();
+            let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(1460.0, 950.0));
+            let mut area = screen;
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ui| area = ui.max_rect(),
+            );
+            out.textures_delta.clear();
+            let g = d.geometry(area, style.chrome());
+            let (_, at) = handles(&g)
+                .into_iter()
+                .find(|(h, _)| matches!(h, Handle::Panel { .. }))
+                .unwrap();
+            let steps = [
+                vec![egui::Event::PointerMoved(at.center())],
+                vec![egui::Event::PointerButton {
+                    pos: at.center(),
+                    button,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                vec![egui::Event::PointerMoved(at.center() + vec2(0.0, 30.0))],
+                vec![egui::Event::PointerMoved(at.center() + vec2(0.0, 60.0))],
+                vec![egui::Event::PointerButton {
+                    pos: at.center() + vec2(0.0, 60.0),
+                    button,
+                    pressed: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+            ];
+            let mut writes = Vec::new();
+            for (n, events) in steps.into_iter().enumerate() {
+                let input = egui::RawInput {
+                    screen_rect: Some(screen),
+                    time: Some(n as f64 * 0.05),
+                    events,
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(input, |ui| {
+                    let shown = d.show(ui, &style, &mut |_, _, _| {});
+                    writes.extend(shown.writes);
+                });
+                out.textures_delta.clear();
+            }
+            let left = button == egui::PointerButton::Primary;
+            assert_eq!(!writes.is_empty(), left, "{button:?}: {writes:?}");
+            assert_eq!(d.overrides.dragged.contains_key("Performance"), left);
+        }
+        // Tab reaches no handle.
+        let ctx = egui::Context::default();
+        let mut d = resizable();
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1460.0, 950.0))),
+                events: vec![egui::Event::Key {
+                    key: egui::Key::Tab,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                d.show(ui, &style, &mut |_, _, _| {});
+            });
+            out.textures_delta.clear();
+            assert_eq!(ctx.memory(|m| m.focused()), None);
+        }
     }
 
     #[test]

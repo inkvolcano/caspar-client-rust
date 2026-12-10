@@ -1145,6 +1145,7 @@ fn tree_ui(
                     actions.push(RundownAction::Key {
                         tab: tab.id,
                         command,
+                        held: Some(m),
                     });
                     // Go to Top and Go to Bottom make the first or last
                     // top-level row current (`select_edge_item`): a later
