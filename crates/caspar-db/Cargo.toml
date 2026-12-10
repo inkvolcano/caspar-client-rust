@@ -14,6 +14,7 @@ qtcompat = { path = "../qtcompat" }
 rusqlite = { workspace = true }
 
 [dev-dependencies]
+caspar-log = { path = "../caspar-log" }
 sha2 = { workspace = true }
 tempfile = { workspace = true }
 criterion = { workspace = true }

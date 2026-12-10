@@ -118,6 +118,17 @@ pub enum ControlEffect {
     },
     /// `EventManager::fireStopAllAutoLoopsEvent`.
     StopAllAutoLoops,
+    /// `EventManager::fireChannelClearedEvent(deviceName, channel,
+    /// videolayer)`, as a Clear Output item fires it after its clear: every
+    /// Auto-Loop on that channel (or layer) of the item's server stops, and
+    /// the Activity panel drops the channel's rows. The server is the
+    /// item's own, which the caller knows.
+    ChannelCleared {
+        /// The cleared channel.
+        channel: i32,
+        /// The cleared layer; -1 for the whole channel.
+        videolayer: i32,
+    },
 }
 
 impl From<ControlEffect> for Effect {

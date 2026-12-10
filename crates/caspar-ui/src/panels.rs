@@ -214,7 +214,7 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
             }
         }
         PanelKind::Ndi => {
-            let requests = cx.hosted.ndi.ui(ui, &mut cx.host, None);
+            let requests = cx.hosted.ndi.ui(ui, &mut cx.host);
             cx.rebuild_layout |= requests.rebuild_layout;
         }
         PanelKind::Library => cx.hosted.library.ui(ui),
@@ -250,7 +250,9 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
         }
         PanelKind::Shotbox => {
             let host = &mut cx.host;
-            let preview = host.shell.preview_mode;
+            // `previewRequested()`: the PVW toggle, or the preview
+            // modifier held as the button is pressed.
+            let preview = host.shell.preview_redirect();
             cx.hosted.ops.shotbox_ui(
                 ui,
                 crate::host::ops::OpsConfig {

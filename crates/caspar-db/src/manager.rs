@@ -1437,6 +1437,20 @@ impl Database {
     }
 }
 
+/// Where the C++ called `qFatal` on a failed query while creating or
+/// upgrading the database (DatabaseManager.cpp:96, 104, 115, 132, 187, 198):
+/// the same text, at error level, and [`Database::initialize`] returns the
+/// error instead of ending the process. The failed script is rolled back and
+/// the window stays up to say so (caspar-core's `open_database`).
+// difference: db/failed-setup-query-is-not-fatal
+fn failed_setup_query(error: &SqlError) {
+    log::error!(
+        "Failed to execute sql query: {}, Error: {}",
+        error.query,
+        error.text()
+    );
+}
+
 impl Inner {
     fn clear_caches(&mut self) {
         self.settings_loaded = false;
@@ -1452,7 +1466,7 @@ impl Inner {
 
         let fatal = |error: SqlError| {
             rollback(conn);
-            log::error!("{error}");
+            failed_setup_query(&error);
             error
         };
 
@@ -1497,7 +1511,7 @@ impl Inner {
             |row| int(row, 2),
         )
         .map_err(|(error, _)| {
-            log::error!("{error}");
+            failed_setup_query(&error);
             error
         })?;
         let mut version = rows.first().copied().unwrap_or(0);
@@ -1527,7 +1541,7 @@ impl Inner {
                         // script that did not apply would leave a database the
                         // code believes is newer than it is.
                         rollback(conn);
-                        log::error!("{error}");
+                        failed_setup_query(&error);
                         return Err(error);
                     }
                 }
@@ -1538,7 +1552,7 @@ impl Inner {
                     &[(":Value", &number)],
                 ) {
                     rollback(conn);
-                    log::error!("{error}");
+                    failed_setup_query(&error);
                     return Err(error);
                 }
 
@@ -1551,18 +1565,35 @@ impl Inner {
     }
 
     /// The safety net the C++ added for databases that missed a migration:
-    /// Device.TemplatePath, MediaPath and ServerPath, added if missing.
+    /// Device.TemplatePath, MediaPath and ServerPath, added if missing, each
+    /// with the original's two log lines.
     fn ensure_device_paths(&mut self) {
         let columns = select(&self.conn, "PRAGMA table_info(Device)", &[], |row| {
             text(row, 1)
         });
-        for column in ["TemplatePath", "MediaPath", "ServerPath"] {
-            if !columns.iter().any(|c| c == column) {
-                log::warn!("Device.{column} column missing - adding it now");
-                let query = format!("ALTER TABLE Device ADD COLUMN {column} TEXT DEFAULT ''");
-                if let Err(error) = exec(&self.conn, &query, &[]) {
-                    log::error!("Failed to add {column} column: {}", error.text());
-                }
+        let has = |name: &str| columns.iter().any(|c| c == name);
+        let add = |column: &str| {
+            let query = format!("ALTER TABLE Device ADD COLUMN {column} TEXT DEFAULT ''");
+            exec(&self.conn, &query, &[])
+                .err()
+                .map(|error| error.text())
+        };
+        if !has("TemplatePath") {
+            log::warn!("Device.TemplatePath column missing - adding it now");
+            if let Some(error) = add("TemplatePath") {
+                log::error!("Failed to add TemplatePath column: {error}");
+            }
+        }
+        if !has("MediaPath") {
+            log::warn!("Device.MediaPath column missing - adding it now");
+            if let Some(error) = add("MediaPath") {
+                log::error!("Failed to add MediaPath column: {error}");
+            }
+        }
+        if !has("ServerPath") {
+            log::warn!("Device.ServerPath column missing - adding it now");
+            if let Some(error) = add("ServerPath") {
+                log::error!("Failed to add ServerPath column: {error}");
             }
         }
     }
