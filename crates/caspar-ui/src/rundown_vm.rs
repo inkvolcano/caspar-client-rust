@@ -904,6 +904,11 @@ impl CoreRundownVm {
                 return;
             }
         }
+        // `if (this->active) treeWidgetRundown->setFocus()`: the tree has
+        // the keyboard after an add, so F2 plays the new row (found by the
+        // keyboard-only show, work item 358: the focus stayed in the
+        // Library).
+        self.focus_active_tree();
         self.settle();
     }
 

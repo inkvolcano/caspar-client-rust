@@ -121,6 +121,8 @@ pub struct CasparApp {
     menu_labels: BTreeMap<Command, String>,
     /// The menu bar title that was open or hovered on the last frame.
     lit_title: Option<usize>,
+    /// The menu bar by keyboard: the Alt tap and the bar's keys.
+    menu_keys: crate::menu_keys::MenuKeys,
     /// Open, save, auto-save, recovery and the unsaved-changes prompts.
     files: RundownFiles<caspar_rundown_tabs::TabId>,
     /// The file state of every rundown tab.
@@ -358,6 +360,7 @@ impl CasparApp {
             smoke: crate::smoke::Smoke::from_env(),
             menu_labels: BTreeMap::new(),
             lit_title: None,
+            menu_keys: Default::default(),
             guard: crate::panel_guard::PanelGuard::new(),
             selection_menu: Default::default(),
             as_run_export: Default::default(),
@@ -1238,7 +1241,8 @@ impl CasparApp {
                     && !self.repository.dialog_open()
                     && !self.files.dialog_open()
                     && !self.as_run_export.is_open()
-                    && !egui::Popup::is_any_open(ctx),
+                    && !egui::Popup::is_any_open(ctx)
+                    && !self.menu_keys.active(),
                 application_active: focused,
                 search_visible: false,
             },
@@ -1413,10 +1417,12 @@ impl CasparApp {
                     chrome.separator(ui);
                 }
                 Entry::Submenu { label, entries } => {
-                    ui.menu_button(*label, |ui| self.menu_entries(ui, chrome, entries, fired));
+                    let button =
+                        ui.menu_button(*label, |ui| self.menu_entries(ui, chrome, entries, fired));
+                    self.menu_keys.submenu_button(button.response.id);
                 }
                 Entry::OpenRecent => {
-                    ui.menu_button("Open Recent Rundown", |ui| {
+                    let button = ui.menu_button("Open Recent Rundown", |ui| {
                         // `openRecentMenuHovered`: the list is read again each
                         // time the submenu shows.
                         if let Some(services) = &self.services {
@@ -1434,6 +1440,7 @@ impl CasparApp {
                             }
                         }
                     });
+                    self.menu_keys.submenu_button(button.response.id);
                 }
                 Entry::Action {
                     label,
@@ -1504,13 +1511,17 @@ impl CasparApp {
         let config = egui::containers::menu::MenuConfig::new()
             .style(move |style: &mut egui::Style| menu_style.apply_menu(style));
         let mut lit = None;
+        let mut titles = Vec::with_capacity(menus.len());
+        self.menu_keys.before_bar(ui.ctx());
+        let keyboard = self.menu_keys.highlighted();
         egui::MenuBar::new()
             .config(config)
             .style(move |style: &mut egui::Style| bar_style.apply_bar(style))
             .ui(ui, |ui| {
                 for (index, menu) in menus.iter().enumerate() {
-                    let (now, _) =
-                        chrome.title(ui, menu.title, self.lit_title == Some(index), |ui| {
+                    let highlighted = self.lit_title == Some(index) || keyboard == Some(index);
+                    let (now, _, id) =
+                        chrome.title(ui, menu.title, highlighted, |ui| {
                             // `editMenu` `aboutToShow` -> `InspectorUndo::commit`:
                             // the Undo the menu offers is the edit in progress.
                             if menu.entries.iter().any(|e| {
@@ -1529,11 +1540,13 @@ impl CasparApp {
                             }
                             self.menu_entries(ui, &chrome, &menu.entries, &mut fired);
                         });
+                    titles.push(id);
                     if now {
                         lit = Some(index);
                     }
                 }
             });
+        self.menu_keys.after_bar(ui.ctx(), titles, !fired.is_empty());
         if lit != self.lit_title {
             self.lit_title = lit;
             ui.ctx().request_repaint();
@@ -1968,6 +1981,10 @@ impl TabViewer for Viewer<'_> {
 }
 
 impl eframe::App for CasparApp {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.menu_raw_input(ctx, raw_input);
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.screen.apply(ctx);
         self.playout(ctx);
@@ -2009,6 +2026,29 @@ impl eframe::App for CasparApp {
 }
 
 impl CasparApp {
+    /// The menu bar's keys ([`crate::menu_keys`]), before egui reads the
+    /// input. Not on macOS, where the system's menu bar has them.
+    pub fn menu_raw_input(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if cfg!(target_os = "macos") {
+            return;
+        }
+        let blocked = !raw_input.focused || self.modal_open();
+        self.menu_keys.raw_input(ctx, raw_input, blocked);
+    }
+
+    /// A dialog of the window's own is up: in Qt it is a window of its own,
+    /// and the main window's menu bar and shortcuts do not get the keys.
+    fn modal_open(&self) -> bool {
+        self.show_settings
+            || self.services.as_ref().is_some_and(Services::settings_open)
+            || self.window_prompt.is_some()
+            || self.preset_dialog.is_open()
+            || self.help.any_open()
+            || self.repository.dialog_open()
+            || self.files.dialog_open()
+            || self.as_run_export.is_open()
+    }
+
     /// Quit ([`crate::shutdown`]): once, after the window agreed to close.
     pub fn shut_down(&mut self) -> Option<crate::shutdown::Report> {
         if std::mem::replace(&mut self.shut_down, true) {

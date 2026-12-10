@@ -207,6 +207,19 @@ impl Tree {
     }
 }
 
+/// A key that moves a tree's current row ([`LibraryPanel::move_current`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Move {
+    /// Up arrow.
+    Up,
+    /// Down arrow.
+    Down,
+    /// Home: the first row.
+    Home,
+    /// End: the last row.
+    End,
+}
+
 /// The Library panel.
 pub struct LibraryPanel<V: LibraryViewModel> {
     pub(crate) vm: V,
@@ -608,6 +621,13 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     /// Up or down in the focused tree: the next visible row becomes current
     /// and the only selection.
     pub fn step(&mut self, page: Page, down: bool) {
+        self.move_current(page, if down { Move::Down } else { Move::Up });
+    }
+
+    /// The current row moved by a key of `QAbstractItemView::moveCursor`:
+    /// Up, Down, Home (the first row) or End (the last one). With no
+    /// current row, any of them makes the first row current.
+    pub fn move_current(&mut self, page: Page, to: Move) {
         if self.lock {
             return;
         }
@@ -619,10 +639,11 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         let at = tree
             .current
             .and_then(|c| visible.iter().position(|&r| r == c));
-        let next = match (at, down) {
-            (None, _) => visible[0],
-            (Some(i), true) => visible[(i + 1).min(visible.len() - 1)],
-            (Some(i), false) => visible[i.saturating_sub(1)],
+        let next = match (at, to) {
+            (None, _) | (_, Move::Home) => visible[0],
+            (_, Move::End) => visible[visible.len() - 1],
+            (Some(i), Move::Down) => visible[(i + 1).min(visible.len() - 1)],
+            (Some(i), Move::Up) => visible[i.saturating_sub(1)],
         };
         let tree = &mut self.trees[page.index()];
         tree.select_only(next);

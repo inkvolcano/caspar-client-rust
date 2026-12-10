@@ -285,6 +285,15 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         let mut drag_started: Option<usize> = None;
         let mut chosen: Option<MenuAction> = None;
         let menu = self.context_menu(page);
+        // The Menu key on the focused tree: Qt sends the tree a keyboard
+        // QContextMenuEvent, and `customContextMenuRequested` shows the same
+        // menu as a right click, for the selection (work item 358).
+        let tree_id = tree_focus_id(page);
+        let menu_key = enabled
+            && self.focus == Some(page)
+            && ui.ctx().memory(|m| m.has_focus(tree_id))
+            && ui.input(|i| i.key_pressed(egui::Key::Menu));
+        let current = self.tree(page).current();
 
         egui::ScrollArea::vertical()
             .id_salt(page.tree_name())
@@ -316,7 +325,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                     }
                     if let Some(entries) = &menu {
                         if self.tree(page).is_selected(row) {
-                            response.context_menu(|ui| {
+                            let mut draw = |ui: &mut Ui| {
                                 for entry in entries {
                                     match entry {
                                         MenuEntry::Separator => {
@@ -330,7 +339,15 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                                         }
                                     }
                                 }
-                            });
+                            };
+                            response.context_menu(&mut draw);
+                            caspar_common::menu::key_context_menu(
+                                ui,
+                                &response,
+                                menu_key && current == Some(row),
+                                tree_id,
+                                &mut draw,
+                            );
                         }
                     }
                 }
@@ -589,10 +606,12 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         {
             return;
         }
-        let (up, down, delete) = ui.input(|i| {
+        let (up, down, home, end, delete) = ui.input(|i| {
             (
                 i.key_pressed(egui::Key::ArrowUp),
                 i.key_pressed(egui::Key::ArrowDown),
+                i.key_pressed(egui::Key::Home),
+                i.key_pressed(egui::Key::End),
                 i.key_pressed(egui::Key::Delete),
             )
         });
@@ -601,6 +620,14 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         }
         if down {
             self.step(page, true);
+        }
+        // QAbstractItemView's MoveHome / MoveEnd (found by the keyboard-only
+        // show, work item 358: the C++ show walks the Tools list from Home).
+        if home {
+            self.move_current(page, crate::panel::Move::Home);
+        }
+        if end {
+            self.move_current(page, crate::panel::Move::End);
         }
         if delete {
             self.delete_key(page);
