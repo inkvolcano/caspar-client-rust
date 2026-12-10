@@ -158,9 +158,12 @@ frame is drawing), then goes out from the next one.
 The 95th percentiles are well under the C++ client's (452 and 385 ms). The
 medians are not: the C++ client's idle path (10 ms for F2, 1.5 ms for OSC)
 is faster than one egui frame under a software renderer, so they are set
-from the Rust figures with room for a slower CI runner instead. Every night (and by hand, with `with_cpp`)
-the workflow also builds the C++ client and measures both in the same run;
-the Rust 95th percentiles must then not be above the C++ ones.
+from the Rust figures with room for a slower CI runner instead. A PR or push that comes out over budget is
+measured once more (`--retries 1`) and fails only if that run is over too, so
+a busy shared runner does not turn the check red; the limits themselves never
+loosen. Every night (and by hand, with `with_cpp`) the workflow also builds
+the C++ client and measures both in the same run, strictly (no retry); the
+Rust 95th percentiles must then not be above the C++ ones.
 
 ```
 sudo apt install xvfb openbox xdotool python3-xlib imagemagick sqlite3 libxkbcommon-x11-0

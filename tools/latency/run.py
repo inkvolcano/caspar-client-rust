@@ -276,6 +276,10 @@ def stop(proc):
         proc.wait()
 
 
+def show(kind, result):
+    print('%s: key %s  osc %s  missed %s' % (kind, result['key'], result['osc'], result['missed']), flush=True)
+
+
 def percentile(values, p):
     ordered = sorted(values)
     if not ordered:
@@ -292,8 +296,8 @@ def summarise(ms):
             'max': round(max(ms), 2), 'mean': round(statistics.mean(ms), 2)}
 
 
-def measure(kind, binary, server, out, samples, rundown, refresh):
-    home = os.path.join(out, 'home-' + kind)
+def measure(kind, binary, server, out, samples, rundown, refresh, attempt=1):
+    home = os.path.join(out, 'home-' + kind + ('' if attempt == 1 else '-%d' % attempt))
     prepare_home(kind, binary, home, out, refresh)
     server.reset()
     log = open(os.path.join(out, '%s-client.log' % kind), 'w')
@@ -386,6 +390,9 @@ def report(results, budget, failures, path):
              'Key press (F2) or OSC trigger to the first AMCP byte on the server socket; a 2,000-item rundown,',
              'the Library refreshing every second from 10,000 clips.', '',
              '| Client | What | n | p50 ms | p95 ms | max ms | missed |', '|---|---|---:|---:|---:|---:|---:|']
+    if results.get('rust', {}).get('attempt'):
+        lines[-2:-2] = ['The first Rust measurement was over the budget; the figures are from attempt %d.'
+                        % results['rust']['attempt'], '']
     for kind, r in results.items():
         for which in ('key', 'osc'):
             s = r[which]
@@ -408,6 +415,9 @@ def main():
     parser.add_argument('--samples', type=int, default=60, help='per kind (key, osc)')
     parser.add_argument('--out', default=os.path.join(ROOT, 'target', 'latency'))
     parser.add_argument('--check', metavar='BUDGET_JSON', help='fail when over this budget')
+    parser.add_argument('--retries', type=int, default=0,
+                        help='with --check: measure the Rust client again up to this many times when it is over '
+                             'the budget, and fail only if the last measurement is over too')
     parser.add_argument('--refresh', type=int, default=1,
                         help='Library refresh interval in seconds (0: no automatic refresh; for comparison only)')
     parser.add_argument('--display', default=':94')
@@ -435,12 +445,28 @@ def main():
     time.sleep(0.5)
     server = Server()
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    results = {}
+    budget = None
+    if args.check:
+        with open(args.check, encoding='utf-8') as f:
+            budget = json.load(f)
+    results, failures = {}, []
     try:
         for kind, binary in clients:
             results[kind] = measure(kind, binary, server, args.out, args.samples, rundown, args.refresh)
-            print('%s: key %s  osc %s  missed %s' % (kind, results[kind]['key'], results[kind]['osc'],
-                                                    results[kind]['missed']), flush=True)
+            show(kind, results[kind])
+        failures = check(results, budget) if budget else []
+        # A busy shared runner can push one run over the budget with no code
+        # change: measure the Rust client again, and fail only if that run
+        # is over too. The check never loosens; only the measurement repeats.
+        for attempt in range(2, args.retries + 2):
+            if not failures or 'rust' not in results:
+                break
+            print('over budget; measuring rust again (attempt %d):' % attempt, *failures, sep='\n  ', flush=True)
+            binary = dict(clients)['rust']
+            results['rust'] = measure('rust', binary, server, args.out, args.samples, rundown, args.refresh, attempt)
+            results['rust']['attempt'] = attempt
+            show('rust', results['rust'])
+            failures = check(results, budget)
     finally:
         server.shutdown()
         wm.terminate()
@@ -448,11 +474,6 @@ def main():
 
     with open(os.path.join(args.out, 'latency.json'), 'w', encoding='utf-8') as f:
         json.dump(results, f, indent=1)
-    budget, failures = None, []
-    if args.check:
-        with open(args.check, encoding='utf-8') as f:
-            budget = json.load(f)
-        failures = check(results, budget)
     report(results, budget, failures, os.path.join(args.out, 'summary.md'))
     for failure in failures:
         print('FAIL: ' + failure)
