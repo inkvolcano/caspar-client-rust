@@ -21,6 +21,8 @@ use caspar_core::events::{
     StatusbarEvent as Statusbar,
 };
 use caspar_core::{DeviceManagerEvent, Event, Subscription};
+
+use crate::tab_item::TabItem;
 use caspar_panel_library::mock::MockViewModel;
 use caspar_panel_library::{DbViewModel, LibraryPanel};
 use caspar_panel_rundown::RundownPanel;
@@ -640,6 +642,25 @@ impl HostedPanels {
         self.onair_events.iter().map(|(tab, _)| *tab).collect()
     }
 
+    /// `executeCommand` on one row of one tab, whichever tab is in front.
+    pub fn execute_playout_at(
+        &mut self,
+        services: Option<&Services>,
+        at: TabItem,
+        playout: caspar_rundown::PlayoutType,
+        source: caspar_rundown::ActionSource,
+        preview_active: bool,
+    ) {
+        self.execute_playout_in(
+            services,
+            Some(at.tab),
+            playout,
+            source,
+            Some(at.item),
+            preview_active,
+        );
+    }
+
     /// [`HostedPanels::execute_playout`] on one tab's rundown (a time
     /// trigger fires in whichever tab holds its row); `None` is the tab in
     /// front.
@@ -860,31 +881,17 @@ impl HostedPanels {
         for request in self.ops.take_playout() {
             match request {
                 OpsPlayout::Item {
-                    tab,
-                    item,
+                    at,
                     kind,
                     allow_preview_redirect,
                 } => {
                     let preview = allow_preview_redirect && self.preview_redirect;
-                    self.execute_playout_in(
-                        services,
-                        tab,
-                        kind,
-                        ActionSource::KeyPress,
-                        Some(item),
-                        preview,
-                    );
+                    self.execute_playout_at(services, at, kind, ActionSource::KeyPress, preview);
                 }
-                OpsPlayout::Invoke {
-                    tab,
-                    item,
-                    function,
-                } => {
+                OpsPlayout::Invoke { at, function } => {
                     // `setPendingInvokeOverride(function)` on the template
                     // row, then Invoke; playing it takes the override.
-                    let Some(tab) = tab.or_else(|| self.rundown.model.active_tab()) else {
-                        continue;
-                    };
+                    let TabItem { tab, item } = at;
                     self.rundown.model.edit_tab(tab, |r| {
                         if r.tree().contains(item) {
                             if let caspar_commands::Command::Template(t) =
@@ -1098,25 +1105,23 @@ impl HostedPanels {
     /// status line to show (8 s, error).
     pub fn frozen(
         &mut self,
-        tab: caspar_rundown_tabs::TabId,
-        item: caspar_rundown::ItemId,
+        at: TabItem,
         device: &str,
         channel: i32,
         on: bool,
     ) -> Option<Statusbar> {
-        self.rundown.model.set_frozen(tab, item, on);
+        self.rundown.model.set_frozen(at, on);
         if let Ok(mut outputs) = caspar_preview::frozen_outputs::FrozenOutputs::instance().lock() {
-            outputs.report(frozen_source(tab, item), device, channel, on);
+            outputs.report(frozen_source(at), device, channel, on);
         }
         if !on {
             return None;
         }
-        let rundown = self.rundown.model.rundown_of(tab)?;
-        let shown = rundown.tree().get(item).map(|node| {
-            if node.item.label.is_empty() {
-                node.item.name.clone()
+        let shown = self.rundown.model.item(at).map(|item| {
+            if item.label.is_empty() {
+                item.name.clone()
             } else {
-                node.item.label.clone()
+                item.label.clone()
             }
         })?;
         Some(Statusbar {
@@ -1162,11 +1167,11 @@ impl HostedPanels {
         let messages = self.rundown.model.take_messages();
         let missing = crate::host::missing_media::pump(&mut self.rundown.model, services);
         self.play(services);
-        for (tab, gone) in self.rundown.model.take_gone_frozen() {
+        for gone in self.rundown.model.take_gone_frozen() {
             if let Ok(mut outputs) =
                 caspar_preview::frozen_outputs::FrozenOutputs::instance().lock()
             {
-                outputs.forget(frozen_source(tab, gone));
+                outputs.forget(frozen_source(gone));
             }
         }
         self.rundown.model.tick_osc_times(now_ms);
@@ -1242,7 +1247,8 @@ impl HostedPanels {
                     channel,
                     on,
                 }) => {
-                    let shown = tab.and_then(|tab| self.frozen(tab, item, &device, channel, on));
+                    let shown = tab
+                        .and_then(|tab| self.frozen(TabItem::new(tab, item), &device, channel, on));
                     if let Some(event) = shown {
                         self.status_bar.model.message(&event, &time, now_ms);
                     }
@@ -1252,7 +1258,7 @@ impl HostedPanels {
                     if let Some(tab) = tab {
                         self.rundown
                             .model
-                            .movie_progress(tab, item, &update, now_ms);
+                            .movie_progress(TabItem::new(tab, item), &update, now_ms);
                     }
                     let rundown = tab.and_then(|tab| self.rundown.model.rundown_of(tab));
                     let row = rundown.and_then(|r| r.tree().get(item)).map(|node| {
@@ -1334,7 +1340,7 @@ impl HostedPanels {
                     if let (Some(tab), Some(id)) = (tab, item) {
                         self.rundown
                             .model
-                            .mark_stopped(tab, id, stopped_text(now, &message));
+                            .mark_stopped(TabItem::new(tab, id), stopped_text(now, &message));
                     }
                 }
             }
@@ -1342,7 +1348,6 @@ impl HostedPanels {
         for (from, device, channel, videolayer) in cleared {
             self.channel_cleared_elsewhere(from, &device, channel, videolayer, services);
         }
-        let active = self.rundown.model.active_tab();
         for (tab, effect) in effects {
             use caspar_rundown::Effect as E;
             match effect {
@@ -1390,9 +1395,11 @@ impl HostedPanels {
                 // SimpleModeWidget's rundownItemFired / rundownItemStopped:
                 // the grid shows the active rundown, so only its rows light.
                 E::ItemFired { item, channel } => {
-                    if tab.is_some() && tab == active {
-                        self.ops
-                            .tally(crate::host::ops::Tally::Fired { item, channel });
+                    if let Some(tab) = tab {
+                        self.ops.tally(crate::host::ops::Tally::Fired {
+                            at: TabItem::new(tab, item),
+                            channel,
+                        });
                     }
                 }
                 E::ItemStopped {
@@ -1400,9 +1407,9 @@ impl HostedPanels {
                     channel,
                     whole_channel,
                 } => {
-                    if tab.is_some() && tab == active {
+                    if let Some(tab) = tab {
                         self.ops.tally(crate::host::ops::Tally::Stopped {
-                            item,
+                            at: TabItem::new(tab, item),
                             channel,
                             whole_channel,
                         });
@@ -1879,8 +1886,8 @@ fn shot_frozen_source(key: u64) -> u64 {
 
 /// The row's key in `FrozenOutputs` (the original's widget pointer): its tab
 /// and its id together, as ids are only unique within a tab.
-fn frozen_source(tab: caspar_rundown_tabs::TabId, item: caspar_rundown::ItemId) -> u64 {
-    (tab.0 << 40) ^ item.raw()
+fn frozen_source(at: TabItem) -> u64 {
+    (at.tab.0 << 40) ^ at.item.raw()
 }
 
 #[cfg(test)]
@@ -1945,7 +1952,9 @@ mod tests {
             .label
             .clone();
         // A server name no other test uses: the table is the process's.
-        let event = hosted.frozen(tab, first, "Frozen Test", 3, true).unwrap();
+        let event = hosted
+            .frozen(TabItem::new(tab, first), "Frozen Test", 3, true)
+            .unwrap();
         assert_eq!(
             event.message,
             format!("FROZEN: {label} on Frozen Test channel 3 has not moved for three seconds")
@@ -1965,7 +1974,9 @@ mod tests {
         };
         assert_eq!(row(&hosted), Some(true));
 
-        assert!(hosted.frozen(tab, first, "Frozen Test", 3, false).is_none());
+        assert!(hosted
+            .frozen(TabItem::new(tab, first), "Frozen Test", 3, false)
+            .is_none());
         assert!(!FrozenOutputs::instance()
             .lock()
             .unwrap()

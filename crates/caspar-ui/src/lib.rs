@@ -48,6 +48,7 @@ pub mod shortcuts;
 pub mod shutdown;
 pub mod smoke;
 pub mod startup;
+pub mod tab_item;
 pub mod theme;
 pub mod window;
 

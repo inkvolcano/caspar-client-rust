@@ -65,6 +65,7 @@ use crate::menu::Command;
 use crate::rundown_vm::CoreRundownVm;
 use crate::services::Services;
 use crate::shell::{Shell, StatusMessage};
+use crate::tab_item::TabItem;
 
 /// The commands this module runs.
 pub const COMMANDS: [Command; 6] = [
@@ -82,10 +83,9 @@ pub enum OpsPlayout {
     /// `executeCommand(kind, KeyPress, item, allowPreviewRedirect)` on a
     /// rundown row (Simple Mode, time triggers).
     Item {
-        /// The tab the row is in; `None` for the tab in front.
-        tab: Option<TabId>,
-        /// The row.
-        item: ItemId,
+        /// The row, in the tab it was fired from (the tab in front then):
+        /// a tab switch before it plays changes nothing.
+        at: TabItem,
         /// What to do.
         kind: PlayoutType,
         /// Whether a Preview may go to the preview channel instead.
@@ -93,10 +93,8 @@ pub enum OpsPlayout {
     },
     /// An invoke button: `setPendingInvokeOverride(function)`, then Invoke.
     Invoke {
-        /// The tab the item is in; `None` for the tab in front.
-        tab: Option<TabId>,
-        /// The item.
-        item: ItemId,
+        /// The item, in the tab it was fired from.
+        at: TabItem,
         /// The function to invoke.
         function: String,
     },
@@ -549,10 +547,9 @@ impl OpsRundown for ShellRundown<'_> {
         self.vm.edit(|r| r.end_undo());
     }
     fn execute(&mut self, item: OpsId, kind: PlayoutType, allow_preview_redirect: bool) {
-        if let Some(item) = self.id(item) {
+        if let (Some(tab), Some(item)) = (self.vm.active_tab(), self.id(item)) {
             self.playout.push(OpsPlayout::Item {
-                tab: self.vm.active_tab(),
-                item,
+                at: TabItem::new(tab, item),
                 kind,
                 allow_preview_redirect,
             });
@@ -726,8 +723,7 @@ impl OpsRundown for TabTriggers<'_> {
     fn execute(&mut self, item: OpsId, kind: PlayoutType, allow_preview_redirect: bool) {
         if let Some(&item) = self.ids.get(&item) {
             self.fired.push(OpsPlayout::Item {
-                tab: Some(self.tab),
-                item,
+                at: TabItem::new(self.tab, item),
                 kind,
                 allow_preview_redirect,
             });
@@ -814,20 +810,21 @@ pub struct OpsHost {
 }
 
 /// `RundownItemFiredEvent` / `RundownItemStoppedEvent` as the Simple Mode
-/// grid hears them: the row is the active rundown's.
+/// grid hears them. The grid shows the active rundown: a row of another
+/// tab (whose id may equal one of the active tab's) changes no key.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tally {
     /// The row went to air on a channel.
     Fired {
         /// The row.
-        item: ItemId,
+        at: TabItem,
         /// Its channel.
         channel: i32,
     },
     /// The row stopped, or its channel (or layer) was cleared.
     Stopped {
         /// The row.
-        item: ItemId,
+        at: TabItem,
         /// Its channel.
         channel: i32,
         /// Whether the whole channel was cleared.
@@ -864,8 +861,8 @@ fn simple_mode_panel(config: &Config) -> SimpleModePanel {
 }
 
 impl OpsHost {
-    /// The active rundown fired or stopped a row: the Simple Mode keys'
-    /// tally follows on the next pump.
+    /// A rundown fired or stopped a row: the Simple Mode keys' tally
+    /// follows on the next pump, if the row's tab is the one in front.
     pub fn tally(&mut self, tally: Tally) {
         self.tallies.push(tally);
     }
@@ -1213,17 +1210,24 @@ impl OpsHost {
             });
         }
         // SimpleModeWidget's rundownItemFired / rundownItemStopped slots.
+        let active = hosted.rundown.model.active_tab();
         for tally in std::mem::take(&mut hosted.ops.tallies) {
             let grid = &mut hosted.ops.simple.grid;
             match tally {
-                Tally::Fired { item, channel } => {
-                    grid.item_fired(item.raw(), channel, &shell.config);
+                Tally::Fired { at, channel } => {
+                    if let Some(item) = active.and_then(|tab| at.in_tab(tab)) {
+                        grid.item_fired(item.raw(), channel, &shell.config);
+                    }
                 }
                 Tally::Stopped {
-                    item,
+                    at,
                     channel,
                     whole_channel,
-                } => grid.item_stopped(item.raw(), channel, whole_channel),
+                } => {
+                    if let Some(item) = active.and_then(|tab| at.in_tab(tab)) {
+                        grid.item_stopped(item.raw(), channel, whole_channel);
+                    }
+                }
             }
         }
         let events = std::mem::take(&mut hosted.ops.events);
@@ -1249,21 +1253,20 @@ impl OpsHost {
                 // is still here has nowhere to open.
                 OpsEvent::OpenRundown { .. } => {}
                 OpsEvent::ExecuteItem { kind, item } => {
-                    if let Some(id) = find_id(&hosted.rundown.model, item) {
+                    let tab = hosted.rundown.model.active_tab();
+                    if let (Some(tab), Some(id)) = (tab, find_id(&hosted.rundown.model, item)) {
                         hosted.ops.playout.push(OpsPlayout::Item {
-                            tab: hosted.rundown.model.active_tab(),
-                            item: id,
+                            at: TabItem::new(tab, id),
                             kind,
                             allow_preview_redirect: true,
                         });
                     }
                 }
                 OpsEvent::InvokeItem { item, function } => {
-                    if let Some(id) = find_id(&hosted.rundown.model, item) {
-                        let tab = hosted.rundown.model.active_tab();
+                    let tab = hosted.rundown.model.active_tab();
+                    if let (Some(tab), Some(id)) = (tab, find_id(&hosted.rundown.model, item)) {
                         hosted.ops.playout.push(OpsPlayout::Invoke {
-                            tab,
-                            item: id,
+                            at: TabItem::new(tab, id),
                             function,
                         });
                     }
@@ -1418,6 +1421,61 @@ mod tests {
         OpsHost::pump(&mut hosted, &mut shell, None, now());
         assert!(!hosted.ops.simple.grid.is_lit(other.raw(), channel));
         assert!(!hosted.ops.simple.grid.is_lit(first.raw(), channel));
+
+        // Item 322: fired in the first tab, but the second is in front by
+        // the time the tally reaches the grid: no key of it lights.
+        hosted.execute_playout(
+            None,
+            PlayoutType::Play,
+            caspar_rundown::ActionSource::KeyPress,
+            Some(first),
+            false,
+        );
+        hosted.play(None);
+        let _ = hosted.pump(now(), None);
+        hosted.rundown.model.cycle_tab(true);
+        assert_eq!(hosted.rundown.model.active_tab(), other_tab);
+        OpsHost::pump(&mut hosted, &mut shell, None, now());
+        assert!(!hosted.ops.simple.grid.is_lit(first.raw(), channel));
+    }
+
+    /// Item 322: a row queued to play from one tab (Simple Mode, a time
+    /// trigger) plays in that tab, even when another tab, whose rows have
+    /// the same ids, is in front by then.
+    #[test]
+    fn a_queued_ops_playout_plays_in_its_own_tab_after_a_tab_switch() {
+        let (_, mut hosted) = setup();
+        let first_tab = hosted.rundown.model.active_tab().unwrap();
+        let row = hosted.rundown.model.rundown().tree().top_level()[0];
+        hosted.ops.playout.push(OpsPlayout::Item {
+            at: TabItem::new(first_tab, row),
+            kind: PlayoutType::Play,
+            allow_preview_redirect: false,
+        });
+        hosted
+            .rundown
+            .model
+            .handle_event(&caspar_core::events::Event::from(
+                caspar_core::events::NewRundownEvent,
+            ));
+        let second_tab = hosted.rundown.model.active_tab().unwrap();
+        let same = hosted.rundown.model.edit(|r| {
+            let item = crate::rundown_vm::new_item("STILL", "Other", "x", "").unwrap();
+            r.insert_item(item, caspar_rundown::Place::AfterCurrent)
+        });
+        assert_ne!(first_tab, second_tab);
+        assert_eq!(same.raw(), row.raw(), "both tabs count their rows from 1");
+        hosted.ops_playout(None);
+        let active = |tab| {
+            hosted
+                .rundown
+                .model
+                .rundown_of(tab)
+                .and_then(|r| r.tree().get(row))
+                .is_some_and(|n| n.active)
+        };
+        assert!(active(first_tab));
+        assert!(!active(second_tab));
     }
 
     /// Item 187: the Flat theme's `QPushButton { min-width: 55px;
@@ -1696,8 +1754,7 @@ mod tests {
         assert_eq!(
             hosted.ops.take_playout(),
             [OpsPlayout::Item {
-                tab: hosted.rundown.model.active_tab(),
-                item: first,
+                at: TabItem::new(hosted.rundown.model.active_tab().unwrap(), first),
                 kind: PlayoutType::Play,
                 allow_preview_redirect: false
             }]
@@ -1715,8 +1772,7 @@ mod tests {
             .find(|&id| tree.item(id).type_name == "TEMPLATE")
             .unwrap();
         hosted.ops.playout.push(OpsPlayout::Invoke {
-            tab: None,
-            item: template,
+            at: TabItem::new(hosted.rundown.model.active_tab().unwrap(), template),
             function: "next".into(),
         });
         hosted.ops_playout(None);
@@ -1822,8 +1878,7 @@ mod tests {
         assert_eq!(
             hosted.ops.take_playout(),
             [OpsPlayout::Item {
-                tab: Some(first_tab),
-                item: armed,
+                at: TabItem::new(first_tab, armed),
                 kind: PlayoutType::Play,
                 allow_preview_redirect: false
             }]
@@ -1844,8 +1899,7 @@ mod tests {
         let row = hosted.rundown.model.rundown().tree().top_level()[0];
         second_tab(&mut hosted, &["Weather"]);
         hosted.ops.playout.push(OpsPlayout::Item {
-            tab: Some(first_tab),
-            item: row,
+            at: TabItem::new(first_tab, row),
             kind: PlayoutType::Play,
             allow_preview_redirect: false,
         });
