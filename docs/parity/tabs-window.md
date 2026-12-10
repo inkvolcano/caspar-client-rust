@@ -88,7 +88,9 @@ What the original does, and the port now does too:
 - The clear button empties the field and keeps its focus. **FIXED** (a click on it dropped the focus, in
   every field using `caspar_common::line_edit`).
 - Nothing found: "0 of 0", the selection stays. Esc anywhere in the main window (panic double-Esc off)
-  empties the field, clears the count and focuses the tree of the tab in front.
+  empties the field, clears the count and focuses the tree of the tab in front. With the panic double-Esc on,
+  Esc is ambiguous between the panic and the bar wherever the focus is (field, tree, another widget,
+  empty bar): neither fires, the text and focus stay (four `panic on` cases pin this).
 - No search colours: a match is shown as the current, selected row.
 
 ## Clipboard (copy/paste between tabs and between the two clients)

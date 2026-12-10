@@ -126,3 +126,34 @@ case typing after a match goes back to the first
   key Return: text="o" count="2 of 6" focus=field tab=A current=Two selected=[Two] groups=[Opening-]
   key Return: text="o" count="3 of 6" focus=field tab=A current=Opening selected=[Opening] groups=[Opening-]
   type n: text="on" count="1 of 1" focus=field tab=A current=One selected=[One] groups=[Opening-]
+case panic on: escape from the field
+  start: text="" count="" focus=tree:A tab=A current=One selected=[One] groups=[Opening-]
+  panic on: text="" count="" focus=tree:A tab=A current=One selected=[One] groups=[Opening-] panic=0
+  key Ctrl+F: text="" count="" focus=field tab=A current=One selected=[One] groups=[Opening-] panic=0
+  type two: text="two" count="1 of 1" focus=field tab=A current=Two selected=[Two] groups=[Opening-] panic=0
+  key Esc: text="two" count="1 of 1" focus=field tab=A current=Two selected=[Two] groups=[Opening-] panic=0
+  key Esc: text="two" count="1 of 1" focus=field tab=A current=Two selected=[Two] groups=[Opening-] panic=0
+case panic on: escape from the tree
+  start: text="" count="" focus=tree:A tab=A current=One selected=[One] groups=[Opening-]
+  panic on: text="" count="" focus=tree:A tab=A current=One selected=[One] groups=[Opening-] panic=0
+  key Ctrl+F: text="" count="" focus=field tab=A current=One selected=[One] groups=[Opening-] panic=0
+  type three: text="three" count="1 of 1" focus=field tab=A current=Three selected=[Three] groups=[Opening-] panic=0
+  click row One: text="three" count="1 of 1" focus=tree:A tab=A current=One selected=[One] groups=[Opening-] panic=0
+  key Esc: text="three" count="1 of 1" focus=tree:A tab=A current=One selected=[One] groups=[Opening-] panic=0
+  key Esc: text="three" count="1 of 1" focus=tree:A tab=A current=One selected=[One] groups=[Opening-] panic=0
+case panic on: escape with the focus elsewhere in the window
+  start: text="" count="" focus=tree:A tab=A current=One selected=[One] groups=[Opening-]
+  panic on: text="" count="" focus=tree:A tab=A current=One selected=[One] groups=[Opening-] panic=0
+  key Ctrl+F: text="" count="" focus=field tab=A current=One selected=[One] groups=[Opening-] panic=0
+  type two: text="two" count="1 of 1" focus=field tab=A current=Two selected=[Two] groups=[Opening-] panic=0
+  click other: text="two" count="1 of 1" focus=other tab=A current=Two selected=[Two] groups=[Opening-] panic=0
+  key Esc: text="two" count="1 of 1" focus=other tab=A current=Two selected=[Two] groups=[Opening-] panic=0
+  key Esc: text="two" count="1 of 1" focus=other tab=A current=Two selected=[Two] groups=[Opening-] panic=0
+case panic on: escape on an empty bar
+  start: text="" count="" focus=tree:A tab=A current=One selected=[One] groups=[Opening-]
+  panic on: text="" count="" focus=tree:A tab=A current=One selected=[One] groups=[Opening-] panic=0
+  key Esc: text="" count="" focus=tree:A tab=A current=One selected=[One] groups=[Opening-] panic=0
+  key Esc: text="" count="" focus=tree:A tab=A current=One selected=[One] groups=[Opening-] panic=0
+  click field: text="" count="" focus=field tab=A current=One selected=[One] groups=[Opening-] panic=0
+  key Esc: text="" count="" focus=field tab=A current=One selected=[One] groups=[Opening-] panic=0
+  key Esc: text="" count="" focus=field tab=A current=One selected=[One] groups=[Opening-] panic=0

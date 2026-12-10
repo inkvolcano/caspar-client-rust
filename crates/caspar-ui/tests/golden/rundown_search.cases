@@ -2,7 +2,8 @@
 # Each case starts on the fixture: tab A (One, Two, group Opening collapsed
 # with Intro and Café, Three), tab B (Ending, STRASSE); One current, the tree
 # focused. Steps: key <keys>, type <text>, click next|prev|clear|field|other,
-# click row <label>, tab <name>.
+# click row <label>, tab <name>, panic on (the panic double-Esc switched on,
+# first step only).
 
 case incremental search, label then name, case-insensitive
 key Ctrl+F
@@ -131,3 +132,36 @@ type o
 key Return
 key Return
 type n
+
+# With the panic double-Esc on, Esc is the panic's and the search bar's:
+# Qt calls that ambiguous and neither fires, wherever the focus is.
+case panic on: escape from the field
+panic on
+key Ctrl+F
+type two
+key Esc
+key Esc
+
+case panic on: escape from the tree
+panic on
+key Ctrl+F
+type three
+click row One
+key Esc
+key Esc
+
+case panic on: escape with the focus elsewhere in the window
+panic on
+key Ctrl+F
+type two
+click other
+key Esc
+key Esc
+
+case panic on: escape on an empty bar
+panic on
+key Esc
+key Esc
+click field
+key Esc
+key Esc

@@ -1187,6 +1187,18 @@ fn rundown_search_bar_matches_the_original() {
             out.push_str(&format!("  start: {state}\n"));
             continue;
         }
+        if line == "panic on" {
+            // The panic double-Esc is a setting read at start: the case
+            // starts again with it on.
+            drop(w.take());
+            w = Some(SearchWindow::open_with(&[("PanicDoubleEsc", "true")]));
+            let s = w.as_mut().expect("open");
+            s.panic = Some(0);
+            s.w.app.record_keys(KeyRecording::Record);
+            let state = s.state();
+            out.push_str(&format!("  {line}: {state}\n"));
+            continue;
+        }
         let s = w.as_mut().expect("a case first");
         s.step(line);
         let state = s.state();
@@ -1212,11 +1224,17 @@ struct SearchWindow {
     a: caspar_rundown_tabs::TabId,
     b: caspar_rundown_tabs::TabId,
     other: Option<eframe::egui::Id>,
+    /// With the panic double-Esc on: how many times its Esc fired.
+    panic: Option<usize>,
 }
 
 impl SearchWindow {
     fn open() -> Self {
-        let mut w = Window::open(SEARCH_A, &[]);
+        Self::open_with(&[])
+    }
+
+    fn open_with(settings: &[(&str, &str)]) -> Self {
+        let mut w = Window::open(SEARCH_A, settings);
         let a = w.active_tab().expect("tab A");
         let path = std::env::temp_dir().join(format!("caspar-search-b-{}.xml", std::process::id()));
         std::fs::write(&path, SEARCH_B).expect("tab B's file");
@@ -1248,6 +1266,7 @@ impl SearchWindow {
             a,
             b,
             other: None,
+            panic: None,
         }
     }
 
@@ -1291,6 +1310,13 @@ impl SearchWindow {
             panic!("unknown step {step}");
         }
         w.frames(2);
+        if let Some(fired) = self.panic.as_mut() {
+            *fired += w
+                .ran()
+                .iter()
+                .filter(|a| **a == Action::Command(Command::PanicClearAll))
+                .count();
+        }
     }
 
     fn state(&mut self) -> String {
@@ -1347,11 +1373,15 @@ impl SearchWindow {
                 format!("{}{open}", ra.tree().item(id).label)
             })
             .collect();
-        format!(
+        let mut line = format!(
             "text=\"{text}\" count=\"{count}\" focus={focus} tab={tab} current={current} selected=[{}] groups=[{}]",
             selected.join(","),
             groups.join(",")
-        )
+        );
+        if let Some(fired) = self.panic {
+            line.push_str(&format!(" panic={fired}"));
+        }
+        line
     }
 }
 

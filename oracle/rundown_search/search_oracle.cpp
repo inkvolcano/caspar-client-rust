@@ -133,6 +133,10 @@ struct Scene
     QList<RundownTreeWidget*> tabs;
     QList<QString> tabNames;
     QWidget* other; // a widget outside the rundown that takes focus
+    // MainWindow's panic clear (Settings: PanicDoubleEsc): an application
+    // Esc shortcut on the window, counted when it fires.
+    QShortcut* panic = nullptr;
+    int panicFired = 0;
 
     RundownTreeWidget* currentTab() { return dynamic_cast<RundownTreeWidget*>(rundown->tabWidgetRundown->currentWidget()); }
 
@@ -172,10 +176,13 @@ struct Scene
                     expanded << labelOf(tr, item) + (item->isExpanded() ? "+" : "-");
             }
         }
-        return QString("text=\"%1\" count=\"%2\" focus=%3 tab=%4 current=%5 selected=[%6] groups=[%7]")
+        QString line = QString("text=\"%1\" count=\"%2\" focus=%3 tab=%4 current=%5 selected=[%6] groups=[%7]")
             .arg(rundown->searchLineEdit->text(), rundown->searchCountLabel->text(), focusName(),
                  tabNames[rundown->tabWidgetRundown->currentIndex()], current, selected.join(","),
                  expanded.join(","));
+        if (panic != nullptr)
+            line += QString(" panic=%1").arg(panicFired);
+        return line;
     }
 };
 
@@ -320,6 +327,12 @@ int main(int argc, char** argv)
                 QRect r = tree->visualItemRect(found);
                 QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(5, r.center().y()));
             } else ok = false;
+        } else if (step == "panic on") {
+            // MainWindow: new QShortcut(Qt::Key_Escape, this), ApplicationShortcut.
+            scene->panic = new QShortcut(Qt::Key_Escape, window);
+            scene->panic->setContext(Qt::ApplicationShortcut);
+            Scene* sc = scene;
+            QObject::connect(scene->panic, &QShortcut::activated, [sc]() { sc->panicFired++; });
         } else if (step.startsWith("tab ")) {
             scene->rundown->tabWidgetRundown->setCurrentIndex(scene->tabNames.indexOf(step.mid(4)));
         } else {
