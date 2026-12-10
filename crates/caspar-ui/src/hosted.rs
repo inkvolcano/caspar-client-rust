@@ -18,7 +18,7 @@ use caspar_panel_library::{DbViewModel, LibraryPanel};
 use caspar_panel_rundown::RundownPanel;
 use caspar_panel_status::activity::{ActivityHost, ActivityPanel, ActivitySettings};
 use caspar_panel_status::clock::{ClockHost, ClockPanel, ClockSettings};
-use caspar_panel_status::deps::events::{ChannelActivity, Statusbar};
+use caspar_panel_status::deps::events::{ChannelActivity, DurationChanged, Statusbar};
 use caspar_panel_status::deps::process_control::{ProcessControl, Running};
 use caspar_panel_status::duration::Duration;
 use caspar_panel_status::http_log::{HttpLog, HttpLogHost, HttpLogPanel};
@@ -266,6 +266,9 @@ impl HostedPanels {
                     .http_log
                     .log
                     .playout_action(&time, &action, &label, &device, channel, videolayer),
+                E::DurationChanged { duration } => self
+                    .duration
+                    .duration_changed(DurationChanged { duration }, now_ms),
                 // Playout over a device waits for the commands port.
                 _ => {}
             }
