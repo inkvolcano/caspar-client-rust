@@ -1149,16 +1149,24 @@ impl CasparApp {
         }
         self.had_focus = focused;
 
+        // A modal box (every `caspar_common::dialog::MessageBox`, the
+        // window's own prompts, the input dialogs) shadows the main window:
+        // Qt's `tryModalHelper` then refuses even its application shortcuts,
+        // so Esc answers the box and is never the panic clear's press.
+        // egui knows the top modal layer from the last frame, which is the
+        // frame the box was drawn in before this key arrived.
+        let modal_open = ctx.memory(|m| m.top_modal_layer()).is_some();
         let situation = Situation {
             context: shortcuts::map::Context {
                 main_window_active: focused
+                    && !modal_open
                     && !self.show_settings
                     && !self.help.any_open()
                     && !self.repository.dialog_open()
                     && !self.files.dialog_open()
                     && !self.as_run_export.is_open()
                     && !egui::Popup::is_any_open(ctx),
-                application_active: focused,
+                application_active: focused && !modal_open,
                 search_visible: false,
             },
             // egui says only that a text field has the keys, not which kind.
@@ -2301,6 +2309,103 @@ mod window_prompt_tests {
         let vm = app.hosted.rundown_vm_mut();
         assert_eq!(vm.tab_ids().len(), before + 1);
         assert_eq!(vm.path(), path);
+    }
+
+    fn panic_app() -> (egui::Context, CasparApp) {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut config = Config::schema_defaults();
+        config.set("PanicDoubleEsc", "true");
+        let app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(config),
+                ..Default::default()
+            },
+        );
+        (ctx, app)
+    }
+
+    fn press_esc(ctx: &egui::Context, app: &mut CasparApp) {
+        let mut frame = eframe::Frame::_new_kittest();
+        let key = |pressed| egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let input = egui::RawInput {
+            events: vec![key(true), key(false)],
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            eframe::App::logic(app, ui.ctx(), &mut frame);
+            eframe::App::ui(app, ui, &mut frame)
+        });
+        out.textures_delta.clear();
+    }
+
+    /// The control for the test below: with nothing open, Esc is the panic
+    /// clear's first press.
+    #[test]
+    fn esc_in_the_bare_window_arms_the_panic_clear() {
+        let (ctx, mut app) = panic_app();
+        frame(&ctx, &mut app);
+        press_esc(&ctx, &mut app);
+        assert!(app.shell.panic_is_armed());
+    }
+
+    /// A message box shadows the main window (Qt's `tryModalHelper`): Esc
+    /// answers the box and neither press reaches the panic clear, so closing
+    /// a box with Esc twice in a row never clears every output.
+    #[test]
+    fn esc_on_a_message_box_answers_it_and_is_never_the_panic_clear() {
+        let (ctx, mut app) = panic_app();
+        app.shell
+            .notices
+            .push(("Rundown Versions".into(), "Not saved.".into()));
+        app.shell
+            .notices
+            .push(("Rundown Versions".into(), "Still not saved.".into()));
+        frame(&ctx, &mut app);
+        assert!(app.window_prompt.is_some());
+        app.shell.status.clear();
+
+        // Two presses in two frames, well inside the panic window: the first
+        // answers the first box, the second comes while the next box takes
+        // its place.
+        press_esc(&ctx, &mut app);
+        press_esc(&ctx, &mut app);
+        // Answer whatever is still up.
+        for _ in 0..4 {
+            if app.window_prompt.is_none() && app.shell.notices.is_empty() {
+                break;
+            }
+            press_esc(&ctx, &mut app);
+        }
+        assert!(app.window_prompt.is_none() && app.shell.notices.is_empty());
+
+        assert!(!app.shell.panic_is_armed());
+        assert!(
+            !app.shell
+                .status
+                .iter()
+                .any(|m| m.text.contains("CLEAR ALL")),
+            "{:?}",
+            app.shell.status
+        );
+        assert!(
+            !app.data.activity.iter().any(|a| a.starts_with("CLEAR")),
+            "{:?}",
+            app.data.activity
+        );
+
+        // With the boxes gone (one frame for egui to forget the modal
+        // layer), Esc is the panic clear's press again.
+        frame(&ctx, &mut app);
+        press_esc(&ctx, &mut app);
+        assert!(app.shell.panic_is_armed());
     }
 
     #[test]
