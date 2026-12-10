@@ -91,10 +91,10 @@ entry in `GATES` and a row in the table above.
 
 * **Opening a 2,000-item rundown took 2.6-3.5 s in the window** against
   0.05 s for the same rows in `caspar-rundown`: the shell rebuilt the whole
-  rundown view once per row while remembering each row's colour
-  (`OneTabRows::remember` calling `CoreRundownVm::set_color`). One rebuild
-  per paste now (`set_colors`): about 0.1 s, and starting with that rundown
-  takes 0.27 s instead of 2.6 s.
+  rundown view once per row while remembering each row's colour. The
+  rundown tabs rewrite that landed on main at the same time keeps the colour
+  on the item and builds the view once; with it, starting with that rundown
+  takes about 0.27 s. The gate keeps it there.
 * **An idle window redrew nonstop**, as fast as the display allowed (230 %
   CPU under Xvfb): the window title was sent to egui every frame, and every
   viewport command asks egui for another frame. It is sent only when it

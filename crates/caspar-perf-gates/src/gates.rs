@@ -100,7 +100,7 @@ pub const GATES: &[Gate] = &[
         margin: 0.15,
         slack: 60.0,
         budget: 1_000.0,
-        source: "about 4x the port's 270 ms; before this gate's fix (one view rebuild per row) it was 2.6-3.5 s",
+        source: "about 4x the port's 270 ms; with one view rebuild per row (before the rundown tabs rewrite) it was 2.6-3.5 s",
     },
     Gate {
         metric: "rundown_open_2000_ms",
