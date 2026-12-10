@@ -23,6 +23,7 @@ compile_error!("caspar-client must be built with panic = \"unwind\" (docs/panics
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)] // endActivity: see docs/unsafe.md
 mod app_nap;
+mod command_line;
 
 use std::path::PathBuf;
 
@@ -31,100 +32,12 @@ use caspar_core::client::{client_directory, database_location, home_dir, Databas
 use caspar_ui::shell::{version, APPLICATION_NAME};
 use caspar_ui::startup::{self, StartupGuard};
 
-/// `CommandLineArgs`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct CommandLineArgs {
-    rundown: Option<String>,
-    sqlitepath: Option<String>,
-    dbmemory: bool,
-    fullscreen: bool,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum Parsed {
-    Ok(CommandLineArgs),
-    Error(String),
-    Version,
-    Help,
-}
+use command_line::{parse, CommandLineArgs, Parsed, HELP};
 
 /// `QCoreApplication::applicationVersion()`: `"2.3.1.<commit>"`, which
 /// `--version` prints after the name, as the C++ client's `showVersion` does.
 fn application_version() -> String {
     version::application_version()
-}
-
-/// The options of `parseCommandLine`, in its order and wording.
-const HELP: &str = "Options:
-  -?, -h, --help               Displays help on commandline options.
-  --help-all                   Displays help including Qt specific options.
-  -v, --version                Displays version information.
-  -f, --fullscreen             Start application in fullscreen.
-  -m, --dbmemory               Use SQLite in memory database.
-  -r, --rundown <rundown>      The rundown path.
-  -t, --sqlitepath <sqlitepath>  The SQLite database path.
-";
-
-/// `parseCommandLine`, with `QCommandLineParser`'s rules: short options take
-/// their value from the next argument or glued on (`-rfile`), long ones from
-/// the next argument or after `=`; an unknown option is an error.
-fn parse(args: &[String]) -> Parsed {
-    let mut out = CommandLineArgs::default();
-    let mut help = false;
-    let mut version = false;
-    let mut i = 0;
-    while i < args.len() {
-        let arg = &args[i];
-        i += 1;
-        let (name, inline): (&str, Option<String>) = if let Some(long) = arg.strip_prefix("--") {
-            match long.split_once('=') {
-                Some((n, v)) => (n, Some(v.to_string())),
-                None => (long, None),
-            }
-        } else if let Some(short) = arg.strip_prefix('-') {
-            if short.is_empty() {
-                continue;
-            }
-            let (head, rest) = short.split_at(short.chars().next().map_or(0, char::len_utf8));
-            (head, (!rest.is_empty()).then(|| rest.to_string()))
-        } else {
-            // Positional arguments are not declared; Qt ignores them.
-            continue;
-        };
-        let mut value = || -> Result<String, String> {
-            if let Some(v) = inline.clone() {
-                return Ok(v);
-            }
-            if i < args.len() {
-                i += 1;
-                return Ok(args[i - 1].clone());
-            }
-            Err(format!("Missing value after '{arg}'."))
-        };
-        match name {
-            "f" | "fullscreen" => out.fullscreen = true,
-            "m" | "dbmemory" => out.dbmemory = true,
-            "r" | "rundown" => match value() {
-                Ok(v) => out.rundown = Some(v),
-                Err(e) => return Parsed::Error(e),
-            },
-            "t" | "sqlitepath" => match value() {
-                Ok(v) => out.sqlitepath = Some(v),
-                Err(e) => return Parsed::Error(e),
-            },
-            "h" | "?" | "help" | "help-all" => help = true,
-            "v" | "version" => version = true,
-            other => return Parsed::Error(format!("Unknown option '{other}'.")),
-        }
-    }
-    // Qt checks version before help.
-    if version {
-        Parsed::Version
-    } else if help {
-        Parsed::Help
-    } else {
-        Parsed::Ok(out)
-    }
 }
 
 /// `loadDatabase`: in memory with `--dbmemory`, else `--sqlitepath`, else
