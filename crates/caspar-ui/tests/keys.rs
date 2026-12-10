@@ -701,9 +701,16 @@ fn search_keys() {
         "Esc left the search field (focus on {:?})",
         w.ctx().memory(|m| m.focused())
     );
-    // `hideSearch`: the tree has the keys, not nothing.
-    let focused = format!("{:?}", w.ctx().memory(|m| m.focused()));
-    assert!(focused.contains("rundown-tree"), "Esc focused {focused}");
+    // `hideSearch`: the tree of the tab in front has the keys, not nothing.
+    // By id: an `Id`'s Debug text names its salt only in debug builds.
+    let front = w.active_tab().expect("a tab in front");
+    let tree =
+        caspar_panel_rundown::panel::tree_focus_id(caspar_panel_rundown::model::TabId(front.0));
+    assert_eq!(
+        w.ctx().memory(|m| m.focused()),
+        Some(tree),
+        "Esc focused the tree"
+    );
 }
 
 #[test]
