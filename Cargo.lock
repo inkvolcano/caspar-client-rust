@@ -690,6 +690,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-panel-library"
+version = "0.1.0"
+dependencies = [
+ "caspar-common",
+ "eframe",
+ "egui",
+ "qtcompat",
+]
+
+[[package]]
 name = "caspar-playout"
 version = "0.1.0"
 dependencies = [
@@ -1741,7 +1751,7 @@ dependencies = [
  "log",
  "presser",
  "thiserror 2.0.21",
- "windows 0.54.0",
+ "windows 0.62.2",
 ]
 
 [[package]]
