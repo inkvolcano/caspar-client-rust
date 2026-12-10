@@ -154,22 +154,24 @@ impl AudioLevelsPanel {
         self.pump();
 
         let mut toggle = false;
-        ui.horizontal(|ui| {
-            for (index, tab) in self.tabs.iter().enumerate() {
-                if ui
-                    .selectable_label(index == self.current, &tab.label)
-                    .clicked()
-                {
-                    self.current = index;
+        let collapsed = self.collapsed;
+        widgets::panel_header(
+            ui,
+            true,
+            |ui| {
+                for (index, tab) in self.tabs.iter().enumerate() {
+                    if ui
+                        .selectable_label(index == self.current, &tab.label)
+                        .clicked()
+                    {
+                        self.current = index;
+                    }
                 }
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let collapsed = self.collapsed;
-                widgets::panel_menu_button(ui, |ui| {
-                    toggle = widgets::expand_collapse_entry(ui, collapsed);
-                });
-            });
-        });
+            },
+            |ui| {
+                toggle = widgets::expand_collapse_entry(ui, collapsed);
+            },
+        );
         if toggle {
             self.toggle_expand_collapse();
         }

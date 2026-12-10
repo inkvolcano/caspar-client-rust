@@ -600,31 +600,34 @@ impl DeviceDialog {
                 ui.horizontal(|ui| {
                     let mut on = form.preview;
                     if ui
-                        .checkbox(&mut on, "Preview on channel (requires restart)")
+                        .add(caspar_widgets::CheckBox::new(
+                            &mut on,
+                            "Preview on channel (requires restart)",
+                        ))
                         .changed()
                     {
                         form.set_preview(on);
                     }
                     ui.add_enabled(
                         form.preview,
-                        egui::DragValue::new(&mut form.preview_channel).range(1..=99),
+                        caspar_widgets::SpinBox::new(&mut form.preview_channel).range(1..=99),
                     );
                 });
                 ui.end_row();
                 ui.label("");
                 ui.horizontal(|ui| {
                     let mut on = form.locked;
-                    if ui.checkbox(&mut on, "Locked on channel").changed() {
+                    if caspar_widgets::checkbox(ui, &mut on, "Locked on channel").changed() {
                         form.set_locked(on);
                     }
                     ui.add_enabled(
                         form.locked,
-                        egui::DragValue::new(&mut form.locked_channel).range(1..=99),
+                        caspar_widgets::SpinBox::new(&mut form.locked_channel).range(1..=99),
                     );
                 });
                 ui.end_row();
                 ui.label("");
-                ui.checkbox(&mut form.shadow, "Shadow server");
+                caspar_widgets::checkbox(ui, &mut form.shadow, "Shadow server");
                 ui.end_row();
                 ui.label("Server path");
                 ui.horizontal(|ui| {

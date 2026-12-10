@@ -116,6 +116,7 @@ struct App {
 struct Viewer<'a> {
     panel: &'a mut InspectorPanel,
     host: &'a mut Host,
+    dock_style: &'a egui_dock::Style,
 }
 
 impl egui_dock::TabViewer for Viewer<'_> {
@@ -130,7 +131,9 @@ impl egui_dock::TabViewer for Viewer<'_> {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _tab: &mut Self::Tab) {
-        self.panel.ui(ui, self.host);
+        // As the shell does: the panel's ≡ goes in the tab bar's corner.
+        let bar = caspar_ui::panels::tab_bar_above(ui, self.dock_style);
+        caspar_ui::widgets::in_tab(ui, bar, |ui| self.panel.ui(ui, self.host));
     }
 
     fn is_closeable(&self, _tab: &Self::Tab) -> bool {
@@ -202,9 +205,10 @@ impl eframe::App for App {
                 let mut viewer = Viewer {
                     panel: &mut self.panel,
                     host: &mut self.host,
+                    dock_style: &dock_style,
                 };
                 egui_dock::DockArea::new(&mut self.dock)
-                    .style(dock_style)
+                    .style(dock_style.clone())
                     .show_close_buttons(false)
                     .show_add_buttons(false)
                     .show_leaf_close_all_buttons(false)

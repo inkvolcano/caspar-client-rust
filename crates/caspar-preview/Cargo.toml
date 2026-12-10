@@ -21,6 +21,7 @@ audio-out = ["dep:cpal", "caspar-ndi/playback"]
 webview = ["dep:wry", "dep:raw-window-handle", "dep:gtk"]
 
 [dependencies]
+caspar-widgets = { path = "../caspar-widgets" }
 base64 = { workspace = true }
 caspar-common = { path = "../caspar-common" }
 caspar-ndi = { path = "../caspar-ndi" }

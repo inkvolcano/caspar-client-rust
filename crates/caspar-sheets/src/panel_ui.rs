@@ -42,12 +42,7 @@ impl SheetsPanel {
                 .request_repaint_after(std::time::Duration::from_millis(500));
         }
 
-        ui.horizontal(|ui| {
-            ui.strong("Sheets");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                self.menu(ui);
-            });
-        });
+        caspar_widgets::panel_header(ui, "Sheets", |ui| self.menu_entries(ui));
         if self.model.collapsed {
             self.dialog_ui(ui);
             return;
@@ -59,47 +54,43 @@ impl SheetsPanel {
         self.dialog_ui(ui);
     }
 
-    fn menu(&mut self, ui: &mut egui::Ui) {
-        ui.menu_button("\u{2261}", |ui| {
-            if ui.button("Refresh Projects").clicked() {
-                self.model.discover_projects();
-                ui.close();
+    fn menu_entries(&mut self, ui: &mut egui::Ui) {
+        if ui.button("Refresh Projects").clicked() {
+            self.model.discover_projects();
+            ui.close();
+        }
+        if ui.button("Edit Actions...").clicked() {
+            self.edit_actions();
+            ui.close();
+        }
+        ui.menu_button("Columns", |ui| {
+            let columns = self.model.column_menu();
+            if self.model.headers.is_empty() {
+                ui.add_enabled(false, egui::Button::new("(No columns loaded)"));
+                return;
             }
-            if ui.button("Edit Actions...").clicked() {
-                self.edit_actions();
-                ui.close();
+            for (name, shown) in columns {
+                let mut checked = shown;
+                if ui.checkbox(&mut checked, &name).changed() {
+                    self.model.set_column_hidden(&name, !checked);
+                }
             }
-            ui.menu_button("Columns", |ui| {
-                let columns = self.model.column_menu();
-                if self.model.headers.is_empty() {
-                    ui.add_enabled(false, egui::Button::new("(No columns loaded)"));
-                    return;
-                }
-                for (name, shown) in columns {
-                    let mut checked = shown;
-                    if ui.checkbox(&mut checked, &name).changed() {
-                        self.model.set_column_hidden(&name, !checked);
-                    }
-                }
-                ui.separator();
-                if ui.button("Show All").clicked() {
-                    self.model.show_all_columns();
-                    ui.close();
-                }
-            });
             ui.separator();
-            let label = if self.model.collapsed {
-                "Expand"
-            } else {
-                "Collapse"
-            };
-            if ui.button(label).clicked() {
-                self.model.toggle_collapsed();
+            if ui.button("Show All").clicked() {
+                self.model.show_all_columns();
                 ui.close();
             }
-        })
-        .response
-        .accessible_name("Menu");
+        });
+        ui.separator();
+        let label = if self.model.collapsed {
+            "Expand"
+        } else {
+            "Collapse"
+        };
+        if ui.button(label).clicked() {
+            self.model.toggle_collapsed();
+            ui.close();
+        }
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
@@ -107,7 +98,7 @@ impl SheetsPanel {
             let projects: Vec<String> =
                 self.model.projects.iter().map(|p| p.name.clone()).collect();
             let mut picked = None;
-            egui::ComboBox::from_id_salt("sheets-project")
+            caspar_widgets::ComboBox::from_id_salt("sheets-project")
                 .selected_text(self.model.project_name())
                 .show_ui(ui, |ui| {
                     for (i, name) in projects.iter().enumerate() {
@@ -128,7 +119,7 @@ impl SheetsPanel {
 
             let tabs = self.model.tabs.clone();
             let mut picked = None;
-            egui::ComboBox::from_id_salt("sheets-tab")
+            caspar_widgets::ComboBox::from_id_salt("sheets-tab")
                 .selected_text(self.model.current_tab())
                 .show_ui(ui, |ui| {
                     for (i, name) in tabs.iter().enumerate() {
@@ -161,7 +152,7 @@ impl SheetsPanel {
                 .map(|(l, _)| *l)
                 .unwrap_or("30s");
             let mut poll = None;
-            egui::ComboBox::from_id_salt("sheets-poll")
+            caspar_widgets::ComboBox::from_id_salt("sheets-poll")
                 .selected_text(current)
                 .width(50.0)
                 .show_ui(ui, |ui| {

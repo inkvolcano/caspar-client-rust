@@ -30,6 +30,37 @@ pub fn panel_menu_button(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) -> Res
     response
 }
 
+/// A panel's header row: `row` on the left and the ≡ menu on the right.
+/// Under a dock tab ([`caspar_widgets::in_tab`]) the ≡ goes to the tab bar's
+/// corner instead, as the original's `setCornerWidget` puts it, and `row` is
+/// drawn only when `row_in_tab` (Audio Levels' channel tabs are content; the
+/// Preview and Live titles repeat the dock tab).
+pub fn panel_header(
+    ui: &mut Ui,
+    row_in_tab: bool,
+    row: impl FnOnce(&mut Ui),
+    add_contents: impl FnOnce(&mut Ui),
+) {
+    let mut add = Some(add_contents);
+    let in_corner = caspar_widgets::corner_menu(ui, |ui| {
+        if let Some(add) = add.take() {
+            add(ui);
+        }
+    })
+    .is_some();
+    if in_corner && !row_in_tab {
+        return;
+    }
+    ui.horizontal(|ui| {
+        row(ui);
+        if let Some(add) = add.take() {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                panel_menu_button(ui, add);
+            });
+        }
+    });
+}
+
 /// The "Expand" / "Collapse" entry every panel menu ends with. True when
 /// it was picked.
 pub fn expand_collapse_entry(ui: &mut Ui, collapsed: bool) -> bool {

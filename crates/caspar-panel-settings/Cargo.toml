@@ -8,6 +8,7 @@ publish = false
 description = "Settings and configuration dialogs of the CasparCG client, as egui views"
 
 [dependencies]
+caspar-widgets = { path = "../caspar-widgets" }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 egui = { workspace = true }

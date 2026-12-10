@@ -555,21 +555,16 @@ impl InspectorPanel {
     /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn InspectorHost) {
         let mut toggle = false;
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Inspector").strong());
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button("\u{2261}", |ui| {
-                    if ui
-                        .button(if self.collapsed { "Expand" } else { "Collapse" })
-                        .clicked()
-                    {
-                        toggle = true;
-                        ui.close();
-                    }
-                })
-                .response
-                .accessible_name("Menu");
-            });
+        // Under a dock tab the tab is the title and the ≡ sits in its bar.
+        let collapsed = self.collapsed;
+        caspar_widgets::panel_header(ui, "Inspector", |ui| {
+            if ui
+                .button(if collapsed { "Expand" } else { "Collapse" })
+                .clicked()
+            {
+                toggle = true;
+                ui.close();
+            }
         });
         if toggle {
             self.toggle_collapsed();

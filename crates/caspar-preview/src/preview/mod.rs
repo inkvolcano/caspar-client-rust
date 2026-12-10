@@ -1016,15 +1016,17 @@ impl PreviewPanel {
         self.tick(now_ms());
 
         let mut toggle = false;
-        ui.horizontal(|ui| {
-            let _ = ui.selectable_label(true, "Preview");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let collapsed = self.collapsed;
-                widgets::panel_menu_button(ui, |ui| {
-                    toggle = widgets::expand_collapse_entry(ui, collapsed);
-                });
-            });
-        });
+        let collapsed = self.collapsed;
+        widgets::panel_header(
+            ui,
+            false,
+            |ui| {
+                let _ = ui.selectable_label(true, "Preview");
+            },
+            |ui| {
+                toggle = widgets::expand_collapse_entry(ui, collapsed);
+            },
+        );
         if toggle {
             self.toggle_expand_collapse();
         }

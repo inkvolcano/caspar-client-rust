@@ -606,7 +606,7 @@ impl LayoutPresetBar {
                 } else {
                     self.selected_name()
                 };
-                egui::ComboBox::from_id_salt(("presets", &self.scope))
+                caspar_widgets::ComboBox::from_id_salt(("presets", &self.scope))
                     .selected_text(shown)
                     .width(220.0)
                     .show_ui(ui, |ui| {

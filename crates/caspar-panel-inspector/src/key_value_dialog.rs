@@ -179,7 +179,7 @@ impl KeyValueDialog {
                     ui.end_row();
 
                     ui.label("Mode");
-                    egui::ComboBox::from_id_salt("key-value-mode")
+                    caspar_widgets::ComboBox::from_id_salt("key-value-mode")
                         .selected_text(MODES[self.mode_index].0)
                         .show_ui(ui, |ui| {
                             for (index, (text, _)) in MODES.iter().enumerate() {

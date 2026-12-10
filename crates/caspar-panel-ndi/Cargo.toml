@@ -14,6 +14,7 @@ default = []
 playback = ["caspar-ndi/playback"]
 
 [dependencies]
+caspar-widgets = { path = "../caspar-widgets" }
 caspar-common = { path = "../caspar-common" }
 caspar-db = { path = "../caspar-db" }
 caspar-ndi = { path = "../caspar-ndi" }

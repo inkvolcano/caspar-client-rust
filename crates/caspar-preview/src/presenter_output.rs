@@ -412,7 +412,7 @@ impl PresenterOutputDialog {
             .show(ui, |ui| {
                 ui.label("Server");
                 let mut index = self.server_index;
-                egui::ComboBox::from_id_salt("presenter-output-server")
+                caspar_widgets::ComboBox::from_id_salt("presenter-output-server")
                     .selected_text(self.current_server().to_string())
                     .show_ui(ui, |ui| {
                         for (i, name) in self.servers.iter().enumerate() {
@@ -424,13 +424,13 @@ impl PresenterOutputDialog {
 
                 ui.label("Channel");
                 let mut channel = self.channel;
-                ui.add(egui::DragValue::new(&mut channel).range(1..=self.channel_max));
+                ui.add(caspar_widgets::SpinBox::new(&mut channel).range(1..=self.channel_max));
                 self.set_channel(channel);
                 ui.end_row();
 
                 ui.label("Layer");
                 let mut layer = self.layer;
-                ui.add(egui::DragValue::new(&mut layer).range(0..=9999));
+                ui.add(caspar_widgets::SpinBox::new(&mut layer).range(0..=9999));
                 self.set_layer(layer);
                 ui.end_row();
             });

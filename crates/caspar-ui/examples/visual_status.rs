@@ -243,7 +243,7 @@ impl TabViewer for Viewer<'_> {
             let kind = PanelKind::from_id(id).expect("a panel id");
             // As the shell's viewer (app.rs) does.
             let bar = panels::tab_bar_above(ui, self.dock_style);
-            caspar_panel_status::style::in_tab(ui, bar, |ui| panels::draw(kind, ui, &mut self.cx));
+            caspar_widgets::in_tab(ui, bar, |ui| panels::draw(kind, ui, &mut self.cx));
         }
     }
 

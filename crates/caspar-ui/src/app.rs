@@ -1520,7 +1520,7 @@ impl CasparApp {
                         .show(ui, |ui| {
                             ui.label("Theme:");
                             let current = self.shell.theme;
-                            egui::ComboBox::from_id_salt("theme")
+                            caspar_widgets::ComboBox::from_id_salt("theme")
                                 .selected_text(current.name())
                                 .show_ui(ui, |ui| {
                                     for t in theme::Theme::ALL {
@@ -1536,7 +1536,11 @@ impl CasparApp {
                             ui.label("Font size:");
                             let mut size = self.shell.font_px as i32;
                             if ui
-                                .add(egui::DragValue::new(&mut size).range(8..=24).suffix(" px"))
+                                .add(
+                                    caspar_widgets::SpinBox::new(&mut size)
+                                        .range(8..=24)
+                                        .suffix(" px"),
+                                )
                                 .changed()
                             {
                                 self.shell.config.set("FontSize", size.to_string());
@@ -1646,7 +1650,7 @@ impl TabViewer for Viewer<'_> {
         let _timed = crate::frame_stats::PanelTimer::start(&key);
         // A panic in a panel is caught here: the panel shows the error and
         // the rest of the client, playout included, carries on (#105).
-        caspar_panel_status::style::in_tab(ui, bar, |ui| {
+        caspar_widgets::in_tab(ui, bar, |ui| {
             guard.show(ui, &key, &name, |ui| match tab {
                 Tab::Panel(id) => match PanelKind::from_id(id) {
                     Some(kind) => panels::draw(kind, ui, cx),

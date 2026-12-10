@@ -5,9 +5,7 @@
 use std::time::{Duration, Instant};
 
 use caspar_ndi::{NdiSourceInfo, TransformationMode, VideoFrame};
-use egui::{
-    Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke, TextureOptions, Ui, Vec2,
-};
+use egui::{Color32, CornerRadius, FontId, Rect, RichText, Sense, TextureOptions, Ui, Vec2};
 
 use crate::backend::NdiBackend;
 use crate::config::{self, keys, ConfigStore, GRID_SPACING};
@@ -93,17 +91,14 @@ impl NdiPanelView {
         self.panel.update(config, now, &self.areas);
 
         let mut actions = Vec::new();
-        ui.horizontal(|ui| {
-            ui.strong("NDI");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                menu_button(ui, |ui| {
-                    if let Some(entries) = layout_entries {
-                        entries(ui);
-                        ui.separator();
-                    }
-                    self.panel_menu(ui, &*config, &mut actions);
-                });
-            });
+        // `toolButtonNdiDropdown`, 22 x 22: in the dock tab bar's corner
+        // under a tab, on a title row of its own otherwise.
+        caspar_widgets::panel_header(ui, "NDI", |ui| {
+            if let Some(entries) = layout_entries {
+                entries(ui);
+                ui.separator();
+            }
+            self.panel_menu(ui, &*config, &mut actions);
         });
 
         if !self.panel.is_collapsed() {
@@ -407,27 +402,6 @@ fn draw_notice(ui: &mut Ui, notice: Notice) {
             ui.hyperlink_to(RichText::new(text).color(NOTICE_LINK), url);
         }
     });
-}
-
-/// The ≡ button in the panel's corner (`toolButtonNdiDropdown`, 22 x 22).
-fn menu_button(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) -> egui::Response {
-    let button = egui::Button::new("").min_size(Vec2::splat(22.0));
-    let response = egui::containers::menu::MenuButton::from_button(button)
-        .ui(ui, add_contents)
-        .0
-        // The bars are painted, so the button has no text to read out.
-        .accessible_name("Menu");
-    // U+2261 is missing from egui's fonts: three bars.
-    let colour = ui.style().interact(&response).fg_stroke.color;
-    let r = response.rect.shrink(6.0);
-    for i in 0..3 {
-        let y = r.top() + r.height() * (0.2 + 0.3 * i as f32);
-        ui.painter().line_segment(
-            [egui::pos2(r.left(), y), egui::pos2(r.right(), y)],
-            Stroke::new(1.5, colour),
-        );
-    }
-    response
 }
 
 #[cfg(test)]

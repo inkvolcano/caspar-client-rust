@@ -14,6 +14,7 @@ publish = false
 mock = []
 
 [dependencies]
+caspar-widgets = { path = "../caspar-widgets" }
 caspar-common = { path = "../caspar-common" }
 caspar-commands = { path = "../caspar-commands" }
 caspar-db = { path = "../caspar-db" }

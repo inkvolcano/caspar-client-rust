@@ -193,6 +193,7 @@ which are regenerated and win where this table disagrees.
 | `caspar-panel-settings` | Settings and configuration dialogs | Talks to the client through `SettingsBackend` and `SettingsServices`. |
 | `caspar-panel-status` | status bar, Activity, Clock, Duration, HTTP Log, Performance, Server Status, Log Viewer | Each panel has its own `*Host` trait. |
 | `caspar-preview` | Live, Preview, Audio Levels | FFmpeg built from source; see its README. |
+| `caspar-widgets` | the style sheets' `QSpinBox`, `QComboBox`, `QCheckBox`, `QPushButton`, `setCornerWidget` | Controls every panel shares, styled by the shell from the theme's sheet; a panel's ≡ menu in its dock tab bar (`tab_menu`). |
 | `caspar-ui` | `Shell/`, `MainWindow`, stylesheets, `AppearanceSettings` | The shell: docking, theme, menus, shortcuts, and every panel hosted on the running core. |
 
 **Binaries and test crates**

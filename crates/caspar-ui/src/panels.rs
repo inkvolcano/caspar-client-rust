@@ -161,7 +161,7 @@ impl PanelContext<'_> {
 
 /// The dock tab bar above a tab body drawn in `ui`: egui_dock lays the body
 /// out under the bar, inside the body's inner margin. The status panels put
-/// their ≡ in its corner (`caspar_panel_status::style::in_tab`).
+/// their ≡ in its corner (`caspar_widgets::in_tab`).
 pub fn tab_bar_above(ui: &Ui, dock: &egui_dock::Style) -> egui::Rect {
     let margin = dock.tab.tab_body.inner_margin;
     let body = ui.max_rect();

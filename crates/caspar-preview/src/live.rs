@@ -386,48 +386,50 @@ impl LivePanel {
         let tracks = self.audio_track_entries();
         let (muted, window_mode, collapsed) = (self.muted, self.window_mode, self.collapsed);
 
-        ui.horizontal(|ui| {
-            let _ = ui.selectable_label(true, "Live");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                widgets::panel_menu_button(ui, |ui| {
-                    ui.menu_button("Connect to", |ui| {
-                        for entry in &entries {
-                            if ui.button(&entry.label).clicked() {
-                                picked = Some(Picked::Connect(entry.clone()));
-                                ui.close();
-                            }
-                        }
-                        ui.separator();
-                        if ui.button("Disconnect").clicked() {
-                            picked = Some(Picked::Disconnect);
+        widgets::panel_header(
+            ui,
+            false,
+            |ui| {
+                let _ = ui.selectable_label(true, "Live");
+            },
+            |ui| {
+                ui.menu_button("Connect to", |ui| {
+                    for entry in &entries {
+                        if ui.button(&entry.label).clicked() {
+                            picked = Some(Picked::Connect(entry.clone()));
                             ui.close();
                         }
-                    });
+                    }
                     ui.separator();
-                    ui.menu_button("Audio", |ui| {
-                        ui.menu_button("Audio Track", |ui| {
-                            for (track, current) in &tracks {
-                                if widgets::check_entry(ui, *current, &track.name) {
-                                    picked = Some(Picked::Track(track.id));
-                                }
+                    if ui.button("Disconnect").clicked() {
+                        picked = Some(Picked::Disconnect);
+                        ui.close();
+                    }
+                });
+                ui.separator();
+                ui.menu_button("Audio", |ui| {
+                    ui.menu_button("Audio Track", |ui| {
+                        for (track, current) in &tracks {
+                            if widgets::check_entry(ui, *current, &track.name) {
+                                picked = Some(Picked::Track(track.id));
                             }
-                        });
-                        ui.separator();
-                        if widgets::check_entry(ui, muted, "Mute") {
-                            picked = Some(Picked::Mute(!muted));
                         }
                     });
                     ui.separator();
-                    if widgets::check_entry(ui, window_mode, "Window Mode") {
-                        picked = Some(Picked::WindowMode);
-                    }
-                    ui.separator();
-                    if widgets::expand_collapse_entry(ui, collapsed) {
-                        picked = Some(Picked::ExpandCollapse);
+                    if widgets::check_entry(ui, muted, "Mute") {
+                        picked = Some(Picked::Mute(!muted));
                     }
                 });
-            });
-        });
+                ui.separator();
+                if widgets::check_entry(ui, window_mode, "Window Mode") {
+                    picked = Some(Picked::WindowMode);
+                }
+                ui.separator();
+                if widgets::expand_collapse_entry(ui, collapsed) {
+                    picked = Some(Picked::ExpandCollapse);
+                }
+            },
+        );
 
         match picked {
             Some(Picked::Connect(entry)) => self.connect(&entry),

@@ -147,9 +147,9 @@ fn custom_delay_dialog(
             ui.heading(custom_delay::TITLE);
             ui.label(custom_delay::LABEL);
             let field = ui.add(
-                egui::DragValue::new(value)
+                caspar_widgets::SpinBox::new(value)
                     .range(custom_delay::MIN..=custom_delay::MAX)
-                    .speed(1),
+                    .step(1.0),
             );
             if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 (done, ok) = (true, true);

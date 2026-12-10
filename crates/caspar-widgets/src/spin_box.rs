@@ -1,0 +1,578 @@
+//! `QSpinBox` and `QDoubleSpinBox` as the style sheets draw them.
+//!
+//! What Qt does, and this does too:
+//!
+//! * the up and down buttons (16 px wide, top and bottom half) step by the
+//!   single step; held down, they repeat after 500 ms every 150 ms
+//!   (`SH_SpinBox_ClickAutoRepeatThreshold`/`Rate`);
+//! * Up/Down step once, Page Up/Page Down ten times;
+//! * the wheel over the box steps once per event, ten times with Ctrl
+//!   (`QAbstractSpinBox::wheelEvent`), and does not scroll what is behind;
+//! * typing changes the value as soon as the text is a number in range
+//!   (`keyboardTracking`, on by default); Enter or leaving the field shows the
+//!   value again with its prefix, decimals and suffix;
+//! * at the minimum or maximum the arrow that cannot step is drawn with the
+//!   style sheet's `:off` image, and stepping stops there (no wrapping).
+
+use std::ops::RangeInclusive;
+
+use egui::emath::Numeric;
+use egui::{Key, Modifiers, Rect, Response, Sense, Ui, Vec2, Widget, WidgetInfo};
+
+use crate::images::Image;
+use crate::style::{border, style};
+
+/// The width of the up/down buttons.
+pub const BUTTON_WIDTH: f32 = 16.0;
+/// From the left border to the text, measured on the original.
+const TEXT_LEFT: f32 = 5.0;
+/// Hold an arrow this long before it repeats (ms).
+const REPEAT_THRESHOLD: f64 = 0.5;
+/// Then repeat this often (ms).
+const REPEAT_RATE: f64 = 0.15;
+
+type GetSet<'a> = Box<dyn 'a + FnMut(Option<f64>) -> f64>;
+
+/// A spin box over any number, with the original's look. Builder methods
+/// mirror `egui::DragValue`'s where they mean the same.
+pub struct SpinBox<'a> {
+    get_set: GetSet<'a>,
+    min: f64,
+    max: f64,
+    step: f64,
+    decimals: usize,
+    prefix: String,
+    suffix: String,
+    width: Option<f32>,
+    border: Option<egui::Color32>,
+    special: Option<String>,
+}
+
+impl<'a> SpinBox<'a> {
+    /// A spin box for `value`. Integers show no decimals; floats two, as a
+    /// `QDoubleSpinBox` does by default.
+    pub fn new<N: Numeric>(value: &'a mut N) -> Self {
+        let get_set: GetSet<'a> = Box::new(move |set: Option<f64>| {
+            if let Some(v) = set {
+                *value = N::from_f64(v);
+            }
+            value.to_f64()
+        });
+        Self {
+            get_set,
+            min: N::MIN.to_f64(),
+            max: N::MAX.to_f64(),
+            step: 1.0,
+            decimals: if N::INTEGRAL { 0 } else { 2 },
+            prefix: String::new(),
+            suffix: String::new(),
+            width: None,
+            border: None,
+            special: None,
+        }
+    }
+
+    /// `setRange`.
+    pub fn range<N: Numeric>(mut self, range: RangeInclusive<N>) -> Self {
+        self.min = range.start().to_f64();
+        self.max = range.end().to_f64().max(self.min);
+        self
+    }
+
+    /// `setSingleStep`.
+    pub fn step(mut self, step: f64) -> Self {
+        self.step = step;
+        self
+    }
+
+    /// `setDecimals`.
+    pub fn decimals(mut self, decimals: usize) -> Self {
+        self.decimals = decimals;
+        self
+    }
+
+    /// `setPrefix`.
+    pub fn prefix(mut self, prefix: impl ToString) -> Self {
+        self.prefix = prefix.to_string();
+        self
+    }
+
+    /// `setSuffix`.
+    pub fn suffix(mut self, suffix: impl ToString) -> Self {
+        self.suffix = suffix.to_string();
+        self
+    }
+
+    /// `setSpecialValueText`: the minimum is shown as `text` (without prefix
+    /// or suffix), and typing `text` sets the minimum.
+    pub fn special_value_text(mut self, text: impl ToString) -> Self {
+        self.special = Some(text.to_string());
+        self
+    }
+
+    /// A border colour of its own (a field that needs a value); `None`
+    /// keeps the theme's.
+    pub fn border(mut self, colour: Option<egui::Color32>) -> Self {
+        self.border = colour;
+        self
+    }
+
+    /// The whole width, border and buttons included. Without it the box is
+    /// as wide as `interact_size.x` or the widest value, whichever is wider.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
+    }
+}
+
+/// The value as Qt shows it: rounded to `decimals`, half away from zero.
+pub fn format_value(value: f64, decimals: usize) -> String {
+    let scale = 10f64.powi(decimals as i32);
+    let rounded = (value * scale).round() / scale;
+    let text = format!("{rounded:.decimals$}");
+    // Qt never shows "-0".
+    match text.strip_prefix('-') {
+        Some(rest) if rest.chars().all(|c| c == '0' || c == '.') => rest.to_string(),
+        _ => text,
+    }
+}
+
+/// The value typed in `text` (prefix and suffix may be left on), if it is a
+/// number in `min..=max`.
+pub fn parse_value(text: &str, prefix: &str, suffix: &str, min: f64, max: f64) -> Option<f64> {
+    let mut t = text.trim();
+    if !prefix.is_empty() {
+        t = t.strip_prefix(prefix.trim()).unwrap_or(t).trim();
+    }
+    if !suffix.is_empty() {
+        t = t.strip_suffix(suffix.trim()).unwrap_or(t).trim();
+    }
+    if t.is_empty() || t.contains(char::is_whitespace) {
+        return None;
+    }
+    let v: f64 = t.parse().ok()?;
+    (v.is_finite() && v >= min && v <= max).then_some(v)
+}
+
+/// One step from `value` by `steps` single steps, kept in range.
+pub fn stepped(value: f64, steps: i32, step: f64, min: f64, max: f64, decimals: usize) -> f64 {
+    let scale = 10f64.powi(decimals as i32);
+    let v = ((value + f64::from(steps) * step) * scale).round() / scale;
+    v.clamp(min, max)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Arrow {
+    Up,
+    Down,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Held {
+    arrow: Arrow,
+    next: f64,
+}
+
+impl Widget for SpinBox<'_> {
+    fn ui(mut self, ui: &mut Ui) -> Response {
+        let s = style(ui.ctx());
+        let id = ui.next_auto_id();
+        let edit_id = id.with("edit");
+        let value = (self.get_set)(None);
+        let text_of = |v: f64| match &self.special {
+            Some(special) if v == self.min => special.clone(),
+            _ => format!(
+                "{}{}{}",
+                self.prefix,
+                format_value(v, self.decimals),
+                self.suffix
+            ),
+        };
+        let shown = text_of(value);
+
+        let width = self.width.unwrap_or_else(|| {
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            let widest = [self.min, self.max, value]
+                .into_iter()
+                .filter(|v| v.abs() < 1e9)
+                .map(|v| {
+                    let t = text_of(v);
+                    ui.painter()
+                        .layout_no_wrap(t, font.clone(), egui::Color32::WHITE)
+                        .size()
+                        .x
+                })
+                .fold(0.0, f32::max);
+            // min-width: 50px, plus the border.
+            (widest.ceil() + 2.0 + TEXT_LEFT + 4.0 + BUTTON_WIDTH)
+                .max(52.0)
+                .max(ui.spacing().interact_size.x)
+        });
+        let (rect, mut response) =
+            ui.allocate_exact_size(Vec2::new(width, crate::FIELD_HEIGHT), Sense::click());
+        let rect = egui::emath::GuiRounding::round_to_pixels(rect, ui.pixels_per_point());
+        let enabled = ui.is_enabled();
+        let inner = rect.shrink(1.0);
+        let buttons = Rect::from_min_max(
+            egui::pos2(inner.right() - BUTTON_WIDTH, inner.top()),
+            inner.max,
+        );
+        let up_rect = Rect::from_min_max(
+            buttons.min,
+            egui::pos2(buttons.right(), buttons.center().y.floor()),
+        );
+        let down_rect =
+            Rect::from_min_max(egui::pos2(buttons.left(), up_rect.bottom()), buttons.max);
+        let can_up = enabled && value < self.max;
+        let can_down = enabled && value > self.min;
+
+        let mut new_value = None;
+        let step_by = |steps: i32, new_value: &mut Option<f64>| {
+            let from = new_value.unwrap_or(value);
+            let to = stepped(from, steps, self.step, self.min, self.max, self.decimals);
+            if to != from {
+                *new_value = Some(to);
+            }
+        };
+
+        // ---- the arrow buttons: press, hold and repeat ----
+        let pointer = ui.input(|i| i.pointer.interact_pos());
+        let now = ui.input(|i| i.time);
+        let held_id = id.with("held");
+        let up_hover =
+            enabled && pointer.is_some_and(|p| up_rect.contains(p)) && response.hovered();
+        let down_hover =
+            enabled && pointer.is_some_and(|p| down_rect.contains(p)) && response.hovered();
+        if enabled && response.is_pointer_button_down_on() {
+            let held = ui.data(|d| d.get_temp::<Held>(held_id));
+            let over = if up_hover {
+                Some(Arrow::Up)
+            } else if down_hover {
+                Some(Arrow::Down)
+            } else {
+                None
+            };
+            match (held, over) {
+                (None, Some(arrow)) if ui.input(|i| i.pointer.any_pressed()) => {
+                    step_by(if arrow == Arrow::Up { 1 } else { -1 }, &mut new_value);
+                    ui.data_mut(|d| {
+                        d.insert_temp(
+                            held_id,
+                            Held {
+                                arrow,
+                                next: now + REPEAT_THRESHOLD,
+                            },
+                        )
+                    });
+                    ui.ctx().request_repaint_after_secs(REPEAT_THRESHOLD as f32);
+                }
+                (Some(h), Some(arrow)) if h.arrow == arrow => {
+                    if now >= h.next {
+                        step_by(if arrow == Arrow::Up { 1 } else { -1 }, &mut new_value);
+                        ui.data_mut(|d| {
+                            d.insert_temp(
+                                held_id,
+                                Held {
+                                    arrow,
+                                    next: now + REPEAT_RATE,
+                                },
+                            )
+                        });
+                    }
+                    ui.ctx()
+                        .request_repaint_after_secs(((h.next - now).max(0.0)) as f32 + 0.001);
+                }
+                _ => {}
+            }
+        } else {
+            ui.data_mut(|d| d.remove::<Held>(held_id));
+        }
+        // A click on the text part focuses the line edit.
+        if response.clicked() && !up_hover && !down_hover {
+            ui.memory_mut(|m| m.request_focus(edit_id));
+        }
+
+        // ---- keys and the wheel ----
+        let focused = ui.memory(|m| m.has_focus(edit_id));
+        if enabled && focused {
+            let (up, down, page_up, page_down) = ui.input_mut(|i| {
+                (
+                    i.consume_key(Modifiers::NONE, Key::ArrowUp),
+                    i.consume_key(Modifiers::NONE, Key::ArrowDown),
+                    i.consume_key(Modifiers::NONE, Key::PageUp),
+                    i.consume_key(Modifiers::NONE, Key::PageDown),
+                )
+            });
+            for (pressed, steps) in [(up, 1), (down, -1), (page_up, 10), (page_down, -10)] {
+                if pressed {
+                    step_by(steps, &mut new_value);
+                }
+            }
+        }
+        if enabled && ui.rect_contains_pointer(rect) {
+            let notches: Vec<(f32, bool)> = ui.input(|i| {
+                i.events
+                    .iter()
+                    .filter_map(|e| match e {
+                        egui::Event::MouseWheel {
+                            delta, modifiers, ..
+                        } if delta.y != 0.0 => Some((delta.y, modifiers.ctrl || modifiers.command)),
+                        _ => None,
+                    })
+                    .collect()
+            });
+            if !notches.is_empty() {
+                for (dy, ctrl) in notches {
+                    let steps = if dy > 0.0 { 1 } else { -1 };
+                    step_by(if ctrl { steps * 10 } else { steps }, &mut new_value);
+                }
+                // The spin box takes the wheel: nothing behind it scrolls.
+                ui.input_mut(|i| {
+                    i.smooth_scroll_delta = Vec2::ZERO;
+                });
+            }
+        }
+
+        // ---- the line edit ----
+        let buffer_id = id.with("buffer");
+        let mut text = if focused {
+            ui.data(|d| d.get_temp::<String>(buffer_id))
+                .unwrap_or_else(|| shown.clone())
+        } else {
+            shown.clone()
+        };
+        if new_value.is_some() {
+            // Stepping shows the stepped value, as Qt re-selects the text.
+            text = text_of(new_value.unwrap_or(value));
+        }
+        let text_rect = Rect::from_min_max(
+            egui::pos2(inner.left() + TEXT_LEFT - 1.0, inner.top()),
+            egui::pos2(buttons.left() - 1.0, inner.bottom()),
+        );
+
+        // Paint the frame first, so the text edit draws over it.
+        if ui.is_rect_visible(rect) {
+            let painter = ui.painter();
+            let background = if enabled {
+                s.spin.background
+            } else {
+                s.spin.disabled_background
+            };
+            if let Some(b) = background {
+                b.paint(painter, rect, s.spin.radius);
+            }
+            let sb = &s.spin_buttons;
+            for (r, hovered) in [(up_rect, up_hover), (down_rect, down_hover)] {
+                let brush = if hovered {
+                    sb.hover_background.or(sb.background)
+                } else {
+                    sb.background
+                };
+                if let (Some(b), true) = (brush, enabled) {
+                    b.paint(painter, r, 0.0);
+                }
+            }
+            if sb.left_line {
+                painter.vline(
+                    buttons.left() + 0.5,
+                    buttons.y_range(),
+                    egui::Stroke::new(1.0, sb.border),
+                );
+            }
+            if sb.middle_line {
+                painter.hline(
+                    buttons.x_range(),
+                    up_rect.bottom() - 0.5,
+                    egui::Stroke::new(1.0, sb.border),
+                );
+            }
+            border(
+                painter,
+                rect,
+                s.spin.radius,
+                self.border.unwrap_or(s.spin.border),
+            );
+            let up_image = if can_up {
+                Image::ArrowUp
+            } else {
+                Image::ArrowUpDisabled
+            };
+            let down_image = if can_down {
+                Image::ArrowDown
+            } else {
+                Image::ArrowDownDisabled
+            };
+            up_image.paint_centred(painter, up_rect.center() + Vec2::new(0.5, 0.0), s.arrow);
+            down_image.paint_centred(painter, down_rect.center() + Vec2::new(0.5, 0.0), s.arrow);
+        }
+
+        let edit = egui::TextEdit::singleline(&mut text)
+            .id(edit_id)
+            .frame(egui::Frame::NONE)
+            .margin(egui::Margin::ZERO)
+            .desired_width(text_rect.width())
+            .align(egui::Align2::LEFT_CENTER);
+        let edit_response = put_edit(ui, text_rect, edit);
+        if edit_response.changed() {
+            if self
+                .special
+                .as_deref()
+                .is_some_and(|sp| text.trim() == sp.trim())
+            {
+                new_value = Some(self.min);
+            } else if let Some(v) =
+                parse_value(&text, &self.prefix, &self.suffix, self.min, self.max)
+            {
+                new_value = Some(v);
+            }
+        }
+        let committed = edit_response.lost_focus();
+        if ui.memory(|m| m.has_focus(edit_id)) && !committed {
+            ui.data_mut(|d| d.insert_temp(buffer_id, text));
+        } else {
+            ui.data_mut(|d| d.remove::<String>(buffer_id));
+        }
+
+        if let Some(v) = new_value {
+            if v != value {
+                (self.get_set)(Some(v));
+                response.mark_changed();
+            }
+        }
+        let response = response | edit_response;
+        let shown_value = (self.get_set)(None);
+        response.widget_info(|| WidgetInfo::drag_value(enabled, shown_value));
+        response
+    }
+}
+
+/// Puts a frameless line edit in `rect` without letting it grow past it (a
+/// field's `interact_size` would make it taller than the box).
+pub(crate) fn put_edit(ui: &mut Ui, rect: Rect, edit: egui::TextEdit<'_>) -> Response {
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    child.spacing_mut().interact_size = rect.size();
+    child.add_sized(rect.size(), edit)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn values_show_as_qt_rounds_them() {
+        assert_eq!(format_value(7.0, 0), "7");
+        assert_eq!(format_value(2.5, 0), "3");
+        assert_eq!(format_value(-2.5, 0), "-3");
+        assert_eq!(format_value(0.125, 2), "0.13");
+        assert_eq!(format_value(-0.0001, 2), "0.00");
+        assert_eq!(format_value(1.0, 1), "1.0");
+    }
+
+    #[test]
+    fn typed_text_counts_only_in_range() {
+        assert_eq!(parse_value("42", "", "", 0.0, 100.0), Some(42.0));
+        assert_eq!(parse_value(" 42 ms", "", " ms", 0.0, 100.0), Some(42.0));
+        assert_eq!(parse_value("#3", "#", "", 0.0, 9.0), Some(3.0));
+        assert_eq!(parse_value("142", "", "", 0.0, 100.0), None);
+        assert_eq!(parse_value("", "", "", 0.0, 100.0), None);
+        assert_eq!(parse_value("4 2", "", "", 0.0, 100.0), None);
+        assert_eq!(parse_value("-", "", "", -5.0, 5.0), None);
+    }
+
+    #[test]
+    fn steps_stop_at_the_ends() {
+        assert_eq!(stepped(99.0, 10, 1.0, 0.0, 100.0, 0), 100.0);
+        assert_eq!(stepped(1.0, -1, 1.0, 1.0, 100.0, 0), 1.0);
+        assert_eq!(stepped(0.1, 1, 0.1, 0.0, 1.0, 1), 0.2);
+    }
+
+    fn frame(ctx: &egui::Context, events: Vec<egui::Event>, value: &mut i32) -> Response {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                egui::Pos2::ZERO,
+                Vec2::new(400.0, 200.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let mut out = None;
+        crate::test_frame(ctx, input, |ui| {
+            out = Some(ui.add(SpinBox::new(value).range(0..=10).width(120.0)));
+        });
+        out.expect("drawn")
+    }
+
+    #[test]
+    fn the_special_value_text_stands_for_the_minimum() {
+        let ctx = egui::Context::default();
+        let mut v = 0;
+        let mut shown = Vec::new();
+        for _ in 0..2 {
+            crate::test_frame(&ctx, egui::RawInput::default(), |ui| {
+                let r = ui.add(
+                    SpinBox::new(&mut v)
+                        .range(0..=10)
+                        .special_value_text("off")
+                        .suffix(" min"),
+                );
+                shown.push(r.rect.width());
+            });
+        }
+        // Wide enough for "off" and "10 min"; nothing changed.
+        assert_eq!(v, 0);
+        assert_eq!(shown[0], shown[1]);
+    }
+
+    #[test]
+    fn the_wheel_steps_once_per_event_and_ten_with_ctrl() {
+        let ctx = egui::Context::default();
+        let mut v = 5;
+        let r = frame(&ctx, vec![], &mut v);
+        let over = r.rect.center();
+        let wheel = |ctrl: bool| egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: Vec2::new(0.0, 1.0),
+            modifiers: if ctrl {
+                Modifiers::CTRL
+            } else {
+                Modifiers::NONE
+            },
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+        };
+        frame(&ctx, vec![egui::Event::PointerMoved(over)], &mut v);
+        frame(&ctx, vec![wheel(false)], &mut v);
+        assert_eq!(v, 6);
+        frame(&ctx, vec![wheel(true)], &mut v);
+        assert_eq!(v, 10, "ten steps, stopped at the maximum");
+    }
+
+    #[test]
+    fn the_up_button_steps_and_the_down_button_stops_at_the_minimum() {
+        let ctx = egui::Context::default();
+        let mut v = 1;
+        let r = frame(&ctx, vec![], &mut v);
+        let up = egui::pos2(r.rect.right() - 6.0, r.rect.top() + 4.0);
+        let down = egui::pos2(r.rect.right() - 6.0, r.rect.bottom() - 4.0);
+        let click = |p: egui::Pos2, pressed: bool| egui::Event::PointerButton {
+            pos: p,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        frame(&ctx, vec![egui::Event::PointerMoved(up)], &mut v);
+        frame(&ctx, vec![click(up, true)], &mut v);
+        frame(&ctx, vec![click(up, false)], &mut v);
+        assert_eq!(v, 2);
+        for _ in 0..3 {
+            frame(&ctx, vec![egui::Event::PointerMoved(down)], &mut v);
+            frame(&ctx, vec![click(down, true)], &mut v);
+            frame(&ctx, vec![click(down, false)], &mut v);
+        }
+        assert_eq!(v, 0);
+    }
+}

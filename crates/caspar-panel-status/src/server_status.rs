@@ -1639,7 +1639,7 @@ impl ServerStatusPanel {
                 let modal = egui::Modal::new(ui.scope_id().with("timed-lock")).show(&ctx, |ui| {
                     ui.heading("Timed Channel Lock");
                     ui.label(format!("Lock Ch{channel} for how many minutes?"));
-                    ui.add(egui::DragValue::new(&mut minutes).range(1..=120));
+                    ui.add(caspar_widgets::SpinBox::new(&mut minutes).range(1..=120));
                     ui.horizontal(|ui| {
                         if ui.button("OK").clicked() {
                             return Some(true);

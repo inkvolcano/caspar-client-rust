@@ -8,6 +8,7 @@ publish = false
 description = "Server status, activity and monitoring panels (egui)"
 
 [dependencies]
+caspar-widgets = { path = "../caspar-widgets" }
 caspar-common = { path = "../caspar-common" }
 caspar-core = { path = "../caspar-core" }
 caspar-updater = { path = "../caspar-updater" }

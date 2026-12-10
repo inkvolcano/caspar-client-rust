@@ -43,3 +43,6 @@ pub mod theme;
 pub mod window;
 
 pub use app::{run, CasparApp, Options};
+/// The Qt-style controls and the panel menu in the tab bar, styled by
+/// [`theme::apply`].
+pub use caspar_widgets as widgets;
