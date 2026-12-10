@@ -55,6 +55,8 @@ struct Window {
     field_id: egui::Id,
     after_id: egui::Id,
     before_id: egui::Id,
+    /// The last frame asked the window for the input method.
+    ime: bool,
 }
 
 impl Window {
@@ -104,6 +106,7 @@ impl Window {
         self.after_id = ids.1;
         let mut out = out;
         out.textures_delta.clear();
+        self.ime = out.platform_output.ime.is_some();
         for cmd in std::mem::take(&mut out.platform_output.commands) {
             if let egui::OutputCommand::CopyText(t) = cmd {
                 *self.clipboard.lock().unwrap() = t;
@@ -218,6 +221,7 @@ fn run(scheme: Scheme, golden: &str) -> Vec<(String, String)> {
             field_id: egui::Id::NULL.with("field"),
             after_id: egui::Id::NULL,
             before_id: egui::Id::NULL,
+            ime: false,
         };
         for word in &words[3..] {
             if let Some(n) = word.strip_prefix("maxlen=") {
@@ -712,6 +716,7 @@ fn window(text: &str, multiline: bool) -> Window {
         field_id: egui::Id::NULL.with("field"),
         after_id: egui::Id::NULL,
         before_id: egui::Id::NULL,
+        ime: false,
     };
     set_key_scheme(&w.ctx, Scheme::Windows);
     w.frame(vec![], Modifiers::default());
@@ -894,4 +899,69 @@ fn a_plain_text_edit_undoes_a_composition_over_a_selection_in_two_steps() {
     assert_eq!(w.text, "");
     w.frame(vec![key_event(Key::Z, ctrl)], ctrl);
     assert_eq!(w.text, "ab");
+}
+
+// ── Deep review batch 14 ──────────────────────────────────────────
+
+fn preedit(text: &str) -> Event {
+    Event::Ime(egui::ImeEvent::Preedit {
+        text: text.to_string(),
+        active_range_chars: None,
+    })
+}
+
+#[test]
+fn the_input_method_stays_on_while_composing() {
+    let mut w = focused_line_window("a");
+    assert!(w.ime, "a focused field asks for the input method");
+    // Every frame of a composition keeps asking: without it the window ends
+    // the composition and no CJK text can be typed.
+    for text in ["n", "ni", "nih", "niha", "nihao"] {
+        w.frame(vec![preedit(text)], Modifiers::default());
+        assert!(w.ime, "composing {text}");
+        w.frame(vec![], Modifiers::default());
+        assert!(w.ime, "after {text}");
+    }
+    assert_eq!(w.text, "a");
+    w.frame(
+        vec![Event::Ime(egui::ImeEvent::Commit("你好".into()))],
+        Modifiers::default(),
+    );
+    assert_eq!(w.text, "a你好");
+    assert!(w.ime);
+}
+
+#[test]
+fn leaving_the_field_mid_composition_keeps_the_half_typed_text() {
+    // Qt's focus-out commits the composition (QInputMethod::commit).
+    let mut w = focused_line_window("a");
+    w.frame(vec![preedit("ni")], Modifiers::default());
+    assert_eq!(w.text, "a");
+    w.ctx.memory_mut(|m| m.request_focus(w.after_id));
+    w.frame(vec![], Modifiers::default());
+    assert_ne!(w.focus(), "field");
+    assert_eq!(w.text, "ani");
+    // Back in the field, nothing more comes of it.
+    w.ctx.memory_mut(|m| m.request_focus(w.field_id));
+    w.frame(vec![], Modifiers::default());
+    w.frame(vec![], Modifiers::default());
+    assert_eq!(w.text, "ani");
+}
+
+#[test]
+fn shift_tab_into_a_line_edit_selects_all_of_it() {
+    let mut w = line_window("hello");
+    w.ctx.memory_mut(|m| m.request_focus(w.after_id));
+    w.frame(vec![], Modifiers::default());
+    assert_eq!(w.focus(), "after");
+    let shift = Modifiers {
+        shift: true,
+        ..Default::default()
+    };
+    w.frame(vec![key_event(Key::Tab, shift)], shift);
+    w.frame(vec![], Modifiers::default());
+    w.frame(vec![], Modifiers::default());
+    assert_eq!(w.focus(), "field");
+    let (cursor, anchor) = w.state();
+    assert_eq!((anchor.min(cursor), anchor.max(cursor)), (0, 5));
 }

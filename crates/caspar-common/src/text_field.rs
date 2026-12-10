@@ -532,6 +532,25 @@ impl<'t> TextField<'t> {
         let scheme = key_scheme(&ctx);
         let multiline = self.multiline;
         let pass = ctx.cumulative_pass_nr();
+        // Tab and Shift+Tab: egui moves the focus forward in the pass of the
+        // press but backward only in the next one, when the press is gone,
+        // so the pass of the last one is kept for every field to see.
+        let tab_key = Id::NULL.with("caspar_text_field_last_tab");
+        if ui.input(|i| {
+            i.events.iter().any(|e| {
+                matches!(
+                    e,
+                    Event::Key {
+                        key: egui::Key::Tab,
+                        pressed: true,
+                        ..
+                    }
+                )
+            })
+        }) {
+            ctx.data_mut(|d| d.insert_temp(tab_key, pass));
+        }
+        let last_tab = ctx.data(|d| d.get_temp::<u64>(tab_key));
         let shared: Shared = ctx.data_mut(|d| {
             let registry =
                 d.get_temp_mut_or_default::<Registry>(Id::NULL.with("caspar_text_fields"));
@@ -772,10 +791,13 @@ impl<'t> TextField<'t> {
         let tab_inserts = multiline && editable && !self.tab_changes_focus;
         // A read-only field gets an immutable buffer, so egui cannot change
         // it either (IME, a screen reader).
+        // While composing, egui shows the text with the composition in it,
+        // in a buffer of its own that nothing reads back. It must be a
+        // mutable one: egui asks the window for the input method only for
+        // a mutable text, and the window ends the composition without it.
+        let mut scratch = composed.clone().unwrap_or_default();
         let (mut owned, mut borrowed): (Option<&mut String>, &str) = match &mut self.text {
-            // While composing, egui shows the text with the composition in
-            // it and must not change it.
-            _ if composed.is_some() => (None, composed.as_deref().unwrap_or_default()),
+            _ if composed.is_some() => (Some(&mut scratch), ""),
             Buffer::Owned(s) if editable => (Some(&mut **s), ""),
             Buffer::Owned(s) => (None, s.as_str()),
             Buffer::Borrowed(s) => (None, *s),
@@ -1023,22 +1045,20 @@ impl<'t> TextField<'t> {
             }
         }
 
+        // Focus gone mid-composition: Qt's focus-out commits it
+        // (QInputMethod::commit), so the half-typed text stays.
+        if !response.has_focus() && !st.preedit.is_empty() {
+            let text = std::mem::take(&mut st.preedit);
+            if editable {
+                st.engine.commit(&text);
+                edited = true;
+            }
+        }
+
         // QLineEdit::focusInEvent: focus that came by Tab or Backtab
         // selects all of the text, unless some of it is selected already.
-        let tabbed_in = !st.focused
-            && response.has_focus()
-            && ui.input(|i| {
-                i.events.iter().any(|e| {
-                    matches!(
-                        e,
-                        Event::Key {
-                            key: egui::Key::Tab,
-                            pressed: true,
-                            ..
-                        }
-                    )
-                })
-            });
+        let tabbed_in =
+            !st.focused && response.has_focus() && last_tab.is_some_and(|p| p + 1 >= pass);
         if tabbed_in {
             if let Engine::Line(c) = &mut st.engine {
                 if !c.has_selected_text() {
@@ -1052,10 +1072,6 @@ impl<'t> TextField<'t> {
             self.text.set(st.engine.text());
             st.known = self.text.as_str().to_string();
             response.mark_changed();
-        }
-        if !response.has_focus() {
-            // Focus gone: the input method's composition goes with it.
-            st.preedit.clear();
         }
         let (_, anchor, cursor) = st.shown();
         let mut egui_state = TextEdit::load_state(&ctx, id).unwrap_or_default();
