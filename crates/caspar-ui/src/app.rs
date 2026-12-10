@@ -69,6 +69,19 @@ pub struct Options {
     pub no_system_emoji: bool,
 }
 
+/// A window step waiting for its file dialog, run again each pass until the
+/// dialog is answered ([`crate::picker`]).
+#[derive(Debug)]
+enum Picking {
+    /// A menu command whose handler asks for a file (Import/Export Preset).
+    Command(Command),
+    /// Export Run Sheet: what it asked with and the rundown it read when
+    /// the dialog opened.
+    RunSheet(Box<crate::host::sheets::RunSheetExport>),
+    /// Export As-Run Log: the day chosen, its file asked for.
+    AsRun(String),
+}
+
 /// What the window last told the rundowns about its connections: the server
 /// names the rows use (as of a rows generation), whether each was connected,
 /// and the GPI box.
@@ -210,6 +223,11 @@ pub struct CasparApp {
     selection_menu: crate::host::main_menu::SelectionFollower,
     /// File > Export As-Run Log... while its boxes are up.
     as_run_export: crate::host::as_run_export::AsRunExport,
+    /// A window step waiting for its file dialog ([`crate::picker`]).
+    picking: Option<Picking>,
+    /// `App::ui` ran since the last `App::logic`: false while the window is
+    /// hidden (eframe then runs only `logic`).
+    drawn_since_logic: bool,
     /// The message box the window has up (`QMessageBox` from `MainWindow`).
     window_prompt: Option<(caspar_panel_settings::modal::Prompt, WindowPrompt)>,
     /// `ClientRestart::restart` after Settings: the window is closing so the
@@ -486,6 +504,8 @@ impl CasparApp {
             guard: crate::panel_guard::PanelGuard::new(),
             selection_menu: Default::default(),
             as_run_export: Default::default(),
+            picking: None,
+            drawn_since_logic: true,
             window_prompt: None,
             restarting: false,
             panel_focus: Default::default(),
@@ -608,15 +628,93 @@ impl CasparApp {
             Command::ImportPreset => {
                 // QDir::homePath(), with forward slashes.
                 let home = caspar_settings::paths::home_path();
-                PresetHost.import(&mut self.hosted.library, self.dialogs.as_mut(), &home);
+                let done =
+                    PresetHost.import(&mut self.hosted.library, self.dialogs.as_mut(), &home);
+                self.pick_later(done.is_pending(), command);
             }
             Command::ExportPreset => {
-                PresetHost.export(&mut self.hosted.library, self.dialogs.as_mut());
+                let done = PresetHost.export(&mut self.hosted.library, self.dialogs.as_mut());
+                self.pick_later(done.is_pending(), command);
             }
             Command::SaveAsPreset => presets::save_as_preset(self.hosted.rundown_vm_mut()),
             _ => return false,
         }
         true
+    }
+
+    /// The command's file dialog is up: it runs again on the next passes.
+    fn pick_later(&mut self, pending: bool, command: Command) {
+        if pending {
+            self.picking = Some(Picking::Command(command));
+        }
+    }
+
+    /// Steps waiting for a file dialog ask again, and go on once it was
+    /// answered: the rundown file steps (Open, Save, the save of a close or
+    /// quit prompt), the preset and run sheet exports and the As-Run export.
+    fn waiting_dialogs(&mut self, ctx: &egui::Context) {
+        if self.files.waiting_for_dialog() {
+            let outcome =
+                self.with_files(|files, tabs, store, dialogs| files.resume(tabs, store, dialogs));
+            if outcome.close_window {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            if !self.files.waiting_for_dialog() {
+                self.hosted.rundown.model.focus_active_tree();
+            }
+        }
+        match self.picking.take() {
+            None => {}
+            Some(Picking::Command(command)) => {
+                self.preset_command(command);
+            }
+            Some(Picking::RunSheet(export)) => {
+                let left =
+                    crate::host::sheets::finish_export(*export, &mut self.shell, &mut self.hosted);
+                self.picking = left.map(|export| Picking::RunSheet(Box::new(export)));
+            }
+            Some(Picking::AsRun(day)) => self.export_as_run(day),
+        }
+    }
+
+    /// The sheet commands ([`crate::host::sheets::run`]); Export Run Sheet
+    /// waits for its dialog.
+    fn sheets_command(&mut self, command: Command) -> bool {
+        let mut waiting = None;
+        let handled =
+            crate::host::sheets::run(command, &mut self.shell, &mut self.hosted, &mut waiting);
+        if let Some(export) = waiting {
+            self.picking = Some(Picking::RunSheet(Box::new(export)));
+        }
+        handled
+    }
+
+    /// Export As-Run Log, once a day was chosen: the save dialog, then the
+    /// copy.
+    fn export_as_run(&mut self, day: String) {
+        let home = std::path::PathBuf::from(caspar_settings::paths::home_path());
+        let mut waiting = false;
+        let saved = self.as_run_export.save(&day, &home, |suggested| {
+            let mut request = crate::picker::Request::save_file(crate::host::as_run_export::TITLE)
+                .qt_filter(crate::host::as_run_export::FILTER);
+            if let Some(name) = suggested.file_name() {
+                request = request.file_name(name.to_string_lossy());
+            }
+            if let Some(dir) = suggested.parent() {
+                request = request.directory(dir);
+            }
+            match crate::picker::ask(&request) {
+                std::task::Poll::Ready(path) => path,
+                std::task::Poll::Pending => {
+                    waiting = true;
+                    None
+                }
+            }
+        });
+        if waiting {
+            self.picking = Some(Picking::AsRun(day));
+        }
+        self.shell.status.extend(saved);
     }
 
     #[allow(
@@ -1195,6 +1293,86 @@ impl CasparApp {
         }
     }
 
+    /// `App::logic`: before each frame, and the only thing eframe runs while
+    /// the window is minimized or hidden. What the frame would otherwise do
+    /// for playout runs here then ([`Self::hidden_pass`]).
+    pub fn logic_pass(&mut self, ctx: &egui::Context) {
+        let hidden = !std::mem::replace(&mut self.drawn_since_logic, false)
+            || ctx.input(|i| i.viewport().visible() == Some(false));
+        crate::frame_stats::watchdog_begin_pass();
+        // Esc ends a drag with any modifiers held, as Qt's, before anything
+        // else reads the key (egui ends one on a bare Esc only).
+        caspar_common::drag_look::cancel_on_escape(ctx);
+        crate::geometry_dump::enable_if_asked(ctx);
+        self.screen.apply(ctx);
+        crate::frame_stats::section("screen");
+        // Runs while the window is hidden too, outside the frame's own
+        // catch: a panic in a GPI pulse, an OSC trigger or a timer is logged
+        // and shown like one in the frame, and playout goes on next time.
+        let caught = caspar_log::crash::catch("the window's playout", || {
+            self.playout(ctx);
+            if hidden {
+                self.hidden_pass(ctx);
+            }
+        });
+        if let Err(caught) = caught {
+            self.guard.record(crate::panel_guard::PLAYOUT, caught);
+            ctx.request_repaint();
+        }
+        crate::frame_stats::section("on-air");
+        crate::frame_stats::watchdog_pause();
+    }
+
+    /// What has to go on while nobody can see the window, which the frame
+    /// does when it is shown: the original's GUI thread kept serving every
+    /// queued signal and timer while minimized. Remote OSC triggers, the
+    /// bus and cross-tab gateways ([`Self::rundown_tabs`]), the effects and
+    /// replies the panels pass on ([`HostedPanels::pump`]), what time
+    /// triggers and watch folders fired, the auto-save timer, a file dialog
+    /// answered meanwhile, and the close box (from the taskbar), whose
+    /// unsaved-changes prompt brings the window back.
+    fn hidden_pass(&mut self, ctx: &egui::Context) {
+        let now = chrono::Local::now();
+        // Remote OSC triggers ran in `playout` already.
+        self.rundown_tabs();
+        let produced = self.hosted.pump(now, self.services.as_ref());
+        self.shell.status.extend(produced);
+        crate::host::ops::OpsHost::pump(
+            &mut self.hosted,
+            &mut self.shell,
+            self.services.as_ref(),
+            now,
+        );
+        self.hosted.ops_playout(self.services.as_ref());
+        self.waiting_dialogs(ctx);
+        if ctx.input(|i| i.viewport().close_requested()) {
+            let close = self.with_files(|files, tabs, store, dialogs| {
+                files.close_requested(tabs, store, dialogs)
+            });
+            if !close {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                // A question is up: show the window it is asked in.
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            }
+        }
+        self.restart_cancelled();
+        let next =
+            self.with_files(|files, tabs, store, _| files.frame(tabs, store, Instant::now()));
+        // What the passes above played goes out now.
+        self.hosted.play(self.services.as_ref());
+        // Nobody draws, so the frame's safety poll is asked for here: the
+        // time triggers look at the clock once a second.
+        ctx.request_repaint_after(crate::repaint::IDLE_POLL);
+        if let Some(next) = next {
+            ctx.request_repaint_after(next.saturating_duration_since(Instant::now()));
+        }
+        if let Some(due) = self.hosted.next_due() {
+            ctx.request_repaint_after(due);
+        }
+    }
+
     /// The timers `main` sets once the window is up: the start counts as
     /// finished after five seconds, and the startup notices go to the status
     /// bar after a second and a half.
@@ -1514,7 +1692,7 @@ impl CasparApp {
                 ) {
                     return true;
                 }
-                if crate::host::sheets::run(command, &mut self.shell, &mut self.hosted) {
+                if self.sheets_command(command) {
                     return true;
                 }
                 if crate::host::help::run(command, &mut self.shell, &mut self.help, ctx) {
@@ -2345,10 +2523,6 @@ impl CasparApp {
         }
     }
 
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
-    )]
     fn dialogs(&mut self, ctx: &egui::Context) {
         let closed = self.services.as_mut().and_then(|s| s.settings_ui(ctx));
         crate::frame_stats::mark("settings");
@@ -2408,24 +2582,7 @@ impl CasparApp {
         crate::frame_stats::mark("sheets-dialogs");
         self.window_prompts(ctx);
         if let Some(day) = self.as_run_export.ui(ctx) {
-            let home = std::path::PathBuf::from(caspar_settings::paths::home_path());
-            let saved = self.as_run_export.save(&day, &home, |suggested| {
-                let mut dialog =
-                    rfd::FileDialog::new().set_title(crate::host::as_run_export::TITLE);
-                for (name, extensions) in
-                    crate::settings_host::qt_filters(crate::host::as_run_export::FILTER)
-                {
-                    dialog = dialog.add_filter(name, &extensions);
-                }
-                if let Some(name) = suggested.file_name() {
-                    dialog = dialog.set_file_name(name.to_string_lossy());
-                }
-                if let Some(dir) = suggested.parent() {
-                    dialog = dialog.set_directory(dir);
-                }
-                dialog.save_file()
-            });
-            self.shell.status.extend(saved);
+            self.export_as_run(day);
         }
         // Settings > Check for Updates... (`SettingsDialog::openUpdateDialog`).
         if let Some(services) = self.services.as_mut() {
@@ -2730,26 +2887,11 @@ impl eframe::App for CasparApp {
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        crate::frame_stats::watchdog_begin_pass();
-        // Esc ends a drag with any modifiers held, as Qt's, before anything
-        // else reads the key (egui ends one on a bare Esc only).
-        caspar_common::drag_look::cancel_on_escape(ctx);
-        crate::geometry_dump::enable_if_asked(ctx);
-        self.screen.apply(ctx);
-        crate::frame_stats::section("screen");
-        // Runs while the window is hidden too, outside the frame's own
-        // catch: a panic in a GPI pulse, an OSC trigger or a timer is logged
-        // and shown like one in the frame, and playout goes on next time.
-        if let Err(caught) = caspar_log::crash::catch("the window's playout", || self.playout(ctx))
-        {
-            self.guard.record(crate::panel_guard::PLAYOUT, caught);
-            ctx.request_repaint();
-        }
-        crate::frame_stats::section("on-air");
-        crate::frame_stats::watchdog_pause();
+        self.logic_pass(ctx);
     }
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        self.drawn_since_logic = true;
         let began = Instant::now();
         // When the frame had no `logic` call first.
         crate::frame_stats::watchdog_begin();
@@ -2847,6 +2989,8 @@ impl CasparApp {
             || self.help.any_open()
             || self.repository.dialog_open()
             || self.as_run_export.is_open()
+            // A native file dialog is up (crate::picker).
+            || crate::picker::busy()
             || caspar_common::dialog::modal_box_open(ctx)
             || self.dialog_covers(ctx)
     }
@@ -2940,6 +3084,7 @@ impl CasparApp {
         crate::frame_stats::section("keys");
         self.rundown_files(&ctx);
         crate::frame_stats::section("rundown-files");
+        self.waiting_dialogs(&ctx);
         self.window_events(&ctx);
         self.smoke_test(&ctx);
         self.repository_host();
@@ -3209,6 +3354,12 @@ impl CasparApp {
         caspar_common::accessible::name_from_neighbours(&ctx);
         // The dock splitters are read out by the panels either side.
         crate::a11y::name_splitters(&ctx);
+        // A file dialog is up: the window is modal behind it, as behind a
+        // `QFileDialog`, but keeps playing (crate::picker).
+        if crate::picker::busy() {
+            block_input(&ctx);
+        }
+        crate::picker::end_pass();
         // A screen reader names the window by its title, as Qt's
         // QAccessibleWidget for a top-level window does (item 357).
         if let Some(title) = &self.window_title {
@@ -3235,6 +3386,19 @@ impl CasparApp {
         }
         self.last_focus = ctx.memory(|m| m.focused());
     }
+}
+
+/// Takes the pointer from everything in the window while a file dialog is
+/// up: an invisible layer over the window on top of every other.
+fn block_input(ctx: &egui::Context) {
+    let screen = ctx.content_rect();
+    egui::Area::new(egui::Id::unique("caspar-file-dialog-up"))
+        .order(egui::Order::Tooltip)
+        .fixed_pos(screen.min)
+        .interactable(true)
+        .show(ctx, |ui| {
+            ui.allocate_rect(screen, egui::Sense::click_and_drag());
+        });
 }
 
 /// Every setting in the database, as the window reads them.
@@ -4035,11 +4199,11 @@ mod sweep_tests {
     struct Cancelled;
 
     impl FileDialogs for Cancelled {
-        fn open(&mut self, _: &FileDialog) -> String {
-            String::new()
+        fn open(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+            std::task::Poll::Ready(String::new())
         }
-        fn save(&mut self, _: &FileDialog) -> String {
-            String::new()
+        fn save(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+            std::task::Poll::Ready(String::new())
         }
     }
 
@@ -4126,6 +4290,170 @@ mod sweep_tests {
 }
 
 #[cfg(test)]
+mod hidden_window_tests {
+    //! What the window does while minimized: eframe runs only `App::logic`.
+
+    use super::*;
+    use crate::config::Config;
+    use caspar_rundown_io::FileDialog;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::task::Poll;
+
+    /// A save dialog that stays up until the test answers it.
+    #[derive(Clone, Default)]
+    struct HeldDialogs(Rc<RefCell<Option<String>>>);
+
+    impl FileDialogs for HeldDialogs {
+        fn open(&mut self, _: &FileDialog) -> Poll<String> {
+            self.0
+                .borrow_mut()
+                .take()
+                .map_or(Poll::Pending, Poll::Ready)
+        }
+        fn save(&mut self, _: &FileDialog) -> Poll<String> {
+            self.0
+                .borrow_mut()
+                .take()
+                .map_or(Poll::Pending, Poll::Ready)
+        }
+    }
+
+    fn app() -> (egui::Context, CasparApp) {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(Config::schema_defaults()),
+                ..Default::default()
+            },
+        );
+        (ctx, app)
+    }
+
+    fn shown(ctx: &egui::Context, app: &mut CasparApp) {
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            eframe::App::logic(app, ui.ctx(), &mut frame);
+            eframe::App::ui(app, ui, &mut frame)
+        });
+        out.textures_delta.clear();
+    }
+
+    /// One pass while minimized, as eframe runs it: `logic` only.
+    fn minimized(
+        ctx: &egui::Context,
+        app: &mut CasparApp,
+        close: bool,
+    ) -> Vec<egui::ViewportCommand> {
+        let mut raw = egui::RawInput::default();
+        let mut info = egui::ViewportInfo {
+            minimized: Some(true),
+            ..Default::default()
+        };
+        if close {
+            info.events.push(egui::ViewportEvent::Close);
+        }
+        raw.viewports.insert(egui::ViewportId::ROOT, info);
+        let mut frame = eframe::Frame::_new_kittest();
+        let out = ctx.run_logic(&raw, |ctx| eframe::App::logic(app, ctx, &mut frame));
+        out.viewport_commands
+            .get(&egui::ViewportId::ROOT)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    fn add_row(app: &mut CasparApp) {
+        let model = caspar_panel_library::LibraryModel::new(
+            0,
+            "Clip",
+            "AMB",
+            "Studio A",
+            "MOVIE",
+            0,
+            "00:00:10:00",
+        );
+        app.hosted.rundown_vm_mut().add_library_item(&model);
+    }
+
+    // difference: ui/hidden-window-keeps-playing
+    #[test]
+    fn a_close_from_the_taskbar_while_minimized_asks_and_shows_the_window() {
+        let (ctx, mut app) = app();
+        shown(&ctx, &mut app);
+        add_row(&mut app);
+        let commands = minimized(&ctx, &mut app, true);
+        assert!(
+            commands.contains(&egui::ViewportCommand::CancelClose),
+            "{commands:?}"
+        );
+        assert!(commands.contains(&egui::ViewportCommand::Minimized(false)));
+        assert!(matches!(
+            app.files.dialog(),
+            Some(crate::host::rundown_file::Dialog::Quit(..))
+        ));
+    }
+
+    #[test]
+    fn a_close_while_minimized_with_nothing_unsaved_goes_through() {
+        let (ctx, mut app) = app();
+        shown(&ctx, &mut app);
+        let commands = minimized(&ctx, &mut app, true);
+        assert!(
+            !commands.contains(&egui::ViewportCommand::CancelClose),
+            "{commands:?}"
+        );
+    }
+
+    #[test]
+    fn a_shown_window_leaves_the_close_box_to_its_frame() {
+        let (ctx, mut app) = app();
+        shown(&ctx, &mut app);
+        add_row(&mut app);
+        // `logic` of a pass that will be drawn: the frame asks, not logic.
+        let mut raw = egui::RawInput::default();
+        let mut info = egui::ViewportInfo {
+            minimized: Some(false),
+            occluded: Some(false),
+            ..Default::default()
+        };
+        info.events.push(egui::ViewportEvent::Close);
+        raw.viewports.insert(egui::ViewportId::ROOT, info);
+        let out = ctx.run_logic(&raw, |ctx| app.logic_pass(ctx));
+        assert!(out.viewport_commands.is_empty());
+        assert!(app.files.dialog().is_none());
+    }
+
+    // difference: ui/file-dialogs-do-not-stop-playout
+    #[test]
+    fn a_save_dialog_answered_while_minimized_saves() {
+        let (ctx, mut app) = app();
+        let answer = HeldDialogs::default();
+        app.set_file_dialogs(Box::new(answer.clone()));
+        shown(&ctx, &mut app);
+        add_row(&mut app);
+        assert!(app.execute(&ctx, Command::SaveAs));
+        assert!(app.files.waiting_for_dialog());
+        // Frames go by while the dialog is up: the window keeps running.
+        shown(&ctx, &mut app);
+        minimized(&ctx, &mut app, false);
+        assert!(app.files.waiting_for_dialog());
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir
+            .path()
+            .join("Show.xml")
+            .to_string_lossy()
+            .replace('\\', "/");
+        *answer.0.borrow_mut() = Some(path.clone());
+        minimized(&ctx, &mut app, false);
+        minimized(&ctx, &mut app, false);
+        assert!(!app.files.waiting_for_dialog());
+        assert!(std::path::Path::new(&path).exists());
+    }
+}
+
+#[cfg(test)]
 mod command_line_rundown_tests {
     use super::*;
     use crate::config::Config;
@@ -4201,11 +4529,11 @@ mod open_recent_tests {
     struct Answer(String);
 
     impl FileDialogs for Answer {
-        fn open(&mut self, _: &FileDialog) -> String {
-            self.0.clone()
+        fn open(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+            std::task::Poll::Ready(self.0.clone())
         }
-        fn save(&mut self, _: &FileDialog) -> String {
-            self.0.clone()
+        fn save(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+            std::task::Poll::Ready(self.0.clone())
         }
     }
 

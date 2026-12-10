@@ -324,7 +324,7 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   Rundowns and warning boxes are drawn over the window until answered, and
   the window's shortcuts wait while one is up. What the original did after
   `exec()` returned happens when the answer comes, in the same order. The
-  native file dialogs still block, as `QFileDialog` does. <!-- difference: ui/prompts-do-not-block -->
+  native file dialogs do not block either (see "File dialogs" below). <!-- difference: ui/prompts-do-not-block -->
 - **The close box during the quit prompts** asks about the same rundown
   again rather than opening a second box; the original's modal box made a
   second close request impossible. <!-- difference: ui/close-box-during-quit-prompts -->
@@ -467,6 +467,25 @@ them side by side.
   Duration or Auto-Loop does not stop when the window is minimized. A delay
   of 0 runs on the next frame, as a 0 ms `QTimer` runs on the next pass of
   the event loop. <!-- difference: ui/item-timers-run-window-s-thread -->
+- **Everything else the frame passes on runs while the window is hidden
+  too.** eframe draws nothing for a minimized window and runs only
+  `App::logic`; the original's GUI thread went on serving every signal. So
+  `CasparApp::hidden_pass` runs then what the frame does once it is shown:
+  remote OSC triggers, the bus and cross-tab gateways, the effects and
+  replies the panels pass on, what time triggers and watch folders fired,
+  the auto-save timer, a file dialog answered meanwhile and the close box.
+  A close from the taskbar that needs an unsaved-changes answer brings the
+  window back up to ask it, where Qt showed the box over the minimized
+  window. <!-- difference: ui/hidden-window-keeps-playing -->
+- **File dialogs do not stop playout.** `QFileDialog` blocked its caller
+  but ran a nested event loop, so timers, GPI, OSC and the servers were
+  served behind it. A blocking `rfd` dialog would stop the window's thread
+  and everything on it; so every file and folder dialog of the window
+  (`crate::picker`) opens without blocking, the step that asked waits and
+  asks again each frame until it is answered, and the window plays on
+  meanwhile. One dialog is up at a time; the window takes no pointer
+  input and its shortcuts stand aside while one is up, as behind an
+  application-modal dialog. <!-- difference: ui/file-dialogs-do-not-stop-playout -->
 - **A Shell Command item set to wait blocks the window** until its program
   ends or times out, as the original blocks its GUI thread on purpose. Item
   timers, GPI and OSC wait with it, as they did. <!-- difference: ui/shell-command-item-set-wait-blocks -->
