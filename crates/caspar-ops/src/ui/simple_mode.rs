@@ -660,10 +660,9 @@ impl SimpleModePanel {
         // SimpleIconDialog: "Select Icon", `exec()`ed.
         let window = caspar_common::os_window::OsWindow::new("Select Icon")
             .id(egui::Id::unique("simple-icon"))
-            .default_size([300.0, 120.0])
-            .modal(true)
+            .behaviour(&caspar_common::dialog_behaviour::SIMPLE_ICON)
             .show(ui.ctx(), |ui| {
-                ui.text_edit_singleline(&mut icon);
+                caspar_common::os_window::focus_on_open(ui.text_edit_singleline(&mut icon));
                 // SimpleIconDialog's QDialogButtonBox(Ok | Cancel): the field has
                 // focus, Enter presses OK, Esc cancels.
                 let spec = caspar_common::button_box::ButtonBoxSpec::new(&[

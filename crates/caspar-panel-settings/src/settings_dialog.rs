@@ -1064,9 +1064,7 @@ impl SettingsDialog {
                 let mut closed = None;
                 // DeviceDialog.ui: fixed 472x370, `exec()`ed.
                 let r = OsWindow::new(dialog.form.title())
-                    .default_size([472.0, 370.0])
-                    .resizable(false)
-                    .modal(true)
+                    .behaviour(&caspar_common::dialog_behaviour::DEVICE)
                     .show(ui.ctx(), |ui| {
                         closed = dialog.ui(ui, env.backend, env.services);
                     });
@@ -1105,9 +1103,7 @@ impl SettingsDialog {
                 let mut closed = None;
                 // OscOutputDialog.ui: fixed 450x147, `exec()`ed.
                 let r = OsWindow::new(dialog.form.title())
-                    .default_size([450.0, 147.0])
-                    .resizable(false)
-                    .modal(true)
+                    .behaviour(&caspar_common::dialog_behaviour::OSC_OUTPUT)
                     .show(ui.ctx(), |ui| {
                         closed = dialog.ui(ui, env.backend);
                     });
@@ -1126,8 +1122,7 @@ impl SettingsDialog {
                 let mut closed = None;
                 // ImportDeviceDialog.ui: 680x520, `exec()`ed.
                 let r = OsWindow::new("Import CasparCG Servers")
-                    .default_size([680.0, 520.0])
-                    .modal(true)
+                    .behaviour(&caspar_common::dialog_behaviour::IMPORT_DEVICE)
                     .show(ui.ctx(), |ui| {
                         closed = dialog.ui(ui);
                     });

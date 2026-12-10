@@ -215,8 +215,7 @@ impl SheetsActionsDialog {
         let mut result = None;
         let mut open = true;
         let window = OsWindow::new(self.title())
-            .default_size([620.0, 420.0])
-            .modal(true)
+            .behaviour(&caspar_common::dialog_behaviour::SHEETS_ACTIONS)
             .show(ctx, |ui| {
                 result = self.ui(ui);
             });
@@ -316,15 +315,16 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
             return;
         };
         let window = OsWindow::new("Edit Action")
-            .default_size([320.0, 150.0])
-            .resizable(false)
-            .modal(true)
+            .behaviour(&caspar_common::dialog_behaviour::SHEETS_EDIT_ACTION)
             .show(ctx, |ui| {
                 egui::Grid::new("sheets-action-form")
                     .num_columns(2)
                     .show(ui, |ui| {
                         ui.label("Label:");
-                        ui.text_edit_singleline(&mut form.label);
+                        // The first field has the focus when it opens.
+                        caspar_common::os_window::focus_on_open(
+                            ui.text_edit_singleline(&mut form.label),
+                        );
                         ui.end_row();
 
                         ui.label("Color:");

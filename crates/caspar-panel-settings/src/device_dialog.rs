@@ -527,7 +527,17 @@ impl DeviceDialog {
             .spacing([8.0, 6.0])
             .show(ui, |ui| {
                 let name_bad = form.name.is_empty() || !form.name_free(backend);
-                if field(ui, "Name", &mut form.name, "", name_bad, false).changed() {
+                // lineEditDeviceName has the focus when the dialog opens.
+                if caspar_common::os_window::focus_on_open(field(
+                    ui,
+                    "Name",
+                    &mut form.name,
+                    "",
+                    name_bad,
+                    false,
+                ))
+                .changed()
+                {
                     form.name = filter_name(&form.name);
                 }
                 let address_bad = form.address.is_empty() || !form.address_free(backend);
@@ -739,7 +749,17 @@ impl OscOutputDialog {
             .spacing([8.0, 6.0])
             .show(ui, |ui| {
                 let name_bad = form.name.is_empty() || !form.name_free(backend);
-                if field(ui, "Name", &mut form.name, "", name_bad, false).changed() {
+                // lineEditDeviceName has the focus when the dialog opens.
+                if caspar_common::os_window::focus_on_open(field(
+                    ui,
+                    "Name",
+                    &mut form.name,
+                    "",
+                    name_bad,
+                    false,
+                ))
+                .changed()
+                {
                     form.name = filter_name(&form.name);
                 }
                 let address_bad = form.address.is_empty() || !form.address_free(backend);

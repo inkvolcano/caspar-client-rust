@@ -106,9 +106,7 @@ impl PresetDialog {
         let mut result = None;
         // PresetDialog.ui: fixed 290x98, `exec()`ed.
         let window = OsWindow::new("Save Preset")
-            .default_size([290.0, 98.0])
-            .resizable(false)
-            .modal(true)
+            .behaviour(&caspar_common::dialog_behaviour::PRESET)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label("Name");
@@ -122,7 +120,10 @@ impl PresetDialog {
                             egui::StrokeKind::Outside,
                         );
                     }
-                    response.request_focus();
+                    // PresetDialog: the name has the focus when it opens.
+                    if caspar_common::os_window::opening(ui.ctx()) {
+                        response.request_focus();
+                    }
                 });
                 // "&OK" is Qt::NoFocus in PresetDialog.ui, so the dialog has no
                 // default button: Enter in the name does nothing, Alt+O and a

@@ -47,6 +47,8 @@ pub struct OsWindow {
     at: Option<Pos2>,
     margin: i8,
     fit: bool,
+    grow: bool,
+    esc: bool,
 }
 
 /// What [`OsWindow::show`] gives back.
@@ -76,6 +78,8 @@ impl OsWindow {
             at: None,
             margin: TOP_LEVEL_MARGIN,
             fit: false,
+            grow: false,
+            esc: false,
         }
     }
 
@@ -83,6 +87,18 @@ impl OsWindow {
     pub fn id(mut self, id: Id) -> Self {
         self.id = Some(id);
         self
+    }
+
+    /// Opens as the original opens this dialog: its size, smallest size,
+    /// fixed or not, modal or not (`crate::dialog_behaviour`, recorded from
+    /// the C++ client).
+    pub fn behaviour(self, b: &crate::dialog_behaviour::Behaviour) -> Self {
+        let window = self.default_size(b.size).resizable(!b.fixed).modal(b.modal);
+        if b.fixed {
+            window
+        } else {
+            window.min_size(b.min)
+        }
     }
 
     /// The size the dialog opens at (its `.ui` geometry or `resize()`), in
@@ -143,6 +159,25 @@ impl OsWindow {
         self
     }
 
+    /// The window grows when what it shows needs more room than it has, and
+    /// the smallest size grows with it, as a Qt dialog does when its layout's
+    /// minimum grows (a widget shown, `textNotes->setVisible(true)`). It does
+    /// not shrink back.
+    pub fn grow_to_content(mut self, grow: bool) -> Self {
+        self.grow = grow;
+        self
+    }
+
+    /// Esc rejects the dialog, as `QDialog::keyPressEvent` does when no
+    /// widget of it takes the key: [`OsWindowResponse::close_requested`] is
+    /// set. For a dialog whose own buttons do not answer Esc already
+    /// (`crate::dialog::ButtonBox` and `fixed_row` do). Not while a popup
+    /// (an open combo box) is up: Esc closes that first.
+    pub fn esc_rejects(mut self, esc: bool) -> Self {
+        self.esc = esc;
+        self
+    }
+
     fn egui_id(&self) -> Id {
         // `egui::Window::new(title)`'s own id.
         self.id
@@ -179,12 +214,28 @@ impl OsWindow {
         // operator may move it, and the builder must stay the same for egui
         // not to move it back.
         let position_key = id.with("os-window-position");
+        let opening = opening_pass(ctx, id);
+        if opening {
+            // Qt builds a new dialog each time: it opens centred again,
+            // at its own size, however it was left last time.
+            forget(ctx, id);
+        }
         let position = match ctx.data(|d| d.get_temp::<Pos2>(position_key)) {
             Some(position) => position,
             None => {
-                let position = match (self.at, ctx.input(|i| i.viewport().inner_rect)) {
+                let (inner, outer) =
+                    ctx.input(|i| (i.viewport().inner_rect, i.viewport().outer_rect));
+                let position = match (self.at, inner) {
                     (Some(at), Some(inner)) => inner.min + at.to_vec2(),
-                    _ => centred(ctx.input(|i| i.viewport().outer_rect), size),
+                    _ => match inner {
+                        Some(inner) => adjust_position(
+                            inner,
+                            outer.map_or(Vec2::ZERO, |outer| inner.min - outer.min),
+                            size,
+                            desk(ctx),
+                        ),
+                        None => centred(outer, size),
+                    },
                 };
                 ctx.data_mut(|d| d.insert_temp(position_key, position));
                 position
@@ -205,6 +256,8 @@ impl OsWindow {
         let keep_on_close = self.keep_on_close;
         let margin = self.margin;
         let fit = self.fit;
+        let grow = self.grow;
+        let esc = self.esc;
         let mut add_contents = Some(add_contents);
         let (inner, close_requested, native) =
             ctx.show_viewport_immediate(viewport, builder, |ui, class| {
@@ -222,6 +275,7 @@ impl OsWindow {
                     )
                     .show(ui, |ui| {
                         let add = add_contents.take().expect("drawn once a pass");
+                        set_opening(ui.ctx(), opening);
                         if !fit {
                             let inner = add(ui);
                             return (inner, ui.min_rect().size());
@@ -241,7 +295,23 @@ impl OsWindow {
                         (inner, child.min_rect().size())
                     })
                     .inner;
+                set_opening(ui.ctx(), false);
+                let close = close || esc && esc_pressed(ui, None);
                 let (inner, used) = inner;
+                if grow && !fit {
+                    let want = (used + Vec2::splat(2.0 * f32::from(margin))).ceil();
+                    let have = ui.input(|i| i.viewport().inner_rect).map(|r| r.size());
+                    match have {
+                        Some(have) if want.x > have.x + 0.5 || want.y > have.y + 0.5 => {
+                            let to = have.max(want);
+                            ui.ctx()
+                                .send_viewport_cmd(egui::ViewportCommand::MinInnerSize(to));
+                            ui.ctx()
+                                .send_viewport_cmd(egui::ViewportCommand::InnerSize(to));
+                        }
+                        _ => {}
+                    }
+                }
                 if fit {
                     let want = (used + Vec2::splat(2.0 * f32::from(margin))).round();
                     if (want - size).abs().max_elem() >= 1.0 {
@@ -278,11 +348,15 @@ impl OsWindow {
             // A message box or input box: a modal over the window, its title
             // in bold at the top, no close button (the box answers Esc).
             let title = self.title;
+            let opening = opening_pass(ctx, id);
             let inner = egui::Modal::new(id)
                 .show(ctx, |ui| {
                     ui.label(egui::RichText::new(title).strong());
                     ui.add_space(6.0);
-                    add_contents(ui)
+                    set_opening(ui.ctx(), opening);
+                    let inner = add_contents(ui);
+                    set_opening(ui.ctx(), false);
+                    inner
                 })
                 .inner;
             return OsWindowResponse {
@@ -291,6 +365,9 @@ impl OsWindow {
                 native: false,
             };
         }
+        // Embedded (tests), egui keeps where the window was: only the focus
+        // follows Qt here.
+        let opening = opening_pass(ctx, id);
         let mut open = true;
         let mut window = egui::Window::new(self.title.as_str())
             .id(id)
@@ -306,10 +383,20 @@ impl OsWindow {
         if let Some(at) = self.at {
             window = window.current_pos(at);
         }
-        let inner = window.show(ctx, add_contents).and_then(|r| r.inner);
+        let esc = self.esc;
+        let mut esc_closed = false;
+        let inner = window
+            .show(ctx, |ui| {
+                set_opening(ui.ctx(), opening);
+                let inner = add_contents(ui);
+                set_opening(ui.ctx(), false);
+                esc_closed = esc && esc_pressed(ui, Some(id));
+                inner
+            })
+            .and_then(|r| r.inner);
         OsWindowResponse {
             inner: inner.expect("an open window draws its contents"),
-            close_requested: !open,
+            close_requested: !open || esc_closed,
             native: false,
         }
     }
@@ -327,6 +414,121 @@ pub fn forget(ctx: &Context, id: Id) {
         d.remove::<Pos2>(id.with("os-window-position"));
         d.remove::<Vec2>(id.with("os-window-fitted"));
     });
+}
+
+/// Esc was pressed in the dialog and nothing took it. `embedded`: the
+/// dialog's id when it shares the main window, where it only has the keys
+/// while it is the active window.
+fn esc_pressed(ui: &Ui, embedded: Option<Id>) -> bool {
+    if ui.ctx().any_popup_open() {
+        return false;
+    }
+    if let Some(id) = embedded {
+        if !crate::dialog::window_is_active(ui, id) {
+            return false;
+        }
+    }
+    ui.input(|i| i.key_pressed(egui::Key::Escape))
+}
+
+/// Whether the dialog `id` is opening this pass: it was not drawn in the
+/// pass before. Records that it is drawn now.
+fn opening_pass(ctx: &Context, id: Id) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    let key = id.with("os-window-drawn");
+    let last = ctx.data_mut(|d| {
+        let last = d.get_temp::<u64>(key);
+        d.insert_temp(key, pass);
+        last
+    });
+    !last.is_some_and(|last| last == pass || last + 1 == pass)
+}
+
+fn opening_key() -> Id {
+    Id::unique("caspar-os-window-opening")
+}
+
+fn set_opening(ctx: &Context, opening: bool) {
+    ctx.data_mut(|d| d.insert_temp(opening_key(), opening));
+}
+
+/// True while the contents of a dialog are drawn in the pass it opens in.
+/// A dialog gives the focus to the widget Qt gives it then
+/// ([`focus_on_open`]); Qt otherwise gives it to the first widget of the
+/// dialog's focus chain.
+pub fn opening(ctx: &Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(opening_key()))
+        .unwrap_or(false)
+}
+
+/// Gives `response`'s widget the keyboard focus when its dialog opens, as the
+/// original's `setFocus()` in the constructor (or Qt's first widget in the
+/// focus chain) does. Returns the response for chaining.
+pub fn focus_on_open(response: egui::Response) -> egui::Response {
+    if opening(&response.ctx) {
+        response.request_focus();
+    }
+    response
+}
+
+/// The work area of the screen the main window is on, in points: Qt's
+/// `QScreen::availableGeometry()` that [`adjust_position`] keeps a dialog
+/// inside. The window sets it each pass ([`set_desk`]).
+pub fn desk(ctx: &Context) -> Option<Rect> {
+    ctx.data(|d| d.get_temp::<Rect>(desk_key()))
+}
+
+/// Records the work area of the main window's screen, in points, for
+/// [`desk`].
+pub fn set_desk(ctx: &Context, desk: Option<Rect>) {
+    ctx.data_mut(|d| match desk {
+        Some(desk) => {
+            d.insert_temp(desk_key(), desk);
+        }
+        None => d.remove::<Rect>(desk_key()),
+    });
+}
+
+fn desk_key() -> Id {
+    Id::unique("caspar-os-window-desk")
+}
+
+/// Qt's `QDialog::adjustPosition`, which places every dialog of the
+/// original when it is first shown: its contents centred on the contents of
+/// the window that opens it (`parent`, `mapToGlobal(0,0)` and size), shifted
+/// by the frame Qt reads off the windows already open (`frame`: the left and
+/// top frame widths, `geometry().x() - x()`; 10 and 40 when either is 0 or
+/// at least 10 and 40), then kept inside the screen's work area. Returns the
+/// frame's top-left corner (`move(p)`), as `ViewportBuilder::with_position`
+/// takes it. Qt's integer division (`width()/2`) is kept.
+pub fn adjust_position(parent: Rect, frame: Vec2, size: Vec2, desk: Option<Rect>) -> Pos2 {
+    let (mut extraw, mut extrah) = (frame.x.round(), frame.y.round());
+    if extraw == 0.0 || extrah == 0.0 || extraw >= 10.0 || extrah >= 40.0 {
+        extraw = 10.0;
+        extrah = 40.0;
+    }
+    let half = |v: f32| (v.round() / 2.0).floor();
+    let centre = Pos2::new(
+        parent.min.x.round() + half(parent.width()),
+        parent.min.y.round() + half(parent.height()),
+    );
+    let (w, h) = (size.x.round(), size.y.round());
+    let mut p = Pos2::new(centre.x - half(w) - extraw, centre.y - half(h) - extrah);
+    if let Some(desk) = desk {
+        if p.x + extraw + w > desk.max.x {
+            p.x = desk.max.x - w - extraw;
+        }
+        if p.x < desk.min.x {
+            p.x = desk.min.x;
+        }
+        if p.y + extrah + h > desk.max.y {
+            p.y = desk.max.y - h - extrah;
+        }
+        if p.y < desk.min.y {
+            p.y = desk.min.y;
+        }
+    }
+    p
 }
 
 /// Where a window of `size` sits centred over `parent` (the outer rect of
@@ -400,6 +602,91 @@ mod tests {
         assert!(ctx
             .memory(|m| m.area_rect(Id::unique(Some("About CasparCG Client"))))
             .is_some());
+    }
+
+    #[test]
+    fn a_dialog_is_opening_only_in_its_first_pass() {
+        let ctx = Context::default();
+        let mut seen = Vec::new();
+        for drawn in [true, true, false, true] {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                if drawn {
+                    let _ = OsWindow::new("Find and Replace")
+                        .show(ui.ctx(), |ui| seen.push(opening(ui.ctx())));
+                }
+                assert!(!opening(ui.ctx()), "only while the contents are drawn");
+            });
+            out.textures_delta.clear();
+        }
+        // Closed for a pass (OK, Esc, the title bar), it opens anew: Qt
+        // builds a new dialog.
+        assert_eq!(seen, [true, false, true]);
+    }
+
+    #[test]
+    fn the_widget_qt_focuses_has_the_focus_when_it_opens() {
+        let ctx = Context::default();
+        let mut focused = Vec::new();
+        for _ in 0..3 {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = OsWindow::new("Save Preset").show(ui.ctx(), |ui| {
+                    let mut text = String::new();
+                    let _ = ui.text_edit_singleline(&mut text);
+                    let name = focus_on_open(ui.text_edit_singleline(&mut text));
+                    focused.push(name.has_focus());
+                });
+            });
+            out.textures_delta.clear();
+        }
+        assert_eq!(focused, [true, true, true], "the second field");
+    }
+
+    #[test]
+    fn esc_rejects_a_dialog_that_asks_for_it() {
+        let ctx = Context::default();
+        let mut closed = Vec::new();
+        for esc in [false, true] {
+            let mut input = egui::RawInput::default();
+            if esc {
+                input.events.push(egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+            let mut out = ctx.run_ui(input, |ui| {
+                let r = OsWindow::new("Client Log")
+                    .esc_rejects(true)
+                    .show(ui.ctx(), |ui| ui.label("log"));
+                closed.push(r.close_requested);
+            });
+            out.textures_delta.clear();
+        }
+        assert_eq!(closed, [false, true]);
+    }
+
+    #[test]
+    fn placed_as_qt_places_a_dialog() {
+        let desk = Rect::from_min_size(Pos2::ZERO, Vec2::new(1920.0, 1080.0));
+        let main = Rect::from_min_size(Pos2::new(60.0, 40.0), Vec2::new(1200.0, 700.0));
+        // No frames known: Qt's 10 x 40 guess (the About dialog under Xvfb).
+        assert_eq!(
+            adjust_position(main, Vec2::ZERO, Vec2::new(541.0, 278.0), Some(desk)),
+            Pos2::new(380.0, 211.0)
+        );
+        // Taller than there is room above: kept on the screen, at its top.
+        assert_eq!(
+            adjust_position(main, Vec2::ZERO, Vec2::new(1000.0, 740.0), Some(desk)),
+            Pos2::new(150.0, 0.0)
+        );
+        // The opener near the bottom-right corner: kept inside the work area.
+        let corner = Rect::from_min_size(Pos2::new(1520.0, 780.0), Vec2::new(1200.0, 700.0));
+        assert_eq!(
+            adjust_position(corner, Vec2::ZERO, Vec2::new(780.0, 520.0), Some(desk)),
+            Pos2::new(1130.0, 520.0)
+        );
     }
 
     #[test]

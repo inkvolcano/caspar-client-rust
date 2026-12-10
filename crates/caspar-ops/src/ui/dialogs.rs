@@ -239,7 +239,7 @@ impl FindReplaceWindow {
         let mut show = None;
         let mut close = false;
         let window = OsWindow::new("Find and Replace")
-            .default_size([780.0, 520.0])
+            .behaviour(&caspar_common::dialog_behaviour::FIND_REPLACE)
             .show(ctx, |ui| {
                 let m = &mut self.model;
                 let mut changed = false;
@@ -276,11 +276,15 @@ impl FindReplaceWindow {
                 egui::Grid::new("fr-form").num_columns(2).show(ui, |ui| {
                     ui.label("Find");
                     let width = ui.available_width();
-                    changed |=
+                    let find =
                         caspar_common::line_edit::line_edit_with_clear(ui, &mut m.find, |e| {
                             e.desired_width(width)
-                        })
-                        .changed();
+                        });
+                    // editFind->setFocus(): the Find field has the focus.
+                    if caspar_common::os_window::opening(ui.ctx()) {
+                        find.response.request_focus();
+                    }
+                    changed |= find.changed();
                     ui.end_row();
                     ui.label("Replace with");
                     caspar_common::line_edit::line_edit_with_clear(ui, &mut m.replace, |e| {
@@ -397,7 +401,7 @@ impl ReadinessWindow {
         let mut show = None;
         let mut close = false;
         let window = OsWindow::new("Check Before Going Live")
-            .default_size([760.0, 420.0])
+            .behaviour(&caspar_common::dialog_behaviour::READINESS)
             .show(ctx, |ui| {
                 let rows = self.model.rows();
                 // Plain QPushButtons: Show and Check Again on the left, Close

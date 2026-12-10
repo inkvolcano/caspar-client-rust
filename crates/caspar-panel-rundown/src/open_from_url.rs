@@ -308,8 +308,7 @@ impl OpenRundownFromUrlDialog {
         // OpenRundownFromUrlDialog.ui: 679x521, `exec()`ed.
         let window = caspar_common::os_window::OsWindow::new(WINDOW_TITLE)
             .id(egui::Id::unique("open_rundown_from_url_dialog"))
-            .default_size(DEFAULT_SIZE)
-            .modal(true)
+            .behaviour(&caspar_common::dialog_behaviour::OPEN_FROM_URL)
             .show(ctx, |ui| {
                 let keys: Vec<(egui::Key, egui::Modifiers)> = ui.input(|i| {
                     i.events

@@ -20,6 +20,7 @@ pub mod clip_window;
 pub mod contrast;
 #[cfg(feature = "egui")]
 pub mod dialog;
+pub mod dialog_behaviour;
 pub mod drop_rules;
 pub mod find_replace_rules;
 pub mod frozen_rules;

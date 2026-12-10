@@ -298,8 +298,7 @@ impl Help {
             let mut open = true;
             let mut ok = false;
             let r = OsWindow::new("Help")
-                .default_size([540.0, 460.0])
-                .modal(true)
+                .behaviour(&caspar_common::dialog_behaviour::HELP)
                 .show(ctx, |ui| ok = info_dialogs::help_ui(ui));
             open &= !r.close_requested;
             self.view_help = open && !ok;
@@ -309,9 +308,7 @@ impl Help {
             let mut ok = false;
             let info = about_info();
             let r = OsWindow::new(info_dialogs::ABOUT_TITLE)
-                .default_size([541.0, 278.0])
-                .resizable(false)
-                .modal(true)
+                .behaviour(&caspar_common::dialog_behaviour::ABOUT)
                 .show(ctx, |ui| ok = info_dialogs::about_ui(ui, &info));
             open &= !r.close_requested;
             self.about = open && !ok;
@@ -321,8 +318,8 @@ impl Help {
             let mut ok = false;
             let backend = self.backend.as_mut();
             let r = OsWindow::new("What's New")
-                .default_size([700.0, 740.0])
-                .modal(true)
+                .behaviour(&caspar_common::dialog_behaviour::WHATS_NEW)
+                .esc_rejects(true)
                 .show(ctx, |ui| ok = dialog.ui(ui, backend));
             open &= !r.close_requested;
             // The title bar's close is Qt's reject: the tick is not saved.
@@ -333,9 +330,8 @@ impl Help {
         if let Some(dialog) = self.update.as_mut() {
             let mut action = Action::None;
             let r = OsWindow::new(UpdateDialog::title())
-                .default_size([600.0, 420.0])
-                .min_size([600.0, 300.0])
-                .modal(true)
+                .behaviour(&caspar_common::dialog_behaviour::UPDATE)
+                .grow_to_content(true)
                 .show(ctx, |ui| action = dialog.ui(ui));
             // The title bar's close is the dialog's reject, as its Close:
             // dropping the dialog stops a download in progress.
@@ -373,7 +369,7 @@ impl Help {
                     "server-download",
                     dialog.download.device_name.as_str(),
                 )))
-                .default_size([760.0, 640.0])
+                .behaviour(&caspar_common::dialog_behaviour::SERVER_DOWNLOAD)
                 .keep_on_close(true)
                 .show(ctx, |ui| action = dialog.ui(ui))
                 .close_requested;

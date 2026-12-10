@@ -154,8 +154,7 @@ impl KeyValueDialog {
         // KeyValueDialog.ui: 400x400, `exec()`ed.
         let window = caspar_common::os_window::OsWindow::new(self.title.clone())
             .id(egui::Id::unique(("key-value-dialog", self.title.as_str())))
-            .default_size([400.0, 400.0])
-            .modal(true)
+            .behaviour(&caspar_common::dialog_behaviour::KEY_VALUE)
             .at(self.position.take());
         let window = window.show(ctx, |ui| {
             let mut value_focused = false;
@@ -163,7 +162,12 @@ impl KeyValueDialog {
                 .num_columns(2)
                 .show(ui, |ui| {
                     ui.label("Key");
-                    ui.text_edit_singleline(&mut self.key);
+                    // The key has the focus when the dialog opens (the first
+                    // field); setKey() gives it to the value instead.
+                    let key = ui.text_edit_singleline(&mut self.key);
+                    if !self.focus_value {
+                        caspar_common::os_window::focus_on_open(key);
+                    }
                     ui.end_row();
 
                     ui.label("Value");
