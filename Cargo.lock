@@ -793,6 +793,7 @@ dependencies = [
  "caspar-osc",
  "caspar-repository",
  "caspar-settings",
+ "flate2",
  "futures-util",
  "qtcompat",
  "rusqlite",
@@ -835,8 +836,10 @@ dependencies = [
  "caspar-panel-ndi",
  "caspar-panel-rundown",
  "caspar-panel-settings",
+ "caspar-panel-status",
  "caspar-playout",
  "caspar-preview",
+ "caspar-resilience",
  "caspar-rundown",
  "caspar-rundown-io",
  "caspar-rundown-tabs",
@@ -946,7 +949,6 @@ dependencies = [
  "gethostname",
  "log",
  "qtcompat",
- "roxmltree",
  "serde_json",
  "sha1",
  "tempfile",
@@ -959,6 +961,7 @@ dependencies = [
 name = "caspar-osc"
 version = "2.3.1"
 dependencies = [
+ "caspar-common",
  "caspar-log",
  "futures-util",
  "log",
@@ -1044,6 +1047,7 @@ dependencies = [
 name = "caspar-panel-settings"
 version = "2.3.1"
 dependencies = [
+ "caspar-commands",
  "caspar-common",
  "caspar-db",
  "caspar-log",
@@ -1055,7 +1059,6 @@ dependencies = [
  "egui",
  "log",
  "qtcompat",
- "roxmltree",
 ]
 
 [[package]]
@@ -1212,7 +1215,6 @@ dependencies = [
  "caspar-settings",
  "chrono",
  "log",
- "md-5",
  "qtcompat",
  "tempfile",
 ]
@@ -1253,6 +1255,7 @@ dependencies = [
  "caspar-common",
  "core-foundation 0.10.1",
  "core-foundation-sys",
+ "dirs",
  "plist",
  "qtcompat",
  "serde_json",
@@ -4940,6 +4943,7 @@ dependencies = [
  "idna",
  "idna_adapter",
  "libc",
+ "md-5",
  "socket2",
  "tokio",
 ]
