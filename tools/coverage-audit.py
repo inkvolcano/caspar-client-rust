@@ -233,6 +233,8 @@ def classify(path, root):
 
 # What an item's PR leaves out, found by reading the PR against its files.
 NOTES = {
+    58: "Dialog, listing and download only. Host glue in RundownWidget::openRundownFromUrl (new tab with the path as "
+        "tooltip, pasteXml of the data, menu and status events, RundownRepository from the db) is not done yet.",
     5: "GpiManager glue is item 12's.",
     9: "NdiSourceQuery (NDI LIST) is item 20's; NdiInputRules is item 2's. Audio playback is behind the `playback` feature.",
     11: "Bundles 3 of the 10 OpenSans weights (Bold, Regular, Semibold); the italics, Light and ExtraBold are not used yet. "
