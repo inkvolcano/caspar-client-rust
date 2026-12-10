@@ -2493,12 +2493,17 @@ mod tests {
     #[test]
     fn key_sequences_read_like_qt() {
         use egui::{Key, Modifiers};
+        // The physical Control key: Qt's Ctrl everywhere but macOS, where it is
+        // Meta (checked below), so these name the platform explicitly.
         assert_eq!(key_sequence_text(Modifiers::NONE, Key::F1), "F1");
         assert_eq!(
-            key_sequence_text(Modifiers::CTRL | Modifiers::SHIFT, Key::N),
+            key_sequence_text_for(Modifiers::CTRL | Modifiers::SHIFT, Key::N, false),
             "Ctrl+Shift+N"
         );
-        assert_eq!(key_sequence_text(Modifiers::CTRL, Key::Num1), "Ctrl+1");
+        assert_eq!(
+            key_sequence_text_for(Modifiers::CTRL, Key::Num1, false),
+            "Ctrl+1"
+        );
         assert_eq!(key_sequence_text(Modifiers::ALT, Key::Delete), "Alt+Del");
         // QKeySequence(Ctrl|Alt|Shift|Meta|Key_A).toString() == "Meta+Ctrl+Alt+Shift+A"
         let all = Modifiers {
