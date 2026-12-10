@@ -924,6 +924,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-panel-ndi"
+version = "0.1.0"
+dependencies = [
+ "caspar-common",
+ "caspar-db",
+ "caspar-ndi",
+ "eframe",
+ "egui",
+ "log",
+ "qtcompat",
+]
+
+[[package]]
 name = "caspar-panel-rundown"
 version = "0.1.0"
 dependencies = [
@@ -1050,6 +1063,7 @@ dependencies = [
  "caspar-core",
  "caspar-db",
  "caspar-gpi",
+ "caspar-panel-ndi",
  "caspar-panel-settings",
  "caspar-rundown",
  "chrono",
