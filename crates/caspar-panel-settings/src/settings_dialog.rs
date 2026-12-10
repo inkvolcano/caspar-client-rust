@@ -2395,7 +2395,7 @@ impl SettingsDialog {
         suffix: &str,
     ) {
         let value = self.ok_fields.int.entry(key).or_insert(min);
-        ui.add(
+        let response = ui.add(
             SpinBox::new(value)
                 .range(min..=max)
                 .step(f64::from(step).max(1.0))

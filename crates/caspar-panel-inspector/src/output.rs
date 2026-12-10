@@ -2,7 +2,6 @@
 //! GPI and remote triggering of the selected item. It is the one section shown
 //! for every item, and the one whose edits go to every selected item at once.
 
-use caspar_common::qt_chrome::QtScrollArea as _;
 use caspar_common::tool_tip::QtToolTip;
 use std::collections::HashMap;
 
