@@ -303,7 +303,7 @@ fn search_bar(
                 if let Some(hit) = reveal {
                     actions.push(RundownAction::Reveal {
                         pane: hit.pane,
-                        tab_index: hit.tab_index,
+                        tab: hit.tab,
                         item: hit.item,
                     });
                 }

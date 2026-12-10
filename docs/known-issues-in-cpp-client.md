@@ -814,6 +814,36 @@ Severity:
   Tools category labels white on white (`docs/visual/library.md`). Found by
   the visual parity run (item 183).
 
+## 55. Recover Rundowns: Not Now loses the copies at the next quit
+
+- **Where:** `MainWindow::offerAutoSaveRecovery` (Not Now returns and keeps
+  the files) and `RundownWidget::checkForSaveBeforeQuit`, which ends with
+  `clearAutoSaves()` on every clean quit.
+- **Effect:** the box says "Not Now keeps the copies and asks again at the
+  next start", but the first normal quit deletes them. The same happens to
+  the copies a safe start leaves "for the next normal one", and to any copy
+  that would not open after Open. The crash's work is gone without a word.
+- **Reproduce:** leave a copy in `~/.CasparCG/Client/AutoSave`, start the
+  client, press Not Now, quit (nothing unsaved): the folder is empty.
+- **Fix in C++:** remember `pendingAutoSaves()` at startup and leave those
+  files in `clearAutoSaves()` until Open or Delete deals with them.
+- **Rust:** kept until Open or Delete (caspar-ui
+  `ui/crash-copies-kept-until-dealt-with`).
+
+## 56. Close/Quit prompts: Yes loses the rundown when the save fails
+
+- **Where:** `RundownWidget::deleteTabFromPane` and
+  `RundownWidget::checkForSaveBeforeQuit` call `saveRundown(false)` and go
+  on whatever came of it (`saveRundown` returns nothing).
+- **Effect:** Yes with the Save dialog cancelled, or a save that cannot be
+  written (read-only folder, full disk), closes the rundown or quits the
+  client, and with the quit the recovery copies are cleared too: the
+  changes are lost.
+- **Fix in C++:** have `saveRundown` return whether it wrote the file and
+  keep the tab, or return `false` from `checkForSaveBeforeQuit`, when not.
+- **Rust:** the tab stays, the quit stops (caspar-ui
+  `ui/unsaved-yes-not-saved-stays-open`).
+
 ## Kept up to date
 
 Add a note here whenever a crate's deliberate differences (in its
