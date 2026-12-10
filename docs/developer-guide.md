@@ -324,6 +324,10 @@ cargo doc --workspace --no-deps --open
 Versions shared by several crates live in `[workspace.dependencies]`; see
 [dependencies.md](dependencies.md) for the rules, the feature flags and how
 test-only code is kept out of release builds.
+## Releases
+
+Version numbers, the build number (which continues the C++ client's) and the
+release feature set are in [releasing.md](releasing.md).
 
 ## Before you push
 
