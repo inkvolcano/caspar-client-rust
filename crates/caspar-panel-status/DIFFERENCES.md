@@ -16,6 +16,13 @@ reading the source; the golden test checks the first three as differences.
   through the Win32 API and showed N/A on macOS and Linux. The port reads them
   with the `sysinfo` crate everywhere, as the same percentages of the whole
   machine (all cores). <!-- difference: panel-status/performance-figures-every-system -->
+- **The clocks turn over on the second.** `ClockWidget` updates from a
+  1000 ms `QTimer` (a coarse timer, 5 % slack) started whenever the panel was
+  made, so the C++ digits change anywhere within the second, up to a second
+  after the real time, and now and then skip or repeat a second (known issue
+  90). The port redraws at each whole second (`clock::until_next_second`).
+  Everything else on the Clock and Duration panels is drawn as the C++
+  widgets draw it: `docs/visual/clocks.md`. <!-- difference: panel-status/clocks-turn-over-on-the-second -->
 - **Unknown stored time zones.** A `ClockTimezone1/2` value Qt does not know
   gave an invalid `QTimeZone`; the port shows UTC for it. Every value the menu
   writes reads back as in Qt (checked by the oracle). <!-- difference: panel-status/unknown-stored-time-zones -->

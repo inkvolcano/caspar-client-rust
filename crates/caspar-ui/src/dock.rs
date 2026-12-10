@@ -844,8 +844,10 @@ pub const CLOCK_SIDE_BY_SIDE_MIN_WIDTH: f32 = 130.0 * 2.0 + 1.0 + 2.0 + 8.0;
 
 /// Panels that have no title tab in the original: `StatusBarWidget` is a
 /// bare row added to the column, not wrapped in a tab widget, so nothing is
-/// drawn above or around it (window-chrome item 7).
-pub const NO_TITLE_TAB: &[&str] = &["StatusBar"];
+/// drawn above or around it (window-chrome item 7). `DurationWidget` (iNews)
+/// is the same: its form is the counter's frame and bar row, with no tab
+/// widget, menu or margins (item 429).
+pub const NO_TITLE_TAB: &[&str] = &["StatusBar", "Duration"];
 
 /// Whether `tab` is drawn under a title tab.
 pub fn has_title_tab(tab: &Tab) -> bool {

@@ -262,24 +262,50 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
         PanelKind::Sheets => cx.hosted.sheets.ui(ui),
         PanelKind::Duration => {
             let now = cx.now_ms();
-            let (colour, shadow) = duration_colours(&cx.host.shell.config);
-            cx.hosted.duration.ui(ui, now, colour, shadow);
+            let style = duration_style(cx.host.shell.theme, cx.palette);
+            cx.hosted.duration.ui(ui, now, &style);
         }
     }
 }
 
-/// The duration counter is drawn in the clock's first colour and shadow.
-fn duration_colours(config: &crate::config::Config) -> (Color32, Color32) {
-    let pick = |name: &str, default: Color32| {
-        qtcompat::color::from_style_sheet(config.get(name)).map_or(default, Rgba::to_color32)
+/// The Duration counter's colours, from the theme's `#lcdNumber`,
+/// `#lcdNumberShadow*`, `#labelZero, #labelCountdownDuration`,
+/// `QProgressBar` and `#progressBarDuration` rules (DurationWidget does not
+/// use the Clock's colour settings). With the OS high-contrast colours on,
+/// the digits and labels take the palette's text colour.
+pub fn duration_style(
+    theme: crate::theme::Theme,
+    palette: &Palette,
+) -> caspar_panel_status::duration::DurationStyle {
+    let sheet = theme.stylesheet();
+    let base = caspar_panel_status::duration::DurationStyle::default();
+    let colour = |selector: &str, property: &str, fallback: Color32| {
+        sheet
+            .color(selector, property)
+            .map_or(fallback, Rgba::to_color32)
     };
-    (
-        pick(
-            "ClockColor1",
-            Color32::from_rgba_unmultiplied(220, 220, 220, 230),
-        ),
-        pick("ClockShadowColor", Color32::from_rgb(55, 55, 55)),
-    )
+    let chunk = sheet.fill("#progressBarDuration::chunk", "background-color");
+    let mut style = caspar_panel_status::duration::DurationStyle {
+        digits: colour("#lcdNumber", "color", base.digits),
+        shadow: colour("#lcdNumberShadowHour", "color", base.shadow),
+        label: colour("#labelZero", "color", base.label),
+        label_size: sheet
+            .px("#labelZero", "font-size")
+            .unwrap_or(base.label_size),
+        bar: colour("QProgressBar", "background-color", base.bar),
+        bar_border: colour("#progressBarDuration", "border-color", base.bar_border),
+        chunk: chunk.as_ref().map_or(base.chunk, |f| {
+            (f.at(0.0).to_color32(), f.at(1.0).to_color32())
+        }),
+    };
+    if palette.high_contrast {
+        style.digits = palette.text.to_color32();
+        style.label = palette.text.to_color32();
+        style.shadow = palette.base.to_color32();
+        style.bar = palette.base.to_color32();
+        style.bar_border = palette.text.to_color32();
+    }
+    style
 }
 
 /// The main column: the rundown panel.
