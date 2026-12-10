@@ -27,6 +27,8 @@ images!(
     "Add",
     "AddHover",
     "AnchorSmall",
+    "ArrowDown",
+    "ArrowRight",
     "Attention",
     "AudioSmall",
     "BlendModeSmall",
@@ -263,7 +265,12 @@ mod tests {
     fn every_image_decodes() {
         for (name, bytes) in IMAGES {
             let image = decode(bytes).unwrap_or_else(|| panic!("{name} does not decode"));
-            assert!(image.width() >= 12 && image.height() >= 13, "{name}");
+            // The tree branch arrows are the only small pictures.
+            let small = name.starts_with("Arrow");
+            assert!(
+                small || (image.width() >= 12 && image.height() >= 13),
+                "{name}"
+            );
         }
     }
 

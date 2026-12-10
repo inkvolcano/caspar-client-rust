@@ -8,4 +8,5 @@ mod inspector_edit;
 mod library_drop;
 mod play_keys;
 mod save_reopen;
+mod server_errors;
 mod undo_redo;

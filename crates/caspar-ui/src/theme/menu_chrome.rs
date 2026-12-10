@@ -221,13 +221,14 @@ impl MenuChrome {
     /// One title of the bar and the menu it opens. `lit` is whether the
     /// title was open or hovered on the last frame (the text colour has to be
     /// chosen before the title is drawn); the returned flag is this frame's.
+    /// The id is the title button's ([`crate::menu_keys`] focuses it).
     pub fn title<R>(
         &self,
         ui: &mut Ui,
         text: &str,
         lit: bool,
         content: impl FnOnce(&mut Ui) -> R,
-    ) -> (bool, Option<InnerResponse<R>>) {
+    ) -> (bool, Option<InnerResponse<R>>, egui::Id) {
         let behind = ui.painter().add(Shape::Noop);
         let colour = if lit { self.open_text } else { self.title };
         // A frame keeps `button_padding` either side of the text; its fill
@@ -238,7 +239,7 @@ impl MenuChrome {
             .stroke(Stroke::NONE)
             .min_size(egui::vec2(0.0, self.bar_height));
         let (response, inner): (Response, _) = MenuButton::from_button(button).ui(ui, content);
-        let now = inner.is_some() || response.hovered();
+        let now = inner.is_some() || response.hovered() || (lit && response.has_focus());
         if now {
             let r = response.rect;
             let mut shapes = vec![Shape::rect_filled(r, CornerRadius::ZERO, self.open_fill)];
@@ -256,7 +257,7 @@ impl MenuChrome {
             }
             ui.painter().set(behind, Shape::Vec(shapes));
         }
-        (now, inner)
+        (now, inner, response.id)
     }
 
     /// The `QMenu` look of this theme, for every menu of the window: the

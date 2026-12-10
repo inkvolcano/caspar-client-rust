@@ -93,6 +93,23 @@ impl Page {
     pub fn extended_selection(self) -> bool {
         !matches!(self, Page::Data | Page::Preset)
     }
+
+    /// How the page's `QTreeWidget` is set up in `LibraryWidget.ui`: extended
+    /// selection on the media trees, single on Stored Data and Presets,
+    /// `dragEnabled` on all but Presets.
+    pub fn view_config(self) -> caspar_common::item_view::Config {
+        use caspar_common::item_view::{Config, Mode};
+        let cfg = Config::tree(if self.extended_selection() {
+            Mode::Extended
+        } else {
+            Mode::Single
+        });
+        if self == Page::Preset {
+            cfg
+        } else {
+            cfg.with_drag()
+        }
+    }
 }
 
 /// Column indexes, as the original addresses them.

@@ -1,0 +1,4 @@
+# Edit > Find and Replace... (Ctrl+Shift+F).
+key ctrl+shift+f
+wait 1
+shot dialog

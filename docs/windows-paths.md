@@ -78,6 +78,16 @@ library. Where they differ:
   stops before anything is replaced.
 - A read-only rundown in a writable folder on macOS and Linux is replaced on
   save, as `QFile::remove` followed by a write did.
+  On Windows `QFile::remove` refuses a read-only file, so the save fails.
+  Rust's `std::fs::remove_file` deletes it anyway (Rust 1.86 and later), so
+  saves go through `qtcompat::file::remove`, which refuses it as Qt does.
+- An update started from a client that was itself started from PowerShell 7
+  (`pwsh`) fails: the client hands down pwsh's `PSModulePath`, the script's
+  Windows PowerShell 5.1 loads PowerShell 7's `Archive` module, and
+  `Expand-Archive` stops with "Cannot find an overload for
+  ExtractToDirectory". Nothing is replaced. A client started from Explorer or
+  the Start menu is not affected. The tests that run the scripts drop
+  `PSModulePath`, since CI's Windows steps run under pwsh.
 - OneDrive files that are online-only are downloaded when opened, by Windows;
   neither client has to do anything. A file the sync client holds for a moment
   fails to save with a warning in the Rust client; save again.

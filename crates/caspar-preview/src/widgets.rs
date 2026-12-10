@@ -130,14 +130,16 @@ mod tests {
         let mut glyphs = 0;
         for clipped in &output.shapes {
             match &clipped.shape {
-                egui::Shape::Rect(r) if r.rect.width() == 7.0 && r.rect.height() <= 2.0 => {
+                // The bars are painted as runs of one row each (#386 reads
+                // their coverage off the C++ pictures).
+                egui::Shape::Rect(r) if r.rect.width() <= 7.0 && r.rect.height() == 1.0 => {
                     bars += 1
                 }
                 egui::Shape::Text(text) if text.galley.text().contains('\u{2261}') => glyphs += 1,
                 _ => {}
             }
         }
-        assert_eq!(bars, 3, "three painted bars");
+        assert!(bars >= 3, "painted bars, found {bars}");
         assert_eq!(
             glyphs, 0,
             "no \u{2261} character for a font that may not have it"
