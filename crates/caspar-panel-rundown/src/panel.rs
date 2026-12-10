@@ -28,8 +28,8 @@ use crate::search::SearchState;
 use crate::tabs::{self, CloseEffect};
 use crate::timing::{self, Timing};
 use caspar_common::drop_rules::{self, Place};
-use qtcompat::color::Rgba;
 use caspar_common::page_keys;
+use qtcompat::color::Rgba;
 
 /// The badge's old width in the forms; everything right of it moved by the
 /// difference when the badge grew.
