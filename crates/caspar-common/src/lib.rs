@@ -5,7 +5,6 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
-#[cfg(feature = "egui")]
 /// The id every window of the client gives the desktop: the Wayland `app_id`
 /// (and the X11 `WM_CLASS` class), which the desktop matches with
 /// `casparcg-client.desktop` for the window's icon and name in the task bar.
@@ -14,6 +13,7 @@
 /// none).
 pub const DESKTOP_APP_ID: &str = "casparcg-client";
 
+#[cfg(feature = "egui")]
 pub mod accessible;
 pub mod as_run_log;
 pub mod audio_level_track;

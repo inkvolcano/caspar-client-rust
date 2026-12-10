@@ -712,6 +712,14 @@ impl Worker {
             return Ok(());
         };
         if out.source.dropped() {
+            // The drop may have been sent from `message` (a Status answered
+            // after the release), which starts no clock: start it here.
+            if out.dropped_at.is_none() {
+                if let Some(o) = self.source.as_mut() {
+                    o.dropped_at = Some(Instant::now());
+                }
+                return Ok(());
+            }
             if out.dropped_at.is_some_and(|t| t.elapsed() > FINISH_WAIT) {
                 let outs = self
                     .source
