@@ -4,6 +4,7 @@
 use caspar_common::button_box::{ButtonBoxSpec, ButtonRole, FixedRow, MessageSpec, StandardButton};
 use caspar_common::dialog::{ButtonBox, MessageBox};
 use caspar_common::item_view;
+use caspar_common::os_window::OsWindow;
 use chrono::NaiveDateTime;
 use egui::{Color32, Context, RichText, Ui};
 
@@ -189,13 +190,45 @@ fn list_view(
     // Rows touch, as a QTreeWidget's do; set before the scroll area, which
     // counts the spacing into each row's height.
     child.spacing_mut().item_spacing.y = 0.0;
-    egui::ScrollArea::vertical()
+    let rows_salt = egui::IdSalt::new("list-view-rows");
+    let mut area = egui::ScrollArea::vertical()
+        .id_salt(rows_salt)
         .auto_shrink([false, false])
-        .max_height(body.height())
+        .max_height(body.height());
+    // `scrollTo(current, EnsureVisible)` as QTreeView works it out
+    // (`caspar_common::scroll_to`, item 424), in the same paint as the move
+    // and also to a row outside the laid-out ones.
+    if let Some(row) = moved_to {
+        let offset = caspar_common::scroll_to::area_offset(&child, rows_salt);
+        if let Some(y) = caspar_common::scroll_to::tree_offset(
+            row as f32 * ROW_HEIGHT,
+            ROW_HEIGHT,
+            offset,
+            body.height(),
+            rows.len() as f32 * ROW_HEIGHT,
+            caspar_common::scroll_to::ScrollHint::EnsureVisible,
+        ) {
+            area = area.vertical_scroll_offset(y);
+        }
+    }
+    area
         // Only the rows in view are laid out: Find All over a big show lists
         // a thousand rows and more, which cost every frame 20 ms while the
         // window was open (item 289).
         .show_rows(&mut child, ROW_HEIGHT, rows.len(), |ui, in_view| {
+            // The top of the first row laid out: rows are ROW_HEIGHT apart.
+            let first_top = ui.cursor().top();
+            // A key that moved to a row not laid out this frame (End, Page
+            // Down past the drawn rows) scrolls to where it is, as
+            // `QAbstractItemView::scrollTo` does on every current change.
+            if let Some(r) = moved_to.filter(|r| !in_view.contains(r)) {
+                let top = first_top + (r as f32 - in_view.start as f32) * ROW_HEIGHT;
+                let target = egui::Rect::from_min_size(
+                    egui::pos2(body.left(), top),
+                    egui::vec2(body.width(), ROW_HEIGHT),
+                );
+                ui.scroll_to_rect(target, None);
+            }
             for (r, cells) in rows
                 .iter()
                 .enumerate()
@@ -239,9 +272,6 @@ fn list_view(
                     );
                     x += w;
                 }
-                if moved_to == Some(r) {
-                    ui.scroll_to_rect(row_rect, None);
-                }
                 if response.clicked() || response.double_clicked() {
                     stop.request_focus();
                     let mods = item_view::mods(ui.input(|i| i.modifiers));
@@ -275,18 +305,26 @@ fn list_view(
     clicked
 }
 
-/// A dialog's bottom row of buttons, below the rest of the window (the
-/// `QDialogButtonBox` or button row every dialog ends with).
-fn button_row<R>(ui: &mut Ui, salt: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
-    egui::Panel::bottom(salt)
-        .frame(egui::Frame::new().inner_margin(egui::Margin {
-            top: 6,
-            ..Default::default()
-        }))
-        .show_separator_line(false)
-        .resizable(false)
-        .show(ui, |ui| ui.horizontal(add).inner)
-        .inner
+/// Reserves a dialog's bottom row of buttons (the `QDialogButtonBox` or
+/// button row every dialog ends with) below the rest of the window, to be
+/// drawn with [`button_row_at`] after the rest: its buttons then come last
+/// when Tab moves the focus, as they do in the Qt dialog's focus chain.
+fn reserve_button_row(ui: &mut Ui) -> egui::Rect {
+    let height = ui.spacing().interact_size.y + 6.0;
+    let room = ui.available_rect_before_wrap();
+    let bottom = egui::Rect::from_min_max(egui::pos2(room.min.x, room.max.y - height), room.max);
+    ui.set_max_height((room.height() - height).max(0.0));
+    bottom
+}
+
+/// Draws a dialog's bottom row into the room [`reserve_button_row`] kept.
+fn button_row_at<R>(ui: &mut Ui, bottom: egui::Rect, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let mut row = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(bottom.with_min_y(bottom.min.y + 6.0))
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    add(&mut row)
 }
 
 /// The height left for a dialog's list, above whatever is still to come.
@@ -366,9 +404,8 @@ impl FindReplaceWindow {
         let mut show = None;
         let mut click = FindReplaceClick::None;
         let mut close = false;
-        egui::Window::new("Find and Replace")
-            .open(&mut open)
-            .default_size([780.0, 520.0])
+        let window = OsWindow::new("Find and Replace")
+            .behaviour(&caspar_common::dialog_behaviour::FIND_REPLACE)
             .show(ctx, |ui| {
                 let m = &mut self.model;
                 let mut changed = false;
@@ -382,34 +419,20 @@ impl FindReplaceWindow {
                 let spec = spec.with_default(b_find);
                 let keys =
                     caspar_common::dialog::window_is_active(ui, egui::Id::unique("find-replace"));
-                let r = button_row(ui, "fr-buttons", |ui| {
-                    ButtonBox::new(&spec)
-                        .enabled(b_replace, m.can_replace)
-                        .enabled(b_show, self.selected.is_some())
-                        .field_first(true)
-                        .keys(keys)
-                        .show(ui)
-                });
-                if r.rejected {
-                    close = true;
-                } else if r.clicked == Some(b_replace) {
-                    click = FindReplaceClick::ReplaceAll;
-                    self.selected = None;
-                } else if r.clicked == Some(b_find) {
-                    click = FindReplaceClick::FindAll;
-                    self.selected = None;
-                } else if r.clicked == Some(b_show) {
-                    show = self.selected.and_then(|i| m.target_of_row(i));
-                }
+                let bottom = reserve_button_row(ui);
                 // QFormLayout: the fields take the width beside their labels.
                 egui::Grid::new("fr-form").num_columns(2).show(ui, |ui| {
                     ui.label("Find");
                     let width = ui.available_width();
-                    changed |=
+                    let find =
                         caspar_common::line_edit::line_edit_with_clear(ui, &mut m.find, |e| {
                             e.desired_width(width)
-                        })
-                        .changed();
+                        });
+                    // editFind->setFocus(): the Find field has the focus.
+                    if caspar_common::os_window::opening(ui.ctx()) {
+                        find.response.request_focus();
+                    }
+                    changed |= find.changed();
                     ui.end_row();
                     ui.label("Replace with");
                     caspar_common::line_edit::line_edit_with_clear(ui, &mut m.replace, |e| {
@@ -422,12 +445,14 @@ impl FindReplaceWindow {
                 ui.horizontal(|ui| {
                     changed |= ui.checkbox(&mut m.match_case, "Match case").changed();
                     changed |= ui.checkbox(&mut m.whole_words, "Whole words").changed();
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        changed |= ui
-                            .radio_value(&mut m.all_rundowns, true, "All open rundowns")
-                            .changed();
+                    // Laid out left to right, so Tab meets This rundown
+                    // before All open rundowns, as in Qt.
+                    caspar_common::dialog::trailing(ui, |ui| {
                         changed |= ui
                             .radio_value(&mut m.all_rundowns, false, "This rundown")
+                            .changed();
+                        changed |= ui
+                            .radio_value(&mut m.all_rundowns, true, "All open rundowns")
                             .changed();
                     });
                 });
@@ -483,7 +508,28 @@ impl FindReplaceWindow {
                 if !m.summary.is_empty() {
                     ui.add(egui::Label::new(&m.summary).wrap());
                 }
+                // Drawn last, so its buttons end the Tab order as in Qt.
+                let r = button_row_at(ui, bottom, |ui| {
+                    ButtonBox::new(&spec)
+                        .enabled(b_replace, m.can_replace)
+                        .enabled(b_show, self.selected.is_some())
+                        .field_first(true)
+                        .keys(keys)
+                        .show(ui)
+                });
+                if r.rejected {
+                    close = true;
+                } else if r.clicked == Some(b_replace) {
+                    click = FindReplaceClick::ReplaceAll;
+                    self.selected = None;
+                } else if r.clicked == Some(b_find) {
+                    click = FindReplaceClick::FindAll;
+                    self.selected = None;
+                } else if r.clicked == Some(b_show) {
+                    show = self.selected.and_then(|i| m.target_of_row(i));
+                }
             });
+        open &= !window.close_requested;
         if close {
             open = false;
         }
@@ -533,9 +579,8 @@ impl ReadinessWindow {
         let mut open = self.open;
         let mut show = None;
         let mut close = false;
-        egui::Window::new("Check Before Going Live")
-            .open(&mut open)
-            .default_size([760.0, 420.0])
+        let window = OsWindow::new("Check Before Going Live")
+            .behaviour(&caspar_common::dialog_behaviour::READINESS)
             .show(ctx, |ui| {
                 let rows = self.model.rows();
                 // Plain QPushButtons: Show and Check Again on the left, Close
@@ -553,21 +598,7 @@ impl ReadinessWindow {
                     .button("Close");
                 let keys =
                     caspar_common::dialog::window_is_active(ui, ReadinessWindow::window_id());
-                let r = button_row(ui, "ready-buttons", |ui| {
-                    caspar_common::dialog::fixed_row(ui, &row, &|i| i != 0 || can_show, keys, false)
-                });
-                match r.clicked {
-                    Some(0) => {
-                        let id = rows[self.selected.unwrap()].id;
-                        show = rundown.and_then(|rd| self.model.item_to_show(id, rd));
-                    }
-                    Some(1) => {
-                        *check_again = true;
-                        self.selected = None;
-                    }
-                    Some(_) => close = true,
-                    None => close |= r.rejected,
-                }
+                let bottom = reserve_button_row(ui);
                 let colour = if self.model.summary_is_ready() {
                     Color32::from_rgb(110, 200, 120)
                 } else {
@@ -602,7 +633,24 @@ impl ReadinessWindow {
                         show = rundown.and_then(|rd| self.model.item_to_show(rows[c.row].id, rd));
                     }
                 }
+                // Drawn last, so its buttons end the Tab order as in Qt.
+                let r = button_row_at(ui, bottom, |ui| {
+                    caspar_common::dialog::fixed_row(ui, &row, &|i| i != 0 || can_show, keys, false)
+                });
+                match r.clicked {
+                    Some(0) => {
+                        let id = rows[self.selected.unwrap()].id;
+                        show = rundown.and_then(|rd| self.model.item_to_show(id, rd));
+                    }
+                    Some(1) => {
+                        *check_again = true;
+                        self.selected = None;
+                    }
+                    Some(_) => close = true,
+                    None => close |= r.rejected,
+                }
             });
+        open &= !window.close_requested;
         if close {
             open = false;
         }
@@ -631,13 +679,36 @@ pub struct RundownVersionsWindow {
     pub open: bool,
     /// The window's state.
     pub model: RundownVersions,
-    confirm: Option<String>,
+    /// The Put Back question and the version it asks about.
+    confirm: Option<(String, usize)>,
     warning: Option<String>,
     confirm_box: Option<MessageBox>,
     warning_box: Option<MessageBox>,
 }
 
 impl RundownVersionsWindow {
+    /// The Put Back question answered: on Yes, puts back `version`, the one
+    /// the question was about (Qt's `exec()`ed box keeps the selection from
+    /// changing while it is up), whatever is selected now.
+    fn answered(
+        &mut self,
+        yes: bool,
+        version: usize,
+        rundown: &mut dyn Rundown,
+        config: &dyn ConfigStore,
+        now: NaiveDateTime,
+        events: &mut Vec<OpsEvent>,
+    ) {
+        self.confirm = None;
+        self.confirm_box = None;
+        if yes {
+            self.model.chosen = Some(version);
+            if let Err(w) = self.model.put_back(rundown, config, now, events) {
+                self.warning = Some(w);
+            }
+        }
+    }
+
     /// A window over `model`.
     pub fn new(model: RundownVersions) -> Self {
         Self {
@@ -662,8 +733,7 @@ impl RundownVersionsWindow {
         let mut open = self.open;
         let mut folder = None;
         let mut close = false;
-        egui::Window::new(self.model.title.clone())
-            .open(&mut open)
+        let window = OsWindow::new(self.model.title.clone())
             .default_size([560.0, 380.0])
             .show(ctx, |ui| {
                 // Plain QPushButtons: Open in a New Tab, Put Back..., a stretch,
@@ -677,22 +747,13 @@ impl RundownVersionsWindow {
                     .stretch()
                     .button("Open Folder")
                     .button("Close");
-                let keys = self.confirm.is_none()
-                    && self.warning.is_none()
+                let boxed = self.confirm.is_some() || self.warning.is_some();
+                let keys = !boxed
                     && caspar_common::dialog::window_is_active(
                         ui,
                         egui::Id::unique("rundown-versions"),
                     );
-                let r = button_row(ui, "versions-buttons", |ui| {
-                    caspar_common::dialog::fixed_row(ui, &row, &|i| i > 1 || chosen, keys, false)
-                });
-                match r.clicked {
-                    Some(0) => self.model.open_chosen(events),
-                    Some(1) => self.confirm = self.model.put_back_question(),
-                    Some(2) => folder = Some(self.model.folder_to_open()),
-                    Some(_) => close = true,
-                    None => close |= r.rejected,
-                }
+                let bottom = reserve_button_row(ui);
                 ui.add(egui::Label::new(&self.model.info).wrap());
                 let height = list_height(ui, 0.0);
                 let rows: Vec<Vec<&str>> = self
@@ -717,46 +778,104 @@ impl RundownVersionsWindow {
                     self.model.chosen,
                     height,
                 ) {
-                    self.model.chosen = Some(c.row);
+                    // The exec()ed question or warning takes the window's
+                    // input while it is up (a click on its title bar can
+                    // still give it the keys outside Windows).
+                    if !boxed {
+                        self.model.chosen = Some(c.row);
+                    }
+                }
+                // Drawn last, so its buttons end the Tab order as in Qt.
+                let r = button_row_at(ui, bottom, |ui| {
+                    caspar_common::dialog::fixed_row(ui, &row, &|i| i > 1 || chosen, keys, false)
+                });
+                match r.clicked.filter(|_| !boxed) {
+                    Some(0) => self.model.open_chosen(events),
+                    Some(1) => {
+                        self.confirm = self.model.put_back_question().zip(self.model.chosen);
+                    }
+                    Some(2) => folder = Some(self.model.folder_to_open()),
+                    Some(_) => close = true,
+                    None => close |= r.rejected && !boxed,
+                }
+                // QMessageBox::question/warning with the Versions window as
+                // parent, exec()ed: shown from this window, so they block it
+                // (its list and buttons) until answered.
+                if let Some((question, version)) = self.confirm.clone() {
+                    // QMessageBox::question(Yes | No, No).
+                    let shown = self.confirm_box.get_or_insert_with(|| {
+                        MessageBox::new(MessageSpec::question(
+                            "Put Back",
+                            question,
+                            &[StandardButton::Yes, StandardButton::No],
+                            Some(StandardButton::No),
+                        ))
+                    });
+                    if let Some(answer) = shown.show(ui.ctx(), egui::Id::unique("versions-put-back")) {
+                        let yes = answer.is(StandardButton::Yes);
+                        self.answered(yes, version, rundown, config, now, events);
+                    }
+                }
+                if let Some(w) = self.warning.clone() {
+                    let shown = self
+                        .warning_box
+                        .get_or_insert_with(|| MessageBox::new(MessageSpec::warning("Put Back", w)));
+                    if shown
+                        .show(ui.ctx(), egui::Id::unique("versions-warning"))
+                        .is_some()
+                    {
+                        self.warning = None;
+                        self.warning_box = None;
+                    }
                 }
             });
+        open &= !window.close_requested;
         if close {
             open = false;
         }
-        if let Some(question) = self.confirm.clone() {
-            // QMessageBox::question(Yes | No, No).
-            let shown = self.confirm_box.get_or_insert_with(|| {
-                MessageBox::new(MessageSpec::question(
-                    "Put Back",
-                    question,
-                    &[StandardButton::Yes, StandardButton::No],
-                    Some(StandardButton::No),
-                ))
-            });
-            if let Some(answer) = shown.show(ctx, egui::Id::unique("versions-put-back")) {
-                self.confirm = None;
-                self.confirm_box = None;
-                if answer.is(StandardButton::Yes) {
-                    if let Err(w) = self.model.put_back(rundown, config, now, events) {
-                        self.warning = Some(w);
-                    }
-                }
-            }
-        }
-        if let Some(w) = self.warning.clone() {
-            let shown = self
-                .warning_box
-                .get_or_insert_with(|| MessageBox::new(MessageSpec::warning("Put Back", w)));
-            if shown
-                .show(ctx, egui::Id::unique("versions-warning"))
-                .is_some()
-            {
-                self.warning = None;
-                self.warning_box = None;
-            }
-        }
         self.open = open;
         folder
+    }
+}
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::*;
+
+    /// FindReplaceDialog's focus chain (dialog_behaviour.golden): the
+    /// fields, the scope, the six kinds, the list, then the enabled buttons
+    /// (Show and Replace All are disabled when it opens).
+    #[test]
+    fn find_and_replace_tab_order_is_qts() {
+        let ctx = Context::default();
+        let mut window = FindReplaceWindow::default();
+        let mut events = Vec::new();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                let mut rundowns: [&mut dyn Rundown; 0] = [];
+                window.show(ui.ctx(), &mut rundowns, None, &mut events);
+            },
+            40,
+        );
+        let mut expected = vec![
+            "?",
+            "?",
+            "Match case",
+            "Whole words",
+            "This rundown",
+            "All open rundowns",
+        ];
+        expected.extend(KIND_BOXES.iter().map(|(_, _, text)| *text));
+        expected.extend(["Find All", "Close"]);
+        // The list is one stop there (item 395's caspar_common::item_view);
+        // an empty list here has no row to stop on.
+        let chain: Vec<&str> = chain
+            .iter()
+            .map(String::as_str)
+            .filter(|s| *s != "fr-list")
+            .collect();
+        assert_eq!(chain, expected);
     }
 }
 
@@ -902,5 +1021,148 @@ mod tests {
                 Some(99)
             );
         }
+    }
+
+    /// End (and Page Down) to a row the list did not lay out scrolls to it,
+    /// as `QAbstractItemView::scrollTo` does: a click at the bottom of the
+    /// list then lands on the last rows, not on row 8 (deep review of #374).
+    #[test]
+    fn a_key_to_a_row_out_of_view_scrolls_to_it() {
+        let none = egui::Modifiers::NONE;
+        let height = 200.0;
+        let ctx = egui::Context::default();
+        // Qt's scrollTo jumps; egui's would animate over frames.
+        ctx.all_styles_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+        frame(&ctx, None, height, Vec::new());
+        ctx.memory_mut(|m| m.request_focus(egui::Id::unique(("list-view-keys", "fr-list"))));
+        frame(&ctx, None, height, Vec::new());
+        assert_eq!(
+            frame(&ctx, Some(0), height, vec![key(egui::Key::End, none)]),
+            Some(99)
+        );
+        for _ in 0..3 {
+            frame(&ctx, Some(99), height, Vec::new());
+        }
+        let at = egui::pos2(100.0, height - 4.0);
+        let click = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: none,
+        };
+        frame(&ctx, Some(99), height, vec![egui::Event::PointerMoved(at)]);
+        let clicked = frame(&ctx, Some(99), height, vec![click(true), click(false)]);
+        assert!(clicked.is_some_and(|row| row >= 95), "{clicked:?}");
+    }
+}
+
+#[cfg(test)]
+mod put_back_tests {
+    use super::*;
+    use crate::host::MemoryConfig;
+    use crate::mock::MockRundown;
+    use crate::rundown_versions::keep_version;
+    use chrono::{Duration, NaiveDate};
+    use egui::epaint::Shape;
+
+    fn texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<(String, egui::Rect)> {
+        fn walk(shape: &Shape, out: &mut Vec<(String, egui::Rect)>) {
+            match shape {
+                Shape::Text(t) => out.push((
+                    t.galley.text().to_string(),
+                    t.galley.rect.translate(t.pos.to_vec2()),
+                )),
+                Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        shapes.iter().for_each(|c| walk(&c.shape, &mut out));
+        out
+    }
+
+    fn click(at: egui::Pos2) -> Vec<egui::Event> {
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        vec![egui::Event::PointerMoved(at), button(true), button(false)]
+    }
+
+    /// Through `show`: Put Back... asks about the selected version; while
+    /// the question is up a click on another row selects nothing (Qt's
+    /// exec()ed box blocks the dialog); Yes puts back the version asked
+    /// about.
+    #[test]
+    fn yes_puts_back_the_version_the_question_was_about() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Show.xml");
+        let p = path.to_str().unwrap().to_string();
+        let config = MemoryConfig::default();
+        let mut rundown = MockRundown::new(&p);
+        let t0 = NaiveDate::from_ymd_opt(2026, 11, 16)
+            .unwrap()
+            .and_hms_opt(14, 32, 5)
+            .unwrap();
+        // Versions newest first: 0 "newer" (14:32:06), 1 "older" (14:32:05).
+        std::fs::write(&path, b"older").unwrap();
+        keep_version(&p, b"newer", t0, 10);
+        std::fs::write(&path, b"newer").unwrap();
+        keep_version(&p, b"now", t0 + Duration::seconds(1), 10);
+        std::fs::write(&path, b"now").unwrap();
+        let mut window =
+            RundownVersionsWindow::new(RundownVersions::open_for(&rundown, &config).unwrap());
+        window.model.fill(&config);
+        assert_eq!(window.model.versions.len(), 2);
+        window.model.chosen = Some(1);
+        let newer_row = window.model.versions[0].saved.clone();
+
+        let ctx = Context::default();
+        let mut events = Vec::new();
+        let mut frame = |window: &mut RundownVersionsWindow, input: Vec<egui::Event>| {
+            let raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1200.0, 900.0),
+                )),
+                events: input,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(raw, |ui| {
+                window.show(
+                    ui.ctx(),
+                    &mut rundown,
+                    &config,
+                    t0 + Duration::seconds(60),
+                    &mut events,
+                );
+            });
+            out.textures_delta.clear();
+            texts(&out.shapes)
+        };
+        let find = |shown: &[(String, egui::Rect)], text: &str| {
+            shown
+                .iter()
+                .find(|(t, _)| t == text)
+                .map(|(_, r)| r.center())
+                .unwrap_or_else(|| panic!("{text:?} not shown: {shown:?}"))
+        };
+        frame(&mut window, vec![]);
+        let shown = frame(&mut window, vec![]);
+        let put_back = find(&shown, "Put Back...");
+        frame(&mut window, click(put_back));
+        frame(&mut window, vec![]);
+        let shown = frame(&mut window, vec![]);
+        assert!(window.confirm.is_some(), "the question is up");
+        // A click on the other row while the box is up.
+        frame(&mut window, click(find(&shown, &newer_row)));
+        let shown = frame(&mut window, vec![]);
+        assert_eq!(window.model.chosen, Some(1), "the dialog is blocked");
+        frame(&mut window, click(find(&shown, "Yes")));
+        frame(&mut window, vec![]);
+        assert!(window.confirm.is_none());
+        assert_eq!(std::fs::read(&path).unwrap(), b"older");
     }
 }

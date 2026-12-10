@@ -7,6 +7,7 @@
 
 use crate::playout::PlayoutType;
 use crate::tree::ItemId;
+pub use caspar_common::scroll_to::ScrollHint;
 
 /// Something the rundown asks its owner to do, or tells it about: the
 /// signals, events and widget calls of the original, as data.
@@ -142,10 +143,14 @@ pub enum Effect {
         previous: Option<ItemId>,
     },
 
-    /// `QTreeWidget::scrollToItem`.
+    /// `QTreeWidget::scrollToItem`: the tree scrolls the row into view as
+    /// the hint says, even when it was current already.
     ScrollTo {
         /// The item.
         item: ItemId,
+        /// How (`EnsureVisible`, or the top or bottom for the first and
+        /// last rows).
+        hint: ScrollHint,
     },
 
     /// `requestCrossTabGateway`: autoplay reached a gateway whose exit is not
@@ -198,6 +203,19 @@ pub enum Effect {
     /// `fireRundownStructureChangedEvent`: rows were destroyed, so ids held
     /// elsewhere may no longer name anything.
     StructureChanged,
+
+    /// Undo or Redo rebuilt every row (`restoreFromSnapshot`). Each pair is
+    /// an old row and the new row now at the same place in the tree. Comes
+    /// just before the restore's `StructureChanged`. In the C++ the new
+    /// widgets read their commands, and `setAutoLoop` there restarts the
+    /// countdown of a looping row, so on-air carries running loops across.
+    Rebuilt {
+        /// `(old, new)` for every rebuilt row that was a row before (keys
+        /// carried through the undo step): the row the restore replaced,
+        /// or, for a row the undo brings back, the row that was removed.
+        /// A row with no known key pairs with nothing.
+        rows: Vec<(ItemId, ItemId)>,
+    },
 
     /// The tree's `itemsChanged` signal.
     ItemsChanged,

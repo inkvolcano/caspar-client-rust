@@ -243,6 +243,11 @@ pub struct CoreRundownVm {
     built_at: Option<std::time::Instant>,
     /// Counts the times the view was built.
     revision: u64,
+    /// The last `scrollToItem` each tab's rundown asked for
+    /// (`Effect::ScrollTo`), handed to its tree with the view.
+    scroll_requests: HashMap<TabId, caspar_panel_rundown::model::ScrollRequest>,
+    /// Numbers the scroll requests.
+    scroll_serial: u64,
     /// Whether the view shows a gateway entrance, whose exit can change
     /// with the time of day alone.
     timed_rows: bool,
@@ -259,6 +264,9 @@ pub struct CoreRundownVm {
     /// Playing clips' time displays (`RundownMovieWidget::widgetOscTime`),
     /// by tab and row, fed from the on-air engine's movie progress.
     osc_times: HashMap<TabId, HashMap<ItemId, OscTime>>,
+    /// The in and out texts a movie row's display held when it went back to
+    /// its start time: `reset` leaves those labels alone.
+    last_in_out: HashMap<TabId, HashMap<ItemId, (String, String)>>,
     /// Playing audio rows' clip times (`RundownAudioWidget::clipTime`) and
     /// when each was last heard, by tab and row.
     audio_times: HashMap<TabId, HashMap<ItemId, (AudioTime, i64)>>,
@@ -272,11 +280,18 @@ pub struct CoreRundownVm {
     /// Tabs whose missing-media scan waits for the next frame
     /// (`checkMissingMedia`'s `QTimer::singleShot(0)`).
     missing_checks: Vec<TabId>,
+    /// Each tab's selection anchor (`currentSelectionStartIndex`): where a
+    /// Shift selection runs from, while the current row moves with the
+    /// keys or the clicks.
+    anchors: HashMap<TabId, ItemId>,
     /// Commands the rundown hands to the shell, oldest first.
     shell_commands: Vec<crate::menu::Command>,
     /// Open Recent entries of the rundown's own menu, by path, for the
     /// window's file host to open.
     recent_opens: Vec<String>,
+    /// Tabs to read from their files again (Rundown Versions' Put Back for
+    /// a tab not in front), oldest first.
+    tab_reloads: Vec<TabId>,
     /// The rundown's Open Recent submenu opened: the window reads the list
     /// from the database again.
     recent_shown: bool,
@@ -304,6 +319,8 @@ pub struct CoreRundownVm {
     /// Rows clicked or selected from the panel, counted: a click on the row
     /// that is already current still counts (`itemClicked`).
     selects: u64,
+    /// Each tab's `QItemSelectionModel` and press state for the mouse.
+    mouse: HashMap<TabId, caspar_rundown::mouse::MouseSelection>,
     /// Frames per second of each server's channels, by server name, channel
     /// 1 first (`RundownWidgetHelper::getChannelFps`).
     channel_fps: HashMap<String, Vec<f64>>,
@@ -355,6 +372,7 @@ struct RowEnv<'a> {
     connections: &'a Connections,
     tab: TabId,
     osc: Option<&'a HashMap<ItemId, OscTime>>,
+    last_in_out: Option<&'a HashMap<ItemId, (String, String)>>,
     audio: Option<&'a HashMap<ItemId, (AudioTime, i64)>>,
     gateways: &'a std::cell::RefCell<HashMap<TabItem, GatewayShown>>,
     fire_at: Option<&'a HashMap<ItemId, caspar_panel_rundown::model::FireAt>>,
@@ -398,6 +416,8 @@ impl CoreRundownVm {
             clones_due: true,
             built_from: Vec::new(),
             built_at: None,
+            scroll_requests: HashMap::new(),
+            scroll_serial: 0,
             revision: 0,
             timed_rows: false,
             stopped: HashMap::new(),
@@ -413,12 +433,15 @@ impl CoreRundownVm {
             messages: Vec::new(),
             frozen: HashMap::new(),
             osc_times: HashMap::new(),
+            last_in_out: HashMap::new(),
             audio_times: HashMap::new(),
             gateway_shown: Default::default(),
             missing: HashMap::new(),
             missing_checks: Vec::new(),
+            anchors: HashMap::new(),
             shell_commands: Vec::new(),
             recent_opens: Vec::new(),
+            tab_reloads: Vec::new(),
             recent_shown: false,
             fired: Vec::new(),
             effects: Vec::new(),
@@ -431,6 +454,7 @@ impl CoreRundownVm {
             focus: None,
             playout: Vec::new(),
             selects: 0,
+            mouse: HashMap::new(),
             channel_fps: HashMap::new(),
             preview_channels: HashMap::new(),
             connections: Connections::default(),
@@ -787,8 +811,10 @@ impl CoreRundownVm {
     pub fn release_items(&self) -> Vec<String> {
         let rundown = self.rundown();
         let tree = rundown.tree();
+        // `selectedItems()` in pick order: updateReleaseHint names the first
+        // row picked.
         rundown
-            .selected()
+            .selected_in_pick_order()
             .iter()
             .map(|&id| {
                 let item = tree.item(id);
@@ -1050,6 +1076,7 @@ impl CoreRundownVm {
         }
         let rows = self.workspace.tab_order();
         let mut gone: Vec<(TabId, ItemId)> = Vec::new();
+        let last_in_out = &mut self.last_in_out;
         for (tab, times) in self.osc_times.iter_mut() {
             let rundown = rows
                 .contains(tab)
@@ -1061,6 +1088,12 @@ impl CoreRundownVm {
                 let keep = shown && rundown.is_some_and(|r| r.tree().contains(*id));
                 if !keep {
                     gone.push((*tab, *id));
+                    if !osc.record_only && osc.in_out_visible {
+                        last_in_out
+                            .entry(*tab)
+                            .or_default()
+                            .insert(*id, (osc.in_text.clone(), osc.out_text.clone()));
+                    }
                 }
                 keep
             });
@@ -1085,6 +1118,7 @@ impl CoreRundownVm {
             .get(&tab)
             .and_then(|o| o.get(&id))
             .and_then(playback_of);
+        let stopped_in_out = self.last_in_out.get(&tab).and_then(|l| l.get(&id)).cloned();
         let audio_time = self
             .audio_times
             .get(&tab)
@@ -1118,6 +1152,7 @@ impl CoreRundownVm {
                         row.playback = playback.clone();
                     }
                     row.audio_time = audio_time;
+                    row.stopped_in_out = stopped_in_out.clone();
                     found = true;
                 }
             }
@@ -1662,6 +1697,11 @@ impl CoreRundownVm {
                 self.undo_limited.insert(tab);
             }
         }
+        if !self.mouse.is_empty() {
+            // A closed tab's mouse state goes with it.
+            let open = self.workspace.tab_order();
+            self.mouse.retain(|tab, _| open.contains(tab));
+        }
         self.workspace.collect_effects();
         for out in self.workspace.take_out() {
             match out {
@@ -1681,7 +1721,10 @@ impl CoreRundownVm {
                 }
                 Out::Save { tab, save_as } => self.files.push(FileRequest::Save { tab, save_as }),
                 Out::CloseRequested { tab } => self.files.push(FileRequest::Close { tab }),
-                Out::Closed { tab } => self.closed.push(tab),
+                Out::Closed { tab } => {
+                    self.scroll_requests.remove(&tab);
+                    self.closed.push(tab)
+                }
                 Out::ShowPresetDialog { tab } => self.preset_dialog = Some(tab),
                 Out::FocusTree { tab } => self.focus = Some(tab),
                 Out::Rundown { tab, effect } => {
@@ -1757,6 +1800,17 @@ impl CoreRundownVm {
         self.shell_commands.push(command);
     }
 
+    /// Asks the shell to read `tab` from its file again, whichever tab is in
+    /// front (`RundownTreeWidget::reloadRundown` on that tab).
+    pub fn push_tab_reload(&mut self, tab: TabId) {
+        self.tab_reloads.push(tab);
+    }
+
+    /// The tabs [`push_tab_reload`](Self::push_tab_reload) asked for.
+    pub fn take_tab_reloads(&mut self) -> Vec<TabId> {
+        std::mem::take(&mut self.tab_reloads)
+    }
+
     /// The paths chosen under Open Recent in the rundown's own menu, oldest
     /// first, for the file host to open as File > Open Recent does.
     pub fn take_recent_opens(&mut self) -> Vec<String> {
@@ -1776,6 +1830,12 @@ impl CoreRundownVm {
         self.selects
     }
 
+    /// Forgets what the mouse left on every tab (the Shift anchor, the
+    /// selection being built), as rows made anew have none.
+    pub fn forget_mouse(&mut self) {
+        self.mouse.clear();
+    }
+
     /// The status bar messages since the last call.
     pub fn take_messages(&mut self) -> Vec<crate::shell::StatusMessage> {
         std::mem::take(&mut self.messages)
@@ -1785,6 +1845,26 @@ impl CoreRundownVm {
     /// order they happened.
     pub fn take_effects(&mut self) -> Vec<(TabId, Effect)> {
         std::mem::take(&mut self.effects)
+    }
+
+    /// `QTreeWidget::scrollToItem(item, hint)` on a tab's tree, as the
+    /// rundown asked (`Effect::ScrollTo`); the tree acts on it once, at its
+    /// next frame. Takes effect at the next settle.
+    pub fn request_scroll(&mut self, tab: TabId, item: ItemId, hint: caspar_rundown::ScrollHint) {
+        self.scroll_serial += 1;
+        let current = self
+            .rundown_of(tab)
+            .and_then(|r| r.current())
+            .map(|c| ViewId(c.raw()));
+        self.scroll_requests.insert(
+            tab,
+            caspar_panel_rundown::model::ScrollRequest {
+                serial: self.scroll_serial,
+                item: ViewId(item.raw()),
+                hint,
+                current,
+            },
+        );
     }
 
     /// Effects for the panels that somebody else produced for a tab (the
@@ -1807,6 +1887,30 @@ impl CoreRundownVm {
 
     fn tab_of(&self, tab: ViewTab) -> TabId {
         TabId(tab.0)
+    }
+
+    /// A press or release from the panel, with the row as the rundown has
+    /// it (a row gone since is no row).
+    fn click(
+        &self,
+        tab: TabId,
+        item: Option<ViewId>,
+        button: caspar_panel_rundown::model::MouseButton,
+        ctrl: bool,
+        shift: bool,
+    ) -> caspar_rundown::mouse::Click {
+        use caspar_panel_rundown::model::MouseButton as B;
+        use caspar_rundown::mouse::Button;
+        caspar_rundown::mouse::Click {
+            item: item.and_then(|item| self.id_of(tab, item)),
+            button: match button {
+                B::Left => Button::Left,
+                B::Right => Button::Right,
+                B::Middle => Button::Middle,
+            },
+            ctrl,
+            shift,
+        }
     }
 
     fn id_of(&self, tab: TabId, view: ViewId) -> Option<ItemId> {
@@ -1895,7 +1999,13 @@ impl CoreRundownVm {
         } else {
             caspar_panel_rundown::model::Highlight::None
         };
-        row.looping = RundownCommand::group_loop(c);
+        // `labelLoopOverlay` on movie and audio rows, the loop icon on
+        // groups: each widget shows its own command's Loop.
+        row.looping = match c {
+            Cmd::Movie(m) => m.looping(),
+            Cmd::Audio(a) => a.looping(),
+            _ => RundownCommand::group_loop(c),
+        };
         row.allow_gpi = RundownCommand::allow_gpi(c);
         row.trigger_bank = RundownCommand::trigger_bank(c);
         row.clone_group_id = RundownCommand::clone_group_id(c).to_string();
@@ -1905,6 +2015,7 @@ impl CoreRundownVm {
         row.missing_media = env.missing.and_then(|m| m.get(&id.raw())).cloned();
         row.playback = env.osc.and_then(|o| o.get(&id)).and_then(playback_of);
         row.audio_time = env.audio.and_then(|a| a.get(&id)).map(|(time, _)| *time);
+        row.stopped_in_out = env.last_in_out.and_then(|l| l.get(&id)).cloned();
         row.fire_at = env.fire_at.and_then(|f| f.get(&id)).cloned();
         if !item.color.is_empty() {
             row.color = item.color.clone();
@@ -2003,6 +2114,7 @@ impl CoreRundownVm {
                         connections: &self.connections,
                         tab: id,
                         osc: self.osc_times.get(&id),
+                        last_in_out: self.last_in_out.get(&id),
                         audio: self.audio_times.get(&id),
                         gateways: &self.gateway_shown,
                         fire_at: self.fire_at.get(&id),
@@ -2014,8 +2126,12 @@ impl CoreRundownVm {
                 .collect(),
         };
         tab.current = rundown.current().map(|row| ViewId(row.raw()));
+        tab.scroll_request = self.scroll_requests.get(&id).copied();
+        // In pick order (`selectedItems()`): a row drag copies the rows in
+        // this order, and the context menu takes its first Auto-Loop row
+        // from it, as the original does.
         tab.selected = rundown
-            .selected()
+            .selected_in_pick_order()
             .iter()
             .map(|row| ViewId(row.raw()))
             .collect();
@@ -2139,6 +2255,19 @@ impl CoreRundownVm {
     // ----- the panel's actions -----
 
     fn select(&mut self, tab: TabId, item: ItemId, toggle: bool, extend: bool) {
+        let mut anchors = std::mem::take(&mut self.anchors);
+        self.select_with(&mut anchors, tab, item, toggle, extend);
+        self.anchors = anchors;
+    }
+
+    fn select_with(
+        &mut self,
+        anchors: &mut HashMap<TabId, ItemId>,
+        tab: TabId,
+        item: ItemId,
+        toggle: bool,
+        extend: bool,
+    ) {
         // Not `rundown_of_mut`: the selection is not in the rows.
         let Some(rundown) = self.workspace.tab_mut(tab).map(|t| &mut t.rundown) else {
             return;
@@ -2154,7 +2283,16 @@ impl CoreRundownVm {
             }
         } else if extend {
             let order = rundown.tree().visible();
-            let from = rundown.current().unwrap_or(item);
+            // From the anchor (the row the selection started on), not from
+            // the current row, which moves along: Shift+Down twice selects
+            // three rows, as `QAbstractItemView` does.
+            let from = anchors
+                .get(&tab)
+                .copied()
+                .filter(|a| order.contains(a))
+                .or(rundown.current())
+                .unwrap_or(item);
+            anchors.insert(tab, from);
             let a = order.iter().position(|&i| i == from);
             let b = order.iter().position(|&i| i == item);
             if let (Some(a), Some(b)) = (a, b) {
@@ -2166,12 +2304,12 @@ impl CoreRundownVm {
         } else {
             selected = vec![item];
         }
-        // An extended selection keeps its anchor as the current row.
-        let current = if extend {
-            rundown.current().or(Some(item))
-        } else {
-            Some(item)
-        };
+        // The current row is the one the keys or the click went to; the
+        // anchor stays where the selection started (`SelectCurrent`).
+        if !extend {
+            anchors.insert(tab, item);
+        }
+        let current = Some(item);
         rundown.select(current, &selected);
     }
 
@@ -2542,12 +2680,13 @@ impl CoreRundownVm {
         }
     }
 
-    /// `RundownTreeBaseWidget::mouseMoveEvent`: a drag of rows has begun.
-    /// The dragged rows are selected and copied (`copySelectedItems`), so
-    /// the clipboard holds them as it does in the original after any drag,
-    /// and the copied rundown XML is returned: it is what the drag carries
-    /// to other programs (`application/rundown-item`). A C++ rundown that
-    /// takes the drop reads the clipboard, not the drag.
+    /// A drag of rows is going out to other programs. The dragged rows are
+    /// selected and copied (`copySelectedItems`, which the original does
+    /// at every drag start), and the copied rundown XML is returned: it is
+    /// what the drag carries (`application/rundown-item`). A C++ rundown
+    /// that takes the drop reads the clipboard, not the drag, so the copy
+    /// is needed; a drag that stays in this window never calls this
+    /// (`ui/drag-leaves-clipboard-alone`).
     pub fn drag_started(&mut self, tab: ViewTab, items: &[ViewId]) -> Option<String> {
         let tab = self.tab_of(tab);
         let rows: Vec<ItemId> = items.iter().filter_map(|&i| self.id_of(tab, i)).collect();
@@ -2607,6 +2746,10 @@ impl RundownViewModel for CoreRundownVm {
                 // selection. Rebuilding the tab's rows for it made each
                 // keystroke cost a frame at 2,000 rows (item 289).
                 | RundownAction::Reveal { .. }
+                // A click selects; only a double click may open or close a
+                // group, and that press marks its tab stale itself.
+                | RundownAction::MousePress { .. }
+                | RundownAction::MouseRelease { .. }
         );
         // Rows dragged from another tab leave it.
         if let RundownAction::Drop {
@@ -2649,6 +2792,43 @@ impl RundownViewModel for CoreRundownVm {
                     self.selects += 1;
                 }
             }
+            RundownAction::MousePress {
+                tab,
+                item,
+                button,
+                ctrl,
+                shift,
+                double,
+            } => {
+                let tab = self.tab_of(tab);
+                let click = self.click(tab, item, button, ctrl, shift);
+                let mut model = self.mouse.remove(&tab).unwrap_or_default();
+                // Not `rundown_of_mut`: the selection is not in the rows.
+                if let Some(t) = self.workspace.tab_mut(tab) {
+                    let outcome = model.press(&mut t.rundown, click, double);
+                    self.mouse.insert(tab, model);
+                    if outcome.toggled.is_some() {
+                        self.stale.insert(tab);
+                    }
+                }
+            }
+            RundownAction::MouseRelease {
+                tab,
+                item,
+                button,
+                ctrl,
+                shift,
+            } => {
+                let tab = self.tab_of(tab);
+                let click = self.click(tab, item, button, ctrl, shift);
+                let mut model = self.mouse.remove(&tab).unwrap_or_default();
+                if let Some(t) = self.workspace.tab_mut(tab) {
+                    if model.release(&mut t.rundown, click).clicked {
+                        self.selects += 1;
+                    }
+                    self.mouse.insert(tab, model);
+                }
+            }
             RundownAction::SetExpanded {
                 tab,
                 item,
@@ -2661,7 +2841,24 @@ impl RundownViewModel for CoreRundownVm {
                     }
                 }
             }
-            RundownAction::Key { tab, command } => self.key(self.tab_of(tab), command),
+            RundownAction::Key { tab, command, held } => {
+                let tab = self.tab_of(tab);
+                match held {
+                    // The key event's own modifiers, for this command only:
+                    // the frame's (`set_held` from the window) stay for the
+                    // clicks and keys after it.
+                    Some(m) => {
+                        let frame = self.held;
+                        self.set_held(caspar_rundown::Held {
+                            ctrl: m.ctrl,
+                            shift: m.shift,
+                        });
+                        self.key(tab, command);
+                        self.set_held(frame);
+                    }
+                    None => self.key(tab, command),
+                }
+            }
             RundownAction::GoToEdge { tab, bottom } => {
                 if let Some(r) = self.workspace.tab_mut(TabId(tab.0)).map(|t| &mut t.rundown) {
                     r.select_edge_item(bottom);
@@ -2954,9 +3151,67 @@ mod tests {
         assert_eq!(picked, ["r3", "r0", "r2"]);
     }
 
+    /// The view lists the selection in pick order: the panel's row drag
+    /// carries `tab.selected` and the context menu takes its first
+    /// Auto-Loop row from it, both `selectedItems()` in the original.
+    #[test]
+    fn the_view_lists_the_selection_in_pick_order() {
+        let mut vm = vm_with(&["r0", "r1", "r2"]);
+        select(&mut vm, "r1");
+        let (tab, item) = (view_tab(&vm), view_id(&vm, "r0"));
+        vm.apply(RundownAction::Select {
+            tab,
+            item,
+            toggle: true,
+            extend: false,
+        });
+        vm.settle();
+        let shown = &vm.view().panes[0].tabs[0];
+        assert_eq!(shown.selected, [view_id(&vm, "r1"), view_id(&vm, "r0")]);
+    }
+
+    /// A rundown key selects with the modifiers its own event carried, as
+    /// Qt reads `keyboardModifiers()` while handling it: Ctrl+Down with Ctrl
+    /// already up at the end of the frame still toggles the moved row in.
+    #[test]
+    fn a_key_selects_with_its_own_modifiers() {
+        use caspar_panel_rundown::keys::Modifiers;
+        let mut vm = vm_with(&["r0", "r1", "r2"]);
+        select(&mut vm, "r2");
+        let (tab, item) = (view_tab(&vm), view_id(&vm, "r0"));
+        vm.apply(RundownAction::Select {
+            tab,
+            item,
+            toggle: true,
+            extend: false,
+        });
+        vm.set_held(caspar_rundown::Held::NONE);
+        vm.apply(RundownAction::Key {
+            tab,
+            command: KeyCommand::MoveDown,
+            held: Some(Modifiers {
+                ctrl: true,
+                ..Modifiers::default()
+            }),
+        });
+        let r = vm.rundown();
+        let mut selected: Vec<String> = r
+            .selected()
+            .iter()
+            .map(|&id| r.tree().item(id).label.clone())
+            .collect();
+        selected.sort();
+        assert_eq!(selected, ["r0", "r2"]);
+        assert_eq!(vm.held(), caspar_rundown::Held::NONE);
+    }
+
     fn key(vm: &mut CoreRundownVm, command: KeyCommand) {
         let tab = view_tab(vm);
-        vm.apply(RundownAction::Key { tab, command });
+        vm.apply(RundownAction::Key {
+            tab,
+            command,
+            held: None,
+        });
     }
 
     fn menu(vm: &mut CoreRundownVm, command: MenuCommand) {
@@ -2965,6 +3220,48 @@ mod tests {
 
     fn release_banner(vm: &CoreRundownVm) -> String {
         crate::shortcuts::release_hint("Play", &vm.release_items(), false, "F2", "Shift")
+    }
+
+    #[test]
+    fn shift_selection_runs_from_its_anchor_while_the_current_row_moves() {
+        // `QAbstractItemView` with Shift+Down twice from a row: three rows
+        // selected and the last one current (item 377: the port kept the
+        // first row current, so the second Shift+Down selected nothing new).
+        let mut vm = vm_with(&["A", "B", "C", "D"]);
+        select(&mut vm, "A");
+        let tab = view_tab(&vm);
+        for label in ["B", "C"] {
+            let item = view_id(&vm, label);
+            vm.apply(RundownAction::Select {
+                tab,
+                item,
+                toggle: false,
+                extend: true,
+            });
+        }
+        let all = vm.rundown().tree().all();
+        assert_eq!(vm.rundown().selected(), &all[..3]);
+        assert_eq!(vm.rundown().current(), Some(all[2]));
+        // Back up with Shift+Up: the anchor stays on A.
+        let item = view_id(&vm, "B");
+        vm.apply(RundownAction::Select {
+            tab,
+            item,
+            toggle: false,
+            extend: true,
+        });
+        assert_eq!(vm.rundown().selected(), &all[..2]);
+        // A plain move starts a new anchor.
+        select(&mut vm, "D");
+        let item = view_id(&vm, "C");
+        vm.apply(RundownAction::Select {
+            tab,
+            item,
+            toggle: false,
+            extend: true,
+        });
+        assert_eq!(vm.rundown().selected(), &all[2..4]);
+        assert_eq!(vm.rundown().current(), Some(all[2]));
     }
 
     #[test]
@@ -2985,6 +3282,10 @@ mod tests {
             release_banner(&vm),
             "Play 'Lower third' and 1 more to PROGRAM - let go of F2 to send, Esc cancels, hold Shift for preview"
         );
+        // The first row picked, not the topmost (updateReleaseHint names
+        // `selectedItems().first()`).
+        vm.edit(|r| r.select(Some(all[1]), &[all[2], all[1]]));
+        assert_eq!(vm.release_items(), ["Logo", "Lower third"]);
     }
 
     #[test]
@@ -3243,6 +3544,45 @@ mod tests {
         vm.settle();
         vm.pump(&host);
         assert_eq!(layer(&vm), before + 7);
+    }
+
+    /// A click changes the selection and no row: the rows are not built
+    /// again and no clone pass runs, as for a key selection (item 289).
+    #[test]
+    fn a_click_builds_no_rows() {
+        use caspar_panel_rundown::model::MouseButton;
+        let mut vm = vm_with(&["Intro", "Logo"]);
+        let config = crate::config::Config::schema_defaults();
+        let host = crate::rundown_host::IdleRundownHost { config: &config };
+        vm.pump(&host);
+        vm.pump(&host);
+        let generation = vm.rows_generation();
+        let (tab, item) = (view_tab(&vm), view_id(&vm, "Logo"));
+        vm.apply(RundownAction::MousePress {
+            tab,
+            item: Some(item),
+            button: MouseButton::Left,
+            ctrl: false,
+            shift: false,
+            double: false,
+        });
+        vm.apply(RundownAction::MouseRelease {
+            tab,
+            item: Some(item),
+            button: MouseButton::Left,
+            ctrl: false,
+            shift: false,
+        });
+        assert!(!vm.clones_due);
+        vm.pump(&host);
+        assert_eq!(
+            vm.rows_generation(),
+            generation,
+            "a click built the rows again"
+        );
+        let shown = &vm.view().panes[0].tabs[0];
+        assert_eq!(shown.selected, [item]);
+        assert_eq!(shown.current, Some(item));
     }
 
     #[test]
@@ -4268,6 +4608,53 @@ mod tests {
         vm.tick_osc_times(1_500);
         assert_eq!(playback(&vm)[0], None);
         assert!(!vm.has_osc_times());
+    }
+
+    // difference: panel-rundown/playing-clip-s-time-display
+    #[test]
+    fn a_stopped_clip_keeps_the_in_and_out_points_of_its_play() {
+        let mut vm = vm_with(&["A"]);
+        let tab = vm.active_tab().unwrap();
+        let id = vm.rundown().tree().all()[0];
+        let stopped =
+            |vm: &CoreRundownVm| vm.view().panes[0].tabs[0].items[0].stopped_in_out.clone();
+        assert_eq!(stopped(&vm), None, "never played");
+        let mut settings = vm.view().settings.clone();
+        settings.disable_in_and_out_points = false;
+        vm.set_settings(settings);
+        vm.movie_progress(TabItem::new(tab, id), &progress(7.0), 1_000);
+        let played = playback(&vm)[0].clone().expect("A plays");
+        // OscTimeWidget::reset puts the start time back and leaves the in
+        // and out labels as setInOutTime wrote them.
+        vm.tick_osc_times(1_500);
+        assert_eq!(playback(&vm)[0], None);
+        assert_eq!(stopped(&vm), Some((played.in_text, played.out_text)));
+        // Rebuilt rows keep them too.
+        vm.stale_all = true;
+        vm.rebuild();
+        assert!(stopped(&vm).is_some());
+    }
+
+    #[test]
+    fn looping_movie_and_audio_rows_show_the_loop_overlay() {
+        let mut vm = CoreRundownVm::in_memory();
+        vm.edit(|r| {
+            for (kind, looping) in [("MOVIE", true), ("AUDIO", true), ("MOVIE", false)] {
+                let mut item = new_item(kind, kind, kind, "Studio").unwrap();
+                if let Cmd::Movie(m) = &mut item.command {
+                    m.set_loop(looping);
+                } else if let Cmd::Audio(a) = &mut item.command {
+                    a.set_loop(looping);
+                }
+                r.insert_item(item, Place::AfterCurrent);
+            }
+        });
+        let looping: Vec<bool> = vm.view().panes[0].tabs[0]
+            .items
+            .iter()
+            .map(|row| row.looping)
+            .collect();
+        assert_eq!(looping, [true, true, false]);
     }
 
     #[test]

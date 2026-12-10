@@ -1,0 +1,558 @@
+# screen 1920x1080; main window at 60,40 size 1200x700 (off the screen's centre)
+[about] exec
+parent main window
+parent geometry 60,40 1200x700
+modal yes
+size 541x278
+minimum 541x278 hint -1x-1
+maximum 541x278
+layout constraint -1
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -310,-190 top-left 380,211
+focus QLabel "labelLicense"
+focus widget QLabel "labelLicense"
+default none
+tab 1: QLabel "labelLicense"
+enter: nothing; open yes
+esc: finished rejected; open no
+reopened moved reset resized kept
+
+[help] exec
+parent main window
+parent geometry 60,40 1200x700
+modal yes
+size 540x460
+minimum 124x153 hint 124x153
+maximum maxxmax
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -310,-190 top-left 380,120
+focus QPlainTextEdit "plainTextEdit"
+focus widget QPlainTextEdit "plainTextEdit"
+default none
+tab 1: QPlainTextEdit "plainTextEdit"
+enter: nothing; open yes
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[whats-new] exec
+parent main window
+parent geometry 60,40 1200x700
+modal yes
+size 700x740
+minimum 249x153 hint 249x153
+maximum maxxmax
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-20
+centre from screen -310,-170 top-left 300,0
+focus QCheckBox "Don't show on startup"
+focus widget QCheckBox "Don't show on startup"
+default QPushButton* "OK"
+tab 3: QCheckBox "Don't show on startup" | QPushButton* "OK" | QTextBrowser ""
+enter: finished accepted, clicked "OK"; open no
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[update] exec
+parent main window
+parent geometry 60,40 1200x700
+modal yes
+size 600x159
+minimum 600x159 hint 348x159
+maximum maxxmax
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -310,-190 top-left 350,271
+focus QPushButton* "Check Now"
+focus widget QPushButton* "Check Now"
+default QPushButton* "Check Now"
+tab 2: QPushButton* "Check Now" | QPushButton "Close"
+enter: clicked "Check Now"; open yes
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[settings] exec
+parent main window
+parent geometry 60,40 1200x700
+modal yes
+size 1000x740
+minimum 500x400 hint 343x201
+maximum maxxmax
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-20
+centre from screen -310,-170 top-left 150,0
+focus QScrollArea ""
+focus widget QScrollArea ""
+default none
+tab 8: QScrollArea "" | QTreeWidget "treeWidgetDevice" | QToolButton "toolButtonRemoveDevice" | QToolButton "toolButtonAddDevice" | QToolButton "toolButtonImportDevice" | QListWidget "listSettingsSections" | QTabBar "qt_tabwidget_tabbar" | QLineEdit "Search settings"
+enter: nothing; open yes
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[device] exec
+parent SettingsDialog
+parent geometry 150,0 1000x740
+modal yes
+size 472x370
+minimum 472x370 hint 502x365
+maximum 472x370
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -320,-210 top-left 404,145
+focus QLineEdit "lineEditDeviceName"
+focus widget QLineEdit "lineEditDeviceName"
+default none
+tab 11: QLineEdit "lineEditDeviceName" | QLineEdit "IP address / Hostname" | QLineEdit "Optional" | QLineEdit "Optional" | QLineEdit "Optional" | QLineEdit "Optional - path to template files" | QLineEdit "Optional - path to media files" | QCheckBox "Preview on channel (requires restart)" | QCheckBox "Locked on channel" | QCheckBox "Shadow server" | QLineEdit "Optional - casparcg.exe, or the folder holding i"
+enter: nothing; open yes
+esc: finished rejected; open no
+reopened moved reset resized kept
+
+[osc-output] exec
+parent SettingsDialog
+parent geometry 150,0 1000x740
+modal yes
+size 450x147
+minimum 450x147 hint 383x143
+maximum 450x147
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -320,-210 top-left 415,257
+focus QLineEdit "lineEditDeviceName"
+focus widget QLineEdit "lineEditDeviceName"
+default none
+tab 3: QLineEdit "lineEditDeviceName" | QLineEdit "IP address / Hostname" | QLineEdit "Optional"
+enter: nothing; open yes
+esc: finished rejected; open no
+reopened moved reset resized kept
+
+[import-device] exec
+parent SettingsDialog
+parent geometry 150,0 1000x740
+modal yes
+size 680x520
+minimum 124x153 hint 124x153
+maximum maxxmax
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -320,-210 top-left 300,70
+focus QTreeWidget "treeWidgetDevice"
+focus widget QTreeWidget "treeWidgetDevice"
+default none
+tab 1: QTreeWidget "treeWidgetDevice"
+enter: nothing; open yes
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[live] exec
+parent main window
+parent geometry 60,40 1200x700
+modal yes
+size 1280x720
+minimum 7x17 hint 7x17
+maximum maxxmax
+layout constraint 0
+size grip no
+title buttons help=0 min=1 max=1 close=1
+centre from parent -10,-30
+centre from screen -310,-180 top-left 10,0
+focus none
+focus widget none
+default none
+tab 0: 
+enter: nothing; open yes
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[preset] exec
+parent main window
+parent geometry 60,40 1200x700
+modal yes
+size 290x98
+minimum 290x98 hint 199x99
+maximum 290x98
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -310,-190 top-left 505,301
+focus QLineEdit "lineEditName"
+focus widget QLineEdit "lineEditName"
+default none
+tab 1: QLineEdit "lineEditName"
+enter: nothing; open yes
+esc: finished rejected; open no
+reopened moved reset resized kept
+
+[key-value] exec
+parent main window
+parent geometry 60,40 1200x700
+modal yes
+size 400x400
+minimum 163x209 hint 163x209
+maximum maxxmax
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -310,-190 top-left 450,150
+focus QLineEdit "lineEditKey"
+focus widget QLineEdit "lineEditKey"
+default QPushButton* "OK"
+tab 4: QLineEdit "lineEditKey" | QTextEdit "textEditValue" | QComboBox "comboBoxMode" | QPushButton* "OK"
+enter: clicked "OK"; open yes
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[open-from-url] exec
+parent main window
+parent geometry 60,40 1200x700
+modal yes
+size 679x521
+minimum 124x153 hint 124x153
+maximum maxxmax
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -310,-190 top-left 311,90
+focus QTreeWidget "treeWidgetRundowns"
+focus widget QTreeWidget "treeWidgetRundowns"
+default none
+tab 1: QTreeWidget "treeWidgetRundowns"
+enter: finished accepted; open no
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[simple-icon] exec
+parent main window
+parent geometry 60,40 1200x700
+modal yes
+size 504x238
+minimum 504x238 hint 504x238
+maximum maxxmax
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -310,-190 top-left 398,231
+focus QLineEdit "text or emoji"
+focus widget QLineEdit "text or emoji"
+default QPushButton* "OK"
+tab 3: QLineEdit "text or emoji" | QPushButton* "OK" | QPushButton "Cancel"
+enter: finished accepted, clicked "OK"; open no
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[sheets-actions] exec
+parent main window
+parent geometry 60,40 1200x700
+modal yes
+size 620x420
+minimum 446x216 hint 446x216
+maximum maxxmax
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -310,-190 top-left 340,140
+focus QTreeWidget ""
+focus widget QTreeWidget ""
+default QPushButton* "Save"
+tab 7: QTreeWidget "" | QPushButton "Add Row Button" | QPushButton "Add Standalone Button" | QPushButton "Edit" | QPushButton "Remove" | QPushButton* "Save" | QPushButton "Cancel"
+enter: finished accepted, clicked "Save"; open no
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[sheets-edit-action] exec
+parent SheetsActionsDialog
+parent geometry 0,0 620x420
+modal yes
+size 274x270
+minimum 274x270 hint 274x270
+maximum maxxmax
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -660,-370 top-left 163,35
+focus QLineEdit "Label:"
+focus widget QLineEdit "Label:"
+default QPushButton* "OK"
+tab 10: QLineEdit "Label:" | QPushButton "Default" | QComboBox "Template:" | QSpinBox "Channel:" | QSpinBox "Video layer:" | QLineEdit "Data:" | QComboBox "" | QComboBox "Action:" | QPushButton* "OK" | QPushButton "Cancel"
+enter: finished accepted, clicked "OK"; open no
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[find-replace] show
+parent main window
+parent geometry 60,40 1200x700
+modal no
+size 780x520
+minimum 511x336 hint 511x336
+maximum maxxmax
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -310,-190 top-left 260,90
+focus QLineEdit "Find"
+focus widget QLineEdit "Find"
+default QPushButton* "Find All"
+tab 15: QLineEdit "Find" | QLineEdit "Replace with" | QCheckBox "Match case" | QCheckBox "Whole words" | QRadioButton "This rundown" | QRadioButton "All open rundowns" | QCheckBox "Item labels" | QCheckBox "Template field values" | QCheckBox "Operator notes" | QCheckBox "HTML page addresses" | QCheckBox "Custom AMCP commands" | QCheckBox "Shell command lines" | QTreeWidget "" | QPushButton* "Find All" | QPushButton "Close"
+enter: clicked "Find All"; open yes
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[readiness] show
+parent main window
+parent geometry 60,40 1200x700
+modal no
+size 760x420
+minimum 265x176 hint 265x176
+maximum maxxmax
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -310,-190 top-left 270,140
+focus QTreeWidget ""
+focus widget QTreeWidget ""
+default QPushButton* "Show"
+tab 3: QTreeWidget "" | QPushButton "Check Again" | QPushButton "Close"
+enter: nothing; open yes
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[log-viewer] show
+parent main window
+parent geometry 60,40 1200x700
+modal no
+size 980x600
+minimum 416x181 hint 416x181
+maximum maxxmax
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -310,-190 top-left 160,50
+focus QComboBox ""
+focus widget QComboBox ""
+default QPushButton* "Open Folder"
+tab 7: QComboBox "" | QComboBox "" | QLineEdit "Search" | QCheckBox "Follow" | QPlainTextEdit "" | QPushButton* "Open Folder" | QPushButton "Close"
+enter: clicked "Open Folder"; open yes
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[presenter-output] show
+parent main window
+parent geometry 60,40 1200x700
+modal no
+size 560x204
+minimum 265x204 hint 265x204
+maximum maxxmax
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -310,-190 top-left 370,248
+focus QPushButton* "Serve The Live Run Sheet"
+focus widget QPushButton* "Serve The Live Run Sheet"
+default QPushButton* "Serve The Live Run Sheet"
+tab 5: QPushButton* "Serve The Live Run Sheet" | QComboBox "Server" | QSpinBox "Channel" | QSpinBox "Layer" | QPushButton "Close"
+enter: clicked "Serve The Live Run Sheet"; open yes
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[server-config] show
+parent main window
+parent geometry 60,40 1200x700
+modal no
+size 1000x760
+minimum 514x366 hint 514x366
+maximum maxxmax
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-10
+centre from screen -310,-160 top-left 150,0
+focus QComboBox ""
+focus widget QComboBox ""
+default QPushButton* "Remove"
+tab 8: QComboBox "" | QScrollArea "" | QTabBar "qt_tabwidget_tabbar" | QListWidget "" | QPushButton "Open Other File..." | QPushButton "Reload" | QPushButton "Open Folder" | QPushButton "Close"
+enter: nothing; open yes
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[server-download] show
+parent main window
+parent geometry 60,40 1200x700
+modal no
+size 760x640
+minimum 523x408 hint 523x408
+maximum maxxmax
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -310,-190 top-left 270,30
+focus QTreeWidget ""
+focus widget QTreeWidget ""
+default QPushButton* "Download and Install"
+tab 7: QTreeWidget "" | QCheckBox "Show pre-releases (release candidates and betas)" | QTextEdit "" | QLineEdit "" | QPushButton "Choose..." | QCheckBox "Point 'Server' at the new folder when it is inst" | QPushButton "Close"
+enter: nothing; open yes
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[input-timed-lock] exec
+parent main window
+parent geometry 60,40 1200x700
+modal yes
+size 207x96
+minimum 207x96 hint 207x96
+maximum 524287x96
+layout constraint 5
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -310,-190 top-left 547,302
+focus QInputDialogSpinBox "Lock Ch1 for how many minutes?"
+focus widget QInputDialogSpinBox "Lock Ch1 for how many minutes?"
+default QPushButton* "OK"
+tab 3: QInputDialogSpinBox "Lock Ch1 for how many minutes?" | QPushButton* "OK" | QPushButton "Cancel"
+enter: finished accepted, clicked "OK"; open no
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[input-auto-loop-delay] exec
+parent main window
+parent geometry 60,40 1200x700
+modal yes
+size 200x96
+minimum 182x96 hint 182x96
+maximum 524287x96
+layout constraint 5
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -310,-190 top-left 550,302
+focus QInputDialogSpinBox "Seconds between fires:"
+focus widget QInputDialogSpinBox "Seconds between fires:"
+default QPushButton* "OK"
+tab 3: QInputDialogSpinBox "Seconds between fires:" | QPushButton* "OK" | QPushButton "Cancel"
+enter: finished accepted, clicked "OK"; open no
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[input-save-layout] exec
+parent main window
+parent geometry 60,40 1200x700
+modal yes
+size 200x96
+minimum 182x96 hint 182x96
+maximum 524287x96
+layout constraint 5
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -310,-190 top-left 550,302
+focus QLineEdit "Name this layout:"
+focus widget QLineEdit "Name this layout:"
+default QPushButton* "OK"
+tab 3: QLineEdit "Name this layout:" | QPushButton* "OK" | QPushButton "Cancel"
+enter: finished accepted, clicked "OK"; open no
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[input-rename-layout] exec
+parent main window
+parent geometry 60,40 1200x700
+modal yes
+size 200x96
+minimum 182x96 hint 182x96
+maximum 524287x96
+layout constraint 5
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -310,-190 top-left 550,302
+focus QLineEdit "New name:"
+focus widget QLineEdit "New name:"
+default QPushButton* "OK"
+tab 3: QLineEdit "New name:" | QPushButton* "OK" | QPushButton "Cancel"
+enter: finished accepted, clicked "OK"; open no
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[input-as-run-day] exec
+parent main window
+parent geometry 60,40 1200x700
+modal yes
+size 200x96
+minimum 182x96 hint 182x96
+maximum 524287x96
+layout constraint 5
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -310,-190 top-left 550,302
+focus QComboBox "Day to export:"
+focus widget QComboBox "Day to export:"
+default QPushButton* "OK"
+tab 3: QComboBox "Day to export:" | QPushButton* "OK" | QPushButton "Cancel"
+enter: finished accepted, clicked "OK"; open no
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[input-push-message] exec
+parent SettingsDialog
+parent geometry 150,0 1000x740
+modal yes
+size 223x164
+minimum 223x164 hint 223x164
+maximum 524287x164
+layout constraint 5
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -10,-40
+centre from screen -320,-210 top-left 529,248
+focus QLineEdit "1 file(s) will be committed to source: file Comm"
+focus widget QLineEdit "1 file(s) will be committed to source: file Comm"
+default QPushButton* "OK"
+tab 3: QLineEdit "1 file(s) will be committed to source: file Comm" | QPushButton* "OK" | QPushButton "Cancel"
+enter: finished accepted, clicked "OK"; open no
+esc: finished rejected; open no
+reopened moved reset resized reset
+
+[find-replace-parent-at-edge] show
+parent main window
+parent geometry 1520,780 1200x700
+modal no
+size 780x520
+minimum 511x336 hint 511x336
+maximum maxxmax
+layout constraint 0
+size grip no
+title buttons help=0 min=0 max=0 close=1
+centre from parent -600,-350
+centre from screen 560,240 top-left 1130,520
+focus QLineEdit "Find"
+focus widget QLineEdit "Find"
+default QPushButton* "Find All"
+tab 15: QLineEdit "Find" | QLineEdit "Replace with" | QCheckBox "Match case" | QCheckBox "Whole words" | QRadioButton "This rundown" | QRadioButton "All open rundowns" | QCheckBox "Item labels" | QCheckBox "Template field values" | QCheckBox "Operator notes" | QCheckBox "HTML page addresses" | QCheckBox "Custom AMCP commands" | QCheckBox "Shell command lines" | QTreeWidget "" | QPushButton* "Find All" | QPushButton "Close"
+

@@ -100,14 +100,9 @@ pub(crate) struct Press {
 }
 
 /// How [`LibraryPanel::scroll_to`] brings a row into view, as Qt's
-/// `QAbstractItemView::ScrollHint`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ScrollHint {
-    /// The least scrolling that shows the whole row.
-    EnsureVisible,
-    /// The row becomes the first in view.
-    PositionAtTop,
-}
+/// `QAbstractItemView::ScrollHint`, as `caspar_common::scroll_to` places
+/// rows by it.
+pub use caspar_common::scroll_to::ScrollHint;
 
 /// One tree: its rows, which are selected (in the order they were selected,
 /// as `selectedItems()` returns them), the current row and the anchor for
@@ -359,6 +354,10 @@ pub struct LibraryPanel<V: LibraryViewModel> {
     /// A row (page, row index) the tree must scroll to on its next frame,
     /// and how (`scrollTo` after a keyboard move, or [`LibraryPanel::scroll_to`]).
     pub(crate) reveal: Option<(Page, usize, ScrollHint)>,
+    /// The last mouse press on a row (page, row, `egui` time): Qt scrolls
+    /// the row into view only `delayed_auto_scroll_ms` later, if it is still
+    /// current and no key was pressed (`delayedAutoScroll`, item 424).
+    pub(crate) pressed: Option<(Page, usize, f64)>,
     /// The tree focus the next frame gives was asked for by a click.
     pub(crate) focus_by_click: bool,
     /// The last two mouse presses on a tree row (earlier, later), with the
@@ -413,6 +412,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             tree_views: [(0.0, 0.0); 7],
             drawn_rows: std::array::from_fn(|_| 0..0),
             reveal: None,
+            pressed: None,
             focus_by_click: false,
             presses: [None, None],
         }

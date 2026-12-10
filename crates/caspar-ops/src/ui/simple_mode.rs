@@ -337,7 +337,7 @@ impl SimpleModePanel {
                     acts.push(Act::Select(item));
                 }
                 response.context_menu(|ui| {
-                    ui.menu_button("Label Size", |ui| {
+                    caspar_common::menu::menu_button(ui, "Label Size", |ui| {
                         for (name, value) in LABEL_SIZES {
                             if caspar_common::menu::check_entry(
                                 ui,
@@ -352,8 +352,8 @@ impl SimpleModePanel {
                             }
                         }
                     });
-                    ui.menu_button("Button Size", |ui| {
-                        ui.menu_button("Width", |ui| {
+                    caspar_common::menu::menu_button(ui, "Button Size", |ui| {
+                        caspar_common::menu::menu_button(ui, "Width", |ui| {
                             for (name, value) in WIDTHS {
                                 if caspar_common::menu::check_entry(
                                     ui,
@@ -368,7 +368,7 @@ impl SimpleModePanel {
                                 }
                             }
                         });
-                        ui.menu_button("Height", |ui| {
+                        caspar_common::menu::menu_button(ui, "Height", |ui| {
                             for (name, value) in HEIGHTS {
                                 if caspar_common::menu::check_entry(
                                     ui,
@@ -666,12 +666,13 @@ impl SimpleModePanel {
             return;
         };
         let mut done = None;
-        let modal = egui::Modal::new(egui::Id::unique("simple-icon")).show(ui.ctx(), |ui| {
-            ui.heading(SimpleIconDialog::TITLE);
-            done = dialog.ui(ui);
-        });
-        // Esc or a click outside is the dialog's reject().
-        if done.is_none() && modal.should_close() {
+        // SimpleIconDialog: "Select Icon", `exec()`ed, a window of its own.
+        let window = caspar_common::os_window::OsWindow::new(SimpleIconDialog::TITLE)
+            .id(egui::Id::unique("simple-icon"))
+            .behaviour(&caspar_common::dialog_behaviour::SIMPLE_ICON)
+            .show(ui.ctx(), |ui| done = dialog.ui(ui));
+        // The title bar's close is the dialog's reject().
+        if done.is_none() && window.close_requested {
             done = Some(IconChoice::Cancelled);
         }
         match done {

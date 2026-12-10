@@ -64,13 +64,13 @@ Pictures come back as PAM images (`media/pam.rs`). The libVLC options map as:
 | libVLC                                   | FFmpeg                                              |
 |------------------------------------------|-----------------------------------------------------|
 | `--deinterlace=-1 --deinterlace-mode=yadif` | `-vf yadif=deint=interlaced,...`                 |
-| picture at its display aspect ratio      | `scale='trunc(iw*sar/2)*2':ih,setsar=1`             |
+| picture at its display aspect ratio      | narrower or shorter to square pixels (`setsar=1`)   |
 | BT.709 above 576 lines, BT.601 below (no tag) | `in_color_matrix` by height (`media/picture.rs`) |
 | `--network-caching=<NetworkCache>`       | `-max_delay <NetworkCache> ms`                      |
 | `--verbose=<LogLevel>`                   | `-loglevel fatal` (0), `error` (1), `info` (2)      |
 | `--no-audio` (`DisableAudioInStream`)    | no audio process is started                         |
 
-plus `-fflags nobuffer -flags low_delay -probesize 32768 -analyzeduration 0`
+plus `-flags low_delay -probesize 32768 -analyzeduration 0` (not `-fflags nobuffer`, which drops the first key frame while probing)
 so a stream already running is picked up at its next keyframe.
 
 Measured here (`tests/ffmpeg.rs`, x264 mpegts at 25 fps, software decode, in

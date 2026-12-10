@@ -27,13 +27,14 @@ The client has been rewritten in Rust. It is the same client: the same panels, r
 - Install and Put Back are by hand on macOS and Linux
 - On a new database, where no duration unit has been chosen yet, a row shows its Duration in frames but plays it in milliseconds (700 shows as 14s at 50 fps and is taken off after 0.7 s), as the previous client does. Choosing the unit once in Settings or the Inspector ends it. Whether to change this is still open (Q12 in `docs/decisions-for-nick.md`)
 - Keypad Enter cannot be used as a hotkey, and HTTP items send no cookies and use Basic authentication only
-- On macOS and under Wayland, rows and Library entries cannot yet be dragged from one client window to another
+- On macOS, rows and Library entries cannot yet be dragged from one client window to another. Under Wayland they can, and pictures and files from a file manager can be dropped on the window too
 - The list is kept up to date in `docs/user/migrating.md`, under *Known gaps in the first release*. A few choices about how this build behaves are still open; each is listed, with what the build does today, in `docs/decisions-for-nick.md`
 
 ### Runs on macOS and Linux as well
 - The client builds and runs on Windows, macOS and Linux from the same code
 - The NDI panel and NDI inputs work on macOS and Linux too when the NDI Runtime is installed; the client looks for it in the same places and in `NDI_RUNTIME_DIR_V6`
 - **CasparCG Template Push** now comes with every release, beside the client: `CasparCG Template Push.exe` in the Windows zip, `CasparCG Template Push.app` in the macOS disk image and `casparcg-template-push` in the Linux package
+- On Linux, the editing keys in text fields follow Qt's Linux rules, as the previous client does: Redo is Ctrl+Shift+Z there (Ctrl+Y redoes only on Windows). Earlier Rust test builds used the Windows keys on Linux
 
 ### Windows
 - Runs on Windows 10 and Windows 11, and on Windows 11 on ARM (the x64 build runs there under Windows' own emulation)

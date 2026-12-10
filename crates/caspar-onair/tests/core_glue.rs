@@ -138,3 +138,35 @@ async fn time_of_day_is_milliseconds_since_local_midnight() {
         );
     }
 }
+
+/// Seek counts frames of the channel's format. The Format table has the
+/// frame rate for most formats but the field rate, 59.94, for 1080i5994;
+/// `seek_fps` reads 30000/1001 there and leaves the delays' `channel_fps`
+/// as the C++ has it.
+#[tokio::test]
+async fn seek_fps_is_the_frame_rate_of_each_channel_format() {
+    let r = rig();
+    r.database
+        .insert_device(&DeviceModel::new(
+            0,
+            "ntsc",
+            "127.0.0.3",
+            1,
+            "",
+            "",
+            "",
+            "",
+            "No",
+            3,
+            "1080i5994,1080i5000,720p5994",
+            0,
+            0,
+        ))
+        .unwrap();
+    assert_eq!(r.env.channel_fps("ntsc"), Some(vec![59.94, 25.0, 59.94]));
+    assert_eq!(
+        r.env.seek_fps("ntsc"),
+        Some(vec![30_000.0 / 1_001.0, 25.0, 59.94])
+    );
+    assert_eq!(r.env.seek_fps(""), None);
+}

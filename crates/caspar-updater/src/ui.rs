@@ -203,43 +203,74 @@ impl UpdateDialog {
         let ctx = ui.ctx().clone();
         let buttons = self.updater.buttons();
 
-        egui::Grid::new("update-grid").num_columns(2).show(ui, |ui| {
-            ui.label("Running:");
-            ui.label(RichText::new(self.updater.env.running_version_text()).strong());
-            ui.end_row();
-            ui.label("Source:");
-            ui.label(self.updater.shown_source())
+        // UpdateDialog.cpp: a QGridLayout (labels, then a stretching value
+        // column) in a QVBoxLayout, the result label at least 34 high.
+        use caspar_common::qt_grid::{Col, QtGrid};
+        let line = caspar_common::dialog::qt_line_height(ui);
+        let mut grid = QtGrid::new(
+            ui,
+            &[Col::Labels(&["Running:", "Source:", "Build:"]), Col::Fill],
+        );
+        grid.row(ui, line, |r| {
+            r.label(0, "Running:", egui::Align::Min);
+            r.label(
+                1,
+                RichText::new(self.updater.env.running_version_text()).strong(),
+                egui::Align::Min,
+            );
+        });
+        grid.row(ui, line, |r| {
+            r.label(0, "Source:", egui::Align::Min);
+            r.label(1, self.updater.shown_source(), egui::Align::Min)
                 .on_hover_text(ClientUpdater::source_tooltip());
-            ui.end_row();
-            ui.label("Build:");
+        });
+        let mut choice = None;
+        grid.row(ui, 22.0, |r| {
+            r.label(0, "Build:", egui::Align::Min);
             let selected = self
                 .updater
                 .chosen
                 .and_then(|i| self.updater.labels.get(i).cloned())
                 .unwrap_or_else(|| "Press Check Now to list the published builds".to_string());
-            let mut choice = None;
-            ui.add_enabled_ui(buttons.version_list, |ui| {
-                egui::ComboBox::from_id_salt("update-build")
-                    .selected_text(selected)
-                    .width(420.0)
-                    .show_ui(ui, |ui| {
-                        for (i, label) in self.updater.labels.iter().enumerate() {
-                            if ui.selectable_label(self.updater.chosen == Some(i), label).clicked() {
-                                choice = Some(i);
+            let labels = &self.updater.labels;
+            let chosen = self.updater.chosen;
+            let enabled = buttons.version_list;
+            r.cell(1, 1, |ui| {
+                let width = ui.available_width();
+                ui.add_enabled_ui(enabled, |ui| {
+                    egui::ComboBox::from_id_salt("update-build")
+                        .selected_text(selected)
+                        .width(width)
+                        .show_ui(ui, |ui| {
+                            for (i, label) in labels.iter().enumerate() {
+                                if ui.selectable_label(chosen == Some(i), label).clicked() {
+                                    choice = Some(i);
+                                }
                             }
-                        }
-                    })
-                    .response
-                    .on_hover_text("Every published build. Choose an older one to roll back to it:\nit is downloaded, verified and installed the same way.");
+                        })
+                        .response
+                        .on_hover_text("Every published build. Choose an older one to roll back to it:\nit is downloaded, verified and installed the same way.");
+                });
             });
-            if let Some(i) = choice {
-                self.updater.choose(i);
-            }
-            ui.end_row();
         });
+        grid.finish(ui);
+        if let Some(i) = choice {
+            self.updater.choose(i);
+        }
 
-        ui.add_space(6.0);
-        said(ui, &self.updater.said);
+        ui.add_space(caspar_common::dialog::QT_LAYOUT_SPACING - ui.spacing().item_spacing.y);
+        // setMinimumHeight(34), the text centred in it (QLabel's default
+        // Qt::AlignVCenter).
+        let width = ui.available_width();
+        ui.allocate_ui_with_layout(
+            egui::vec2(width, 34.0),
+            egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true),
+            |ui| {
+                ui.set_min_size(egui::vec2(width, 34.0));
+                said(ui, &self.updater.said);
+            },
+        );
+        ui.add_space(caspar_common::dialog::QT_LAYOUT_SPACING - ui.spacing().item_spacing.y);
 
         if let Some(notes) = &self.updater.notes {
             let doc = self.notes_doc.get(notes);
@@ -371,9 +402,29 @@ pub struct ServerDownloadDialog {
     ask_switch: Option<(String, String)>,
     ask_stop: bool,
     cancel: Option<Arc<AtomicBool>>,
+    /// Choose... was pressed: the host asks for a folder
+    /// ([`Self::take_choose_parent`]).
+    choose_parent: bool,
 }
 
+/// The folder picker's title for Choose... (`getExistingDirectory`).
+pub const INSTALL_INTO_TITLE: &str = "Install Into";
+
 impl ServerDownloadDialog {
+    /// Choose... beside "Install into" was pressed: the host shows a folder
+    /// picker titled [`INSTALL_INTO_TITLE`] starting at the field's folder,
+    /// and puts a chosen folder in with [`Self::set_parent_folder`].
+    pub fn take_choose_parent(&mut self) -> Option<String> {
+        std::mem::take(&mut self.choose_parent).then(|| self.download.parent_folder.clone())
+    }
+
+    /// What the folder picker chose, written with native separators.
+    pub fn set_parent_folder(&mut self, folder: &str) {
+        if !folder.is_empty() {
+            self.download.parent_folder = platform::to_native_separators(folder);
+        }
+    }
+
     /// A dialog over `download`, which starts listing builds at once.
     pub fn new(
         download: ServerDownload,
@@ -392,9 +443,33 @@ impl ServerDownloadDialog {
             ask_switch: None,
             ask_stop: false,
             cancel: None,
+            choose_parent: false,
         };
         dialog.refresh(None);
         dialog
+    }
+
+    /// `ServerDownloadDialog::reject` (Close, Esc or the title bar's close):
+    /// asks before stopping a download, refuses while unpacking, otherwise
+    /// closes.
+    pub fn reject(&mut self) -> Action {
+        let busy = self.download.busy;
+        self.reject_while(busy)
+    }
+
+    fn reject_while(&mut self, busy: bool) -> Action {
+        if self.cancel.is_some() {
+            self.ask_stop = true;
+            Action::None
+        } else if busy {
+            self.download.said = Said {
+                text: "Unpacking - this window closes once it is done.".into(),
+                problem: false,
+            };
+            Action::None
+        } else {
+            Action::Close
+        }
     }
 
     /// The window title.
@@ -510,7 +585,9 @@ impl ServerDownloadDialog {
                 .selectable(true),
         );
 
-        egui::ScrollArea::vertical()
+        // The builds are one QTreeWidget, one Tab stop with the focus on open: its rows take
+        // clicks but not the focus.
+        let builds = egui::ScrollArea::vertical()
             .id_salt("server-builds")
             .max_height(260.0)
             .show(ui, |ui| {
@@ -542,7 +619,8 @@ impl ServerDownloadDialog {
                                             egui::Button::selectable(
                                                 selected,
                                                 format!("    {title}"),
-                                            ),
+                                            )
+                                            .sense(egui::Sense::CLICK),
                                         )
                                         .clicked()
                                     {
@@ -559,6 +637,12 @@ impl ServerDownloadDialog {
                         }
                     });
             });
+        caspar_common::os_window::focus_on_open(caspar_common::focus::tab_stop(
+            ui,
+            builds.inner_rect,
+            ui.scope_id().with("server-builds-tree"),
+            "Builds",
+        ));
 
         if ui
             .checkbox(
@@ -570,17 +654,27 @@ impl ServerDownloadDialog {
             self.notes = self.download.choose(self.download.chosen);
         }
 
+        // The release notes are a read-only QTextEdit: a Tab stop.
         let doc = self.notes_doc.get(&self.notes);
-        egui::ScrollArea::vertical()
+        let notes = egui::ScrollArea::vertical()
             .id_salt("server-notes")
             .max_height(160.0)
             .show(ui, |ui| caspar_common::markdown::show(ui, doc));
+        caspar_common::focus::tab_stop(
+            ui,
+            notes.inner_rect,
+            ui.scope_id().with("server-notes-text"),
+            "Release notes",
+        );
 
         ui.add_enabled_ui(!busy, |ui| {
             ui.horizontal(|ui| {
                 ui.label("Install into");
                 ui.add(caspar_common::text_field::TextField::singleline(&mut self.download.parent_folder))
                     .on_hover_text("Each build gets a new folder of its own inside this one. Nothing in it is replaced.");
+                if ui.button("Choose...").clicked() {
+                    self.choose_parent = true;
+                }
             });
             let has_config = self.download.has_config();
             let tooltip = self.download.keep_config_tooltip();
@@ -634,16 +728,7 @@ impl ServerDownloadDialog {
             _ => {}
         }
         if close {
-            if self.cancel.is_some() {
-                self.ask_stop = true;
-            } else if busy {
-                self.download.said = Said {
-                    text: "Unpacking - this window closes once it is done.".into(),
-                    problem: false,
-                };
-            } else {
-                action = Action::Close;
-            }
+            action = self.reject_while(busy);
         }
 
         if let Some(text) = self.ask_install.clone() {
@@ -702,6 +787,27 @@ impl ServerDownloadDialog {
 
 // ---- Collect a Bug Report ----------------------------------------------------------
 
+/// The box `BugReport::show` puts up for what was collected.
+pub fn bug_report_message(shown: &Shown) -> caspar_common::button_box::MessageSpec {
+    use caspar_common::button_box::{ButtonRole, Icon, MessageSpec, StandardButton};
+    if shown.warning {
+        return MessageSpec::standard(
+            Icon::Warning,
+            "Bug Report",
+            shown.text.clone(),
+            &[StandardButton::Ok],
+            None,
+        );
+    }
+    let mut spec = MessageSpec::new("Bug Report");
+    spec.icon = Icon::Information;
+    spec.text = shown.text.clone();
+    spec.informative = shown.informative.clone();
+    spec.add_button("Open Folder", ButtonRole::Action);
+    spec.add_standard(StandardButton::Close);
+    spec
+}
+
 /// Help -> Collect a Bug Report: collects on a worker thread, then shows where
 /// it went with a button that opens the folder.
 pub struct BugReportDialog {
@@ -731,6 +837,15 @@ impl BugReportDialog {
             result,
             sounded: false,
         }
+    }
+
+    /// The box to show once collecting is done: `QMessageBox` "Bug Report",
+    /// Information (or Warning when nothing was collected), the text and
+    /// informative text, Open Folder (action role) and Close (OK on the
+    /// warning). `None` while it collects.
+    pub fn message(&self) -> Option<(caspar_common::button_box::MessageSpec, String)> {
+        let shown = self.result.lock().unwrap().clone()?;
+        Some((bug_report_message(&shown), shown.folder))
     }
 
     /// Draws the dialog for one frame.

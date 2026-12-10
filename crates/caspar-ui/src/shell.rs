@@ -47,11 +47,16 @@ pub mod version {
     }
 }
 
+/// Put after the version in the window title so the Rust client can be told
+/// from the C++ one at a glance, now that the two look the same.
+pub const RUST_TITLE_MARK: &str = " - RUST";
+
 /// The window title's first part (`MainWindow.ui` `windowTitle`).
 pub const APPLICATION_NAME: &str = "CasparCG Client";
 
-/// `MainWindow` constructor: "CasparCG Client v2.3.1 build 322", and
-/// " - SAFE START" after it in a safe start.
+/// `MainWindow` constructor: "CasparCG Client v2.3.1 build 322", then
+/// [`RUST_TITLE_MARK`] (not in the C++), and " - SAFE START" after it in a
+/// safe start.
 pub fn window_title(safe_start: bool) -> String {
     let mut title = format!(
         "{APPLICATION_NAME} v{}.{}.{} build {}",
@@ -60,6 +65,7 @@ pub fn window_title(safe_start: bool) -> String {
         version::REVISION,
         version::DEV_BUILD_ID
     );
+    title.push_str(RUST_TITLE_MARK);
     if safe_start {
         title.push_str(" - SAFE START");
     }
@@ -420,12 +426,16 @@ mod tests {
         Shell::new(Config::schema_defaults(), false)
     }
 
+    // difference: ui/title-says-rust
     #[test]
     fn title_carries_version_and_build() {
-        assert_eq!(window_title(false), "CasparCG Client v2.3.1 build 322");
+        assert_eq!(
+            window_title(false),
+            "CasparCG Client v2.3.1 build 322 - RUST"
+        );
         assert_eq!(
             window_title(true),
-            "CasparCG Client v2.3.1 build 322 - SAFE START"
+            "CasparCG Client v2.3.1 build 322 - RUST - SAFE START"
         );
     }
 
