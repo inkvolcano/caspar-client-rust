@@ -49,6 +49,7 @@ ITEMS = {
     34: ("packaging: Windows", "backlog"),
     35: ("packaging: macOS and Linux", "backlog"),
     39: ("docs", "backlog"),
+    59: ("caspar-panel-action (ActionWidget, AddActionItemEvent)", "started"),
     "n/a": ("not ported on purpose", "n/a"),
 }
 
@@ -177,6 +178,8 @@ def classify(path, root):
         return 8
     if d == "src/Ndi":
         return 9
+    if d in ("src/Widgets/Action", "src/Core/Events/Action"):
+        return 59
     if d.startswith("src/Core/Events") or stem in CORE:
         return 12
     if d == "src/Core" and stem == "CMakeLists":
@@ -244,7 +247,6 @@ GAP_NOTES = {
         "fit item 17. Item 10 has only logPlayoutAction names and the channel-lock check",
     "src/Widgets/Rundown/RundownItemFactory": "item type name -> item mapping; needs a Rust registry (item 8 or 17)",
     "src/Widgets/Rundown/OpenRundownFromUrlDialog": "Open Rundown from URL dialog and its download",
-    "src/Widgets/Action/ActionWidget": "the Action panel (in MainWindow.ui) and its AddActionItemEvent",
     "tools/check-all": "one command running every suite; the Rust side needs a CI equivalent",
     "tools/check-panels": "panel id -> widget check; must become a Rust test once panels are wired (item 29)",
     "tools/check-settings-tabs": "every Settings tab scrolls; a test for caspar-panel-settings",
