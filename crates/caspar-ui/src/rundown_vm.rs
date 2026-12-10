@@ -904,12 +904,6 @@ impl CoreRundownVm {
 
     // ----- the panel's actions -----
 
-    fn waits(&mut self, what: &str) {
-        self.messages.push(crate::shell::StatusMessage::new(format!(
-            "{what}: waits for the part of the client that does it"
-        )));
-    }
-
     fn select(&mut self, tab: TabId, item: ItemId, toggle: bool, extend: bool) {
         let Some(rundown) = self.rundown_of_mut(tab) else {
             return;
