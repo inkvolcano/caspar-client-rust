@@ -28,7 +28,7 @@ use caspar_perf_gates::history;
 use caspar_perf_gates::results::Results;
 use caspar_perf_gates::work::{library, osc, rundown, window};
 
-const WORKLOADS: &[&str] = &["rundown", "library", "osc", "startup", "idle"];
+const WORKLOADS: &[&str] = &["rundown", "library", "osc", "startup", "idle", "coldstart"];
 
 /// `--name value` options; a name may repeat.
 struct Options(BTreeMap<String, Vec<String>>);
@@ -163,7 +163,7 @@ fn run(options: &Options) -> Result<(), String> {
             results.add("osc_50hz_cpu_ms_per_s", [o.cpu_ms_per_s]);
         }
     }
-    let window = wanted("startup") || wanted("idle");
+    let window = wanted("startup") || wanted("idle") || wanted("coldstart");
     if window && !window::display_available() {
         eprintln!("perf-gates: startup and idle skipped, no display (run under xvfb-run)");
     } else if window && !client.exists() {
@@ -178,6 +178,29 @@ fn run(options: &Options) -> Result<(), String> {
             let (plain, with_rundown) = window::startup(&client, dir, &rundown_file, rounds)?;
             results.add("startup_first_frame_ms", plain);
             results.add("startup_rundown_2000_ms", with_rundown);
+        }
+        if wanted("coldstart") {
+            use caspar_perf_gates::work::fake_amcp::FakeAmcp;
+            let servers = (0..caspar_perf::stress::SERVERS)
+                .map(|server| {
+                    let address = caspar_perf::stress::server_address(server);
+                    FakeAmcp::listing_on(&address, caspar_perf::stress::cls_reply(server))
+                        .map(|s| (address, s.port))
+                })
+                .collect::<Result<Vec<(String, u16)>, _>>()
+                .map_err(|e| e.to_string())?;
+            eprintln!(
+                "perf-gates: cold start of the stress show ({} servers, {} clips) x{rounds}",
+                servers.len(),
+                caspar_perf::stress::LIBRARY_CLIPS
+            );
+            let starts = window::cold_start(&client, dir, &servers, rounds)?;
+            results.add(
+                "coldstart_first_frame_ms",
+                starts.iter().map(|s| s.first_frame_ms),
+            );
+            results.add("coldstart_servers_ms", starts.iter().map(|s| s.servers_ms));
+            results.add("coldstart_library_ms", starts.iter().map(|s| s.library_ms));
         }
         if wanted("idle") {
             if caspar_perf_gates::procstat::read(None).is_none() {

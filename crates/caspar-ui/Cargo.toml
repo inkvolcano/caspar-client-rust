@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
-description = "The client's window: egui + egui_dock shell, theme, layout and panels"
+description = "The client's window: egui shell, theme, Qt-style panel layout and panels"
 
 [features]
 default = []
@@ -28,7 +28,8 @@ caspar-panel-action = { path = "../caspar-panel-action" }
 caspar-sheets = { path = "../caspar-sheets" }
 # AccessKit: screen readers (item 120, docs/accessibility.md).
 eframe = { workspace = true, features = ["accesskit"] }
-egui_dock = { workspace = true }
+# Colour emoji from the system emoji font, like Qt's font fallback.
+fontique = { workspace = true }
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }
 qtcompat = { path = "../qtcompat" }
 egui_extras = { version = "0.38", default-features = false, features = ["image"] }
@@ -91,6 +92,8 @@ egui_kittest = { version = "0.38", default-features = false, features = ["eframe
 # `system_fonts` feature), installed by hand in a headless context.
 egui_system_font_provider = "0.38"
 rusqlite = { workspace = true }
+# examples/stress_show.rs
+caspar-perf = { path = "../caspar-perf" }
 
 # tests/native_dialog_window.rs reads the dialog's X11 hints back.
 [target.'cfg(all(unix, not(target_os = "macos")))'.dev-dependencies]

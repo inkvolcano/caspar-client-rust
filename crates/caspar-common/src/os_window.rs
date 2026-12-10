@@ -447,12 +447,19 @@ fn shown_key() -> Id {
     Id::unique(Some("caspar-os-window-shown"))
 }
 
+/// The main window's pass: a dialog shown from inside another dialog runs
+/// in that dialog's viewport, whose own pass counter differs, but all of
+/// them happen within one pass of the main window.
+fn root_pass(ctx: &Context) -> u64 {
+    ctx.cumulative_pass_nr_for(ViewportId::ROOT)
+}
+
 fn register_shown(ctx: &Context, dialog: ViewportId, modal: bool) {
     let owner = ctx.viewport_id();
     if let Some(hook) = OWNER_HOOK.get() {
         hook(dialog, owner);
     }
-    let pass = ctx.cumulative_pass_nr();
+    let pass = root_pass(ctx);
     ctx.data_mut(|d| {
         let shown = d.get_temp_mut_or_default::<ShownThisPass>(shown_key());
         if shown.pass != pass {
@@ -471,7 +478,7 @@ fn register_shown(ctx: &Context, dialog: ViewportId, modal: bool) {
 
 /// The dialogs shown in system windows of their own in the current pass.
 pub fn shown_this_pass(ctx: &Context) -> Vec<ShownDialog> {
-    let pass = ctx.cumulative_pass_nr();
+    let pass = root_pass(ctx);
     ctx.data(|d| d.get_temp::<ShownThisPass>(shown_key()))
         .filter(|shown| shown.pass == pass)
         .map(|shown| shown.dialogs)
