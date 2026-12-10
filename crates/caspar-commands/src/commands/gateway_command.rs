@@ -199,7 +199,10 @@ impl GatewayCommand {
         writer.write_text_element("exitlabel", &self.exit_label);
         writer.write_text_element("selectedexitlabel", &self.selected_exit_label);
         writer.write_text_element("conditionenabled", qt::bool_text(self.condition_enabled));
-        writer.write_text_element("conditionoperator", &qt::number_i32(self.condition_operator));
+        writer.write_text_element(
+            "conditionoperator",
+            &qt::number_i32(self.condition_operator),
+        );
         writer.write_text_element("conditionhour", &qt::number_i32(self.condition_hour));
         writer.write_text_element("conditionminute", &qt::number_i32(self.condition_minute));
         writer.write_text_element("conditionsecond", &qt::number_i32(self.condition_second));

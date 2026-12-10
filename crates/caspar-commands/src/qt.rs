@@ -135,41 +135,6 @@ fn json_string(out: &mut String, text: &str) {
     out.push('"');
 }
 
-/// `Common/WatchFolderRules.h`, the three functions the group command uses.
-/// caspar-common owns the header; reconciled at merge.
-pub mod watch_folder {
-    use super::{to_upper, trimmed};
-
-    /// `normaliseFolder`: `incoming\`, `/Incoming/` and `INCOMING` are one folder.
-    pub fn normalise_folder(folder: &str) -> String {
-        let mut folder = trimmed(folder).replace('\\', "/");
-        while folder.starts_with('/') {
-            folder.remove(0);
-        }
-        while folder.ends_with('/') {
-            folder.pop();
-        }
-        to_upper(&folder)
-    }
-
-    /// `joinSeen`.
-    pub fn join_seen(seen: &[String]) -> String {
-        seen.join("\n")
-    }
-
-    /// `splitSeen`: one name a line, trimmed, in capitals, each once.
-    pub fn split_seen(text: &str) -> Vec<String> {
-        let mut names: Vec<String> = Vec::new();
-        for line in text.split('\n').filter(|l| !l.is_empty()) {
-            let name = to_upper(trimmed(line));
-            if !name.is_empty() && !names.contains(&name) {
-                names.push(name);
-            }
-        }
-        names
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

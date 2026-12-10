@@ -134,9 +134,14 @@ impl FillCommand {
         self.set_position_y(pt.get_f32("positiony", defaults::mixer::DEFAULT_FILL_YPOS));
         self.set_scale_x(pt.get_f32("scalex", defaults::mixer::DEFAULT_FILL_XSCALE));
         self.set_scale_y(pt.get_f32("scaley", defaults::mixer::DEFAULT_FILL_YSCALE));
-        self.set_transition_duration(pt.get_i32("transitionDuration", pt.get_i32("transtitionDuration", defaults::mixer::DEFAULT_DURATION)));
+        self.set_transition_duration(pt.get_i32(
+            "transitionDuration",
+            pt.get_i32("transtitionDuration", defaults::mixer::DEFAULT_DURATION),
+        ));
         self.set_tween(&pt.get_str("tween", defaults::mixer::DEFAULT_TWEEN));
-        self.set_trigger_on_next(pt.get_bool("triggeronnext", defaults::fill::DEFAULT_TRIGGER_ON_NEXT));
+        self.set_trigger_on_next(
+            pt.get_bool("triggeronnext", defaults::fill::DEFAULT_TRIGGER_ON_NEXT),
+        );
         self.set_defer(pt.get_bool("defer", defaults::mixer::DEFAULT_DEFER));
         self.set_use_mipmap(pt.get_bool("usemipmap", defaults::mixer::DEFAULT_MIPMAP));
         Ok(())
@@ -147,7 +152,10 @@ impl FillCommand {
         writer.write_text_element("positiony", &qt::number_f32(self.position_y));
         writer.write_text_element("scalex", &qt::number_f32(self.scale_x));
         writer.write_text_element("scaley", &qt::number_f32(self.scale_y));
-        writer.write_text_element("transitionDuration", &qt::number_i32(self.transition_duration));
+        writer.write_text_element(
+            "transitionDuration",
+            &qt::number_i32(self.transition_duration),
+        );
         writer.write_text_element("tween", &self.tween);
         writer.write_text_element("triggeronnext", qt::bool_text(self.trigger_on_next));
         writer.write_text_element("defer", qt::bool_text(self.defer));

@@ -59,7 +59,9 @@ impl RouteVideolayerCommand {
 
     pub(crate) fn read_own(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
         self.set_from_channel(pt.get_i32("fromchannel", defaults::route::DEFAULT_FROM_CHANNEL));
-        self.set_from_videolayer(pt.get_i32("fromvideolayer", defaults::route::DEFAULT_FROM_VIDEOLAYER));
+        self.set_from_videolayer(
+            pt.get_i32("fromvideolayer", defaults::route::DEFAULT_FROM_VIDEOLAYER),
+        );
         self.set_output_delay(pt.get_i32("outputdelay", defaults::route::DEFAULT_OUTPUT_DELAY));
         Ok(())
     }

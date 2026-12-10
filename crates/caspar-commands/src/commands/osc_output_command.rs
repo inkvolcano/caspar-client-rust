@@ -9,7 +9,7 @@ pub struct OscOutputCommand {
     output: String,
     path: String,
     message: String,
-    type: String,
+    osc_type: String,
     trigger_on_next: bool,
     use_bundle: bool,
 }
@@ -21,7 +21,7 @@ impl Default for OscOutputCommand {
             output: defaults::osc::DEFAULT_OUTPUT.to_string(),
             path: String::new(),
             message: String::new(),
-            type: defaults::osc::DEFAULT_TYPE.to_string(),
+            osc_type: defaults::osc::DEFAULT_TYPE.to_string(),
             trigger_on_next: defaults::osc::DEFAULT_TRIGGER_ON_NEXT,
             use_bundle: defaults::osc::DEFAULT_USE_BUNDLE,
         }
@@ -45,8 +45,8 @@ impl OscOutputCommand {
         &self.message
     }
 
-    pub fn type(&self) -> &str {
-        &self.type
+    pub fn osc_type(&self) -> &str {
+        &self.osc_type
     }
 
     pub fn trigger_on_next(&self) -> bool {
@@ -76,7 +76,7 @@ impl OscOutputCommand {
     }
 
     pub fn set_type(&mut self, value: &str) {
-        self.type = value.to_string();
+        self.osc_type = value.to_string();
         self.base.signals.emit("typeChanged");
         self.base.signals.emit("propertyChanged");
     }
@@ -98,7 +98,9 @@ impl OscOutputCommand {
         self.set_path(&pt.get_str("path", ""));
         self.set_message(&pt.get_str("message", ""));
         self.set_type(&pt.get_str("osctype", defaults::osc::DEFAULT_TYPE));
-        self.set_trigger_on_next(pt.get_bool("triggeronnext", defaults::osc::DEFAULT_TRIGGER_ON_NEXT));
+        self.set_trigger_on_next(
+            pt.get_bool("triggeronnext", defaults::osc::DEFAULT_TRIGGER_ON_NEXT),
+        );
         self.set_use_bundle(pt.get_bool("usebundle", defaults::osc::DEFAULT_USE_BUNDLE));
         Ok(())
     }
@@ -107,7 +109,7 @@ impl OscOutputCommand {
         writer.write_text_element("output", &self.output);
         writer.write_text_element("path", &self.path);
         writer.write_text_element("message", &self.message);
-        writer.write_text_element("osctype", &self.type);
+        writer.write_text_element("osctype", &self.osc_type);
         writer.write_text_element("triggeronnext", qt::bool_text(self.trigger_on_next));
         writer.write_text_element("usebundle", qt::bool_text(self.use_bundle));
     }

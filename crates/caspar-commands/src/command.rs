@@ -225,6 +225,20 @@ impl From<AnchorCommand> for Command {
     }
 }
 
+impl AnchorCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for AudioCommand {
     type Target = CommandBase;
 
@@ -242,6 +256,20 @@ impl std::ops::DerefMut for AudioCommand {
 impl From<AudioCommand> for Command {
     fn from(c: AudioCommand) -> Self {
         Command::Audio(c)
+    }
+}
+
+impl AudioCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -265,6 +293,20 @@ impl From<BlendModeCommand> for Command {
     }
 }
 
+impl BlendModeCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for BrightnessCommand {
     type Target = CommandBase;
 
@@ -282,6 +324,20 @@ impl std::ops::DerefMut for BrightnessCommand {
 impl From<BrightnessCommand> for Command {
     fn from(c: BrightnessCommand) -> Self {
         Command::Brightness(c)
+    }
+}
+
+impl BrightnessCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -305,6 +361,20 @@ impl From<ChromaCommand> for Command {
     }
 }
 
+impl ChromaCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for ClearOutputCommand {
     type Target = CommandBase;
 
@@ -322,6 +392,20 @@ impl std::ops::DerefMut for ClearOutputCommand {
 impl From<ClearOutputCommand> for Command {
     fn from(c: ClearOutputCommand) -> Self {
         Command::ClearOutput(c)
+    }
+}
+
+impl ClearOutputCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -345,6 +429,20 @@ impl From<ClipCommand> for Command {
     }
 }
 
+impl ClipCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for CommitCommand {
     type Target = CommandBase;
 
@@ -362,6 +460,20 @@ impl std::ops::DerefMut for CommitCommand {
 impl From<CommitCommand> for Command {
     fn from(c: CommitCommand) -> Self {
         Command::Commit(c)
+    }
+}
+
+impl CommitCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -385,6 +497,20 @@ impl From<ContrastCommand> for Command {
     }
 }
 
+impl ContrastCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for CropCommand {
     type Target = CommandBase;
 
@@ -402,6 +528,20 @@ impl std::ops::DerefMut for CropCommand {
 impl From<CropCommand> for Command {
     fn from(c: CropCommand) -> Self {
         Command::Crop(c)
+    }
+}
+
+impl CropCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -425,6 +565,20 @@ impl From<CustomCommand> for Command {
     }
 }
 
+impl CustomCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for DeckLinkInputCommand {
     type Target = CommandBase;
 
@@ -442,6 +596,20 @@ impl std::ops::DerefMut for DeckLinkInputCommand {
 impl From<DeckLinkInputCommand> for Command {
     fn from(c: DeckLinkInputCommand) -> Self {
         Command::DeckLinkInput(c)
+    }
+}
+
+impl DeckLinkInputCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -465,6 +633,20 @@ impl From<FadeToBlackCommand> for Command {
     }
 }
 
+impl FadeToBlackCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for FileRecorderCommand {
     type Target = CommandBase;
 
@@ -482,6 +664,20 @@ impl std::ops::DerefMut for FileRecorderCommand {
 impl From<FileRecorderCommand> for Command {
     fn from(c: FileRecorderCommand) -> Self {
         Command::FileRecorder(c)
+    }
+}
+
+impl FileRecorderCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -505,6 +701,20 @@ impl From<FillCommand> for Command {
     }
 }
 
+impl FillCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for GatewayCommand {
     type Target = CommandBase;
 
@@ -522,6 +732,20 @@ impl std::ops::DerefMut for GatewayCommand {
 impl From<GatewayCommand> for Command {
     fn from(c: GatewayCommand) -> Self {
         Command::Gateway(c)
+    }
+}
+
+impl GatewayCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -545,6 +769,20 @@ impl From<GpiOutputCommand> for Command {
     }
 }
 
+impl GpiOutputCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for GridCommand {
     type Target = CommandBase;
 
@@ -562,6 +800,20 @@ impl std::ops::DerefMut for GridCommand {
 impl From<GridCommand> for Command {
     fn from(c: GridCommand) -> Self {
         Command::Grid(c)
+    }
+}
+
+impl GridCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -585,6 +837,20 @@ impl From<GroupCommand> for Command {
     }
 }
 
+impl GroupCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for HtmlCommand {
     type Target = CommandBase;
 
@@ -602,6 +868,20 @@ impl std::ops::DerefMut for HtmlCommand {
 impl From<HtmlCommand> for Command {
     fn from(c: HtmlCommand) -> Self {
         Command::Html(c)
+    }
+}
+
+impl HtmlCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -625,6 +905,20 @@ impl From<HttpGetCommand> for Command {
     }
 }
 
+impl HttpGetCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for HttpPostCommand {
     type Target = CommandBase;
 
@@ -642,6 +936,20 @@ impl std::ops::DerefMut for HttpPostCommand {
 impl From<HttpPostCommand> for Command {
     fn from(c: HttpPostCommand) -> Self {
         Command::HttpPost(c)
+    }
+}
+
+impl HttpPostCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -665,6 +973,20 @@ impl From<ImageScrollerCommand> for Command {
     }
 }
 
+impl ImageScrollerCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for KeyerCommand {
     type Target = CommandBase;
 
@@ -682,6 +1004,20 @@ impl std::ops::DerefMut for KeyerCommand {
 impl From<KeyerCommand> for Command {
     fn from(c: KeyerCommand) -> Self {
         Command::Keyer(c)
+    }
+}
+
+impl KeyerCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -705,6 +1041,20 @@ impl From<LevelsCommand> for Command {
     }
 }
 
+impl LevelsCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for MovieCommand {
     type Target = CommandBase;
 
@@ -722,6 +1072,20 @@ impl std::ops::DerefMut for MovieCommand {
 impl From<MovieCommand> for Command {
     fn from(c: MovieCommand) -> Self {
         Command::Movie(c)
+    }
+}
+
+impl MovieCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -745,6 +1109,20 @@ impl From<NdiInputCommand> for Command {
     }
 }
 
+impl NdiInputCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for OpacityCommand {
     type Target = CommandBase;
 
@@ -762,6 +1140,20 @@ impl std::ops::DerefMut for OpacityCommand {
 impl From<OpacityCommand> for Command {
     fn from(c: OpacityCommand) -> Self {
         Command::Opacity(c)
+    }
+}
+
+impl OpacityCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -785,6 +1177,20 @@ impl From<OscOutputCommand> for Command {
     }
 }
 
+impl OscOutputCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for PerspectiveCommand {
     type Target = CommandBase;
 
@@ -802,6 +1208,20 @@ impl std::ops::DerefMut for PerspectiveCommand {
 impl From<PerspectiveCommand> for Command {
     fn from(c: PerspectiveCommand) -> Self {
         Command::Perspective(c)
+    }
+}
+
+impl PerspectiveCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -825,6 +1245,20 @@ impl From<PlayoutCommand> for Command {
     }
 }
 
+impl PlayoutCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for PrintCommand {
     type Target = CommandBase;
 
@@ -842,6 +1276,20 @@ impl std::ops::DerefMut for PrintCommand {
 impl From<PrintCommand> for Command {
     fn from(c: PrintCommand) -> Self {
         Command::Print(c)
+    }
+}
+
+impl PrintCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -865,6 +1313,20 @@ impl From<ResetCommand> for Command {
     }
 }
 
+impl ResetCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for RotationCommand {
     type Target = CommandBase;
 
@@ -882,6 +1344,20 @@ impl std::ops::DerefMut for RotationCommand {
 impl From<RotationCommand> for Command {
     fn from(c: RotationCommand) -> Self {
         Command::Rotation(c)
+    }
+}
+
+impl RotationCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -905,6 +1381,20 @@ impl From<RouteChannelCommand> for Command {
     }
 }
 
+impl RouteChannelCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for RouteVideolayerCommand {
     type Target = CommandBase;
 
@@ -922,6 +1412,20 @@ impl std::ops::DerefMut for RouteVideolayerCommand {
 impl From<RouteVideolayerCommand> for Command {
     fn from(c: RouteVideolayerCommand) -> Self {
         Command::RouteVideolayer(c)
+    }
+}
+
+impl RouteVideolayerCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -945,6 +1449,20 @@ impl From<SaturationCommand> for Command {
     }
 }
 
+impl SaturationCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for SeparatorCommand {
     type Target = CommandBase;
 
@@ -962,6 +1480,20 @@ impl std::ops::DerefMut for SeparatorCommand {
 impl From<SeparatorCommand> for Command {
     fn from(c: SeparatorCommand) -> Self {
         Command::Separator(c)
+    }
+}
+
+impl SeparatorCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -985,6 +1517,20 @@ impl From<ShellCommand> for Command {
     }
 }
 
+impl ShellCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for SolidColorCommand {
     type Target = CommandBase;
 
@@ -1002,6 +1548,20 @@ impl std::ops::DerefMut for SolidColorCommand {
 impl From<SolidColorCommand> for Command {
     fn from(c: SolidColorCommand) -> Self {
         Command::SolidColor(c)
+    }
+}
+
+impl SolidColorCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -1025,6 +1585,20 @@ impl From<StillCommand> for Command {
     }
 }
 
+impl StillCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for StopAutoLoopsCommand {
     type Target = CommandBase;
 
@@ -1042,6 +1616,20 @@ impl std::ops::DerefMut for StopAutoLoopsCommand {
 impl From<StopAutoLoopsCommand> for Command {
     fn from(c: StopAutoLoopsCommand) -> Self {
         Command::StopAutoLoops(c)
+    }
+}
+
+impl StopAutoLoopsCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }
 
@@ -1065,6 +1653,20 @@ impl From<TemplateCommand> for Command {
     }
 }
 
+impl TemplateCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
+    }
+}
+
 impl std::ops::Deref for VolumeCommand {
     type Target = CommandBase;
 
@@ -1082,5 +1684,19 @@ impl std::ops::DerefMut for VolumeCommand {
 impl From<VolumeCommand> for Command {
     fn from(c: VolumeCommand) -> Self {
         Command::Volume(c)
+    }
+}
+
+impl VolumeCommand {
+    /// `readProperties`: the shared properties, then this type's own.
+    pub fn read_properties(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+        self.base.read_properties(pt)?;
+        self.read_own(pt)
+    }
+
+    /// `writeProperties`.
+    pub fn write_properties(&self, writer: &mut XmlWriter) {
+        self.base.write_properties(writer);
+        self.write_own(writer)
     }
 }

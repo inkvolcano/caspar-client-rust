@@ -67,13 +67,17 @@ impl HttpPostCommand {
 
     pub(crate) fn read_own(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
         self.set_url(&pt.get_str("url", defaults::http::DEFAULT_URL));
-        self.set_trigger_on_next(pt.get_bool("triggeronnext", defaults::http::DEFAULT_TRIGGER_ON_NEXT));
+        self.set_trigger_on_next(
+            pt.get_bool("triggeronnext", defaults::http::DEFAULT_TRIGGER_ON_NEXT),
+        );
         // Appended to what is there, every child whatever its name: reading
         // into a command that already has rows (a clone-group sync) repeats them.
         if let Some(data) = pt.child("httpdata") {
             for (_, value) in &data.children {
-                self.models
-                    .push(KeyValueModel::new(&value.get_str("key", ""), &value.get_str("value", "")));
+                self.models.push(KeyValueModel::new(
+                    &value.get_str("key", ""),
+                    &value.get_str("value", ""),
+                ));
             }
         }
         Ok(())

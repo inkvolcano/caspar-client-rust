@@ -129,12 +129,16 @@ impl AudioCommand {
 
     pub(crate) fn read_own(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
         self.set_transition(&pt.get_str("transition", defaults::mixer::DEFAULT_TRANSITION));
-        self.set_transition_duration(pt.get_i32("transitionDuration", defaults::mixer::DEFAULT_DURATION));
+        self.set_transition_duration(
+            pt.get_i32("transitionDuration", defaults::mixer::DEFAULT_DURATION),
+        );
         self.set_tween(&pt.get_str("tween", defaults::mixer::DEFAULT_TWEEN));
         self.set_direction(&pt.get_str("direction", defaults::mixer::DEFAULT_DIRECTION));
         self.set_loop(pt.get_bool("loop", defaults::audio::DEFAULT_LOOP));
         self.set_use_auto(pt.get_bool("useauto", defaults::audio::DEFAULT_USE_AUTO));
-        self.set_trigger_on_next(pt.get_bool("triggeronnext", defaults::audio::DEFAULT_TRIGGER_ON_NEXT));
+        self.set_trigger_on_next(
+            pt.get_bool("triggeronnext", defaults::audio::DEFAULT_TRIGGER_ON_NEXT),
+        );
         if let Some(transform) = pt.child("transform") {
             self.transform.read_properties(transform)?;
         }
@@ -143,7 +147,10 @@ impl AudioCommand {
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
         writer.write_text_element("transition", &self.transition);
-        writer.write_text_element("transitionDuration", &qt::number_i32(self.transition_duration));
+        writer.write_text_element(
+            "transitionDuration",
+            &qt::number_i32(self.transition_duration),
+        );
         writer.write_text_element("tween", &self.tween);
         writer.write_text_element("direction", &self.direction);
         writer.write_text_element("loop", qt::bool_text(self.looping));

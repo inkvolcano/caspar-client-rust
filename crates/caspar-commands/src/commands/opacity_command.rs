@@ -83,16 +83,24 @@ impl OpacityCommand {
 
     pub(crate) fn read_own(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
         self.set_opacity(pt.get_f32("opacity", defaults::mixer::DEFAULT_OPACITY));
-        self.set_transition_duration(pt.get_i32("transitionDuration", pt.get_i32("transtitionDuration", defaults::mixer::DEFAULT_DURATION)));
+        self.set_transition_duration(pt.get_i32(
+            "transitionDuration",
+            pt.get_i32("transtitionDuration", defaults::mixer::DEFAULT_DURATION),
+        ));
         self.set_tween(&pt.get_str("tween", defaults::mixer::DEFAULT_TWEEN));
-        self.set_trigger_on_next(pt.get_bool("triggeronnext", defaults::opacity::DEFAULT_TRIGGER_ON_NEXT));
+        self.set_trigger_on_next(
+            pt.get_bool("triggeronnext", defaults::opacity::DEFAULT_TRIGGER_ON_NEXT),
+        );
         self.set_defer(pt.get_bool("defer", defaults::mixer::DEFAULT_DEFER));
         Ok(())
     }
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
         writer.write_text_element("opacity", &qt::number_f32(self.opacity));
-        writer.write_text_element("transitionDuration", &qt::number_i32(self.transition_duration));
+        writer.write_text_element(
+            "transitionDuration",
+            &qt::number_i32(self.transition_duration),
+        );
         writer.write_text_element("tween", &self.tween);
         writer.write_text_element("triggeronnext", qt::bool_text(self.trigger_on_next));
         writer.write_text_element("defer", qt::bool_text(self.defer));

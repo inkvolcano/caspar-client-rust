@@ -313,6 +313,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-commands"
+version = "0.1.0"
+dependencies = [
+ "caspar-common",
+ "qtcompat",
+]
+
+[[package]]
 name = "caspar-common"
 version = "0.1.0"
 dependencies = [

@@ -97,7 +97,9 @@ impl NdiInputCommand {
         self.set_source(&pt.get_str("ndisource", ""));
         self.set_low_bandwidth(pt.get_bool("lowbandwidth", false));
         self.set_transition(&pt.get_str("transition", defaults::mixer::DEFAULT_TRANSITION));
-        self.set_transition_duration(pt.get_i32("transitionDuration", defaults::mixer::DEFAULT_DURATION));
+        self.set_transition_duration(
+            pt.get_i32("transitionDuration", defaults::mixer::DEFAULT_DURATION),
+        );
         self.set_tween(&pt.get_str("tween", defaults::mixer::DEFAULT_TWEEN));
         self.set_direction(&pt.get_str("direction", defaults::mixer::DEFAULT_DIRECTION));
         Ok(())
@@ -107,7 +109,10 @@ impl NdiInputCommand {
         writer.write_text_element("ndisource", &self.source);
         writer.write_text_element("lowbandwidth", qt::bool_text(self.low_bandwidth));
         writer.write_text_element("transition", &self.transition);
-        writer.write_text_element("transitionDuration", &qt::number_i32(self.transition_duration));
+        writer.write_text_element(
+            "transitionDuration",
+            &qt::number_i32(self.transition_duration),
+        );
         writer.write_text_element("tween", &self.tween);
         writer.write_text_element("direction", &self.direction);
     }

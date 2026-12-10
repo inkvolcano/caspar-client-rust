@@ -3,17 +3,9 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct CommitCommand {
     pub(crate) base: CommandBase,
-}
-
-impl Default for CommitCommand {
-    fn default() -> Self {
-        CommitCommand {
-            base: CommandBase::default(),
-        }
-    }
 }
 
 impl CommitCommand {
@@ -21,10 +13,9 @@ impl CommitCommand {
         Self::default()
     }
 
-    pub(crate) fn read_own(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+    pub(crate) fn read_own(&mut self, _pt: &Ptree) -> Result<(), PtreeError> {
         Ok(())
     }
 
-    pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
-    }
+    pub(crate) fn write_own(&self, _writer: &mut XmlWriter) {}
 }

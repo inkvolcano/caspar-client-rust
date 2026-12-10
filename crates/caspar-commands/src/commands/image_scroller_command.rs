@@ -94,8 +94,12 @@ impl ImageScrollerCommand {
     pub(crate) fn read_own(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
         self.set_blur(pt.get_i32("blur", defaults::image_scroller::DEFAULT_BLUR));
         self.set_speed(pt.get_i32("speed", defaults::image_scroller::DEFAULT_SPEED));
-        self.set_premultiply(pt.get_bool("premultiply", defaults::image_scroller::DEFAULT_PREMULTIPLY));
-        self.set_progressive(pt.get_bool("progressive", defaults::image_scroller::DEFAULT_PROGRESSIVE));
+        self.set_premultiply(
+            pt.get_bool("premultiply", defaults::image_scroller::DEFAULT_PREMULTIPLY),
+        );
+        self.set_progressive(
+            pt.get_bool("progressive", defaults::image_scroller::DEFAULT_PROGRESSIVE),
+        );
         if let Some(transform) = pt.child("transform") {
             self.transform.read_properties(transform)?;
         }

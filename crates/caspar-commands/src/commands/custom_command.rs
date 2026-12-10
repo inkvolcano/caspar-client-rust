@@ -177,7 +177,9 @@ impl CustomCommand {
         self.set_clear_command(&pt.get_str("clearCommand", ""));
         self.set_clear_videolayer_command(&pt.get_str("clearVideolayerCommand", ""));
         self.set_clear_channel_command(&pt.get_str("clearChannelCommand", ""));
-        self.set_trigger_on_next(pt.get_bool("triggeronnext", defaults::custom::DEFAULT_TRIGGER_ON_NEXT));
+        self.set_trigger_on_next(
+            pt.get_bool("triggeronnext", defaults::custom::DEFAULT_TRIGGER_ON_NEXT),
+        );
         Ok(())
     }
 

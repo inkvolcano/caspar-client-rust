@@ -22,6 +22,7 @@ behaviour and needs reading.
 | `ndi_layout_oracle` | NDI SDK headers in `lib/ndi/include`: struct, field and function-table layout | `crates/caspar-ndi/tests/golden/` |
 | `common_media/common_media_oracle` | Batch B of `src/Common`: media info, loudness/meters, NDI and presenter commands, reference capture/image strings, watch folders, OGraf, template preview/root/scan, and Qt's JSON reader/writer through them (`common_media/build.sh`) | `crates/caspar-common/tests/golden/common_media.txt` |
 | `theme/theme_oracle` | `Common/Global.h` colours and `ChannelColor`, `Common/ChannelBadge.h`, `QColor::fromHslF`, and the three themes' stylesheets rendered offscreen (pixels sampled per palette field, plus a gallery PNG) | `crates/caspar-ui/tests/golden/theme/` |
+| `commands/commands_oracle` | `Core/Commands` (all 45 types), `CloneGroupRegistry`, `KeyValueModel`; Boost 1.83 `read_xml` and typed `get`, `QXmlStreamWriter`, and the rundown file wrapper of `RundownTreeBaseWidget`/`RundownTreeWidget` (open, save, undo snapshot) (`commands/build.sh`, needs `libboost-dev`) | `crates/caspar-commands/tests/golden/` |
 
 The only liberty taken is `#define private public` around the original's
 headers, so the reply parser can be fed lines without a socket.

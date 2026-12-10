@@ -162,8 +162,20 @@ impl CommandBase {
         "allowRemoteTriggeringChanged",
         "propertyChanged"
     );
-    text!(remote_trigger_id, set_remote_trigger_id, remote_trigger_id, "remoteTriggerIdChanged", "propertyChanged");
-    text!(story_id, set_story_id, story_id, "storyIdChanged", "propertyChanged");
+    text!(
+        remote_trigger_id,
+        set_remote_trigger_id,
+        remote_trigger_id,
+        "remoteTriggerIdChanged",
+        "propertyChanged"
+    );
+    text!(
+        story_id,
+        set_story_id,
+        story_id,
+        "storyIdChanged",
+        "propertyChanged"
+    );
     plain!(trigger_bank, set_trigger_bank, trigger_bank: i32, "triggerBankChanged", "propertyChanged");
     plain!(disabled, set_disabled, disabled: bool, "disabledChanged", "propertyChanged");
     plain!(
@@ -184,8 +196,18 @@ impl CommandBase {
     plain!(simple_mode_width, set_simple_mode_width, simple_mode_width: i32);
     plain!(simple_mode_height, set_simple_mode_height, simple_mode_height: i32);
     plain!(simple_mode_label_size, set_simple_mode_label_size, simple_mode_label_size: i32, "propertyChanged");
-    text!(simple_mode_icon, set_simple_mode_icon, simple_mode_icon, "propertyChanged");
-    text_if_changed!(reference_image, set_reference_image, reference_image, "referenceImageChanged");
+    text!(
+        simple_mode_icon,
+        set_simple_mode_icon,
+        simple_mode_icon,
+        "propertyChanged"
+    );
+    text_if_changed!(
+        reference_image,
+        set_reference_image,
+        reference_image,
+        "referenceImageChanged"
+    );
     text_if_changed!(note, set_note, note, "noteChanged");
     text_if_changed!(fire_at, set_fire_at, fire_at, "fireAtChanged");
 
@@ -209,10 +231,13 @@ impl CommandBase {
         self.set_delay(pt.get_i32("delay", output::DEFAULT_DELAY));
         self.set_duration(pt.get_i32("duration", output::DEFAULT_DURATION));
         self.set_allow_gpi(pt.get_bool("allowgpi", output::DEFAULT_ALLOW_GPI));
-        self.set_allow_remote_triggering(
-            pt.get_bool("allowremotetriggering", output::DEFAULT_ALLOW_REMOTE_TRIGGERING),
+        self.set_allow_remote_triggering(pt.get_bool(
+            "allowremotetriggering",
+            output::DEFAULT_ALLOW_REMOTE_TRIGGERING,
+        ));
+        self.set_remote_trigger_id(
+            &pt.get_str("remotetriggerid", output::DEFAULT_REMOTE_TRIGGER_ID),
         );
-        self.set_remote_trigger_id(&pt.get_str("remotetriggerid", output::DEFAULT_REMOTE_TRIGGER_ID));
         self.set_story_id(&pt.get_str("storyid", ""));
         self.set_trigger_bank(pt.get_i32("triggerbank", 0));
         self.set_clone_group_id(&pt.get_str("clonegroupid", ""));
@@ -238,7 +263,10 @@ impl CommandBase {
         writer.write_text_element("delay", &qt::number_i32(self.delay));
         writer.write_text_element("duration", &qt::number_i32(self.duration));
         writer.write_text_element("allowgpi", qt::bool_text(self.allow_gpi));
-        writer.write_text_element("allowremotetriggering", qt::bool_text(self.allow_remote_triggering));
+        writer.write_text_element(
+            "allowremotetriggering",
+            qt::bool_text(self.allow_remote_triggering),
+        );
         writer.write_text_element("remotetriggerid", &self.remote_trigger_id);
         writer.write_text_element("storyid", &self.story_id);
         writer.write_text_element("triggerbank", &qt::number_i32(self.trigger_bank));
@@ -267,7 +295,10 @@ impl CommandBase {
             writer.write_text_element("simplemodeheight", &qt::number_i32(self.simple_mode_height));
         }
         if self.simple_mode_label_size > 0 {
-            writer.write_text_element("simplemodelabelsize", &qt::number_i32(self.simple_mode_label_size));
+            writer.write_text_element(
+                "simplemodelabelsize",
+                &qt::number_i32(self.simple_mode_label_size),
+            );
         }
         if !self.simple_mode_icon.is_empty() {
             writer.write_text_element("simplemodeicon", &self.simple_mode_icon);

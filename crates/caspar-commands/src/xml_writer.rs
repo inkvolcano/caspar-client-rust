@@ -102,7 +102,8 @@ impl XmlWriter {
             self.tags.pop();
             return;
         }
-        if !self.finish_start_element(false) && !self.last_was_start_element && self.auto_formatting {
+        if !self.finish_start_element(false) && !self.last_was_start_element && self.auto_formatting
+        {
             self.write_indent(self.tags.len() - 1);
         }
         self.last_was_start_element = false;

@@ -189,16 +189,24 @@ impl MovieCommand {
 
     pub(crate) fn read_own(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
         self.set_transition(&pt.get_str("transition", defaults::mixer::DEFAULT_TRANSITION));
-        self.set_transition_duration(pt.get_i32("transitionDuration", defaults::mixer::DEFAULT_DURATION));
+        self.set_transition_duration(
+            pt.get_i32("transitionDuration", defaults::mixer::DEFAULT_DURATION),
+        );
         self.set_tween(&pt.get_str("tween", defaults::mixer::DEFAULT_TWEEN));
         self.set_direction(&pt.get_str("direction", defaults::mixer::DEFAULT_DIRECTION));
         self.set_seek(pt.get_i32("seek", defaults::movie::DEFAULT_SEEK));
         self.set_length(pt.get_i32("length", defaults::movie::DEFAULT_LENGTH));
         self.set_loop(pt.get_bool("loop", defaults::movie::DEFAULT_LOOP));
-        self.set_freeze_on_load(pt.get_bool("freezeonload", defaults::movie::DEFAULT_FREEZE_ON_LOAD));
-        self.set_trigger_on_next(pt.get_bool("triggeronnext", defaults::movie::DEFAULT_TRIGGER_ON_NEXT));
+        self.set_freeze_on_load(
+            pt.get_bool("freezeonload", defaults::movie::DEFAULT_FREEZE_ON_LOAD),
+        );
+        self.set_trigger_on_next(
+            pt.get_bool("triggeronnext", defaults::movie::DEFAULT_TRIGGER_ON_NEXT),
+        );
         self.set_auto_play(pt.get_bool("autoplay", defaults::movie::DEFAULT_AUTO_PLAY));
-        self.set_auto_loop_delay(pt.get_i32("autoloopdelay", defaults::movie::DEFAULT_AUTO_LOOP_DELAY));
+        self.set_auto_loop_delay(
+            pt.get_i32("autoloopdelay", defaults::movie::DEFAULT_AUTO_LOOP_DELAY),
+        );
         self.set_auto_loop(pt.get_bool("autoloop", defaults::movie::DEFAULT_AUTO_LOOP));
         if let Some(transform) = pt.child("transform") {
             self.transform.read_properties(transform)?;
@@ -208,7 +216,10 @@ impl MovieCommand {
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
         writer.write_text_element("transition", &self.transition);
-        writer.write_text_element("transitionDuration", &qt::number_i32(self.transition_duration));
+        writer.write_text_element(
+            "transitionDuration",
+            &qt::number_i32(self.transition_duration),
+        );
         writer.write_text_element("tween", &self.tween);
         writer.write_text_element("direction", &self.direction);
         writer.write_text_element("seek", &qt::number_i32(self.seek));

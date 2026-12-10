@@ -110,7 +110,10 @@ impl CropCommand {
         self.set_top(pt.get_f32("top", defaults::mixer::DEFAULT_CROP_TOP));
         self.set_right(pt.get_f32("right", defaults::mixer::DEFAULT_CROP_RIGHT));
         self.set_bottom(pt.get_f32("bottom", defaults::mixer::DEFAULT_CROP_BOTTOM));
-        self.set_transition_duration(pt.get_i32("transitionDuration", pt.get_i32("transtitionDuration", defaults::mixer::DEFAULT_DURATION)));
+        self.set_transition_duration(pt.get_i32(
+            "transitionDuration",
+            pt.get_i32("transtitionDuration", defaults::mixer::DEFAULT_DURATION),
+        ));
         self.set_tween(&pt.get_str("tween", defaults::mixer::DEFAULT_TWEEN));
         self.set_defer(pt.get_bool("defer", defaults::mixer::DEFAULT_DEFER));
         Ok(())
@@ -121,7 +124,10 @@ impl CropCommand {
         writer.write_text_element("top", &qt::number_f32(self.top));
         writer.write_text_element("right", &qt::number_f32(self.right));
         writer.write_text_element("bottom", &qt::number_f32(self.bottom));
-        writer.write_text_element("transitionDuration", &qt::number_i32(self.transition_duration));
+        writer.write_text_element(
+            "transitionDuration",
+            &qt::number_i32(self.transition_duration),
+        );
         writer.write_text_element("tween", &self.tween);
         writer.write_text_element("defer", qt::bool_text(self.defer));
     }

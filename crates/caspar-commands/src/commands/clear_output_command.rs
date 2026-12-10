@@ -46,8 +46,14 @@ impl ClearOutputCommand {
     }
 
     pub(crate) fn read_own(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
-        self.set_clear_channel(pt.get_bool("clearchannel", defaults::clear_output::DEFAULT_CLEAR_CHANNEL));
-        self.set_trigger_on_next(pt.get_bool("triggeronnext", defaults::clear_output::DEFAULT_TRIGGER_ON_NEXT));
+        self.set_clear_channel(pt.get_bool(
+            "clearchannel",
+            defaults::clear_output::DEFAULT_CLEAR_CHANNEL,
+        ));
+        self.set_trigger_on_next(pt.get_bool(
+            "triggeronnext",
+            defaults::clear_output::DEFAULT_TRIGGER_ON_NEXT,
+        ));
         Ok(())
     }
 

@@ -47,7 +47,10 @@ impl GpiOutputCommand {
 
     pub(crate) fn read_own(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
         self.set_gpo_port(pt.get_i32("gpoport", defaults::gpi_output::DEFAULT_PORT));
-        self.set_trigger_on_next(pt.get_bool("triggeronnext", defaults::gpi_output::DEFAULT_TRIGGER_ON_NEXT));
+        self.set_trigger_on_next(pt.get_bool(
+            "triggeronnext",
+            defaults::gpi_output::DEFAULT_TRIGGER_ON_NEXT,
+        ));
         Ok(())
     }
 

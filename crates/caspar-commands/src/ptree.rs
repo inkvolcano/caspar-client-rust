@@ -275,6 +275,9 @@ pub fn parse_f32(text: &str) -> Option<f32> {
         return None;
     }
     let value: f32 = collected.parse().ok()?;
+    // The original never gives a negative zero: `-0`, `-.0` and `-1e-400`
+    // all read as 0 (get.golden).
+    let value = if value == 0.0 { 0.0 } else { value };
     value.is_finite().then_some(value)
 }
 
@@ -286,6 +289,9 @@ pub fn parse_f64(text: &str) -> Option<f64> {
         return None;
     }
     let value: f64 = collected.parse().ok()?;
+    // The original never gives a negative zero: `-0`, `-.0` and `-1e-400`
+    // all read as 0 (get.golden).
+    let value = if value == 0.0 { 0.0 } else { value };
     value.is_finite().then_some(value)
 }
 
@@ -305,7 +311,10 @@ fn is_whitespace(c: u32) -> bool {
 }
 
 fn is_node_name(c: u32) -> bool {
-    !matches!(class(c), 0 | b'\t' | b'\n' | b'\r' | b' ' | b'/' | b'>' | b'?')
+    !matches!(
+        class(c),
+        0 | b'\t' | b'\n' | b'\r' | b' ' | b'/' | b'>' | b'?'
+    )
 }
 
 fn is_attribute_name(c: u32) -> bool {
@@ -460,7 +469,8 @@ impl Parser {
                         code = code.wrapping_mul(radix).wrapping_add(d as u64);
                         s += 1;
                     }
-                    self.insert_coded(&mut dest, code, dest)?;
+                    let at = dest;
+                    self.insert_coded(&mut dest, code, at)?;
                     if self.is(s, ';') {
                         src = s + 1;
                     } else {
@@ -668,11 +678,9 @@ impl Parser {
             }
             *text += 1;
             let val = *text;
-            let end = self.expand(
-                text,
-                &move |c| is_attribute_value(c, quote),
-                &move |c| is_attribute_value_pure(c, quote),
-            )?;
+            let end = self.expand(text, &move |c| is_attribute_value(c, quote), &move |c| {
+                is_attribute_value_pure(c, quote)
+            })?;
             if self.at(*text) != quote {
                 return fail("expected ' or \"", *text);
             }
@@ -796,7 +804,11 @@ pub fn read_xml(text: &str) -> Result<Ptree, PtreeError> {
         }
         Err((message, at)) => {
             let at = at.min(parser.buf.len());
-            let line = parser.buf[..at].iter().filter(|&&c| c == '\n' as u32).count() + 1;
+            let line = parser.buf[..at]
+                .iter()
+                .filter(|&&c| c == '\n' as u32)
+                .count()
+                + 1;
             Err(PtreeError::Parse { message, line })
         }
     }

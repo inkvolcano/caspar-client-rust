@@ -3,17 +3,9 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct SeparatorCommand {
     pub(crate) base: CommandBase,
-}
-
-impl Default for SeparatorCommand {
-    fn default() -> Self {
-        SeparatorCommand {
-            base: CommandBase::default(),
-        }
-    }
 }
 
 impl SeparatorCommand {
@@ -21,10 +13,9 @@ impl SeparatorCommand {
         Self::default()
     }
 
-    pub(crate) fn read_own(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+    pub(crate) fn read_own(&mut self, _pt: &Ptree) -> Result<(), PtreeError> {
         Ok(())
     }
 
-    pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
-    }
+    pub(crate) fn write_own(&self, _writer: &mut XmlWriter) {}
 }

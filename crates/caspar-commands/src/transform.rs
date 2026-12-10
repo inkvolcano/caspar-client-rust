@@ -22,7 +22,13 @@ pub struct Fill {
 
 impl Default for Fill {
     fn default() -> Self {
-        Fill { x: 0.0, y: 0.0, scale_x: 1.0, scale_y: 1.0, mipmap: false }
+        Fill {
+            x: 0.0,
+            y: 0.0,
+            scale_x: 1.0,
+            scale_y: 1.0,
+            mipmap: false,
+        }
     }
 }
 
@@ -36,7 +42,12 @@ pub struct Clip {
 
 impl Default for Clip {
     fn default() -> Self {
-        Clip { x: 0.0, y: 0.0, width: 1.0, height: 1.0 }
+        Clip {
+            x: 0.0,
+            y: 0.0,
+            width: 1.0,
+            height: 1.0,
+        }
     }
 }
 
@@ -50,7 +61,12 @@ pub struct Crop {
 
 impl Default for Crop {
     fn default() -> Self {
-        Crop { left: 0.0, top: 0.0, right: 1.0, bottom: 1.0 }
+        Crop {
+            left: 0.0,
+            top: 0.0,
+            right: 1.0,
+            bottom: 1.0,
+        }
     }
 }
 
@@ -106,7 +122,13 @@ pub struct Levels {
 
 impl Default for Levels {
     fn default() -> Self {
-        Levels { min_in: 0.0, max_in: 1.0, gamma: 1.0, min_out: 0.0, max_out: 1.0 }
+        Levels {
+            min_in: 0.0,
+            max_in: 1.0,
+            gamma: 1.0,
+            min_out: 0.0,
+            max_out: 1.0,
+        }
     }
 }
 
@@ -164,30 +186,154 @@ pub struct Transition {
 /// A `CasparDevice` call, as data.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DeviceCall {
-    Fill { channel: i32, videolayer: i32, x: f32, y: f32, scale_x: f32, scale_y: f32, transition: Option<Transition>, defer: bool, mipmap: bool },
-    Clipping { channel: i32, videolayer: i32, x: f32, y: f32, width: f32, height: f32, transition: Option<Transition>, defer: bool },
-    Crop { channel: i32, videolayer: i32, left: f32, top: f32, right: f32, bottom: f32, transition: Option<Transition>, defer: bool },
-    Anchor { channel: i32, videolayer: i32, x: f32, y: f32, transition: Option<Transition>, defer: bool },
-    Rotation { channel: i32, videolayer: i32, rotation: f32, transition: Option<Transition>, defer: bool },
+    Fill {
+        channel: i32,
+        videolayer: i32,
+        x: f32,
+        y: f32,
+        scale_x: f32,
+        scale_y: f32,
+        transition: Option<Transition>,
+        defer: bool,
+        mipmap: bool,
+    },
+    Clipping {
+        channel: i32,
+        videolayer: i32,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        transition: Option<Transition>,
+        defer: bool,
+    },
+    Crop {
+        channel: i32,
+        videolayer: i32,
+        left: f32,
+        top: f32,
+        right: f32,
+        bottom: f32,
+        transition: Option<Transition>,
+        defer: bool,
+    },
+    Anchor {
+        channel: i32,
+        videolayer: i32,
+        x: f32,
+        y: f32,
+        transition: Option<Transition>,
+        defer: bool,
+    },
+    Rotation {
+        channel: i32,
+        videolayer: i32,
+        rotation: f32,
+        transition: Option<Transition>,
+        defer: bool,
+    },
     #[allow(clippy::enum_variant_names)]
-    Perspective { channel: i32, videolayer: i32, corners: [f32; 8], transition: Option<Transition>, defer: bool, mipmap: bool },
-    Opacity { channel: i32, videolayer: i32, opacity: f32, transition: Option<Transition>, defer: bool },
-    Brightness { channel: i32, videolayer: i32, brightness: f32, transition: Option<Transition>, defer: bool },
-    Contrast { channel: i32, videolayer: i32, contrast: f32, transition: Option<Transition>, defer: bool },
-    Saturation { channel: i32, videolayer: i32, saturation: f32, transition: Option<Transition>, defer: bool },
-    Volume { channel: i32, videolayer: i32, volume: f32, transition: Option<Transition>, defer: bool },
-    Levels { channel: i32, videolayer: i32, min_in: f32, max_in: f32, gamma: f32, min_out: f32, max_out: f32, transition: Option<Transition>, defer: bool },
-    BlendMode { channel: i32, videolayer: i32, blend_mode: String },
-    Keyer { channel: i32, videolayer: i32, keyer: i32, defer: bool },
-    Commit { channel: i32 },
+    Perspective {
+        channel: i32,
+        videolayer: i32,
+        corners: [f32; 8],
+        transition: Option<Transition>,
+        defer: bool,
+        mipmap: bool,
+    },
+    Opacity {
+        channel: i32,
+        videolayer: i32,
+        opacity: f32,
+        transition: Option<Transition>,
+        defer: bool,
+    },
+    Brightness {
+        channel: i32,
+        videolayer: i32,
+        brightness: f32,
+        transition: Option<Transition>,
+        defer: bool,
+    },
+    Contrast {
+        channel: i32,
+        videolayer: i32,
+        contrast: f32,
+        transition: Option<Transition>,
+        defer: bool,
+    },
+    Saturation {
+        channel: i32,
+        videolayer: i32,
+        saturation: f32,
+        transition: Option<Transition>,
+        defer: bool,
+    },
+    Volume {
+        channel: i32,
+        videolayer: i32,
+        volume: f32,
+        transition: Option<Transition>,
+        defer: bool,
+    },
+    Levels {
+        channel: i32,
+        videolayer: i32,
+        min_in: f32,
+        max_in: f32,
+        gamma: f32,
+        min_out: f32,
+        max_out: f32,
+        transition: Option<Transition>,
+        defer: bool,
+    },
+    BlendMode {
+        channel: i32,
+        videolayer: i32,
+        blend_mode: String,
+    },
+    Keyer {
+        channel: i32,
+        videolayer: i32,
+        keyer: i32,
+        defer: bool,
+    },
+    Commit {
+        channel: i32,
+    },
 }
 
 /// The blend modes by the index a transform stores.
 pub const BLEND_NAMES: [&str; 29] = [
-    "Normal", "Lighten", "Darken", "Multiply", "Average", "Add", "Subtract", "Difference",
-    "Negation", "Exclusion", "Screen", "Overlay", "SoftLight", "HardLight", "ColorDodge",
-    "ColorBurn", "LinearDodge", "LinearBurn", "LinearLight", "VividLight", "PinLight", "HardMix",
-    "Reflect", "Glow", "Phoenix", "Contrast", "Saturation", "Color", "Luminosity",
+    "Normal",
+    "Lighten",
+    "Darken",
+    "Multiply",
+    "Average",
+    "Add",
+    "Subtract",
+    "Difference",
+    "Negation",
+    "Exclusion",
+    "Screen",
+    "Overlay",
+    "SoftLight",
+    "HardLight",
+    "ColorDodge",
+    "ColorBurn",
+    "LinearDodge",
+    "LinearBurn",
+    "LinearLight",
+    "VividLight",
+    "PinLight",
+    "HardMix",
+    "Reflect",
+    "Glow",
+    "Phoenix",
+    "Contrast",
+    "Saturation",
+    "Color",
+    "Luminosity",
 ];
 
 impl TransformData {
@@ -214,7 +360,13 @@ impl TransformData {
         let (c, l) = (channel, videolayer);
         let mut calls = Vec::new();
 
-        let fill = self.fill.unwrap_or(Fill { x: 0.0, y: 0.0, scale_x: 1.0, scale_y: 1.0, mipmap: false });
+        let fill = self.fill.unwrap_or(Fill {
+            x: 0.0,
+            y: 0.0,
+            scale_x: 1.0,
+            scale_y: 1.0,
+            mipmap: false,
+        });
         calls.push(DeviceCall::Fill {
             channel: c,
             videolayer: l,
@@ -222,16 +374,37 @@ impl TransformData {
             y: fill.y,
             scale_x: fill.scale_x,
             scale_y: fill.scale_y,
-            transition: Some(Transition { duration: 0, easing: "Linear".to_string() }),
+            transition: Some(Transition {
+                duration: 0,
+                easing: "Linear".to_string(),
+            }),
             defer: true,
             mipmap: self.fill.map(|f| f.mipmap).unwrap_or(false),
         });
 
         let clip = self.clip.unwrap_or_default();
-        calls.push(DeviceCall::Clipping { channel: c, videolayer: l, x: clip.x, y: clip.y, width: clip.width, height: clip.height, transition: None, defer: true });
+        calls.push(DeviceCall::Clipping {
+            channel: c,
+            videolayer: l,
+            x: clip.x,
+            y: clip.y,
+            width: clip.width,
+            height: clip.height,
+            transition: None,
+            defer: true,
+        });
 
         let crop = self.crop.unwrap_or_default();
-        calls.push(DeviceCall::Crop { channel: c, videolayer: l, left: crop.left, top: crop.top, right: crop.right, bottom: crop.bottom, transition: None, defer: true });
+        calls.push(DeviceCall::Crop {
+            channel: c,
+            videolayer: l,
+            left: crop.left,
+            top: crop.top,
+            right: crop.right,
+            bottom: crop.bottom,
+            transition: None,
+            defer: true,
+        });
 
         // Anchor before rotation: it is the pivot. Rotation without an anchor
         // turns about the centre.
@@ -240,40 +413,108 @@ impl TransformData {
             (None, Some(_)) => (0.5, 0.5),
             (None, None) => (0.0, 0.0),
         };
-        calls.push(DeviceCall::Anchor { channel: c, videolayer: l, x: ax, y: ay, transition: None, defer: true });
+        calls.push(DeviceCall::Anchor {
+            channel: c,
+            videolayer: l,
+            x: ax,
+            y: ay,
+            transition: None,
+            defer: true,
+        });
 
-        calls.push(DeviceCall::Rotation { channel: c, videolayer: l, rotation: self.rotation.unwrap_or(0.0), transition: None, defer: true });
+        calls.push(DeviceCall::Rotation {
+            channel: c,
+            videolayer: l,
+            rotation: self.rotation.unwrap_or(0.0),
+            transition: None,
+            defer: true,
+        });
 
         let p = self.perspective.unwrap_or_default();
         calls.push(DeviceCall::Perspective {
             channel: c,
             videolayer: l,
-            corners: [p.ul_x, p.ul_y, p.ur_x, p.ur_y, p.lr_x, p.lr_y, p.ll_x, p.ll_y],
+            corners: [
+                p.ul_x, p.ul_y, p.ur_x, p.ur_y, p.lr_x, p.lr_y, p.ll_x, p.ll_y,
+            ],
             transition: None,
             defer: true,
             mipmap: p.mipmap,
         });
 
-        calls.push(DeviceCall::Opacity { channel: c, videolayer: l, opacity: self.opacity.unwrap_or(1.0), transition: None, defer: true });
-        calls.push(DeviceCall::Brightness { channel: c, videolayer: l, brightness: self.brightness.unwrap_or(1.0), transition: None, defer: true });
-        calls.push(DeviceCall::Contrast { channel: c, videolayer: l, contrast: self.contrast.unwrap_or(1.0), transition: None, defer: true });
-        calls.push(DeviceCall::Saturation { channel: c, videolayer: l, saturation: self.saturation.unwrap_or(1.0), transition: None, defer: true });
-        calls.push(DeviceCall::Volume { channel: c, videolayer: l, volume: self.volume.unwrap_or(1.0), transition: None, defer: true });
+        calls.push(DeviceCall::Opacity {
+            channel: c,
+            videolayer: l,
+            opacity: self.opacity.unwrap_or(1.0),
+            transition: None,
+            defer: true,
+        });
+        calls.push(DeviceCall::Brightness {
+            channel: c,
+            videolayer: l,
+            brightness: self.brightness.unwrap_or(1.0),
+            transition: None,
+            defer: true,
+        });
+        calls.push(DeviceCall::Contrast {
+            channel: c,
+            videolayer: l,
+            contrast: self.contrast.unwrap_or(1.0),
+            transition: None,
+            defer: true,
+        });
+        calls.push(DeviceCall::Saturation {
+            channel: c,
+            videolayer: l,
+            saturation: self.saturation.unwrap_or(1.0),
+            transition: None,
+            defer: true,
+        });
+        calls.push(DeviceCall::Volume {
+            channel: c,
+            videolayer: l,
+            volume: self.volume.unwrap_or(1.0),
+            transition: None,
+            defer: true,
+        });
 
         let lv = self.levels.unwrap_or_default();
-        calls.push(DeviceCall::Levels { channel: c, videolayer: l, min_in: lv.min_in, max_in: lv.max_in, gamma: lv.gamma, min_out: lv.min_out, max_out: lv.max_out, transition: None, defer: true });
+        calls.push(DeviceCall::Levels {
+            channel: c,
+            videolayer: l,
+            min_in: lv.min_in,
+            max_in: lv.max_in,
+            gamma: lv.gamma,
+            min_out: lv.min_out,
+            max_out: lv.max_out,
+            transition: None,
+            defer: true,
+        });
 
         match self.blend_mode {
             // An index outside the list sends nothing, not even the reset.
             Some(index) => {
                 if (0..BLEND_NAMES.len() as i32).contains(&index) {
-                    calls.push(DeviceCall::BlendMode { channel: c, videolayer: l, blend_mode: BLEND_NAMES[index as usize].to_string() });
+                    calls.push(DeviceCall::BlendMode {
+                        channel: c,
+                        videolayer: l,
+                        blend_mode: BLEND_NAMES[index as usize].to_string(),
+                    });
                 }
             }
-            None => calls.push(DeviceCall::BlendMode { channel: c, videolayer: l, blend_mode: "Normal".to_string() }),
+            None => calls.push(DeviceCall::BlendMode {
+                channel: c,
+                videolayer: l,
+                blend_mode: "Normal".to_string(),
+            }),
         }
 
-        calls.push(DeviceCall::Keyer { channel: c, videolayer: l, keyer: i32::from(self.keyer.unwrap_or(false)), defer: true });
+        calls.push(DeviceCall::Keyer {
+            channel: c,
+            videolayer: l,
+            keyer: i32::from(self.keyer.unwrap_or(false)),
+            defer: true,
+        });
         calls
     }
 
@@ -293,14 +534,53 @@ impl TransformData {
             return Vec::new();
         }
         let (c, l) = (channel, videolayer);
-        let t = Some(Transition { duration: e.duration, easing: e.tween.clone() });
+        let t = Some(Transition {
+            duration: e.duration,
+            easing: e.tween.clone(),
+        });
         let call = match e.property.as_str() {
-            "opacity" => DeviceCall::Opacity { channel: c, videolayer: l, opacity: e.to, transition: t, defer: false },
-            "rotation" => DeviceCall::Rotation { channel: c, videolayer: l, rotation: e.to, transition: t, defer: false },
-            "brightness" => DeviceCall::Brightness { channel: c, videolayer: l, brightness: e.to, transition: t, defer: false },
-            "contrast" => DeviceCall::Contrast { channel: c, videolayer: l, contrast: e.to, transition: t, defer: false },
-            "saturation" => DeviceCall::Saturation { channel: c, videolayer: l, saturation: e.to, transition: t, defer: false },
-            "volume" => DeviceCall::Volume { channel: c, videolayer: l, volume: e.to, transition: t, defer: false },
+            "opacity" => DeviceCall::Opacity {
+                channel: c,
+                videolayer: l,
+                opacity: e.to,
+                transition: t,
+                defer: false,
+            },
+            "rotation" => DeviceCall::Rotation {
+                channel: c,
+                videolayer: l,
+                rotation: e.to,
+                transition: t,
+                defer: false,
+            },
+            "brightness" => DeviceCall::Brightness {
+                channel: c,
+                videolayer: l,
+                brightness: e.to,
+                transition: t,
+                defer: false,
+            },
+            "contrast" => DeviceCall::Contrast {
+                channel: c,
+                videolayer: l,
+                contrast: e.to,
+                transition: t,
+                defer: false,
+            },
+            "saturation" => DeviceCall::Saturation {
+                channel: c,
+                videolayer: l,
+                saturation: e.to,
+                transition: t,
+                defer: false,
+            },
+            "volume" => DeviceCall::Volume {
+                channel: c,
+                videolayer: l,
+                volume: e.to,
+                transition: t,
+                defer: false,
+            },
             _ => return Vec::new(),
         };
         vec![call]
@@ -339,7 +619,10 @@ impl TransformData {
             });
         }
         if let Some(a) = pt.child("anchor") {
-            self.anchor = Some(Anchor { x: a.get_f32("x", 0.5), y: a.get_f32("y", 0.5) });
+            self.anchor = Some(Anchor {
+                x: a.get_f32("x", 0.5),
+                y: a.get_f32("y", 0.5),
+            });
         }
         if let Some(p) = pt.child("perspective") {
             self.perspective = Some(Perspective {

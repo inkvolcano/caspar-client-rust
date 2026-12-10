@@ -39,6 +39,28 @@ impl SolidColorCommand {
         &self.color
     }
 
+    /// `getPremultipliedColor`: `#AARRGGBB` (or `#RRGGBB`, opaque) with the
+    /// colour multiplied by its alpha, as CasparCG's colour producer wants.
+    pub fn premultiplied_color(&self) -> String {
+        let hex = self.color.replace('#', "");
+        let part = |at: usize| qt::to_int_hex(&qt::mid(&hex, at, 2));
+        let (alpha, red, green, blue) = if hex.encode_utf16().count() >= 8 {
+            (part(0), part(2), part(4), part(6))
+        } else {
+            (255, part(0), part(2), part(4))
+        };
+        let red = red.wrapping_mul(alpha) / 255;
+        let green = green.wrapping_mul(alpha) / 255;
+        let blue = blue.wrapping_mul(alpha) / 255;
+        format!(
+            "#{}{}{}{}",
+            qt::hex2(alpha),
+            qt::hex2(red),
+            qt::hex2(green),
+            qt::hex2(blue)
+        )
+    }
+
     pub fn transition(&self) -> &str {
         &self.transition
     }
@@ -107,18 +129,27 @@ impl SolidColorCommand {
 
     pub(crate) fn read_own(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
         self.set_transition(&pt.get_str("transition", defaults::mixer::DEFAULT_TRANSITION));
-        self.set_transition_duration(pt.get_i32("transitionDuration", pt.get_i32("transtitionDuration", defaults::mixer::DEFAULT_DURATION)));
+        self.set_transition_duration(pt.get_i32(
+            "transitionDuration",
+            pt.get_i32("transtitionDuration", defaults::mixer::DEFAULT_DURATION),
+        ));
         self.set_tween(&pt.get_str("tween", defaults::mixer::DEFAULT_TWEEN));
         self.set_direction(&pt.get_str("direction", defaults::mixer::DEFAULT_DIRECTION));
         self.set_color(&pt.get_str("solidcolor", defaults::solid_color::DEFAULT_COLOR));
         self.set_use_auto(pt.get_bool("useauto", defaults::solid_color::DEFAULT_USE_AUTO));
-        self.set_trigger_on_next(pt.get_bool("triggeronnext", defaults::solid_color::DEFAULT_TRIGGER_ON_NEXT));
+        self.set_trigger_on_next(pt.get_bool(
+            "triggeronnext",
+            defaults::solid_color::DEFAULT_TRIGGER_ON_NEXT,
+        ));
         Ok(())
     }
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
         writer.write_text_element("transition", &self.transition);
-        writer.write_text_element("transitionDuration", &qt::number_i32(self.transition_duration));
+        writer.write_text_element(
+            "transitionDuration",
+            &qt::number_i32(self.transition_duration),
+        );
         writer.write_text_element("tween", &self.tween);
         writer.write_text_element("direction", &self.direction);
         writer.write_text_element("solidcolor", &self.color);

@@ -34,7 +34,9 @@ impl PlayoutCommand {
     }
 
     pub(crate) fn read_own(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
-        self.set_playout_command(&pt.get_str("playoutcommand", defaults::output::DEFAULT_PLAYOUT_COMMAND));
+        self.set_playout_command(
+            &pt.get_str("playoutcommand", defaults::output::DEFAULT_PLAYOUT_COMMAND),
+        );
         Ok(())
     }
 

@@ -228,7 +228,8 @@ impl TemplateCommand {
     pub fn set_invokes(&mut self, invokes: Vec<String>) {
         self.invokes = invokes;
         if self.invokes.is_empty() {
-            self.invokes.push(defaults::template::DEFAULT_INVOKE.to_string());
+            self.invokes
+                .push(defaults::template::DEFAULT_INVOKE.to_string());
         }
         if self.invoke_hotkey_index >= self.invokes.len() as i32 {
             self.invoke_hotkey_index = 0;
@@ -267,7 +268,11 @@ impl TemplateCommand {
     /// the AMCP quotes it goes between.
     pub fn template_data(&self) -> String {
         if self.use_stored_data {
-            return self.models.first().map(|m| m.value().to_string()).unwrap_or_default();
+            return self
+                .models
+                .first()
+                .map(|m| m.value().to_string())
+                .unwrap_or_default();
         }
         if self.send_as_json {
             let pairs: Vec<(String, String)> = self
@@ -286,18 +291,23 @@ impl TemplateCommand {
         }
         let mut data = String::from("<templateData>");
         for model in &self.models {
-            let component = defaults::template_data::DEFAULT_COMPONENT_DATA_XML.replace("#KEY", model.key());
+            let component =
+                defaults::template_data::DEFAULT_COMPONENT_DATA_XML.replace("#KEY", model.key());
             let mut value = model.value().to_string();
             match self.newline_behavior {
                 // Ignore: newlines dropped.
-                0 => value = value.replace("\r\n", "").replace('\n', "").replace('\r', ""),
+                0 => value = value.replace("\r\n", "").replace(['\n', '\r'], ""),
                 // innerHTML: newlines become <br>.
-                2 => value = value.replace("\r\n", "<br>").replace('\n', "<br>").replace('\r', "<br>"),
+                2 => value = value.replace("\r\n", "<br>").replace(['\n', '\r'], "<br>"),
                 // innerText: left for Xml::encode to write as &#10;.
                 _ => {}
             }
             let value = caspar_common::xml::encode(&value).replace('\\', "\\\\");
-            let value = if self.use_uppercase_data { qt::to_upper(&value) } else { value };
+            let value = if self.use_uppercase_data {
+                qt::to_upper(&value)
+            } else {
+                value
+            };
             data.push_str(&component.replace("#VALUE", &value));
         }
         data.push_str("</templateData>");
@@ -309,7 +319,13 @@ impl TemplateCommand {
 
         // The invokes list, or the single invoke rundowns had before it.
         if let Some(invokes) = pt.child("invokes") {
-            self.set_invokes(invokes.children.iter().map(|(_, v)| v.data.clone()).collect());
+            self.set_invokes(
+                invokes
+                    .children
+                    .iter()
+                    .map(|(_, v)| v.data.clone())
+                    .collect(),
+            );
             self.set_invoke_hotkey_index(pt.get_i32("invokehotkeyindex", 0));
         } else {
             let single = pt.get_str("invoke", defaults::template::DEFAULT_INVOKE);
@@ -319,17 +335,35 @@ impl TemplateCommand {
 
         // Optional per-invoke labels; older rundowns have none.
         if let Some(labels) = pt.child("invokelabels") {
-            self.set_invoke_labels(labels.children.iter().map(|(_, v)| v.data.clone()).collect());
+            self.set_invoke_labels(
+                labels
+                    .children
+                    .iter()
+                    .map(|(_, v)| v.data.clone())
+                    .collect(),
+            );
         }
 
-        self.set_use_stored_data(pt.get_bool("usestoreddata", defaults::template::DEFAULT_USE_STORED_DATA));
-        self.set_use_uppercase_data(pt.get_bool("useuppercasedata", defaults::template::DEFAULT_USE_UPPERCASE_DATA));
-        self.set_trigger_on_next(pt.get_bool("triggeronnext", defaults::template::DEFAULT_TRIGGER_ON_NEXT));
+        self.set_use_stored_data(
+            pt.get_bool("usestoreddata", defaults::template::DEFAULT_USE_STORED_DATA),
+        );
+        self.set_use_uppercase_data(pt.get_bool(
+            "useuppercasedata",
+            defaults::template::DEFAULT_USE_UPPERCASE_DATA,
+        ));
+        self.set_trigger_on_next(
+            pt.get_bool("triggeronnext", defaults::template::DEFAULT_TRIGGER_ON_NEXT),
+        );
         // Straight into the field, without the setter's signals.
         self.auto_play = pt.get_bool("autoplay", false);
         self.set_send_as_json(pt.get_bool("sendasjson", defaults::template::DEFAULT_SEND_AS_JSON));
-        self.set_newline_behavior(pt.get_i32("newlinebehavior", defaults::template::DEFAULT_NEWLINE_BEHAVIOR));
-        self.set_auto_loop_delay(pt.get_i32("autoloopdelay", defaults::template::DEFAULT_AUTO_LOOP_DELAY));
+        self.set_newline_behavior(pt.get_i32(
+            "newlinebehavior",
+            defaults::template::DEFAULT_NEWLINE_BEHAVIOR,
+        ));
+        self.set_auto_loop_delay(
+            pt.get_i32("autoloopdelay", defaults::template::DEFAULT_AUTO_LOOP_DELAY),
+        );
         self.set_auto_loop(pt.get_bool("autoloop", defaults::template::DEFAULT_AUTO_LOOP));
 
         // Appended to the rows already there, as the original does.
@@ -358,7 +392,10 @@ impl TemplateCommand {
             writer.write_text_element("invoke", invoke);
         }
         writer.write_end_element();
-        writer.write_text_element("invokehotkeyindex", &qt::number_i32(self.invoke_hotkey_index));
+        writer.write_text_element(
+            "invokehotkeyindex",
+            &qt::number_i32(self.invoke_hotkey_index),
+        );
 
         writer.write_start_element("invokelabels");
         for label in &self.invoke_labels {

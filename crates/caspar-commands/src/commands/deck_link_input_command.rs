@@ -97,7 +97,10 @@ impl DeckLinkInputCommand {
         self.set_device(pt.get_i32("device", defaults::deck_link_input::DEFAULT_DEVICE));
         self.set_format(&pt.get_str("format", defaults::deck_link_input::DEFAULT_FORMAT));
         self.set_transition(&pt.get_str("transition", defaults::mixer::DEFAULT_TRANSITION));
-        self.set_transition_duration(pt.get_i32("transitionDuration", pt.get_i32("transtitionDuration", defaults::mixer::DEFAULT_DURATION)));
+        self.set_transition_duration(pt.get_i32(
+            "transitionDuration",
+            pt.get_i32("transtitionDuration", defaults::mixer::DEFAULT_DURATION),
+        ));
         self.set_tween(&pt.get_str("tween", defaults::mixer::DEFAULT_TWEEN));
         self.set_direction(&pt.get_str("direction", defaults::mixer::DEFAULT_DIRECTION));
         Ok(())
@@ -107,7 +110,10 @@ impl DeckLinkInputCommand {
         writer.write_text_element("device", &qt::number_i32(self.device));
         writer.write_text_element("format", &self.format);
         writer.write_text_element("transition", &self.transition);
-        writer.write_text_element("transitionDuration", &qt::number_i32(self.transition_duration));
+        writer.write_text_element(
+            "transitionDuration",
+            &qt::number_i32(self.transition_duration),
+        );
         writer.write_text_element("tween", &self.tween);
         writer.write_text_element("direction", &self.direction);
     }

@@ -123,7 +123,10 @@ impl LevelsCommand {
         self.set_min_out(pt.get_f32("minout", defaults::mixer::DEFAULT_LEVELS_MIN_OUT));
         self.set_max_out(pt.get_f32("maxout", defaults::mixer::DEFAULT_LEVELS_MAX_OUT));
         self.set_gamma(pt.get_f32("gamma", defaults::mixer::DEFAULT_LEVELS_GAMMA));
-        self.set_transition_duration(pt.get_i32("transitionDuration", pt.get_i32("transtitionDuration", defaults::mixer::DEFAULT_DURATION)));
+        self.set_transition_duration(pt.get_i32(
+            "transitionDuration",
+            pt.get_i32("transtitionDuration", defaults::mixer::DEFAULT_DURATION),
+        ));
         self.set_tween(&pt.get_str("tween", defaults::mixer::DEFAULT_TWEEN));
         self.set_defer(pt.get_bool("defer", defaults::mixer::DEFAULT_DEFER));
         Ok(())
@@ -135,7 +138,10 @@ impl LevelsCommand {
         writer.write_text_element("minout", &qt::number_f32(self.min_out));
         writer.write_text_element("maxout", &qt::number_f32(self.max_out));
         writer.write_text_element("gamma", &qt::number_f32(self.gamma));
-        writer.write_text_element("transitionDuration", &qt::number_i32(self.transition_duration));
+        writer.write_text_element(
+            "transitionDuration",
+            &qt::number_i32(self.transition_duration),
+        );
         writer.write_text_element("tween", &self.tween);
         writer.write_text_element("defer", qt::bool_text(self.defer));
     }

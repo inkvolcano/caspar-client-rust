@@ -110,7 +110,10 @@ impl ClipCommand {
         self.set_width(pt.get_f32("width", defaults::mixer::DEFAULT_CLIP_WIDTH));
         self.set_top(pt.get_f32("top", defaults::mixer::DEFAULT_CLIP_TOP));
         self.set_height(pt.get_f32("height", defaults::mixer::DEFAULT_CLIP_HEIGHT));
-        self.set_transition_duration(pt.get_i32("transitionDuration", pt.get_i32("transtitionDuration", defaults::mixer::DEFAULT_DURATION)));
+        self.set_transition_duration(pt.get_i32(
+            "transitionDuration",
+            pt.get_i32("transtitionDuration", defaults::mixer::DEFAULT_DURATION),
+        ));
         self.set_tween(&pt.get_str("tween", defaults::mixer::DEFAULT_TWEEN));
         self.set_defer(pt.get_bool("defer", defaults::mixer::DEFAULT_DEFER));
         Ok(())
@@ -121,7 +124,10 @@ impl ClipCommand {
         writer.write_text_element("width", &qt::number_f32(self.width));
         writer.write_text_element("top", &qt::number_f32(self.top));
         writer.write_text_element("height", &qt::number_f32(self.height));
-        writer.write_text_element("transitionDuration", &qt::number_i32(self.transition_duration));
+        writer.write_text_element(
+            "transitionDuration",
+            &qt::number_i32(self.transition_duration),
+        );
         writer.write_text_element("tween", &self.tween);
         writer.write_text_element("defer", qt::bool_text(self.defer));
     }

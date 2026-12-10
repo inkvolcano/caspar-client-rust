@@ -143,7 +143,7 @@ impl GroupCommand {
 
     /// Stored normalised: `incoming\` and `/Incoming/` are `INCOMING`.
     pub fn set_watch_folder(&mut self, folder: &str) {
-        self.watch_folder = qt::watch_folder::normalise_folder(folder);
+        self.watch_folder = caspar_common::watch_folder_rules::normalise_folder(folder);
         self.base.signals.emit("propertyChanged");
     }
 
@@ -189,7 +189,9 @@ impl GroupCommand {
         self.set_notes(&pt.get_str("notes", defaults::group::DEFAULT_NOTE));
         self.set_auto_play(pt.get_bool("autoplay", defaults::group::DEFAULT_AUTO_PLAY));
         self.set_loop(pt.get_bool("loop", defaults::group::DEFAULT_LOOP));
-        self.set_auto_loop_delay(pt.get_i32("autoloopdelay", defaults::group::DEFAULT_AUTO_LOOP_DELAY));
+        self.set_auto_loop_delay(
+            pt.get_i32("autoloopdelay", defaults::group::DEFAULT_AUTO_LOOP_DELAY),
+        );
         self.set_auto_loop(pt.get_bool("autoloop", defaults::group::DEFAULT_AUTO_LOOP));
         self.set_treat_as_dropdown(pt.get_bool("treatasdropdown", false));
         self.set_dropdown_index(pt.get_i32("dropdownindex", 0));
@@ -200,7 +202,9 @@ impl GroupCommand {
         self.set_watch_folder(&pt.get_str("watchfolder", ""));
         self.set_watch_channel(pt.get_i32("watchchannel", 1));
         self.set_watch_layer(pt.get_i32("watchlayer", 10));
-        self.set_watch_seen(qt::watch_folder::split_seen(&pt.get_str("watchseen", "")));
+        self.set_watch_seen(caspar_common::watch_folder_rules::split_seen(
+            &pt.get_str("watchseen", ""),
+        ));
         self.set_watch_enabled(pt.get_bool("watchenabled", false));
         Ok(())
     }
@@ -226,7 +230,10 @@ impl GroupCommand {
             writer.write_text_element("watchfolder", &self.watch_folder);
             writer.write_text_element("watchchannel", &qt::number_i32(self.watch_channel));
             writer.write_text_element("watchlayer", &qt::number_i32(self.watch_layer));
-            writer.write_text_element("watchseen", &qt::watch_folder::join_seen(&self.watch_seen));
+            writer.write_text_element(
+                "watchseen",
+                &caspar_common::watch_folder_rules::join_seen(&self.watch_seen),
+            );
         }
     }
 }

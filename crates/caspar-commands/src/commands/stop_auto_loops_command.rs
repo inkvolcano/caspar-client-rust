@@ -3,17 +3,9 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct StopAutoLoopsCommand {
     pub(crate) base: CommandBase,
-}
-
-impl Default for StopAutoLoopsCommand {
-    fn default() -> Self {
-        StopAutoLoopsCommand {
-            base: CommandBase::default(),
-        }
-    }
 }
 
 impl StopAutoLoopsCommand {
@@ -21,10 +13,9 @@ impl StopAutoLoopsCommand {
         Self::default()
     }
 
-    pub(crate) fn read_own(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
+    pub(crate) fn read_own(&mut self, _pt: &Ptree) -> Result<(), PtreeError> {
         Ok(())
     }
 
-    pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
-    }
+    pub(crate) fn write_own(&self, _writer: &mut XmlWriter) {}
 }
