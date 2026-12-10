@@ -14,12 +14,11 @@
 use crate::http::{Http, Request};
 use crate::job::sha1_hex;
 use crate::job::{self, PushJob, State};
-use crate::qjson;
 use crate::settings::{Saved, Store, TargetRow};
 use crate::target::{relay_query, PushTarget};
 use base64::Engine;
+use caspar_common::qt_json::{self, Json, JsonObject, JsonValue};
 use caspar_common::template_root;
-use qjson::{Json, JsonObject};
 use std::collections::VecDeque;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
@@ -797,7 +796,7 @@ pub fn compare_pair(
         return Vec::new();
     }
 
-    let answer = qjson::object(&reply.body);
+    let answer = qt_json::parse_object(&reply.body);
 
     // A QMap: sorted, and a repeated path keeps its last digest.
     let mut remote: Vec<(String, String)> = Vec::new();
@@ -810,7 +809,7 @@ pub fn compare_pair(
     };
 
     if target.github {
-        if qjson::boolean(&answer, "truncated", false) {
+        if answer.get("truncated").bool_or(false) {
             // A truncated tree looks exactly like a repository missing files.
             log(format!(
                 "  {} {EM_DASH} the repository is too large for one tree listing",
@@ -820,20 +819,23 @@ pub fn compare_pair(
         }
 
         let prefix = format!("{pack}/");
-        for value in qjson::array(&answer, "tree") {
-            let entry = qjson::as_object(value);
-            if qjson::string(&entry, "type") != "blob" {
+        for value in answer.get("tree").items() {
+            let entry = value.object_or_empty();
+            if entry.get("type").str() != "blob" {
                 continue;
             }
-            let full = qjson::string(&entry, "path");
+            let full = entry.get("path").str().to_string();
             if let Some(relative) = full.strip_prefix(&prefix) {
-                insert(relative.to_string(), qjson::string(&entry, "sha"));
+                insert(relative.to_string(), entry.get("sha").str().to_string());
             }
         }
     } else {
-        for value in qjson::array(&answer, "files") {
-            let entry = qjson::as_object(value);
-            insert(qjson::string(&entry, "path"), qjson::string(&entry, "sha1"));
+        for value in answer.get("files").items() {
+            let entry = value.object_or_empty();
+            insert(
+                entry.get("path").str().to_string(),
+                entry.get("sha1").str().to_string(),
+            );
         }
     }
     remote.sort_by(|a, b| job::qt_cmp(&a.0, &b.0));
@@ -916,7 +918,7 @@ pub fn upload_request(job: &PushJob, payload: &[u8]) -> Request {
         let mut commit = JsonObject::new();
         commit.insert(
             "message",
-            qjson::text(format!(
+            Json::from(format!(
                 "{} {}/{}",
                 if job.state == State::New {
                     "Add"
@@ -929,17 +931,17 @@ pub fn upload_request(job: &PushJob, payload: &[u8]) -> Request {
         );
         commit.insert(
             "content",
-            qjson::text(base64::engine::general_purpose::STANDARD.encode(payload)),
+            Json::from(base64::engine::general_purpose::STANDARD.encode(payload)),
         );
         if !job.remote_id.is_empty() {
-            commit.insert("sha", qjson::text(job.remote_id.as_str()));
+            commit.insert("sha", Json::from(job.remote_id.as_str()));
         }
         if !job.target.branch.is_empty() {
-            commit.insert("branch", qjson::text(job.target.branch.as_str()));
+            commit.insert("branch", Json::from(job.target.branch.as_str()));
         }
         return request.with_body(
             "application/json",
-            qjson::compact(&Json::Object(commit)).into_bytes(),
+            qt_json::to_compact(&Json::Object(commit)).into_bytes(),
         );
     }
 
@@ -964,17 +966,17 @@ pub fn removal_request(job: &PushJob) -> Request {
         let mut commit = JsonObject::new();
         commit.insert(
             "message",
-            qjson::text(format!("Remove {}/{}", job.pack, job.relative_path)),
+            Json::from(format!("Remove {}/{}", job.pack, job.relative_path)),
         );
-        commit.insert("sha", qjson::text(job.remote_id.as_str()));
+        commit.insert("sha", Json::from(job.remote_id.as_str()));
         if !job.target.branch.is_empty() {
-            commit.insert("branch", qjson::text(job.target.branch.as_str()));
+            commit.insert("branch", Json::from(job.target.branch.as_str()));
         }
         return Request::new("DELETE", url)
             .authorised(&job.target)
             .with_body(
                 "application/json",
-                qjson::compact(&Json::Object(commit)).into_bytes(),
+                qt_json::to_compact(&Json::Object(commit)).into_bytes(),
             );
     }
 
@@ -1041,12 +1043,12 @@ fn send_one(
         }
 
         if !ok {
-            let failure = qjson::object(&reply.body);
+            let failure = qt_json::parse_object(&reply.body);
 
             // A relay says "error"; GitHub says "message".
-            let mut reason = qjson::string(&failure, "error");
+            let mut reason = failure.get("error").str().to_string();
             if reason.is_empty() {
-                reason = qjson::string(&failure, "message");
+                reason = failure.get("message").str().to_string();
             }
             if status == 409 && job.target.github {
                 reason = "the repository changed since Compare; run Compare again".to_string();
@@ -1078,7 +1080,10 @@ fn clear_one(http: &dyn Http, job: &PushJob, log: &mut dyn FnMut(String)) -> boo
     // 404 means it is already gone, which is the state that was wanted.
     let ok = reply.status == 200 || reply.status == 404;
     if !ok {
-        let reason = qjson::string(&qjson::object(&reply.body), "error");
+        let reason = qt_json::parse_object(&reply.body)
+            .get("error")
+            .str()
+            .to_string();
         log(format!(
             "  could not clear {} {EM_DASH} {}",
             job.relative_path,
@@ -1098,16 +1103,16 @@ pub fn identify(http: &dyn Http, target: &PushTarget, log: &mut dyn FnMut(String
     let status = reply.status;
 
     if status == 200 {
-        let info = qjson::object(&reply.body);
+        let info = qt_json::parse_object(&reply.body);
 
         if target.github {
             // Saying so loudly: templates in a public repository are readable by anyone.
             log(format!(
                 "  {} {ARROW} {}, default branch {}, {}",
                 target.label(),
-                qjson::string(&info, "full_name"),
-                qjson::string(&info, "default_branch"),
-                if qjson::boolean(&info, "private", false) {
+                info.get("full_name").str(),
+                info.get("default_branch").str(),
+                if info.get("private").bool_or(false) {
                     "private".to_string()
                 } else {
                     format!("PUBLIC {EM_DASH} anyone can read these templates")
@@ -1119,12 +1124,12 @@ pub fn identify(http: &dyn Http, target: &PushTarget, log: &mut dyn FnMut(String
         if target.relay {
             // A relay that answers but will not take an upload means the download
             // token was pasted here.
-            let can_upload = qjson::boolean(&info, "canUpload", false);
+            let can_upload = info.get("canUpload").bool_or(false);
             log(format!(
                 "  {} {ARROW} \"{}\", {} pack(s), upload {}",
                 target.label(),
-                qjson::string(&info, "relay"),
-                qjson::int(&info, "packs"),
+                info.get("relay").str(),
+                i64::from(info.get("packs").int_or(0)),
                 if can_upload {
                     "allowed"
                 } else {
@@ -1140,10 +1145,10 @@ pub fn identify(http: &dyn Http, target: &PushTarget, log: &mut dyn FnMut(String
         log(format!(
             "  {} {ARROW} {} on {}, {} pack(s) in {}",
             target.label(),
-            qjson::string(&info, "host"),
-            qjson::string(&info, "os"),
-            qjson::int(&info, "packs"),
-            qjson::string(&info, "templatesRoot")
+            info.get("host").str(),
+            info.get("os").str(),
+            i64::from(info.get("packs").int_or(0)),
+            info.get("templatesRoot").str()
         ));
         return;
     }
@@ -1236,16 +1241,18 @@ pub fn ago(iso: &str, now: chrono::DateTime<chrono::Utc>) -> String {
 
 /// One machine of a relay's `clients` answer, as the log shows it.
 pub fn describe_client(client: &JsonObject, now: chrono::DateTime<chrono::Utc>) -> String {
-    let seen = ago(&qjson::string(client, "seenAt"), now);
-    let changed = ago(&qjson::string(client, "changedAt"), now);
+    let seen = ago(client.get("seenAt").str(), now);
+    let changed = ago(client.get("changedAt").str(), now);
 
     // Naming the packs rather than just saying "behind".
-    let behind: Vec<String> = qjson::array(client, "behind")
+    let behind: Vec<String> = client
+        .get("behind")
+        .items()
         .iter()
-        .map(qjson::as_string)
+        .map(|v| v.str().to_string())
         .collect();
 
-    let failed = qjson::int(client, "failed");
+    let failed = i64::from(client.get("failed").int_or(0));
 
     // Failures first. A client that could install nothing reports no packs.
     let mut state = if failed > 0 {
@@ -1256,14 +1263,14 @@ pub fn describe_client(client: &JsonObject, now: chrono::DateTime<chrono::Utc>) 
         format!("behind on {}", behind.join(", "))
     };
 
-    let result = qjson::string(client, "result");
+    let result = client.get("result").str().to_string();
     if !result.is_empty() && (failed > 0 || !behind.is_empty()) {
         state.push_str(&format!("  ({result})"));
     } else if !changed.is_empty() && changed != seen {
         state.push_str(&format!("  (updated {changed})"));
     }
 
-    let build = qjson::string(client, "build");
+    let build = client.get("build").str().to_string();
     let runs = if build.is_empty() {
         "-".to_string()
     } else {
@@ -1272,7 +1279,7 @@ pub fn describe_client(client: &JsonObject, now: chrono::DateTime<chrono::Utc>) 
 
     format!(
         "    {}  {}  {}  {}",
-        pad_right(&qjson::string(client, "host"), 22),
+        pad_right(client.get("host").str(), 22),
         pad_right(&runs, 6),
         pad_right(&seen, 10),
         state
@@ -1296,15 +1303,15 @@ pub fn describe_relay_clients(
         return;
     }
 
-    let clients = qjson::object(&reply.body);
-    let clients = qjson::array(&clients, "clients");
+    let clients = qt_json::parse_object(&reply.body);
+    let clients = clients.get("clients").items();
     if clients.is_empty() {
         log("    no client has checked in yet".to_string());
         return;
     }
 
     for value in clients {
-        log(describe_client(&qjson::as_object(value), now));
+        log(describe_client(&value.object_or_empty(), now));
     }
 }
 
@@ -1317,7 +1324,7 @@ mod tests {
     }
 
     fn client(text: &str) -> JsonObject {
-        qjson::object(text.as_bytes())
+        qt_json::parse_object(text.as_bytes())
     }
 
     #[test]

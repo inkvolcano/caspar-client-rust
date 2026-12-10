@@ -46,7 +46,9 @@ impl SolidColorCommand {
     /// colour multiplied by its alpha, as CasparCG's colour producer wants.
     pub fn premultiplied_color(&self) -> String {
         let hex = self.color.replace('#', "");
-        let part = |at: usize| qt::to_int_hex(&qt::mid(&hex, at, 2));
+        let part = |at: usize| {
+            qtcompat::to_int_base(&qtcompat::string::mid_utf16(&hex, at, Some(2)), 16).unwrap_or(0)
+        };
         let (alpha, red, green, blue) = if hex.encode_utf16().count() >= 8 {
             (part(0), part(2), part(4), part(6))
         } else {
@@ -57,10 +59,10 @@ impl SolidColorCommand {
         let blue = blue.wrapping_mul(alpha) / 255;
         format!(
             "#{}{}{}{}",
-            qt::hex2(alpha),
-            qt::hex2(red),
-            qt::hex2(green),
-            qt::hex2(blue)
+            qtcompat::string::arg_int(i64::from(alpha), 2, 16, '0'),
+            qtcompat::string::arg_int(i64::from(red), 2, 16, '0'),
+            qtcompat::string::arg_int(i64::from(green), 2, 16, '0'),
+            qtcompat::string::arg_int(i64::from(blue), 2, 16, '0')
         )
     }
 
@@ -162,14 +164,11 @@ impl SolidColorCommand {
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
         writer.write_text_element("transition", &self.transition);
-        writer.write_text_element(
-            "transitionDuration",
-            &qt::number_i32(self.transition_duration),
-        );
+        writer.write_text_element("transitionDuration", &self.transition_duration.to_string());
         writer.write_text_element("tween", &self.tween);
         writer.write_text_element("direction", &self.direction);
         writer.write_text_element("solidcolor", &self.color);
-        writer.write_text_element("useauto", qt::bool_text(self.use_auto));
-        writer.write_text_element("triggeronnext", qt::bool_text(self.trigger_on_next));
+        writer.write_text_element("useauto", text::bool_text(self.use_auto));
+        writer.write_text_element("triggeronnext", text::bool_text(self.trigger_on_next));
     }
 }

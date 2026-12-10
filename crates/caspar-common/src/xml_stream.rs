@@ -323,7 +323,7 @@ impl Reader {
         let mut colon = false;
         while let Some(c) = self.peek().filter(|&c| !ends_name(c)) {
             if c == ':' {
-                let before_delimiter = self.peek_at(1).is_some_and(ends_name);
+                let before_delimiter = self.peek_at(1).is_none_or(ends_name);
                 if !prefixed || colon || before_delimiter {
                     break;
                 }
