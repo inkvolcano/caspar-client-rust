@@ -82,6 +82,34 @@ impl RundownCommand for Command {
         }
     }
 
+    fn auto_loop(&self) -> Option<(bool, i32)> {
+        match self {
+            Command::Movie(c) => Some((c.auto_loop(), c.auto_loop_delay())),
+            Command::Still(c) => Some((c.auto_loop(), c.auto_loop_delay())),
+            Command::Template(c) => Some((c.auto_loop(), c.auto_loop_delay())),
+            Command::Group(c) => Some((c.auto_loop(), c.auto_loop_delay())),
+            _ => None,
+        }
+    }
+    fn set_auto_loop(&mut self, auto_loop: bool) {
+        match self {
+            Command::Movie(c) => c.set_auto_loop(auto_loop),
+            Command::Still(c) => c.set_auto_loop(auto_loop),
+            Command::Template(c) => c.set_auto_loop(auto_loop),
+            Command::Group(c) => c.set_auto_loop(auto_loop),
+            _ => {}
+        }
+    }
+    fn set_auto_loop_delay(&mut self, seconds: i32) {
+        match self {
+            Command::Movie(c) => c.set_auto_loop_delay(seconds),
+            Command::Still(c) => c.set_auto_loop_delay(seconds),
+            Command::Template(c) => c.set_auto_loop_delay(seconds),
+            Command::Group(c) => c.set_auto_loop_delay(seconds),
+            _ => {}
+        }
+    }
+
     fn group_loop(&self) -> bool {
         matches!(self, Command::Group(c) if c.looping())
     }
@@ -287,6 +315,7 @@ mod tests {
         assert_eq!(rows(&without_data), (3, vec!["mine".to_string()]));
     }
 
+    // difference: rundown/linked-clone-ctrl-drag-copy-keep
     #[test]
     fn a_duplicate_keeps_the_command_but_not_its_bank_or_simple_mode_slot() {
         let mut source = movie();

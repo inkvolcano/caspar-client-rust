@@ -13,7 +13,7 @@ mod common;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use caspar_core::deps::Store;
+use caspar_core::interfaces::Store;
 use caspar_core::{AmcpDevice, DeviceManager, EventManager};
 use caspar_db::{ConfigurationModel, DeviceModel};
 use caspar_onair::{CoreEnv, CoreHost, Event, OnAir};
@@ -120,6 +120,7 @@ fn add(
     id
 }
 
+// difference: onair/rundown-plays-own-task-not-window
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_rundown_plays_on_its_server_and_the_shadow_in_order_and_on_time() {
     let mut main = FakeServer::start().await;

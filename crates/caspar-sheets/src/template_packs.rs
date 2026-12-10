@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use caspar_ops::deps::{ConfigStore, DeviceInfo};
+use caspar_ops::host::{ConfigStore, DeviceInfo};
 use caspar_ops::template_installer::{self as installer, Throttle};
 use serde_json::Value;
 
@@ -174,6 +174,7 @@ mod tests {
         assert_eq!(packs.templates_root(), "/srv/templates");
     }
 
+    // difference: sheets/templatepacks-src-template-packs-rs-implemented
     #[test]
     fn installs_through_caspar_ops_and_refuses_protected_files() {
         let dir = tempfile::tempdir().unwrap();

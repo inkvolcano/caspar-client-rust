@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use caspar_common::client_release as cr;
 use caspar_updater::client_update::{self, ClientUpdater, UpdaterEnv};
-use caspar_updater::deps::Settings;
+use caspar_updater::host::Settings;
 use caspar_updater::http::scripted::ScriptedHttp;
 use sha2::{Digest, Sha256};
 
@@ -209,6 +209,7 @@ async fn up_to_date_says_so() {
     assert_eq!(u.notes, None, "no notes, no notes box");
 }
 
+// difference: updater/network-error-texts-close-qt-s
 #[tokio::test]
 async fn failures_are_said_in_the_originals_words() {
     let dir = tempfile::tempdir().unwrap();
@@ -258,6 +259,7 @@ async fn failures_are_said_in_the_originals_words() {
     );
 }
 
+// difference: updater/stored-updatesource-not-allowed-cleared
 #[tokio::test]
 async fn a_source_off_the_list_is_cleared_and_said_to_be() {
     let dir = tempfile::tempdir().unwrap();
@@ -294,6 +296,7 @@ async fn a_source_off_the_list_is_cleared_and_said_to_be() {
     assert!(!u.said.problem);
 }
 
+// difference: updater/stored-updatesource-not-allowed-cleared
 #[tokio::test]
 async fn the_cpp_clients_update_source_row_is_never_warned_about() {
     // What a venue upgraded from the C++ client may have stored. Whatever this
@@ -315,12 +318,15 @@ async fn the_cpp_clients_update_source_row_is_never_warned_about() {
     }
 }
 
+// difference: updater/every-compiled-source-asked-each-check
 #[tokio::test]
 async fn every_compiled_in_source_is_asked_and_merged() {
     if cr::allowed_sources().len() < 2 {
-        return; // Compiled to ask one repository only.
+        // Releases have one source (KNOWN_SOURCES); CI compiles this test
+        // once more with two (ci.yml) to keep the merging tested.
+        return;
     }
-    let rust = cr::RUST_SOURCE;
+    let second = cr::allowed_sources()[1];
     let dir = tempfile::tempdir().unwrap();
     let http = ScriptedHttp::new();
     http.route(
@@ -329,22 +335,23 @@ async fn every_compiled_in_source_is_asked_and_merged() {
         200,
         format!("[{}]", release("v2.3.1-209", "from builds", true)),
     );
-    // Dual-published 209 and a newer 210 only in the Rust repository.
-    let in_rust = format!(
+    // Dual-published 209 and a newer 210 only in the second source.
+    let in_second = format!(
         "[{},{}]",
-        release("v2.3.1-210", "## What's new\n\n- ten", true).replace("/assets/", "/rust-assets/"),
-        release("v2.3.1-209", "from rust", true).replace("/assets/", "/rust-assets/"),
+        release("v2.3.1-210", "## What's new\n\n- ten", true)
+            .replace("/assets/", "/second-assets/"),
+        release("v2.3.1-209", "from second", true).replace("/assets/", "/second-assets/"),
     );
-    http.route("GET", &list_url(rust), 200, in_rust);
+    http.route("GET", &list_url(second), 200, in_second);
 
     let mut u = updater(&dir, MapSettings::with(&[]), &http);
     assert!(u.shown_source().contains(cr::ORIGINAL_SOURCE));
-    assert!(u.shown_source().contains(rust));
+    assert!(u.shown_source().contains(second));
     u.check().await;
     let urls: Vec<String> = http.requests().iter().map(|r| r.url.clone()).collect();
     assert_eq!(
         urls,
-        vec![API.to_string(), list_url(rust)],
+        vec![API.to_string(), list_url(second)],
         "the preferred source first"
     );
     assert_eq!(
@@ -352,10 +359,10 @@ async fn every_compiled_in_source_is_asked_and_merged() {
         vec!["2.3.1 build 210  (newest)", "2.3.1 build 209  (newer)"],
         "a build published in both places is offered once"
     );
-    assert_eq!(u.shown_source(), rust, "210 comes from the Rust repository");
+    assert_eq!(u.shown_source(), second, "210 comes from the second source");
     assert!(u.offers[u.chosen.unwrap()]
         .asset_url
-        .contains("/rust-assets/v2.3.1-210/"));
+        .contains("/second-assets/v2.3.1-210/"));
     u.choose(1);
     assert_eq!(
         u.shown_source(),
@@ -369,17 +376,17 @@ async fn every_compiled_in_source_is_asked_and_merged() {
     // The preferred source is the stored one, when it is allowed.
     let http2 = ScriptedHttp::new();
     http2.route("GET", API, 200, "[]");
-    http2.route("GET", &list_url(rust), 200, "[]");
-    let mut u = updater(&dir, MapSettings::with(&[("UpdateSource", rust)]), &http2);
+    http2.route("GET", &list_url(second), 200, "[]");
+    let mut u = updater(&dir, MapSettings::with(&[("UpdateSource", second)]), &http2);
     u.check().await;
-    assert_eq!(http2.requests()[0].url, list_url(rust));
+    assert_eq!(http2.requests()[0].url, list_url(second));
 
     // One source down: the other's builds are still offered.
     let http3 = ScriptedHttp::new();
     http3.route("GET", API, 500, "{}");
     http3.route(
         "GET",
-        &list_url(rust),
+        &list_url(second),
         200,
         format!("[{}]", release("v2.3.1-210", "", true)),
     );
@@ -694,4 +701,102 @@ fn the_previous_build_is_named_from_its_note() {
     assert!(confirm
         .informative
         .contains("The build running now, 2.3.1 build 208, is kept in its place"));
+}
+
+/// The release v2.3.1-209 with checksums, its package `package` bytes.
+fn downloadable(package: &[u8]) -> ScriptedHttp {
+    let asset = "casparcg-client-v2.3.1-209-windows.zip";
+    let http = github(&[release("v2.3.1-209", "", true)]);
+    http.route(
+        "GET",
+        "https://api.github.com/assets/v2.3.1-209/sums",
+        200,
+        format!("{}  {asset}\n", sha(package)),
+    );
+    http.route(
+        "GET",
+        "https://api.github.com/assets/v2.3.1-209/zip",
+        200,
+        package.to_vec(),
+    );
+    http
+}
+
+#[tokio::test]
+async fn a_canceled_download_keeps_nothing() {
+    // Several 4 KB chunks, so the cancel lands between two of them.
+    let package = vec![b'z'; 64 * 1024];
+    let dir = tempfile::tempdir().unwrap();
+    let http = downloadable(&package);
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    u.check().await;
+    let job = u.begin_download().expect("a download is offered");
+    let cancel = job.canceller();
+    let outcome = job
+        .run(move |event| {
+            if let client_update::JobEvent::Percent(_) = event {
+                cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        })
+        .await;
+    assert_eq!(
+        outcome,
+        client_update::DownloadOutcome::Problem("The download failed: Operation canceled".into())
+    );
+    u.finish_download(outcome);
+    assert!(u.said.problem);
+    assert!(!u.buttons().install);
+    assert_eq!(
+        std::fs::read_dir(u.env.staging_folder()).unwrap().count(),
+        0,
+        "no package, no .part, no record"
+    );
+}
+
+#[tokio::test]
+async fn a_download_canceled_before_the_package_fetches_nothing_more() {
+    let dir = tempfile::tempdir().unwrap();
+    let http = downloadable(PACKAGE);
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    u.check().await;
+    let job = u.begin_download().unwrap();
+    job.canceller()
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let outcome = job.run(|_| {}).await;
+    assert!(matches!(
+        outcome,
+        client_update::DownloadOutcome::Problem(_)
+    ));
+    assert!(!http.requests().iter().any(|r| r.url.ends_with("/zip")));
+    assert_eq!(
+        std::fs::read_dir(u.env.staging_folder()).unwrap().count(),
+        0
+    );
+}
+
+/// Closing the dialog stops its download, as closing the C++ dialog destroys
+/// its QNetworkAccessManager and with it the reply.
+// difference: updater/close-cancels-download
+#[cfg(feature = "ui")]
+#[test]
+fn closing_the_update_dialog_cancels_its_download() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let http = downloadable(PACKAGE);
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    rt.block_on(u.check());
+    let staging = u.env.staging_folder();
+    let mut dialog = caspar_updater::ui::UpdateDialog::new(u, rt.handle().clone());
+    // Spawned on a current-thread runtime nobody drives yet: nothing has run.
+    dialog.download(&egui::Context::default());
+    drop(dialog);
+    rt.block_on(async { tokio::time::sleep(std::time::Duration::from_millis(300)).await });
+    let left: Vec<_> = std::fs::read_dir(&staging)
+        .map(|d| d.map(|e| e.unwrap().file_name()).collect())
+        .unwrap_or_default();
+    assert!(left.is_empty(), "kept after close: {left:?}");
+    assert!(!http.requests().iter().any(|r| r.url.ends_with("/zip")));
 }

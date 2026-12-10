@@ -1,0 +1,20 @@
+{
+    "page": {
+        "calls": [
+            {
+                "args": [
+                ],
+                "fn": "next"
+            }
+        ],
+        "html": "<div id=\"crawl\"><p>Line 1 of the crawl</p><p>Line 2 of the crawl</p><p>Line 3 of the crawl</p><p>Line 4 of the crawl</p><p>Line 5 of the crawl</p><p>Line 6 of the crawl</p><p>Line 7 of the crawl</p><p>Line 8 of the crawl</p><p>Line 9 of the crawl</p><p>Line 10 of the crawl</p><p>Line 11 of the crawl</p><p>Line 12 of the crawl</p><p>Line 13 of the crawl</p><p>Line 14 of the crawl</p><p>Line 15 of the crawl</p><p>Line 16 of the crawl</p><p>Line 17 of the crawl</p><p>Line 18 of the crawl</p><p>Line 19 of the crawl</p><p>Line 20 of the crawl</p><p>Line 21 of the crawl</p><p>Line 22 of the crawl</p><p>Line 23 of the crawl</p><p>Line 24 of the crawl</p><p>Line 25 of the crawl</p><p>Line 26 of the crawl</p><p>Line 27 of the crawl</p><p>Line 28 of the crawl</p><p>Line 29 of the crawl</p><p>Line 30 of the crawl</p><p>Line 31 of the crawl</p><p>Line 32 of the crawl</p><p>Line 33 of the crawl</p><p>Line 34 of the crawl</p><p>Line 35 of the crawl</p><p>Line 36 of the crawl</p><p>Line 37 of the crawl</p><p>Line 38 of the crawl</p><p>Line 39 of the crawl</p><p>Line 40 of the crawl</p></div>\n\n\n"
+    },
+    "scenario": "library-scroll-bars",
+    "scripts": [
+        "(function () { var id = 'casparcg-preview-fit'; var style = document.getElementById(id); if (!style) { style = document.createElement('style'); style.id = id;   (document.head || document.documentElement).appendChild(style); } style.textContent = 'html { width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; transform: translate(0.00px, 0.00px) scale(0.33333); } body { overflow: hidden; }';})();",
+        "try { if (window.next) window.next(); } catch (e) {}"
+    ],
+    "shots": [
+        "scrolled"
+    ]
+}

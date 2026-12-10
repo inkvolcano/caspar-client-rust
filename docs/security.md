@@ -66,12 +66,16 @@ What a peer can do through them:
   | `POST ?spreadsheetId&sheetNumber` | **Anyone** (writes cached rows, S4) |
   | `GET/POST /strain` | Anyone (read counters, report reads) |
   | `GET /bypass` | Anyone (read state and the cache folder path) |
-  | `GET /bypass?on=` | This machine without a token, when no web page started the request (no `Origin`; `Sec-Fetch-Site` absent or `none`: a tool, a typed URL, a bookmark). A page's script, `<img>`, prefetch or link, or any other address, needs the template push token (S5) |
-  | `/templates/...` | Only when template push is on, and only with `X-Template-Token`; five wrong tokens block the address for a while |
+  | `GET /bypass?on=` | This machine without a token, when no web page started the request (no `Origin`; `Sec-Fetch-Site` absent or `none`: a tool, a typed URL, a bookmark). A page's script, `<img>`, prefetch or link, or any other address, needs the template push token (S5). The wrong-token lockout applies only to requests that need the token, so it never stops this machine |
+  | `/templates/...` | Only when template push is on, and only with `X-Template-Token`; five wrong tokens block the address for a while. Requests a web page started are counted apart (`<address> (web page)`), so a page's guesses lock out pages, never the Push tool on the same machine |
   | `/runsheet`, `/runsheet.json` | Anyone when `LiveRunSheetToken` is empty, otherwise `?token=` |
 
   Every answer carries `Access-Control-Allow-Origin: *`, as the original's
-  does, so any web page can also read these answers.
+  does, so any web page can also read these answers. The preflight also
+  allows `X-Template-Token` (the original's does not), so a web page that
+  **knows** the token can push templates and flip bypass. That is intended:
+  it lets Push run from a browser page. A page without the token gets 401/403
+  and, after five tries, a lockout that covers pages only.
 
   **A web page open in a browser counts as "anyone" for this listener**, the
   operator's own browser included. A form POST with `Content-Type: text/plain`
@@ -192,30 +196,37 @@ How a Rust build decides to install something (caspar-updater
 `client_update`):
 
 1. It asks the GitHub releases API of the sources compiled into it
-   (`CASPAR_UPDATE_SOURCE`: the release workflows set
-   `vars.RELEASE_REPO || github.repository`, with `inkvolcano/casparcg-builds`
-   and `inkvolcano/caspar-client-rust` both allowed). A stored `UpdateSource`
-   outside that allowlist is ignored.
+   (`CASPAR_UPDATE_SOURCE`). Release builds compile in one:
+   `inkvolcano/casparcg-builds`, the repository the C++ client reads and the
+   one `release.yml` publishes to (`KNOWN_SOURCES` is the same, for builds
+   made without the variable). A stored `UpdateSource` outside that list is
+   ignored.
 2. It skips drafts and pre-releases, parses the tag as a version, and offers
    releases that have a package for this platform.
 3. It downloads `SHA256SUMS.txt` **from the same release**, then the package,
    and refuses a package whose SHA-256 does not match. It checks the file
    again before installing.
 
-So the updater trusts **anyone who can publish a release in either
-repository**. The checksum catches a broken or truncated download; it does not
-prove who built the package, because whoever can upload the package can upload
-the checksums beside it. In caspar-client-rust a release is published by
-`release.yml`'s `publish` job, which runs on any pushed `v*` tag. Today (checked
-2026-12-10 through the API) the repository is public and has **no rulesets**,
-so any account with write access can push a `v*` tag, and the workflow will
-build and publish it to every venue that checks for updates. The workflow's
-`meta` job only checks that the tag matches the version in the source, which
-whoever pushes the tag controls.
+So the updater trusts **anyone who can publish a release in
+casparcg-builds**. The checksum catches a broken or truncated download; it
+does not prove who built the package, because whoever can upload the package
+can upload the checksums beside it. A release is published there by
+`release.yml`'s `publish` job, which runs on a pushed `v*` tag in
+caspar-client-rust and writes to casparcg-builds with the `RELEASE_TOKEN`
+secret. Today (checked 2026-12-10 through the API) caspar-client-rust is
+public and has **no rulesets**, so any account with write access can push a
+`v*` tag, and the workflow will build and publish it to every venue that
+checks for updates. The workflow checks that the tag matches the version in
+the source and that its build number is above every build in casparcg-builds
+(`packaging/check-build-number.sh`), both of which whoever pushes the tag
+controls.
 
-This is the same trust model the C++ updater has with casparcg-builds; it
-becomes more important because PR #101 makes Rust builds update from
-caspar-client-rust too.
+This is the same trust model the C++ updater has with casparcg-builds. PR #101
+had widened it by also compiling in caspar-client-rust as an update source, so
+a release created there by any means (a tag, the web UI, the API) reached
+venues; that source has been removed again, so casparcg-builds is the one
+repository to protect, and caspar-client-rust's tags matter only through the
+publish job.
 
 ## Recommendations
 
@@ -276,5 +287,6 @@ to run* off unless the show needs it.
 | Change | Where | Test |
 |---|---|---|
 | Random push tokens | caspar-ops `template_installer::new_token`, caspar-ui `settings_host.rs` | `new_tokens_are_random_uuids` |
-| Bypass: a request a web page started (`Origin`, or `Sec-Fetch-Site` other than `none`) needs the token; wrong tokens count towards the lockout | caspar-sheets `cache_server::handle`, DIFFERENCES.md | `bypass_from_a_web_page_needs_the_token_and_guesses_are_throttled` |
+| Bypass: a request a web page started (`Origin`, or `Sec-Fetch-Site` other than `none`) needs the token; wrong tokens count towards the lockout | caspar-sheets `cache_server::handle`, DIFFERENCES.md | `bypass_from_a_web_page_needs_the_token_and_guesses_are_throttled`, `the_push_lockout_never_stops_this_machine_changing_bypass` |
+| CORS preflight allows `X-Template-Token`; a page's wrong tokens lock out pages only, never the Push tool from the same address | caspar-sheets `Response::to_bytes`, `cache_server::lockout_key`, DIFFERENCES.md | `cors_preflight_allows_the_template_token`, `a_web_page_cannot_lock_the_push_tool_out` |
 | HTTP item URLs logged without the password | caspar-web `request::without_password`, DIFFERENCES.md | `passwords_are_not_logged`, `http_oracle.rs` |

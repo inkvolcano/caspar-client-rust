@@ -14,7 +14,7 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Local, TimeZone, Timelike};
 
-use crate::deps::{status, ItemId, OpsEvent, PlayoutType, Rundown};
+use crate::host::{status, ItemId, OpsEvent, PlayoutType, Rundown};
 use caspar_common::time_trigger_rules as rules;
 
 /// The badge on a row with a "Fire at" time.
@@ -188,7 +188,7 @@ impl<Tz: TimeZone> TimeTriggers<Tz> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::ItemData;
+    use crate::host::ItemData;
     use crate::mock::MockRundown;
     use chrono::{NaiveDate, Utc};
 
@@ -230,6 +230,7 @@ mod tests {
         (r, a, b)
     }
 
+    // difference: ops/time-trigger-badges-watch-folder-gone
     #[test]
     fn badges_show_time_and_countdown_and_why_not() {
         let (mut r, a, b) = rundown();

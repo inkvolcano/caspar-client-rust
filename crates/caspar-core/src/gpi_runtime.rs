@@ -18,8 +18,8 @@ use tokio::sync::mpsc;
 
 use caspar_gpi::SerialOpener;
 
-use crate::deps::{GpiDevice, GpiPortModel, PlayoutType, Store};
 use crate::gpi_manager::GpiManager;
+use crate::interfaces::{GpiDevice, GpiPortModel, PlayoutType, Store};
 
 pub use caspar_gpi::GpiEvent;
 
@@ -250,6 +250,8 @@ impl GpiRuntime {
                         if forward.send(event).is_err() {
                             break;
                         }
+                        // Read by GpiRuntime::pump, once a frame.
+                        crate::wake::wake();
                     }
                 });
                 device

@@ -4,8 +4,8 @@
 use caspar_commands::item_types;
 use caspar_commands::Command;
 use caspar_panel_inspector::command_props::{get, set};
-use caspar_panel_inspector::deps::{ItemKind, TransformData, TransformFill, Value};
 use caspar_panel_inspector::form::{specs, Row};
+use caspar_panel_inspector::host::{ItemKind, TransformData, TransformFill, Value};
 
 fn command_of(kind: ItemKind) -> Command {
     item_types::ALL
@@ -29,6 +29,7 @@ fn prop(row: &Row) -> Option<&'static str> {
     }
 }
 
+// difference: panel-inspector/properties-read-name
 #[test]
 fn every_form_row_reads_a_real_property() {
     let mut missing = Vec::new();
@@ -82,6 +83,7 @@ fn base_properties_reach_every_command() {
     assert!(!set(&mut movie, "noSuchThing", &Value::Int(1)));
 }
 
+// difference: panel-inspector/properties-read-name
 #[test]
 fn renamed_getters_answer_to_the_cpp_names() {
     let mut group = Command::for_item_type("GROUP").unwrap();

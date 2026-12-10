@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use crate::deps::{
+use crate::host::{
     InspectorEvent, ItemId, ItemKind, KeyValue, LibraryItem, PlayoutType, SheetConnection,
     SheetRow, SheetRowsOrigin, Value,
 };
@@ -234,6 +234,9 @@ pub struct TemplateSection {
     import_values: bool,
     dialog: Option<(KeyValueDialog, bool)>,
     expected: Expected,
+    /// Library stored data dropped on the table, for the host to add as
+    /// `AddTemplateDataEvent(name, true)` (one undo step).
+    dropped: Vec<String>,
 }
 
 impl Default for TemplateSection {
@@ -256,6 +259,7 @@ impl Default for TemplateSection {
             import_values: false,
             dialog: None,
             expected: Expected::default(),
+            dropped: Vec::new(),
         }
     }
 }
@@ -321,11 +325,17 @@ impl TemplateSection {
         self.dialog = Some((self.new_row_dialog(None), false));
     }
 
+    /// Library stored data dropped on the table since the last call, oldest
+    /// first.
+    pub fn take_dropped(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.dropped)
+    }
+
     /// `addTemplateData`: a value dropped from elsewhere replaces the table
     /// with a single `f0` row.
     pub fn add_template_data(&mut self, cx: &mut Ctx, value: &str, stored_data: bool) {
         if self.library.as_ref().map(|l| l.r#type.as_str())
-            != Some(crate::deps::rundown_type::TEMPLATE)
+            != Some(crate::host::rundown_type::TEMPLATE)
         {
             return;
         }
@@ -424,7 +434,7 @@ impl TemplateSection {
     }
 
     /// `loadOgrafFields`.
-    fn load_ograf_fields(&mut self, cx: &mut Ctx, manifest: &crate::deps::OgrafManifest) {
+    fn load_ograf_fields(&mut self, cx: &mut Ctx, manifest: &crate::host::OgrafManifest) {
         if !manifest.valid {
             cx.fire(InspectorEvent::Statusbar(
                 format!("OGraf manifest could not be read: {}", manifest.error),
@@ -674,57 +684,76 @@ impl TemplateSection {
 
     /// The option rows: the inspector's "Template Settings" section.
     pub fn settings_ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
-        egui::Grid::new("inspector-template-settings")
-            .num_columns(2)
-            .show(ui, |ui| {
-                ui.label("Use stored data");
-                if section::check(ui, &mut self.use_stored_data, "", true) {
-                    self.apply_bool(cx, "useStoredData", self.use_stored_data);
-                }
-                ui.end_row();
-                ui.label("Use uppercase data");
-                if section::check(ui, &mut self.use_uppercase_data, "", true) {
-                    self.apply_bool(cx, "useUppercaseData", self.use_uppercase_data);
-                }
-                ui.end_row();
-                ui.label("Trigger on next");
-                if section::check(ui, &mut self.trigger_on_next, "", true) {
-                    self.apply_bool(cx, "triggerOnNext", self.trigger_on_next);
-                }
-                ui.end_row();
-                ui.label("Send as JSON");
-                if section::check(ui, &mut self.send_as_json, "", true) {
-                    self.apply_bool(cx, "sendAsJson", self.send_as_json);
-                }
-                ui.end_row();
-                ui.label("Newline behavior");
-                let items: Vec<String> = NEWLINE_BEHAVIOURS.iter().map(|s| s.to_string()).collect();
-                if let Some(index) = section::combo(
+        let layout = section::FormLayout::new(
+            ui,
+            [
+                "Use stored data",
+                "Use uppercase data",
+                "Trigger on next",
+                "Send as JSON",
+                "Newline behavior",
+                "Auto-play",
+                "Auto-Loop",
+            ],
+            0.0,
+        );
+        ui.horizontal(|ui| {
+            layout.label(ui, "Use stored data", true);
+            if section::check(ui, &mut self.use_stored_data, "", true) {
+                self.apply_bool(cx, "useStoredData", self.use_stored_data);
+            }
+        });
+        ui.horizontal(|ui| {
+            layout.label(ui, "Use uppercase data", true);
+            if section::check(ui, &mut self.use_uppercase_data, "", true) {
+                self.apply_bool(cx, "useUppercaseData", self.use_uppercase_data);
+            }
+        });
+        ui.horizontal(|ui| {
+            layout.label(ui, "Trigger on next", true);
+            if section::check(ui, &mut self.trigger_on_next, "", true) {
+                self.apply_bool(cx, "triggerOnNext", self.trigger_on_next);
+            }
+        });
+        ui.horizontal(|ui| {
+            layout.label(ui, "Send as JSON", true);
+            if section::check(ui, &mut self.send_as_json, "", true) {
+                self.apply_bool(cx, "sendAsJson", self.send_as_json);
+            }
+        });
+        ui.horizontal(|ui| {
+            layout.label(ui, "Newline behavior", true);
+            let items: Vec<String> = NEWLINE_BEHAVIOURS.iter().map(|s| s.to_string()).collect();
+            if let Some(index) = layout.field(ui, |ui| {
+                section::combo(
                     ui,
                     "inspector-template-newline",
                     &items,
                     &mut self.newline_behaviour,
                     true,
-                ) {
-                    self.apply_int(cx, "newlineBehavior", index);
-                }
-                ui.end_row();
-                ui.label("Auto-play");
-                if section::check(ui, &mut self.auto_play, "", true) {
-                    self.apply_bool(cx, "autoPlay", self.auto_play);
-                }
-                ui.end_row();
-                ui.label("Auto-Loop");
-                ui.horizontal(|ui| {
-                    if section::check(ui, &mut self.auto_loop, "", true) {
-                        self.apply_bool(cx, "autoLoop", self.auto_loop);
-                    }
-                    if section::spin(ui, &mut self.auto_loop_delay, 1, 3600, " sec", true) {
-                        self.apply_int(cx, "autoLoopDelay", self.auto_loop_delay);
-                    }
-                });
-                ui.end_row();
-            });
+                )
+            }) {
+                self.apply_int(cx, "newlineBehavior", index);
+            }
+        });
+        ui.horizontal(|ui| {
+            layout.label(ui, "Auto-play", true);
+            if section::check(ui, &mut self.auto_play, "", true) {
+                self.apply_bool(cx, "autoPlay", self.auto_play);
+            }
+        });
+        ui.horizontal(|ui| {
+            layout.label(ui, "Auto-Loop", true);
+            if section::check(ui, &mut self.auto_loop, "", true) {
+                self.apply_bool(cx, "autoLoop", self.auto_loop);
+            }
+            let rest = layout.field_w - ui.spacing().icon_width - ui.spacing().item_spacing.x;
+            if section::field_of_width(ui, rest, |ui| {
+                section::spin(ui, &mut self.auto_loop_delay, 1, 3600, " sec", true)
+            }) {
+                self.apply_int(cx, "autoLoopDelay", self.auto_loop_delay);
+            }
+        });
     }
 
     fn handle_table(&mut self, ui: &egui::Ui, cx: &mut Ctx, actions: TableActions) {
@@ -864,6 +893,41 @@ impl Section for TemplateSection {
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
         self.poll_expected(cx);
         let mut actions = TableActions::default();
+        // InspectorTemplateWidget.ui: add and remove above the table on the
+        // right, the table, then Update on the left and Import Fields with
+        // "+ values" on the right.
+        let row = egui::vec2(ui.available_width(), section::FIELD_HEIGHT);
+        ui.allocate_ui_with_layout(
+            row,
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                ui.add_space(6.0);
+                if ui.button("-").on_hover_text("Remove field").clicked() {
+                    actions.remove = true;
+                }
+                if ui.button("+").on_hover_text("Add new field").clicked() {
+                    actions.add = true;
+                }
+            },
+        );
+        let table = key_value_table(
+            ui,
+            "inspector-template-data",
+            &mut self.table,
+            true,
+            MAXIMUM_VISIBLE_ROWS,
+        );
+        actions = TableActions {
+            add: actions.add || table.add,
+            remove: actions.remove || table.remove,
+            ..table
+        };
+        // `dropMimeData` fires `AddTemplateDataEvent`, which comes back to
+        // `addTemplateData`: the host applies it as one undo step.
+        if let Some(name) = actions.library_data.take() {
+            self.dropped.push(name);
+            ui.ctx().request_repaint();
+        }
         ui.horizontal(|ui| {
             let update = egui::Button::new(egui::RichText::new("Update").size(10.0).strong().color(egui::Color32::WHITE))
                 .fill(egui::Color32::from_rgba_unmultiplied(50, 80, 120, 220));
@@ -874,6 +938,7 @@ impl Section for TemplateSection {
                 cx.fire(InspectorEvent::ExecutePlayout(PlayoutType::Update));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(6.0);
                 let import_tip = "When checked, import both keys and values. When unchecked, import only field names with empty values.";
                 section::check(ui, &mut self.import_values, "+ values", true);
                 ui.label("").on_hover_text(import_tip);
@@ -884,30 +949,6 @@ impl Section for TemplateSection {
                 if import.clicked() {
                     self.load_debug_data(cx);
                 }
-            });
-        });
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                if ui.button("+").on_hover_text("Add new field").clicked() {
-                    actions.add = true;
-                }
-                if ui.button("-").on_hover_text("Remove field").clicked() {
-                    actions.remove = true;
-                }
-            });
-            ui.vertical(|ui| {
-                let table = key_value_table(
-                    ui,
-                    "inspector-template-data",
-                    &mut self.table,
-                    true,
-                    MAXIMUM_VISIBLE_ROWS,
-                );
-                actions = TableActions {
-                    add: actions.add || table.add,
-                    remove: actions.remove || table.remove,
-                    ..table
-                };
             });
         });
         if let Some(tip) = self.table.current.and_then(|i| self.tooltips.get(&i)) {
@@ -1054,5 +1095,88 @@ mod tests {
             )]
         );
         assert_eq!(r.status, "1 rows \u{b7} row = x!");
+    }
+
+    // difference: panel-inspector/template-s-expected-result-box
+    #[test]
+    fn a_column_twice_answers_with_the_later_and_percent_n_stays() {
+        let connection = SheetConnection {
+            tab: "T".into(),
+            blocks: vec![("pick%1".into(), 1)],
+            ..Default::default()
+        };
+        // A QMap row: the later "ID" replaces the earlier.
+        let rows = vec![row(&[("ID", "1"), ("ID", "7"), ("Name", "50%2 off")])];
+        let columns = vec!["Name".to_string()];
+        let r = render_expected(&connection, &rows, &columns, |_| "7".into()).unwrap();
+        assert_eq!(r.status, "1 rows \u{b7} pick%1 = 7");
+        assert_eq!(
+            r.lines,
+            vec![
+                ExpectedLine::Cell("      Name".into(), "50%2 off".into()),
+                ExpectedLine::Cell("      ID".into(), "7".into())
+            ]
+        );
+    }
+
+    // difference: panel-inspector/pasted-http-or-template-row-not
+    #[test]
+    fn a_pasted_row_is_written_when_the_current_row_changes() {
+        use crate::host::InspectorHost;
+        use crate::section::Section;
+        use crate::sections::TableActions;
+        let mut host = crate::mock::MockHost::new();
+        let id = host.add_template();
+        let selection = host.select(id);
+        host.clipboard = "f9#pasted#0#".into();
+        let mut section = TemplateSection::new();
+        let ctx = egui::Context::default();
+        let run = |section: &mut TemplateSection,
+                   host: &mut crate::mock::MockHost,
+                   actions: TableActions| {
+            let mut out = Vec::new();
+            let mut cx = Ctx {
+                host,
+                selection: Some(&selection),
+                out: &mut out,
+            };
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                section.handle_table(ui, &mut cx, actions.clone())
+            });
+            output.textures_delta.clear();
+        };
+        {
+            let mut out = Vec::new();
+            let mut cx = Ctx {
+                host: &mut host,
+                selection: Some(&selection),
+                out: &mut out,
+            };
+            section.rundown_item_selected(&mut cx);
+        }
+        section.table.current = Some(0);
+        run(
+            &mut section,
+            &mut host,
+            TableActions {
+                paste: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(section.rows().len(), 3);
+        assert_eq!(host.get(id, "templateDataModels").as_key_values().len(), 2);
+
+        section.table.current = Some(1);
+        run(
+            &mut section,
+            &mut host,
+            TableActions {
+                current_changed: true,
+                ..Default::default()
+            },
+        );
+        let written = host.get(id, "templateDataModels").as_key_values();
+        assert_eq!(written.len(), 3);
+        assert_eq!(written[1].key, "f9");
     }
 }

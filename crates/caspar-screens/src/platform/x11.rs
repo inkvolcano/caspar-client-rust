@@ -149,9 +149,24 @@ fn xft_dpi(resources: &str) -> Option<f64> {
 mod tests {
     use super::xft_dpi;
 
+    // difference: screens/x11-scale-factor
     #[test]
     fn reads_xft_dpi() {
         assert_eq!(xft_dpi("Xft.antialias:\t1\nXft.dpi:\t144\n"), Some(144.0));
         assert_eq!(xft_dpi("Xcursor.size: 24"), None);
+    }
+
+    // difference: screens/wayland-has-no-answer
+    #[test]
+    fn under_wayland_there_is_no_answer() {
+        // Only this test in the crate reads these variables.
+        let saved = std::env::var_os("WAYLAND_DISPLAY");
+        std::env::set_var("WAYLAND_DISPLAY", "wayland-0");
+        assert!(super::under_wayland());
+        assert!(crate::query().is_none());
+        match saved {
+            Some(v) => std::env::set_var("WAYLAND_DISPLAY", v),
+            None => std::env::remove_var("WAYLAND_DISPLAY"),
+        }
     }
 }

@@ -273,6 +273,10 @@ mod tests {
     use super::testing::*;
     use super::*;
 
+    // difference: playout/scheduler-s-frame-rate-parameter-int
+    // difference: playout/scheduler-s-frame-rate-int-29
+    // difference: playout/channel-below-1-treated-like-channel
+    // difference: playout/channel-below-1
     #[test]
     fn schedule_gate_needs_a_device_and_a_channel_it_has() {
         let t = targets();

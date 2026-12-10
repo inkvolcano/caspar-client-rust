@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use caspar_core::EventManager;
-use caspar_panel_settings::deps::{SettingsBackend, SettingsServices};
+use caspar_panel_settings::host::{SettingsBackend, SettingsServices};
 use caspar_panel_settings::rules::CommonPanels;
 use caspar_panel_settings::settings_dialog::OkFields;
 use caspar_ui::settings_host::{CoreServices, DbBackend};
@@ -41,7 +41,7 @@ fn client() -> Client {
         Arc::new(EventManager::new()),
         Some(runtime.handle().clone()),
     );
-    services.sheets = Some(sheets.clone());
+    services.sheets = sheets.clone();
     Client {
         _runtime: runtime,
         backend,
@@ -86,6 +86,7 @@ fn ok_on_sheets_tab(c: &mut Client, edit: impl FnOnce(&mut OkFields)) {
     fields.write_sheets(&mut c.backend, &mut c.services);
 }
 
+// difference: ui/sheets-web-server-live-run-sheet
 #[test]
 fn ok_starts_moves_and_stops_the_cache_server() {
     let mut c = client();
@@ -176,7 +177,7 @@ fn projects_and_api_keys_are_the_panels() {
         "var spreadsheetId = 'S1';\nvar apiKey = 'K1';\nvar local = false;\n",
     )
     .unwrap();
-    let server = caspar_panel_settings::deps::DeviceModel {
+    let server = caspar_panel_settings::host::DeviceModel {
         name: "Main".into(),
         address: "127.0.0.1".into(),
         port: 5250,

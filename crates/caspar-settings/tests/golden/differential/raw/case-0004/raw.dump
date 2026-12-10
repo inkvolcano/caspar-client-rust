@@ -1,0 +1,9 @@
+[double/\u{1}F3AC=string:
+[double/\u{1}F3ACGeneralgroup/k=string:quotedquoted
+[double/%4=string:\u{7}\u{8}\u{c}\u{b}\u{d}@ByteArray\u{28}abc\u{29}\u{a}
+[double/%u20accaf\u{e9}=string:@Unknown\u{28}x\u{29}@Variant\u{28}garbage\u{29}\u{fffd}\u{fffd}
+[double/group/kcaf\u{e9}"q"=string:\u{a}@Variant\u{28}\u{0}\u{0}\u{0}\u{9}\u{0}\u{0}\u{0}\u{1}\u{0}\u{0}\u{0}\u{a}\u{0}\u{0}\u{0}\u{2}\u{0}z\u{29}
+b=string:plainA
+groups:[double
+keys:b
+status:format

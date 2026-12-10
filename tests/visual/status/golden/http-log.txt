@@ -1,0 +1,8 @@
+[12:34:56] GET http://10.0.0.5:8080/api/status → 200	1	23	0	0
+{"state":"ready","clips":12}	1	24	0	0
+[12:34:56] PLAY: Opening titles on Studio A CH1-L10	1	25	0	0
+[12:34:56] STOP: Lower third on Studio A CH1-L20	1	26	0	0
+[12:34:56] POST http://10.0.0.5:8080/api/cue → 404	1	27	0	0
+Not Found	1	28	0	0
+Http Log	0	1	68	22
+≡	278	2	22	22

@@ -204,6 +204,9 @@ which are regenerated and win where this table disagrees.
 | `caspar-docs` | Changelog check and the `release-notes` binary (`tools/check-changelog.py`, `tools/release-notes.py`). |
 | `caspar-e2e` | End-to-end tests across the crates, against fake servers and the on-air smoke show. |
 | `caspar-soak` | Hours of a looping rundown; run nightly (`.github/workflows/soak.yml`). |
+| `caspar-perf-gates` | CI performance gates: startup, a 2,000-item rundown, a 10,000-clip Library, OSC at 50 Hz and an idle window, against main and budgets (`.github/workflows/perf.yml`, [performance-gates.md](performance-gates.md)). |
+| `caspar-resilience` (`tests/resilience`) | A fake server that drops, stalls and refuses, and the client's connections against it. |
+| `caspar-leaks` (`tests/leaks`) | Opens and closes rundowns, tabs, dialogs, the Live stream and server connections 1,000 times each; memory, threads, descriptors, child processes and egui textures must come back (CI job `leaks`). |
 
 `oracle/` is not a crate: it is C++ that compiles the original. See
 [Oracles](#oracles).
@@ -336,11 +339,12 @@ Without a window, `caspar_onair::OnAir` does the same on tokio's clock, and
 (`crates/caspar-e2e`, on `Rundown<caspar_commands::Command>`, the client's
 real rows) and the soak test drive those.
 
-One gap to know about: the shell's rundown panel still holds a single
-`Rundown<BasicCommand>` (`rundown_vm.rs`; see `crates/caspar-ui/DIFFERENCES.md`),
-and `caspar-rundown-tabs` and `caspar-rundown-io` are not yet dependencies of
-`caspar-ui`. Until they are joined on, the shell plays one rundown tab, and
-`caspar-onair`'s `PlayoutSource` impl for `BasicCommand` is what it plays.
+The window's rundown panel holds a `caspar_rundown_tabs::Workspace` of
+`Rundown<caspar_commands::Command>` tabs (`rundown_vm.rs`), with files through
+`caspar-rundown-io` (`host/rundown_file.rs`). Each tab has its own
+`OnAirHost`, which plays the real rows through `caspar-onair`'s
+`PlayoutSource` impl for `Command`; a gateway into another tab goes to the
+workspace, which executes it there (`HostedPanels::played`).
 
 ## How to port the next thing
 
@@ -382,6 +386,10 @@ and `caspar-rundown-tabs` and `caspar-rundown-io` are not yet dependencies of
 10. **Open the PR against `main`.** Merge `origin/main` into your branch first;
     if `Cargo.lock` conflicts, take `main`'s and run `cargo build`.
 
+When the C++ client changes after the port, follow
+[porting-changes.md](porting-changes.md) instead: `tools/cpp-diff-to-rust.py`
+maps a C++ commit range to the Rust crates, files and oracles to update.
+
 ### Patterns that recur
 
 - **Qt `arg()` chains.** `QString("%1 %2").arg(a).arg(b)` re-substitutes
@@ -397,6 +405,18 @@ and `caspar-rundown-tabs` and `caspar-rundown-io` are not yet dependencies of
 - **Odd but relied on.** If a show could depend on it (for example a still
   item never sends `AUTO`), keep it, comment it where it is implemented, and
   test it.
+- **Keys in the window.** eframe does not send Ctrl+X/C/V as key presses
+  but as `Event::Cut`/`Copy`/`Paste` (and Paste only with text on the
+  clipboard); the window hands them back as keys when no text field has the
+  focus (`shortcuts::egui_input::clipboard_keys`), and egui's Emacs-style
+  Ctrl+H/K/U/W edits are dropped in text fields, as Qt's fields have none
+  (`is_emacs_edit_key`). A panel's keys act while
+  it has the keyboard focus, not while the mouse is over it. A new shortcut
+  or a panel's own key goes in `SHORTCUTS.md` (generated) and then in
+  `crates/caspar-ui/tests/keys.rs`, which presses every row of it in the
+  real window as eframe would (modifier keys, `ModifiersChanged`, the
+  clipboard events) with the focus in each panel, and fails on a row it
+  does not press. `CasparApp::record_keys` lets a test see what the keys ran.
 
 ## Oracles
 
@@ -442,7 +462,7 @@ crate's `tests/`.
 | `caspar-commands` | `commands/`, `item_factory/`, `rundown/` |
 | `caspar-rundown` | `clone_sync/`, `rundown_transforms/` |
 | `caspar-playout` | `playout/`, `playout-control/` |
-| `caspar-onair` | `caspar-onair/` |
+| `caspar-onair` | `caspar-onair/`, `autoplay/` (timelines vs the C++ rundown widgets) |
 | `caspar-rundown-io` | `rundown_io/` |
 | `caspar-ops`, `caspar-sheets`, `caspar-updater`, `caspar-preview`, `caspar-push` | `ops/`, `sheets/`, `caspar-updater/`, `preview/`, `push/` |
 | `caspar-panel-*` | `library/`, `panel_action/`, `panel_rundown/`, `open_from_url/`, `status_panels/` |
@@ -535,13 +555,24 @@ Three places, each with its own reader:
 | `docs/user/CHANGES.md`, `CHANGES.html` | The changelog; the HTML is what the What's New dialog shows (`include_str!` it) |
 | `docs/user/migrating.md` | Operator guide to moving from the C++ client and back; its known-gaps list is checked on release day, and a new operator-visible difference in a `DIFFERENCES.md` belongs here too |
 | `docs/testing/windows.md`, `macos.md`, `linux.md` | Manual test plans run by hand before a release, one per platform; only what CI and the acceptance run cannot check. Keep the three in step when a step changes |
+| `docs/testing/flakes.md` | Every flaky or red CI test found in the Actions history, its cause and fix, and the workflow concurrency rule that keeps the runner queue short |
 | `docs/user/ORIGINAL_COMMIT` | The C++ commit the user docs were carried over from |
 | `docs/developer-guide.md` | This guide |
 | `docs/coverage.md` | Port coverage, generated by `tools/coverage-audit.py` |
+| `docs/porting-changes.md` | The playbook for porting a later C++ change: `tools/cpp-diff-to-rust.py`, oracle, golden files, port, DIFFERENCES.md |
 | `docs/method-parity.md` | Every public method and signal of src/Caspar, Osc, Gpi, Repository, Web, Ndi, Core and Common mapped to Rust, generated by `tools/method-parity-audit.py` (reasons for the rest under "Method parity" in each crate's DIFFERENCES.md; the oracle workflow runs it with `--check`) |
+| `docs/parity/playout-window.md` | Every item type and playout action from the keys, GPI and OSC in the Rust window against the whole C++ client, generated in part by `oracle/playout_window/report.py` (item 160); a follow-up scenario covers the preview channel, server OSC (Auto Play, Auto-Loop), GPI/OSC Output, HTTP, Shell Command and a shadow server |
+| `docs/parity/status-window.md` | Every status bar message, Server Status slot and window title change of the C++ client, checked in the Rust window (item 163); open gaps at the end |
+| `docs/parity/settings-window.md` | Every Settings field changed in the Rust window vs the C++ dialog: rows written, signals, effects (item 162), and who reads each setting (the five unread ones are now read) |
+| `docs/parity/tabs-window.md` | Rundown tabs, split view, the ≡ menu, clipboard, presets and cross-tab gateways of the C++ `RundownWidget`, checked in the Rust window (item 174); open gaps at the end |
+| `docs/parity/between-rundowns.md` | Rows dragged between rundowns, preset and Library drops, tab moves and which rundown Edit > Undo acts on, checked against the C++ client (item 201) |
+| `docs/parity/message-boxes.md` | Every QMessageBox and QInputDialog of the C++ client, its icon, buttons, default and Esc result, and the Rust counterpart on the shared helper (item 231); `tools/message-box-audit.py --check` keeps it complete |
+| `docs/parity/context-menus.md` | Every right-click menu of the C++ client (entries, order, separators, checkables, disabled states) next to the Rust one, and the C++ stale-index bug (item 232) |
 | `docs/test-coverage.md` | Every C++ test check and the Rust test that ports it, generated by `tools/test-port-audit.py` |
 | `docs/acceptance.md` | The venue acceptance run: a scripted show day on the C++ client, the Rust client over the same install, and the C++ client put back, generated by `tools/acceptance/run.py` (see `tools/acceptance/README.md`) |
 | `docs/known-issues-in-cpp-client.md` | Bugs in the C++ client found while porting |
+| `docs/accessibility.md` | Screen readers and keyboard: what names each control, the Tab order per panel, Ctrl+F6, what is checked and what to check by hand (item 120) |
+| `docs/release.md` | The release dry run: how to run one (a dispatch of `release.yml`) and what the last one found |
 
 ### User docs
 
@@ -609,3 +640,15 @@ cargo test --workspace
 
 CI runs the same on Linux, Windows and macOS. If you touched an oracle, run
 its `build.sh` and commit the regenerated golden file with the change.
+
+Code behind `#[cfg(windows)]` is not compiled on Linux. Before pushing a
+change to it, check it from Linux as CI's `windows-cross` job does (needs
+`gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 nasm cmake` from apt):
+
+```sh
+rustup target add x86_64-pc-windows-gnu
+cargo clippy --target x86_64-pc-windows-gnu --workspace --all-targets --all-features -- -D warnings
+```
+
+The Windows package itself is tested on Windows 10, 11 and ARM64 by
+`windows-matrix.yml` (docs/windows-matrix.md).

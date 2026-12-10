@@ -66,7 +66,9 @@ pub fn menu_button<R>(
     let button = egui::Button::new("").min_size(egui::vec2(22.0, 22.0));
     let response = egui::containers::menu::MenuButton::from_button(button)
         .ui(ui, add_contents)
-        .0;
+        .0
+        // The icon is painted, so the button has no text to read out.
+        .accessible_name("Menu");
     let colour = ui.style().interact(&response).fg_stroke.color;
     crate::icons::paint(
         ui.painter(),
@@ -75,4 +77,72 @@ pub fn menu_button<R>(
         colour,
     );
     response
+}
+
+fn tab_bar_id() -> egui::Id {
+    egui::Id::unique("caspar-panel-status/tab-bar")
+}
+
+/// Draws a panel that sits under a dock tab whose bar is `bar` (screen
+/// rect). While `add` runs, [`panel_header`] puts the panel's ≡ in the bar's
+/// right-hand corner instead of on a title row of its own, as the original's
+/// `QTabWidget::setCornerWidget` does: the tab already names the panel.
+pub fn in_tab<R>(ui: &mut egui::Ui, bar: egui::Rect, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let previous = ui.ctx().data(|d| d.get_temp::<egui::Rect>(tab_bar_id()));
+    ui.ctx().data_mut(|d| d.insert_temp(tab_bar_id(), bar));
+    let result = add(ui);
+    ui.ctx().data_mut(|d| match previous {
+        Some(rect) => {
+            d.insert_temp(tab_bar_id(), rect);
+        }
+        None => d.remove::<egui::Rect>(tab_bar_id()),
+    });
+    result
+}
+
+/// A panel's header: under a dock tab ([`in_tab`]) only the ≡, in the tab
+/// bar's corner; drawn on its own, a row with `title` and the ≡.
+pub fn panel_header<R>(
+    ui: &mut egui::Ui,
+    title: &str,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::Response {
+    match ui.ctx().data(|d| d.get_temp::<egui::Rect>(tab_bar_id())) {
+        Some(bar) => {
+            // The corner widget is 22x22, right-aligned and centred on the bar.
+            let rect = egui::Rect::from_min_size(
+                egui::pos2(bar.right() - 22.0, bar.center().y - 11.0),
+                egui::vec2(22.0, 22.0),
+            );
+            let mut corner = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(rect)
+                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            );
+            corner.set_clip_rect(rect);
+            menu_button(&mut corner, add_contents)
+        }
+        None => {
+            ui.horizontal(|ui| {
+                ui.strong(title);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    menu_button(ui, add_contents)
+                })
+                .inner
+            })
+            .inner
+        }
+    }
+}
+
+/// The family for a style sheet's `font-weight: bold`: the shell loads
+/// Open Sans Bold as "OpenSans-Bold"; without it (a panel drawn on its own),
+/// the plain face. egui's `RichText::strong` only brightens the colour.
+pub fn bold_family(ctx: &egui::Context) -> egui::FontFamily {
+    let bold = egui::FontFamily::Name("OpenSans-Bold".into());
+    if ctx.fonts(|f| f.definitions().families.contains_key(&bold)) {
+        bold
+    } else {
+        egui::FontFamily::Proportional
+    }
 }

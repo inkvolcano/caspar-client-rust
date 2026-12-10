@@ -7,9 +7,11 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use caspar_core::deps::{rundown, CommandRef, LibraryModel, LibraryModelRef, PlayoutType};
 use caspar_core::event_manager::{EventManager, NEW_ITEM_LABELS};
 use caspar_core::events::*;
+use caspar_core::interfaces::{
+    rundown, Command, CommandRef, LibraryModel, LibraryModelRef, PlayoutType,
+};
 
 #[test]
 fn preview_mode_toggle() {
@@ -220,6 +222,7 @@ fn the_inspector_target_has_moved_by_the_time_the_event_is_heard() {
     assert_eq!(em.inspector_target_generation(), 1);
 }
 
+// difference: core/signals-queued-not-called
 #[test]
 fn events_are_heard_in_the_order_they_were_fired() {
     let em = EventManager::new();
@@ -321,6 +324,7 @@ fn a_new_item_of_each_type_has_the_label_the_original_gives_it() {
     assert!(spy.is_empty());
 }
 
+// difference: core/rundown-item-type-focusgateway-cannot-added
 #[test]
 fn every_item_type_but_the_focus_gateway_can_be_added_by_type() {
     let all: BTreeSet<&str> = include_str!("golden/rundown_types.golden")
@@ -437,15 +441,16 @@ fn playout_types_keep_the_original_numbers() {
 
 #[test]
 fn a_selection_carries_the_same_command_and_model_not_copies() {
-    #[derive(Debug)]
-    struct MovieCommand {
-        video_name: &'static str,
+    fn movie(name: &str) -> Command {
+        let mut command = Command::for_item_type("MOVIE").expect("a movie item");
+        command.set_media_name(name);
+        command
     }
 
     let em = EventManager::new();
     let mut spy = em.subscribe();
 
-    let command = CommandRef::new(MovieCommand { video_name: "AMB" });
+    let command = CommandRef::new(movie("AMB"));
     let model = LibraryModelRef::new(LibraryModel::new(1, "AMB", "AMB", "Server", "MOVIE", 0, ""));
     em.fire(
         RundownItemSelectedEvent::new(Some(command.clone()), Some(model.clone()))
@@ -460,16 +465,21 @@ fn a_selection_carries_the_same_command_and_model_not_copies() {
     assert_eq!(heard.source, Some(WidgetId(10)));
     assert_eq!(heard.parent, Some(WidgetId(11)));
     assert_eq!(heard.all_commands, vec![command.clone()]);
-    assert_eq!(
-        heard
-            .command
-            .as_ref()
-            .unwrap()
-            .downcast_ref::<MovieCommand>()
-            .unwrap()
-            .video_name,
-        "AMB"
-    );
+    let Command::Movie(heard_movie) = heard.command.as_ref().unwrap().get() else {
+        panic!("not the movie command");
+    };
+    assert_eq!(heard_movie.video_name(), "AMB");
+
+    // What a listener writes through the event's command, the sender sees.
+    heard
+        .command
+        .as_ref()
+        .unwrap()
+        .update(|command| command.set_media_name("OPENER"));
+    let Command::Movie(sent_movie) = command.get() else {
+        panic!("not the movie command");
+    };
+    assert_eq!(sent_movie.video_name(), "OPENER");
 
     // What the Inspector writes through the event's model, the sender sees.
     heard
@@ -480,10 +490,7 @@ fn a_selection_carries_the_same_command_and_model_not_copies() {
     assert_eq!(model.get().label, "Opener");
 
     // Another command of the same content is another command.
-    assert_ne!(
-        heard.command,
-        Some(CommandRef::new(MovieCommand { video_name: "AMB" }))
-    );
+    assert_ne!(heard.command, Some(CommandRef::new(movie("AMB"))));
 }
 
 #[test]

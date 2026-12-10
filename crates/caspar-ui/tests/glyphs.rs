@@ -4,7 +4,8 @@
 use eframe::egui::{self, FontFamily, FontId};
 
 /// Characters in string and char literals (and `\u{...}` escapes) of the
-/// panel crates, caspar-ops and this crate, outside comments.
+/// panel crates, caspar-ops, the Sheets panel and this crate, outside
+/// comments.
 fn drawn_characters() -> Vec<char> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut files = Vec::new();
@@ -12,6 +13,13 @@ fn drawn_characters() -> Vec<char> {
         let name = entry.file_name().to_string_lossy().to_string();
         if name == "caspar-ui" || name == "caspar-ops" || name.starts_with("caspar-panel-") {
             collect(&entry.path().join("src"), &mut files);
+        }
+        // The Sheets panel and its actions dialog; the rest of the crate
+        // (PDF writer, wire formats) draws nothing.
+        if name == "caspar-sheets" {
+            for file in ["panel_ui.rs", "actions_dialog.rs"] {
+                files.push(entry.path().join("src").join(file));
+            }
         }
     }
     let mut chars = std::collections::BTreeSet::new();
@@ -52,8 +60,13 @@ fn drawn_characters() -> Vec<char> {
     }
     chars
         .into_iter()
-        // Spacing and joiners draw nothing; a test's smiley is not drawn.
-        .filter(|c| !c.is_whitespace() && !matches!(c, '\u{200b}' | '\u{feff}' | '\u{fe0f}' | '😀'))
+        // Spacing, joiners and control characters (separators in keys) draw
+        // nothing; a test's smiley is not drawn.
+        .filter(|c| {
+            !c.is_whitespace()
+                && !c.is_control()
+                && !matches!(c, '\u{200b}' | '\u{feff}' | '\u{fe0f}' | '😀')
+        })
         .collect()
 }
 
@@ -71,6 +84,7 @@ fn collect(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 
+// difference: ui/symbols-emoji-come-from-bundled-fonts
 #[test]
 fn every_drawn_character_has_a_glyph() {
     let ctx = egui::Context::default();

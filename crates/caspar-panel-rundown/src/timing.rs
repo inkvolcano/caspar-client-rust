@@ -266,6 +266,7 @@ mod tests {
         );
     }
 
+    // difference: panel-rundown/timing-bar-recomputes-every-frame-drawn
     #[test]
     fn from_selected_starts_at_the_selected_leaf() {
         let items = || vec![timed(1, 1000), timed(2, 2000), timed(3, 4000)];

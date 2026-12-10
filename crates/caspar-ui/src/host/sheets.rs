@@ -37,13 +37,13 @@ use caspar_sheets::panel_ui::SheetsPanel;
 use caspar_sheets::relay::{self, RelayClient};
 use caspar_sheets::run_sheet::{self, Row, RunSheetSource};
 use caspar_sheets::{InstallerPacks, Settings};
-use eframe::egui::{self, Align2};
+use eframe::egui;
 
 use crate::hosted::HostedPanels;
 use crate::menu::Command;
 use crate::services::Services;
 use crate::settings_services::sheets::SheetsServices;
-use crate::shell::Shell;
+use crate::shell::{Shell, StatusMessage};
 
 /// The commands this module runs.
 pub const COMMANDS: [Command; 2] = [Command::SheetCacheBypass, Command::ExportRunSheet];
@@ -233,10 +233,7 @@ impl HostedSheets {
                     database: Some(core.database.clone()),
                     effects: effects.clone(),
                 };
-                let sheets = services
-                    .sheets()
-                    .cloned()
-                    .unwrap_or_else(|| SheetsServices::new(core.database.clone(), core.handle()));
+                let sheets = services.sheets().clone();
                 (sheets, host)
             }
             None => (
@@ -248,7 +245,14 @@ impl HostedSheets {
                 },
             ),
         };
-        let hosted = Self::with(sheets, Arc::new(host), effects);
+        let mut hosted = Self::with(sheets, Arc::new(host), effects);
+        // One relay client, as `RelayClient::getInstance()`: the one the
+        // Settings dialog tests, checks and lists packs with.
+        if let Some(services) = services {
+            if hosted.relay.is_some() {
+                hosted.relay = Some(services.relay().client().clone());
+            }
+        }
         if !safe_start {
             hosted.start_cache_server();
             hosted.start_relay();
@@ -345,6 +349,16 @@ impl HostedSheets {
         self.services.server.stop();
     }
 
+    /// The cache server as the Presenter View dialog reaches it: whether it
+    /// runs, and Serve starting it (the same server Settings restarts).
+    pub fn run_sheet_link(&self) -> crate::host::preview::RunSheetLink {
+        let (running, starter) = (self.services.server.clone(), self.services.clone());
+        crate::host::preview::RunSheetLink {
+            is_running: Box::new(move || running.is_running()),
+            start: Box::new(move || starter.start_web_server()),
+        }
+    }
+
     /// The port the cache server listens on, 0 when it does not run.
     pub fn cache_port(&self) -> u16 {
         self.services.listening_port()
@@ -432,17 +446,13 @@ impl HostedSheets {
         let Some(text) = self.warning.clone() else {
             return;
         };
-        let mut open = true;
-        let mut ok = false;
-        egui::Window::new(EXPORT_TITLE)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
-            .open(&mut open)
-            .show(ctx, |ui| {
-                ui.label(text);
-                ok = ui.button("OK").clicked();
-            });
+        // QMessageBox::warning(EXPORT_TITLE, error).
+        let id = egui::Id::unique("sheets-export-warning");
+        let ok = caspar_common::dialog::message_box(ctx, id, || {
+            caspar_common::button_box::MessageSpec::warning(EXPORT_TITLE, text)
+        })
+        .is_some();
+        let open = true;
         if !open || ok {
             self.warning = None;
         }
@@ -520,22 +530,53 @@ impl SheetStatus {
 /// flipped its check mark, and takes it off `shell.queued`. Returns whether
 /// it ran. Export Run Sheet asks for the file with the system dialog.
 pub fn run(command: Command, shell: &mut Shell, hosted: &mut HostedPanels) -> bool {
-    run_with(command, shell, hosted, |name| {
-        rfd::FileDialog::new()
+    run_with(command, shell, hosted, |suggested| {
+        let mut dialog = rfd::FileDialog::new()
             .set_title(EXPORT_TITLE)
-            .set_file_name(name)
-            .add_filter("PDF", &["pdf"])
-            .save_file()
+            .add_filter("PDF", &["pdf"]);
+        if let Some(name) = suggested.file_name() {
+            dialog = dialog.set_file_name(name.to_string_lossy());
+        }
+        if let Some(dir) = suggested.parent() {
+            dialog = dialog.set_directory(dir);
+        }
+        dialog.save_file()
     })
 }
 
-/// [`run`] with the save dialog given: it gets the suggested file name and
+/// Where Export Run Sheet suggests saving: `Run sheet.pdf` in the home
+/// folder for a rundown never saved, otherwise `<name> run sheet.pdf` next
+/// to the rundown file (`MainWindow::setupMenu`).
+pub fn suggested_run_sheet_path(rundown_path: &str, home: &Path) -> PathBuf {
+    if rundown_path.is_empty() || rundown_path == caspar_common::global::rundown::DEFAULT_NAME {
+        return home.join("Run sheet.pdf");
+    }
+    let file = Path::new(rundown_path);
+    let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+    dir.join(format!(
+        "{} run sheet.pdf",
+        qtcompat::file_info::complete_base_name(rundown_path)
+    ))
+}
+
+/// `"Run sheet saved to " + toNativeSeparators(path)`, up six seconds.
+pub fn run_sheet_saved(path: &Path) -> StatusMessage {
+    StatusMessage::timed(
+        format!(
+            "Run sheet saved to {}",
+            caspar_updater::platform::to_native_separators(&path.to_string_lossy())
+        ),
+        6000,
+    )
+}
+
+/// [`run`] with the save dialog given: it gets the suggested path and
 /// returns the path picked, `None` when cancelled.
 pub fn run_with(
     command: Command,
     shell: &mut Shell,
     hosted: &mut HostedPanels,
-    pick: impl FnOnce(&str) -> Option<PathBuf>,
+    pick: impl FnOnce(&Path) -> Option<PathBuf>,
 ) -> bool {
     if !COMMANDS.contains(&command) {
         return false;
@@ -550,17 +591,13 @@ pub fn run_with(
         }
         Command::ExportRunSheet => {
             let source = run_sheet_source(&hosted.rundown.model);
-            let name = format!(
-                "{}.pdf",
-                source
-                    .as_ref()
-                    .map(RunSheetSource::name)
-                    .unwrap_or_default()
-            );
+            let home = std::env::home_dir().unwrap_or_default();
+            let suggested = suggested_run_sheet_path(&hosted.rundown.model.path(), &home);
             if source.is_some() {
-                if let Some(path) = pick(&name) {
-                    if let Err(e) = export_run_sheet(source.as_ref(), &path) {
-                        hosted.sheets.warning = Some(e);
+                if let Some(path) = pick(&suggested) {
+                    match export_run_sheet(source.as_ref(), &path) {
+                        Ok(()) => shell.status.push(run_sheet_saved(&path)),
+                        Err(e) => hosted.sheets.warning = Some(e),
                     }
                 }
             } else if let Err(e) = export_run_sheet(None, Path::new("")) {
@@ -662,6 +699,7 @@ mod tests {
         (shell, hosted)
     }
 
+    // difference: ui/sheet-cache-bypass-greyed-from-setting
     #[test]
     fn bypass_follows_the_menu_and_the_menu_follows_the_setting() {
         let (mut shell, mut hosted) = setup();
@@ -690,22 +728,44 @@ mod tests {
         let (mut shell, mut hosted) = setup();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sheet.pdf");
-        let mut suggested = String::new();
+        let mut suggested = PathBuf::new();
         shell.run(Command::ExportRunSheet);
+        shell.status.clear();
         assert!(run_with(
             Command::ExportRunSheet,
             &mut shell,
             &mut hosted,
             |name| {
-                suggested = name.to_string();
+                suggested = name.to_path_buf();
                 Some(path.clone())
             }
         ));
         assert!(shell.queued.is_empty());
-        assert_eq!(suggested, "Untitled rundown.pdf");
+        assert_eq!(
+            suggested.file_name().unwrap().to_string_lossy(),
+            "Run sheet.pdf"
+        );
         let bytes = std::fs::read(&path).unwrap();
         assert!(bytes.starts_with(b"%PDF-"));
         assert!(hosted.sheets.warning.is_none());
+        assert_eq!(shell.status, vec![run_sheet_saved(&path)]);
+        assert_eq!(
+            shell.status[0].timeout,
+            Some(std::time::Duration::from_secs(6))
+        );
+    }
+
+    #[test]
+    fn the_run_sheet_is_suggested_next_to_the_rundown() {
+        let home = Path::new("/home/op");
+        assert_eq!(
+            suggested_run_sheet_path("New Rundown", home),
+            home.join("Run sheet.pdf")
+        );
+        assert_eq!(
+            suggested_run_sheet_path("/shows/Late.show.xml", home),
+            Path::new("/shows").join("Late.show run sheet.pdf")
+        );
     }
 
     #[test]
@@ -821,6 +881,7 @@ mod tests {
         }
     }
 
+    // difference: sheets/sheetshost-trait-implemented-window-caspar-ui
     #[test]
     fn the_panels_reports_reach_the_activity_and_http_log_panels() {
         let effects = Arc::new(Mutex::new(Vec::new()));
@@ -843,6 +904,7 @@ mod tests {
         assert!(log.contains("https://sheets"), "{log}");
     }
 
+    // difference: sheets/sheetshost-trait-implemented-window-caspar-ui
     #[test]
     fn a_button_sends_cg_add_to_the_projects_server() {
         let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
@@ -898,5 +960,79 @@ mod tests {
         assert!(usage.is_empty());
         assert_eq!(limit, 60);
         assert_eq!(sheets.cache_port(), 0);
+    }
+
+    // difference: ui/cache-row-s-port-configured-one
+    #[test]
+    fn the_cache_rows_port_is_the_configured_one_while_another_program_holds_it() {
+        let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = held.local_addr().unwrap().port();
+        let cache_dir = tempfile::tempdir().unwrap();
+        let settings = Arc::new(
+            caspar_sheets::MemorySettings::new()
+                .with("SheetsHostCache", "true")
+                .with("SheetsHostCachePort", &port.to_string())
+                .with("WebServerAddress", "127.0.0.1")
+                .with("SheetsCacheDirectory", &cache_dir.path().to_string_lossy()),
+        );
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let sheets = HostedSheets::with(
+            SheetsServices::new(settings.clone(), Some(runtime.handle().clone())),
+            Arc::new(Recorder(Mutex::new(Vec::new()))),
+            Arc::default(),
+        );
+        sheets.start_cache_server();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let cache = sheets.status().cache();
+        assert!(cache.enabled);
+        assert_eq!(cache.port, i32::from(port));
+        sheets.stop_cache_server();
+        drop(held);
+    }
+
+    #[test]
+    fn the_presenter_view_reaches_the_cache_server() {
+        // A free port: 0 would mean the default, 3000.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let cache_dir = tempfile::tempdir().unwrap();
+        let settings = Arc::new(
+            caspar_sheets::MemorySettings::new()
+                .with("SheetsHostCachePort", &port.to_string())
+                .with("WebServerAddress", "127.0.0.1")
+                .with("SheetsCacheDirectory", &cache_dir.path().to_string_lossy()),
+        );
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let sheets = HostedSheets::with(
+            SheetsServices::new(settings.clone(), Some(runtime.handle().clone())),
+            Arc::new(Recorder(Mutex::new(Vec::new()))),
+            Arc::default(),
+        );
+        let link = sheets.run_sheet_link();
+        // Nothing is switched on: Serve starts nothing.
+        (link.start)();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(!(link.is_running)());
+        // Presenter View: LiveRunSheet on, then Serve.
+        caspar_sheets::live_run_sheet::set_enabled(&*settings, true);
+        (link.start)();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !(link.is_running)() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!((link.is_running)());
+        assert_eq!(sheets.cache_port(), port);
+        sheets.stop_cache_server();
     }
 }

@@ -270,6 +270,7 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
 
+    // difference: log/tools-read-crash-dump-ps1-read
     #[test]
     fn release_names() {
         assert_eq!(
@@ -292,6 +293,7 @@ mod tests {
         assert_eq!(repo_of("https://example.com/a/b"), None);
     }
 
+    // difference: log/tools-read-crash-dump-ps1-read
     #[test]
     fn arguments() {
         let a = parse(&[

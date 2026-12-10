@@ -7,30 +7,30 @@
   so they use the gradient's middle colour, the pixel Qt paints at the centre
   of the widget (checked to within one level by `tests/theme_oracle.rs`).
   Panels that paint by hand can draw the real gradient with
-  `theme::paint_fill`.
+  `theme::paint_fill`. <!-- difference: ui/gradients-egui-widgets-flat -->
 - **Unknown `Theme` values are Flat.** The C++ loads no stylesheet for a name
   without a folder and shows Qt's unstyled look; there is no unstyled look
-  here, so Flat, the default of a new database, is used.
+  here, so Flat, the default of a new database, is used. <!-- difference: ui/unknown-theme-values-flat -->
 - **egui's Ctrl +/- zoom is off.** The original has no zoom; the keys belong
-  to the shortcut table.
+  to the shortcut table. <!-- difference: ui/egui-s-ctrl-zoom-off -->
 - **The OS light/dark setting does not change the look.** As with the Qt
   stylesheet, the chosen theme decides; egui's theme preference is pinned to
-  the theme's own darkness.
+  the theme's own darkness. <!-- difference: ui/os-light-dark-setting-does-not -->
 - **Text is blended linearly** (`FontColorTransferFunction::Off`) on every
   theme, as Qt's raster engine does. egui's dark-mode default draws Open Sans
-  visibly heavier than the original.
+  visibly heavier than the original. <!-- difference: ui/text-blended-linearly -->
 
 - **Windows high contrast is followed** (`src/theme/high_contrast.rs`). The
   original's stylesheets set every colour, so high contrast changed nothing.
   The Rust client paints with the system colours (`GetSysColor`) while it is
   on, whichever theme is chosen, and re-reads the setting every 2 s.
   `CASPAR_HIGH_CONTRAST=1|white|0` forces it on any OS (used by the
-  screenshot sweep).
+  screenshot sweep). <!-- difference: ui/windows-high-contrast-followed -->
 - **Links read on every theme.** The original painted links in Qt's default
   link blue; here they are the theme's accent, lightened or darkened just
-  enough to reach WCAG AA on dialogs (`Palette::link`).
+  enough to reach WCAG AA on dialogs (`Palette::link`). <!-- difference: ui/links-read-every-theme -->
 - **The dock tab bar grows with the font size.** 21 px at the 12 px default,
-  as the original; taller at larger sizes so the titles are not cut.
+  as the original; taller at larger sizes so the titles are not cut. <!-- difference: ui/dock-tab-bar-grows-font-size -->
 
 ## Keyboard (`src/shortcuts.rs`)
 
@@ -39,124 +39,149 @@
   client sees every key as a main-keyboard key and every Enter as Return.
   Effects: the Key / Value dialog cannot be accepted with the keypad's Enter
   (use OK), and a hotkey stored with `Num+` (only possible by editing the
-  database) never matches. Nothing else in the original tells the two apart.
+  database) never matches. Nothing else in the original tells the two apart. <!-- difference: ui/no-keypad-flag-one-enter -->
+- **Ctrl+K and Ctrl+U never edit a text field.** Qt binds them to delete to
+  the end and clear the line only on its plain X11 keyboard scheme (Linux
+  with no desktop theme); on Windows and GNOME, and in the Rust client
+  everywhere, they do nothing in a field. egui's own Emacs keys (Ctrl+H,
+  Ctrl+K, Ctrl+U, Ctrl+W) are switched off to match; on macOS Control+H stays
+  Backspace, as it is in Qt there (`shortcuts::egui_input::is_emacs_edit_key`). <!-- difference: ui/ctrl-k-u-never-edit -->
 - **Text fields are treated as one-line fields.** egui says that a text field
   has the keyboard, not which kind, so the window uses `QLineEdit`'s rules for
   which keys the field keeps (`shortcuts::field`). A multi-line field also
   keeps Return, Tab and Up/Down in Qt; panels that host one can pass
-  `Focus::TextEdit` themselves.
+  `Focus::TextEdit` themselves. <!-- difference: ui/text-fields-treated-one-line-fields -->
 - **Standard key bindings are Qt's generic ones**, as the oracle measured them
   on Linux: Windows' Alt+Backspace (undo) and Alt+Shift+Backspace (redo) are
-  not among the keys a text field keeps from the shortcuts.
+  not among the keys a text field keeps from the shortcuts. <!-- difference: ui/standard-key-bindings-qt-s-generic -->
 
 Kept on purpose, though odd (checked against Qt in `map.golden`):
 
 - A key bound twice (two hotkeys, or a hotkey's primary and alt being the same
-  key) is ambiguous: nothing fires, and the key is eaten.
+  key) is ambiguous: nothing fires, and the key is eaten. <!-- difference: ui/key-bound-twice-two-hotkeys-or -->
 - With the panic double-Esc on, Esc does nothing while the rundown search bar
   is open: the panic's Esc and the search box's Esc are both live and Qt calls
-  that ambiguous. Changing it would change which of the two an operator gets.
+  that ambiguous. Changing it would change which of the two an operator gets. <!-- difference: ui/panic-double-esc-esc-does-nothing -->
 - In split view, holding Left or Right switches panes over and over (the
-  double tap does not skip auto-repeat).
+  double tap does not skip auto-repeat). <!-- difference: ui/split-view-holding-left-or-right -->
+
+## Inspector, fonts and Server Status in the window (`src/host/inspector.rs`, `src/theme.rs`)
+
+- **Stored data dropped on a template row is one undo step** ("Edit
+  <item>"); the C++ `InspectorUndo` only sees gestures in the Inspector, so
+  there the drop is not undoable. The Inspector's Invoke and Update play on
+  the rundown's current row (`HostedPanels::ops_playout`). A new target
+  changes the row's name and media property but not its duration or
+  thumbnail (the Library lookup the row widgets do). <!-- difference: ui/stored-data-drop-template-row-one-undo -->
+- **The rundown's own playout keys, reference images and drops from the
+  Library** still say in the status bar that they wait for the part of the
+  client that does them (`rundown_vm.rs`). Tabs, split view, the clipboard,
+  presets and files are hosted: the model holds a
+  `caspar_rundown_tabs::Workspace` of rundowns whose rows are
+  `caspar_commands::Command`. <!-- difference: ui/rundown-s-own-playout-keys-reference -->
 - **The hosted rundown runs on `caspar_rundown::BasicCommand`** until the
   real command types (caspar-commands) are joined on. Row colours, which the
   original keeps on each command, are kept beside the rundown by item
   (`rundown_vm.rs`). One rundown tab only for now; tabs, split view, file
   I/O, reference images and drops from the Library say in the status bar
-  that they wait for their port instead of doing nothing.
+  that they wait for their port instead of doing nothing. <!-- difference: ui/hosted-rundown-runs-caspar-rundown-basiccommand -->
 - **The Inspector edits what `BasicCommand` carries** while the hosted
   rundown runs on it: channel, layer, duration, GPI, disabled, bank, auto
   play, loop, dropdown, note and the gateway fields. Other properties read
   as unset and are not kept. The same host runs every property once the rows
   hold caspar-commands' `Command` (`host/inspector.rs` implements `Inspected`
-  for both). The Inspector's Invoke and Update requests wait for the play
-  wiring (`InspectorHosting::take_playout_requests`) and say so in the status
-  bar meanwhile. A new target changes the row's name and media property but
+  for both). The Inspector's Invoke and Update play on the rundown's current
+  row (`HostedPanels::ops_playout`). A new target changes the row's name and media property but <!-- difference: ui/inspector-edits-what-basiccommand-carries-2 -->
+- **The Inspector edits the row's `caspar_commands::Command`**
+  (`host/inspector.rs` implements `Inspected` for it, and still for
+  `caspar_rundown::BasicCommand`). The Inspector's Invoke and Update play on
+  the rundown's current row (`HostedPanels::ops_playout`). Stored data
+  dropped on a template row becomes one undo step ("Edit <item>"); the C++
+  `InspectorUndo` only sees gestures in the Inspector, so there the drop is
+  not undoable. A new target changes the row's name and media property but
   not yet its duration or thumbnail (the Library lookup the row widgets do).
   Without a running client there is no event bus, so a Library selection
-  does not reach the Inspector in that mode.
+  does not reach the Inspector in that mode. <!-- difference: ui/inspector-edits-what-basiccommand-carries -->
+- **Stored data added from the Library is one undo step of its own**
+  ("Edit <item>"), recorded at once: a double click, a drop on a template row,
+  or a drop on the Inspector's template data table. The C++ `InspectorUndo`
+  only sees presses and keys in the Inspector, so there the change joined the
+  field edit in progress, or was not undoable at all. <!-- difference: ui/stored-data-from-library-one-undo-step -->
+  row (`HostedPanels::ops_playout`). Stored data dropped on a template row
+  becomes one undo step ("Edit <item>"); the C++ `InspectorUndo` only sees
+  gestures in the Inspector, so there the drop is not undoable. <!-- difference: ui/inspector-edits-what-basiccommand-carries -->
 - **Inspector network answers.** The Media line, NDI LIST and the
   expected-row box answer on worker threads and the panel polls them each
   frame; the original's callbacks arrive on the GUI thread instead, with the
   same texts. `NdiSourceQuery`'s "Could not reach the server: ..." uses Qt's
   wording for refused, closed and unreachable connections and "Unknown
   error" for anything else, where Qt has more cases. Without a running client the
-  expected-row box answers "Sheets are not running in this window".
+  expected-row box answers "Sheets are not running in this window". <!-- difference: ui/inspector-network-answers -->
 - **Symbols and emoji come from bundled fonts.** egui 0.38 no longer ships an
   emoji font, and the panels draw type icons and menu marks as text, so the
   shell bundles a FreeSerif symbol subset and Noto Emoji (see
   `assets/fonts/README`); `tests/glyphs.rs` fails if a panel draws a
-  character no font has.
-- **Server Status's process control, sheet cache, relay and release checks
-  are empty** in the shell host until those services are wired in, and its
-  per-server listing refresh says so in the status bar. Connect, Disconnect
-  and the channel locks belong to the device manager when a database is open
-  (the lock border is redrawn from it each frame); without one the window
-  keeps them.
+  character no font has. <!-- difference: ui/symbols-emoji-come-from-bundled-fonts -->
+- **Without a database the window keeps Server Status's Connect, Disconnect
+  and channel locks.** With one they belong to the device manager, as in the
+  original, and the lock border is redrawn from it each frame; the examples
+  have no device manager, so the shell holds them. <!-- difference: ui/server-status-s-process-control-sheet -->
+- **Server Status without a database.** With one, its process control,
+  sheet cache, relay, release checks and per-server listing refresh are the
+  running client's (`hosted.rs`), and Connect, Disconnect and the channel
+  locks belong to the device manager (the lock border is redrawn from it
+  each frame). Without one (the examples) the window keeps the locks, no
+  server is started or stopped, and the listing refresh does nothing. <!-- difference: ui/server-status-s-process-control-sheet -->
 ## Settings and the running client (`src/services.rs`, `src/settings_host.rs`)
 
 - **Settings is caspar-panel-settings' dialog on the real database.** `DbBackend` is its
   `SettingsBackend` over `caspar_db::Database`; `CoreServices` its `SettingsServices`, real
   for the event bus (status bar, library refresh, auto refresh, OSC output, layout, units, undo
-  limit) and Test Connection. Services whose crates have not merged (relay, template push,
-  updater, GPI box, keep-awake) answer from the settings crate's recording stand-in until they
-  land.
+  limit), Test Connection, the relay, template push, the updater, the GPI box and keep-awake. <!-- difference: ui/settings-caspar-panel-settings-dialog-real -->
+  limit) and Test Connection. The relay, template push, updater, GPI box, keep-awake and the
+  rest are the real services in `src/settings_services/`; the settings crate's recording
+  stand-in is no longer used by the window. <!-- difference: ui/settings-caspar-panel-settings-dialog-real -->
 - **Sheets, the web server and the live run sheet are `caspar-sheets`** (`src/settings_services/sheets.rs`).
   One `SheetsServices` (registry, resolver, cache server, live run sheet) is made by `Services`
   and shared with the Sheets panel, as the original's singletons are, so a key or `local` flag
   written in Settings is what the panel and resolver read next. `restart_web_server` is stop
-  then start; the start retries the port for up to a second while the old listener is dropped.
+  then start; the start retries the port for up to a second while the old listener is dropped. <!-- difference: ui/sheets-web-server-live-run-sheet -->
 - **The live run sheet reads a copy of the open rundowns** (`host/live_run_sheet.rs` `LiveViews`), taken
   at most every 250 ms while the setting is on, where the original walked the widgets on each
   request. Every pane's tabs are listed; the focused pane's current tab is the one on screen.
   Countdowns start from every `Execute`/`ExecutePlay` the on-air player acts on
   (`caspar_onair::Playout::take_executed` -> `note_executed`); the item is looked up by id in the
-  open tabs, the first tab holding it wins.
-- **Layout presets are not written from Settings yet.** Their JSON comes with caspar-common
-  batch C; the dialog's stand-in rules would put another format into a real database, so
-  `DbBackend` refuses those three writes until then (reading works).
+  open tabs, the first tab holding it wins. <!-- difference: ui/live-run-sheet-reads-copy-open -->
 - **The window follows the database after OK.** The configuration is reread, the appearance
-  reloaded and the layout rebuilt, where the original reloads its style sheet and layout.
+  reloaded and the layout rebuilt, where the original reloads its style sheet and layout. <!-- difference: ui/window-follows-database-after-ok -->
 - **File and folder pickers are the platform's** (rfd), with the original's titles and Qt
-  filters turned into the platform's (`qt_filters`).
+  filters turned into the platform's (`qt_filters`). <!-- difference: ui/file-folder-pickers-platform-s -->
 
 ## Repository rundowns (`src/host/repository.rs`)
 
-- **A repository rundown opens into the rundown tab.** The original adds a
-  new tab for it. The hosted rundown has one tab until rundown tabs are
-  ported, so the tab is emptied and takes the URL as its path; the host keeps
-  one `RepositorySource` for it. With tabs, keep one source per tab.
-- **Rows carry the shared command fields only.** Until the rundown runs on
-  `caspar_commands::Command`, the rundown and the stories are read with
-  `caspar_commands::rundown_xml::read_items` into `BasicCommand` (channel,
-  layer, duration, GPI, disabled, clone group, trigger bank, story id, note).
-  Swap `StoryItems` for the real command type when the rundown takes it.
-- **The rundown limit is not checked.** `RundownWidget` turns New/Open/Open
-  from repository off at `Rundown::MAX_NUMBER_OF_RUNDONWS` tabs; that belongs
-  with the tabs.
 - **A rundown that is not rundown data says so in the status bar.** The
   original's `pasteXml` returns false and the URL open ignores it, leaving an
-  empty tab without a word.
+  empty tab without a word. <!-- difference: ui/rundown-not-rundown-data-says-so -->
 
 ## Rundown and Library menu commands (`src/host/commands.rs`)
 
 - Rundown > Lock Rundown shows the focused rundown's lock every frame. The
   original's check only changes when that action itself is toggled, so it
   goes stale when the rundown's own dropdown locks the tab or another tab
-  takes focus, and the next click then does nothing visible.
-- Refresh Library, Mark, Go to Top/Bottom and Lock Rundown run straight on
-  the hosted rundown instead of through `EventManager` events. The rundown
+  takes focus, and the next click then does nothing visible. <!-- difference: ui/rundown-lock-rundown-shows-focused-rundown -->
+- Mark, Go to Top/Bottom and Lock Rundown run straight on the hosted
+  rundown instead of through `EventManager` events. The rundown
   ends up the same; with no rundown open they do nothing where the original
-  dereferences a null tab.
+  dereferences a null tab. <!-- difference: ui/refresh-library-mark-go-top-bottom -->
 - Edit > Undo/Redo, Rundown > Copy/Paste Item Properties and View > Compact
   View (work item 94) also run on the hosted rundown directly. Undo and Redo
-  act on its own stack; the original's `QUndoGroup` follows whichever tab is
-  active, which is the same while the shell hosts one rundown. The two entries
+  act on the stack of the rundown in front, as the original's `QUndoGroup`
+  follows whichever tab is active. The two entries
   are enabled and labelled ("Undo Move Up") from that stack each frame
   (`host/undo.rs`), and an Inspector edit in progress is recorded before
   Undo, Redo or the Edit menu opening, as `InspectorUndo` does. The rundown's
   own Compact View sets the menu's check, as `compactView(CompactViewEvent)`
-  does.
+  does. <!-- difference: ui/edit-undo-redo-rundown-copy-paste -->
 
 ## Window (`src/app.rs`, `src/window.rs`, `src/dock.rs`)
 
@@ -166,38 +191,53 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 - **No `nativeEvent` resize zone.** On Windows the original answers
   `WM_NCHITTEST` itself so the top 6 px of the client area resize the window
   (Windows 11's border is 1 px). winit draws the system frame and its own
-  hit-testing, so the extra zone is not there.
+  hit-testing, so the extra zone is not there. <!-- difference: ui/no-nativeevent-resize-zone (no test: Windows window-manager hit testing; nothing to call in a test) -->
 - **No `PanelResizeHandle`.** The original puts a drag handle under each
   fixed-height side panel. The dock's own splitters resize here, with
-  `dock::enforce_min_widths` and the layout's panel heights.
+  `dock::enforce_min_widths` and the layout's panel heights. <!-- difference: ui/no-panelresizehandle -->
 - **No `WheelGuard`.** It stops a wheel over an unfocused spin box, combo box
   or slider from changing it and passes the wheel to the scroll area. egui's
   combo boxes, drag values and sliders take no wheel input, so the page
-  scrolls already.
+  scrolls already. <!-- difference: ui/no-wheelguard -->
 - **Settings > Start in fullscreen** is honoured as `loadConfiguration` does,
   besides `-f`. **File > Open Recent Rundown** reads the database's list each
   time it opens and **Clear Menu** deletes it there (`openRecentMenuHovered`,
-  `clearOpenRecent`); opening an entry still waits for the rundown file port.
+  `clearOpenRecent`); opening an entry opens the rundown (`host/rundown_file.rs`). <!-- difference: ui/settings-start-fullscreen -->
+
+## Menu bar chrome (`src/theme/menu_chrome.rs`)
+
+Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
+`docs/visual/window-chrome.md`.
+
+- **Light's open menu title is a darker blue.** Qt draws Fusion's highlight
+  (#308cc6) under white text there, 3.6:1. It is darkened, keeping its hue,
+  until the text meets WCAG AA, as item 121 does for other text on colour. <!-- difference: ui/light-open-menu-title-darker-blue -->
+- **Light's menus are wide enough for their shortcuts.** The C++ menus cut
+  them off ("Shift" for `Shift+C`); egui sizes the menu to its entries. <!-- difference: ui/light-menus-wide-enough-shortcuts (no test: egui sizes a popup to its entries; the window-chrome screenshots, which need the C++ app, show it) -->
+- **A panel listed in two layout columns** shows once, in the last column, as
+  the original's reparenting leaves it; the layout model still lists it in
+  both (`layout::build` matches the C++ data), and `dock::plan` drops the
+  earlier one. <!-- difference: ui/panel-listed-two-layout-columns -->
 
 ## Startup guard and OSC remote triggering (`src/startup.rs`, `src/remote.rs`)
 
 - **Holding Shift asks for a safe start on Windows only.** Qt asks the window system for the
   keyboard modifiers before any window exists; the port reads `GetAsyncKeyState(VK_SHIFT)` on
   Windows. On macOS and Linux there is no window yet to ask, so only the "did not finish
-  starting" question offers a safe start there.
+  starting" question offers a safe start there. <!-- difference: ui/holding-shift-asks-safe-start-windows -->
 - **The safe start question is the platform's message box** (rfd). Where the native box cannot
   name its buttons (Windows without common controls v6) it shows OK and Cancel, and OK is the
-  safe start.
+  safe start. <!-- difference: ui/safe-start-question-platform-s-message (no test: a native message box needs a desktop and a person to answer it) -->
 - **Another running client is recognised on Windows only**, as in the original: its process
-  list comes from `ServerProcessControl::runningNamed`, which only Windows implements.
+  list comes from `ServerProcessControl::runningNamed`, which only Windows implements. <!-- difference: ui/another-running-client-recognised-windows-only -->
 - **One subscription per address, not per row.** Each C++ row widget subscribed its own
   `/control/<id>/<verb>` handlers; the shell keeps one subscription per address that any open
   row listens on and hands each message to every row that answers it, in row order, then to
   the rows holding the bank it names. Handlers for the same address therefore run rows first,
-  banks second, rather than in the order the widgets happened to be built.
+  banks second, rather than in the order the widgets happened to be built. <!-- difference: ui/one-subscription-per-address-not-per -->
 - **Item OSC triggers execute through the rundown's effects.** A row's own control makes an
   `Effect::Execute` and a "Play (OSC)" log line; the device calls behind `Effect::Execute` wait
-  for the commands port, as the rundown's own playout does.
+  for the commands port, as the rundown's own playout does. <!-- difference: ui/item-osc-triggers-execute-through-rundown -->
 
 ## Help menu and server tools (`src/host/help.rs`)
 
@@ -205,91 +245,93 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   Server, the bug report and What's New are egui windows over the main window
   rather than modal `QDialog`s. The main window's shortcuts stand aside while
   one is open, as they do for a modal dialog, but the panels stay clickable.
-  One Download window per server can be open at a time.
+  One Download window per server can be open at a time. <!-- difference: ui/help-windows-not-modal -->
 - **What's New reads the change list built into the binary**
-  (`docs/user/CHANGES.html`), as the original reads its Qt resource. It is not
-  shown on startup from here: `Help::whats_new_on_startup` is for the startup
-  sequence to call.
+  (`docs/user/CHANGES.html`), as the original reads its Qt resource. The window
+  calls `Help::whats_new_on_startup` ten seconds after it is up, as
+  `MainWindow` does. <!-- difference: ui/what-s-new-reads-change-list -->
 - **The bug report's about.txt reads the client's facts from Settings**
+  (preview, OGraf, relay, template push and master flags), and the toolkit
+  line names egui instead of Qt. <!-- difference: ui/bug-report-s-about-txt-reads -->
   (preview, OGraf, relay, template push and master flags). The relay's last
-  poll says "never" until the relay runs in the shell, and the toolkit line
-  names egui instead of Qt.
+  poll is the shell's relay client's (empty before its first poll, as in the
+  original), and the toolkit line names egui instead of Qt. <!-- difference: ui/bug-report-s-about-txt-reads -->
 - **Server start and stop are offered only for the real client's servers.**
   Without a database (the examples), the Server Status panel gets no process
-  control, so pretend servers never start anything on this machine.
+  control, so pretend servers never start anything on this machine. <!-- difference: ui/server-start-stop-offered-only-real -->
+
+## Rescan after a Library refresh (`src/host/rescan.rs`)
+
+- **An option the C++ client lacks, off by default.** With
+  `RescanAfterLibraryRefresh` on (Settings > General > Library), a Library
+  refresh also rediscovers the Sheets projects at once, and asks for a
+  missing-media sweep of every open rundown once the refreshed lists have
+  settled (`CoreRundownVm::check_missing_media_everywhere`, which
+  `host/missing_media.rs` sweeps on the next frame). Off, or with no row in the database, a refresh does what the C++ does:
+  re-reads the lists only. Template lists need nothing: they follow
+  `TemplateChangedEvent` as in the C++. <!-- difference: ui/rescan-after-library-refresh-option -->
 
 ## Drag and drop (`src/host/drag_drop.rs`)
 
 - **Several Library rows dropped on the upper half of a row keep their
   order.** `insertRundownItem` placed each one at the anchor's row with paste
   offset 0 after making the previous one current, so they landed reversed.
-  Every other place already kept the order.
+  Every other place already kept the order. <!-- difference: ui/several-library-rows-dropped-upper-half -->
 - **A linked clone moved by dragging stays linked.** `dropMimeData` pasted
   the moved rows without `preserveCloneLinks`, which cleared their clone
-  group ids; a move is not a copy, so the port keeps them.
+  group ids; a move is not a copy, so the port keeps them. <!-- difference: ui/linked-clone-moved-dragging-stays-linked -->
 - **A drop and the rows it takes from the same rundown are one undo step**
   ("Drag & Drop"), as in the original. A drop from another rundown is one step
-  in each of the two rundowns, since each has its own history.
-## Rundown files (`src/host/rundown_file.rs`, `src/host/one_rundown.rs`)
+  in each of the two rundowns, since each has its own history. <!-- difference: ui/drop-rows-takes-from-same-rundown -->
+
+## Rundown files (`src/host/rundown_file.rs`, `src/host/workspace_files.rs`)
 
 - **Prompts do not block.** `QMessageBox::exec()` runs its own event loop;
   an egui frame cannot. The Close Rundown, Quit Application, Recover
   Rundowns and warning boxes are drawn over the window until answered, and
   the window's shortcuts wait while one is up. What the original did after
   `exec()` returned happens when the answer comes, in the same order. The
-  native file dialogs still block, as `QFileDialog` does.
+  native file dialogs still block, as `QFileDialog` does. <!-- difference: ui/prompts-do-not-block -->
 - **The close box during the quit prompts** asks about the same rundown
   again rather than opening a second box; the original's modal box made a
-  second close request impossible.
+  second close request impossible. <!-- difference: ui/close-box-during-quit-prompts -->
 - **Auto-save and the recovery offer need the database.** The mock shell
   (`--example shell` without a database) never writes to or offers from
   `~/.CasparCG/Client/AutoSave`, so a demo cannot disturb a real session's
-  recovery copies.
-- **One rundown tab, until the tab port lands.** File > New Rundown and
-  Open Rundown... reuse the one tab: an empty, never saved tab is reused at
-  once; anything else is closed first with the Close Rundown prompt, as a
-  closing tab is. Recover Rundowns opens the first copy and keeps the others
-  on disk (said on the status bar) for the next start. Close Rundown does
-  nothing with one tab, as in the original.
-- **Rows keep what they were read as.** Until the rows hold the real
-  commands, each row read from a file is written back from what was read,
-  with the shell's edits (label, colour, channel, layer and the other common
-  properties) laid over it, so a file the original saved reads back as saved
-  (checked against every clean rundown in caspar-commands' golden file). A
-  row added or duplicated in the shell is written with its type's defaults.
+  recovery copies. <!-- difference: ui/auto-save-recovery-offer-need-database -->
 
 ## Menu enabling, Export As-Run Log, sheet cache and relay (`src/host/main_menu.rs`, `src/host/as_run_export.rs`, `src/host/sheets.rs`)
 
-- **Save as Preset follows the hosted rundown's state, not its signals**, until the shell hosts
-  `caspar_rundown_tabs::Workspace` (which fires `SaveAsPresetMenuEvent` itself).
-  `SelectionFollower` turns it on while there is a current item and a selection and off
-  otherwise, which is the state at every point `RundownTreeWidget` fires; it changes the menu
-  only and puts nothing on the bus.
+- **Save as Preset also follows the rundown in front's state.** The tabs workspace fires
+  `SaveAsPresetMenuEvent` and `EmptyRundownEvent` as `RundownTreeWidget` does; beside that,
+  `SelectionFollower` turns the entry on while there is a current item and a selection and off
+  otherwise, which is the state at every point the original fires, so the entry is also right
+  after a change of tab. It changes the menu only and puts nothing on the bus. <!-- difference: ui/save-preset-also-follows-rundown-front -->
 - **Sheet Cache Bypass is greyed from the setting every frame**, not only as the Other menu
-  opens (`aboutToShow`): egui draws an open menu every frame, so the two cannot be told apart.
+  opens (`aboutToShow`): egui draws an open menu every frame, so the two cannot be told apart. <!-- difference: ui/sheet-cache-bypass-greyed-from-setting -->
 - **The Export As-Run Log boxes are egui windows**, not modal `QInputDialog`/`QMessageBox`. The
   window's shortcuts stand aside while one is up, as for a modal dialog. The save box is the
-  system's (`rfd`), as `QFileDialog::getSaveFileName` is.
+  system's (`rfd`), as `QFileDialog::getSaveFileName` is. <!-- difference: ui/export-run-log-boxes-egui-windows -->
 - **The cache row's port is the configured one** (`SheetCacheServer::configuredPort`), as the
-  original shows it, also while another program holds that port.
+  original shows it, also while another program holds that port. <!-- difference: ui/cache-row-s-port-configured-one -->
 ## Screens (`src/window.rs`, `caspar-screens`)
 
 - **The window is constrained again when it changes screen or scale.**
   `constrainToScreen` runs at start-up and after a layout rebuild only, so in
   the C++ the maximum size stays the first screen's after the window is
   dragged to a larger or smaller one. The port works the maximum out again
-  for the screen the window is now on, at its scale.
+  for the screen the window is now on, at its scale. <!-- difference: ui/window-constrained-again-when-changes-screen -->
 - **A window stranded on an unplugged monitor comes back** to the primary
   screen (see `crates/caspar-screens/DIFFERENCES.md`). The screens are read
   again every 3 seconds, and once a second while the window is hidden,
-  because eframe stops drawing a window nothing shows.
+  because eframe stops drawing a window nothing shows. <!-- difference: ui/window-stranded-unplugged-monitor-comes-back -->
 - **On Wayland** nothing says where screens are, so the cap is the size of
   the monitor egui reports (task bars included) and the window is not
-  moved; the compositor keeps it on screen.
+  moved; the compositor keeps it on screen. <!-- difference: ui/wayland -->
 - **Panel heights are fitted to the work area of the window's screen**, as
   `availableScreenHeight` does. Before the first frame that is the primary
   screen's; if the window opens on another screen, the layout is fitted
-  again once in its first two seconds.
+  again once in its first two seconds. <!-- difference: ui/panel-heights-fitted-work-area-window -->
 
 
 ## Playout from the window (`onair_host.rs`)
@@ -299,22 +341,50 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   the window is minimized or hidden, whenever a repaint is due, so a Delay,
   Duration or Auto-Loop does not stop when the window is minimized. A delay
   of 0 runs on the next frame, as a 0 ms `QTimer` runs on the next pass of
-  the event loop.
+  the event loop. <!-- difference: ui/item-timers-run-window-s-thread -->
 - **A Shell Command item set to wait blocks the window** until its program
   ends or times out, as the original blocks its GUI thread on purpose. Item
-  timers, GPI and OSC wait with it, as they did.
+  timers, GPI and OSC wait with it, as they did. <!-- difference: ui/shell-command-item-set-wait-blocks -->
 - **An HTTP item's reply is logged with the URL as Qt's `QUrl::toString`
   writes it** (`caspar_web`), as the original logs it; a client without a
-  database (the examples) has no network runtime and sends nothing.
-- **The Shotbox plays movies and stills only**: it keeps a copy of the row's
-  basic fields (`caspar_ops::deps::ItemData`), not the whole command, so other
-  types report that they wait. Transitions of a Shotbox copy are the defaults.
-- **Until the shell's rundown holds `caspar_commands::Command`**, its rows are
-  `BasicCommand`s, which play nothing (`PlayoutSource` returns `None`):
-  Play/Stop/... run the rundown's own rules (current playing row, autoplay
-  queue, activity) and no command is sent. Simple Mode's invoke override is
-  dropped for the same reason.
+  database (the examples) has no network runtime and sends nothing. <!-- difference: ui/http-item-s-reply-logged-url -->
+- **A Shotbox copy keeps the row, not a hidden rundown widget.** The
+  original keeps each copy as a hidden `RundownTreeWidget` and calls its
+  `executeCommand`; here the copy keeps the row's command and the on-air
+  engine plays it (`OnAirHost::execute_shot`), writing to the server what
+  the same row writes from a rundown, command for command. <!-- difference: ui/shotbox-copy-keeps-row -->
+- **One player per rundown tab**, as each `RundownTreeWidget` runs its own
+  items' timers; a closed tab's timers stop with it. The Shotbox has a player
+  of its own. <!-- difference: ui/one-player-per-rundown-tab -->
+- **A gateway into another tab plays there after the call that reached it.**
+  The original's cross-tab signals are direct
+  connections, so the other tab played inside the call that reached the
+  gateway. Here the tab's player hands the gateway to the tabs, which
+  execute it in the other tab, and that tab's own player plays what came of
+  it before anything else runs (`HostedPanels::follow_gateways`), round
+  after round as `caspar_onair::TabsPlayout` does, also while the window is
+  hidden. The rundown emits a cross-tab gateway as the last thing it does
+  for that action, so the commands go out in the same order. The window
+  keeps one player per tab (`OnAirHost`) rather than a `TabsPlayout`,
+  because that player also carries the movie OSC subscriptions, the panic
+  guard and the live run sheet's feed; `src/gateway_parity.rs` plays every
+  cross-tab case through both and checks they send the same commands at the
+  same moment. <!-- difference: ui/gateway-into-another-tab-after-call -->
+- **Linked clones are synced in the frame after a change** (`CoreRundownVm::sync_clones`),
+  as the original queues the sync for the next pass of the event loop. <!-- difference: ui/linked-clones-synced-next-frame -->
+- **Simple Mode's invoke override is dropped**: the row's own invoke runs. <!-- difference: ui/simple-mode-s-invoke-override-dropped -->
 
+## Accessibility (`src/a11y.rs`)
+
+- **Item 120.** The window is built with AccessKit, so screen
+  readers see the egui widgets as Qt's accessibility bridge showed the Qt ones.
+  Where Qt would have read a glyph or nothing, the Rust client names the
+  control: the ≡ corner menus ("Menu"), Find previous/next, Close Tab, the
+  lock buttons ("Studio A channel 1: unlocked"), the hotkey buttons ("Play
+  Primary Hotkey: F2"), the rundown rows and the Simple Mode keys. Fields are
+  named after the label left of them (`name_from_neighbours`), as QFormLayout
+  does. Ctrl+F6 / Ctrl+Shift+F6 between panels is new; the C++ client had no
+  panel key. See docs/accessibility.md. <!-- difference: ui/item-120 -->
 ## Quitting (`src/shutdown.rs`)
 
 The order is `Main.cpp`'s (`CloseApplicationEvent`, the markers, then the
@@ -330,7 +400,23 @@ the servers. What differs:
   the quit kills what still runs, as `~QProcess` does for Shell Command
   items (with Qt's "Destroyed while process" warning for those only).
   Detached programs (servers, the scanner, update scripts) are left running,
-  as in the original.
+  as in the original. <!-- difference: ui/preview-s-decoders-programs-they-killed -->
 - **The GPI box closes when its worker's last handle is let go**, rather than
-  by a call: same moment in the order, same result.
-- **The time it took is logged** (`Closing the client took N ms`, debug).
+  by a call: same moment in the order, same result. <!-- difference: ui/gpi-box-closes-when-worker-s -->
+- **The time it took is logged** (`Closing the client took N ms`, debug). <!-- difference: ui/time-took-logged -->
+
+## Smoke-test hook (`src/smoke.rs`)
+
+- **`CASPAR_SMOKE_QUIT_FILE` closes the window.** Added for the packaged-build
+  smoke test (`tests/smoke`, item 118): when the variable is set, the window
+  looks for the file it names and, once it appears, logs which rundown is
+  open and which servers are connected, then closes as through the window's
+  close box. The C++ client has nothing like it; unset (always, outside the
+  test) nothing changes. <!-- difference: ui/caspar-smoke-quit-file-closes-window -->
+
+## Performance-gates hook (`src/perf.rs`)
+
+- **`CASPAR_PERF_FIRST_FRAME_FILE`** makes the first frame write the
+  startup line's two numbers to the file it names, for the CI performance
+  gates (`crates/caspar-perf-gates`, item 189). The C++ client has nothing
+  like it; unset, nothing is written. <!-- difference: ui/caspar-perf-first-frame-file -->

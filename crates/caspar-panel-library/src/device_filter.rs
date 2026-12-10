@@ -12,7 +12,7 @@
 //! * When any server is removed the list is rebuilt with "All" *and every
 //!   server* checked, and the text in the box is cleared until the next pick.
 
-use crate::deps::DeviceModel;
+use crate::view_model::DeviceModel;
 
 #[derive(Debug, Clone, PartialEq)]
 /// The server filter box: "All" plus one checkable entry per server.
@@ -157,6 +157,7 @@ mod tests {
         assert!(filter.device_filter(lookup).is_empty());
     }
 
+    // difference: panel-library/when-any-server-removed-device-filter
     #[test]
     fn a_connected_server_joins_unchecked_and_a_shadow_does_not_join() {
         let mut filter = with_two();
@@ -221,6 +222,7 @@ mod tests {
         assert_eq!(filter.text(), "All");
     }
 
+    // difference: panel-library/when-any-server-removed-device-filter
     #[test]
     fn a_removal_rebuilds_with_everything_checked_and_clears_the_text() {
         let mut filter = with_two();
@@ -231,6 +233,7 @@ mod tests {
         assert_eq!(filter.device_filter(lookup), ["10.0.0.2"]);
     }
 
+    // difference: panel-library/device-filter-name-device-manager-no
     #[test]
     fn an_unknown_name_is_skipped() {
         let mut filter = DeviceFilter::new();

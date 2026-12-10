@@ -12,8 +12,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::deps::PlayoutType;
 use crate::gpi_runtime::GpiHandle;
+use crate::interfaces::PlayoutType;
 
 /// The command fields the item reads (`GpiOutputCommand` and
 /// `AbstractCommand`).
@@ -347,6 +347,7 @@ mod tests {
         assert_eq!(item.next_deadline(), Some(200));
     }
 
+    // difference: core/gpi-output-item-s-delay-goes
     #[test]
     fn a_delay_in_frames_has_no_frame_rate_and_is_immediate() {
         let mut item = GpiOutputItem::new();

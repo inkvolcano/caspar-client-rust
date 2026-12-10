@@ -231,9 +231,25 @@ impl<C: RundownCommand> Workspace<C> {
 
     // ----- reading -----
 
+    /// Whether [`Workspace::take_out`] has anything to give.
+    pub fn has_out(&self) -> bool {
+        !self.out.is_empty()
+    }
+
     /// Everything asked of the outside since the last call, oldest first.
     pub fn take_out(&mut self) -> Vec<Out> {
         std::mem::take(&mut self.out)
+    }
+
+    /// The clipboard the rundowns copy to and paste from
+    /// (`QApplication::clipboard()`), for the window's other panels.
+    pub fn clipboard(&mut self) -> &mut dyn SystemClipboard {
+        self.clipboard.as_mut()
+    }
+
+    /// The text on [`Workspace::clipboard`].
+    pub fn clipboard_text(&self) -> String {
+        self.clipboard.text()
     }
 
     /// The tabs of a pane, in tab order. Empty for a pane that is not there.
@@ -271,6 +287,12 @@ impl<C: RundownCommand> Workspace<C> {
 
     pub fn tab(&self, tab: TabId) -> Option<&Tab<C>> {
         self.tabs.get(&tab)
+    }
+
+    /// Every tab, for changing all rundowns at once (clone groups, remote
+    /// triggers). In no particular order: see [`Workspace::tab_order`].
+    pub fn tabs_mut(&mut self) -> impl Iterator<Item = &mut Tab<C>> {
+        self.tabs.values_mut()
     }
 
     pub fn tab_mut(&mut self, tab: TabId) -> Option<&mut Tab<C>> {
@@ -818,6 +840,13 @@ impl<C: RundownCommand> Workspace<C> {
             return;
         };
         self.remove_tab(pane, index);
+        // A pane is never left empty: the original closes the split instead
+        // of a pane's last tab (`closeRundown`, `tabCloseRequested`), and a
+        // close that reaches here some other way (a prompt answered for that
+        // tab) ends the split the same way.
+        if self.is_split() && self.bar(pane).map_or(0, TabBar::count) == 0 {
+            self.close_split_view();
+        }
         if let Some(mut closed) = self.tabs.remove(&tab) {
             // The rows go with the widget: their trigger banks are free again.
             closed.rundown.remove_all_items();
@@ -1203,12 +1232,14 @@ impl<C: RundownCommand> Workspace<C> {
         self.rundown_effects(id, effects);
     }
 
-    /// Effects of a tab's rundown that someone else took from it first (the
-    /// on-air layer, which acts on `Execute` and hands back the rest): the
-    /// workspace answers them as if [`Workspace::pump`] had drained them.
-    /// Cross-tab gateways wait for the next `pump`; the rest comes out of
-    /// [`Workspace::take_out`] as `Out::Rundown`.
+    /// Effects of a tab's rundown that somebody else took off it first (the
+    /// on-air layer takes the playout ones and hands the rest here): the
+    /// workspace answers its own, keeps the cross-tab gateways for
+    /// [`Workspace::pump`] and hands on the others as [`Out::Rundown`].
     pub fn rundown_effects(&mut self, id: TabId, effects: Vec<Effect>) {
+        if !self.tabs.contains_key(&id) {
+            return;
+        }
         for effect in effects {
             match effect {
                 Effect::AllowRemoteTriggering { enabled } => {

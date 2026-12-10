@@ -185,12 +185,20 @@ impl LiveRunSheetHost {
     /// The rundown executed `item` (`noteExecuted`): Play starts its
     /// countdown and makes it the one on air, Stop and Clear end it, a
     /// channel or layer clear takes everything there off air. The item is
-    /// looked up in the open tabs for its server, channel and layer.
-    pub fn note_executed(&self, view: &RundownView, item: u64, action: PlayoutType, now_ms: i64) {
+    /// looked up in its tab for its server, channel and layer.
+    pub fn note_executed(
+        &self,
+        view: &RundownView,
+        tab: caspar_panel_rundown::model::TabId,
+        item: u64,
+        action: PlayoutType,
+        now_ms: i64,
+    ) {
         let row = view
             .panes
             .iter()
             .flat_map(|pane| &pane.tabs)
+            .filter(|open| open.id == tab)
             .find_map(|tab| tab.find(ItemId(item)));
         if let Some((row, _)) = row {
             self.sheets.run_sheet.note_executed(
@@ -245,6 +253,7 @@ mod tests {
         }
     }
 
+    // difference: ui/live-run-sheet-reads-copy-open
     #[test]
     fn the_page_lists_the_open_rundowns_and_follows_the_playing_item() {
         let sheets = SheetsServices::in_memory();
@@ -277,12 +286,24 @@ mod tests {
         // Played: that row is on air and the page follows it.
         let first = tab.items[0].id.0;
         let now = chrono::Utc::now().timestamp_millis();
-        host.note_executed(view, first, PlayoutType::Play, now);
+        host.note_executed(
+            view,
+            view.panes[0].tabs[0].id,
+            first,
+            PlayoutType::Play,
+            now,
+        );
         assert_ne!(field(&rows(&sheets)[0], "state"), idle);
         assert_eq!(primary(&sheets), Some(Json::Integer(1)));
 
         // Stopped: off air again.
-        host.note_executed(view, first, PlayoutType::Stop, now);
+        host.note_executed(
+            view,
+            view.panes[0].tabs[0].id,
+            first,
+            PlayoutType::Stop,
+            now,
+        );
         assert_eq!(field(&rows(&sheets)[0], "state"), idle);
         assert_eq!(primary(&sheets), None);
 
@@ -301,7 +322,13 @@ mod tests {
         let mut host = LiveRunSheetHost::new(sheets.clone());
         let vm = CoreRundownVm::demo();
         host.sync(&vm, 0);
-        host.note_executed(vm.view(), u64::MAX, PlayoutType::Play, 0);
+        host.note_executed(
+            vm.view(),
+            vm.view().panes[0].tabs[0].id,
+            u64::MAX,
+            PlayoutType::Play,
+            0,
+        );
         assert_eq!(primary(&sheets), None);
     }
 
@@ -326,6 +353,7 @@ mod tests {
         assert_eq!(live.hard_out, "22:00:00");
     }
 
+    // difference: ui/live-run-sheet-reads-copy-open
     #[test]
     fn play_in_the_window_puts_the_row_on_air_on_the_page() {
         use crate::config::Config;

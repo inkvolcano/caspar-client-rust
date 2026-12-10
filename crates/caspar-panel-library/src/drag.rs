@@ -15,8 +15,8 @@
 //! `QString::arg`, so a `%1`..`%99` inside a name was replaced by a later
 //! column. The port writes each column as it is.
 
-use crate::deps::LibraryModel;
 use crate::rows::{col, to_int, Row};
+use crate::view_model::LibraryModel;
 
 /// MIME type for dragged library items.
 pub const LIBRARY_ITEM_MIME: &str = "application/library-item";
@@ -187,6 +187,7 @@ mod tests {
         assert_eq!(dropped, Dropped::Items(vec![a.to_model(), b.to_model()]));
     }
 
+    // difference: panel-library/drag-payloads-keep-n-names
     #[test]
     fn a_name_with_a_percent_sign_survives() {
         let a = row("50%2 off.mov", 1);
@@ -222,6 +223,7 @@ mod tests {
         assert_eq!(decode(&drag), Some(Dropped::Data("scores".into())));
     }
 
+    // difference: panel-library/malformed-drag-payload-refused
     #[test]
     fn a_malformed_payload_is_refused_rather_than_read_past_its_end() {
         let drag = LibraryDrag {

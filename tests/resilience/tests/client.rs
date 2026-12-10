@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use caspar_amcp::connection::ConnectOptions;
 use caspar_amcp::resolve::{SharedResolver, LOOKUP_BUDGET};
-use caspar_core::deps::CasparDevice;
+use caspar_core::interfaces::CasparDevice;
 use caspar_core::{AmcpDevice, ClientCore};
 use caspar_db::DeviceModel;
 use caspar_resilience::{Behaviour, FakeServer, GREETING};
@@ -150,6 +150,7 @@ fn the_status_follows_a_drop_and_the_client_reconnects_five_seconds_later_and_re
     core.shutdown();
 }
 
+// difference: core/amcpdevice-resolve-ip-address-never-blocks
 #[test]
 fn the_ui_thread_never_waits_on_dns() {
     let network = tokio::runtime::Runtime::new().unwrap();

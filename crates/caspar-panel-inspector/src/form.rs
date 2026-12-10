@@ -10,7 +10,7 @@
 //! and writes `float(spin) / 100`; a row tied to the channel's resolution
 //! writes `float(spin) / width`. See [`crate::qt`].
 
-use crate::deps::{InspectorEvent, ItemId, ItemKind, ListKind, Value};
+use crate::host::{InspectorEvent, ItemId, ItemKind, ListKind, Value};
 use crate::qt::{bound, int_from_float_arg, round_decimals};
 use crate::section::{self, Ctx, Section, FIREBRICK};
 
@@ -1254,7 +1254,7 @@ impl FormSection {
         }
     }
 
-    fn row_ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx, i: usize) {
+    fn row_ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx, i: usize, layout: &section::FormLayout) {
         let row = self.spec.rows[i].clone();
         let id = (self.spec.kind, i);
         let enabled_base = self.state[i].enabled;
@@ -1263,8 +1263,9 @@ impl FormSection {
             Row::Combo { .. } => {
                 let st = &mut self.state[i];
                 let items = st.items.clone();
-                changed = section::combo(ui, id, &items, &mut st.index, enabled_base).is_some();
-                ui.label("");
+                changed = layout.wide(ui, |ui| {
+                    section::combo(ui, id, &items, &mut st.index, enabled_base).is_some()
+                });
             }
             Row::Spin { unit, suffix, .. } => {
                 let mut enabled = enabled_base;
@@ -1280,8 +1281,15 @@ impl FormSection {
                     });
                 }
                 let st = &mut self.state[i];
-                changed = section::spin(ui, &mut st.int, st.min, st.max, suffix, enabled);
-                ui.label(*unit);
+                let spin = |ui: &mut egui::Ui| {
+                    section::spin(ui, &mut st.int, st.min, st.max, suffix, enabled)
+                };
+                if unit.is_empty() {
+                    changed = layout.wide(ui, spin);
+                } else {
+                    changed = layout.field(ui, spin);
+                    ui.label(*unit);
+                }
             }
             Row::Check { label, .. } => {
                 let st = &mut self.state[i];
@@ -1294,24 +1302,31 @@ impl FormSection {
                 } else {
                     changed = section::check(ui, &mut st.on, "", st.enabled);
                 }
-                ui.label("");
             }
             Row::Ratio { .. } | Row::Scaled { .. } => {
                 let st = &mut self.state[i];
-                ui.horizontal(|ui| {
+                layout.wide(ui, |ui| {
+                    let (slider_w, spin_w) = slider_split(ui, layout.field_w + layout.unit_span);
+                    ui.spacing_mut().slider_width = slider_w;
                     changed |= section::slider(ui, &mut st.int, st.min, st.max, true);
+                    section::field_of_width(ui, spin_w, |ui| {
+                        changed |= section::spin(ui, &mut st.int, st.min, st.max, "", true);
+                    });
                 });
-                changed |= section::spin(ui, &mut st.int, st.min, st.max, "", true);
             }
             Row::Rotation { prop, .. } => {
                 let st = &mut self.state[i];
                 let mut slider_moved = false;
                 let mut spin_moved = false;
-                ui.horizontal(|ui| {
+                layout.wide(ui, |ui| {
+                    let (slider_w, spin_w) = slider_split(ui, layout.field_w + layout.unit_span);
+                    ui.spacing_mut().slider_width = slider_w;
                     slider_moved = section::slider(ui, &mut st.int, st.min, st.max, true);
+                    section::field_of_width(ui, spin_w, |ui| {
+                        spin_moved =
+                            section::double_spin(ui, &mut st.float, -360.0, 360.0, 2, 0.1, "");
+                    });
                 });
-                spin_moved = spin_moved
-                    || section::double_spin(ui, &mut st.float, -360.0, 360.0, 2, 0.1, "");
                 if let Some(item) = cx.alive(self.item) {
                     if slider_moved {
                         cx.set(item, prop, Value::Float(st.int as f32 / 100.0));
@@ -1344,18 +1359,24 @@ impl FormSection {
                 } else {
                     tooltip.to_string()
                 };
-                let response = section::line_edit(ui, &mut st.text, true, warn, hint);
+                let response = layout.wide(ui, |ui| {
+                    section::line_edit(ui, &mut st.text, true, warn, hint)
+                });
                 let response = if tip.is_empty() {
                     response
                 } else {
                     response.on_hover_text(tip)
                 };
                 changed = response.changed();
-                ui.label("");
             }
             Row::Color { .. } => {
                 let st = &mut self.state[i];
-                changed = section::line_edit(ui, &mut st.text, true, None, "").changed();
+                let button_w = ui.spacing().interact_size.x;
+                let edit_w =
+                    layout.field_w + layout.unit_span - button_w - ui.spacing().item_spacing.x;
+                changed = section::field_of_width(ui, edit_w, |ui| {
+                    section::line_edit(ui, &mut st.text, true, None, "").changed()
+                });
                 let (a, r, g, b) =
                     crate::qt::parse_argb_hex(&st.text).unwrap_or((255, 255, 255, 255));
                 let mut colour = egui::Color32::from_rgba_unmultiplied(r, g, b, a);
@@ -1373,11 +1394,14 @@ impl FormSection {
             }
             Row::AutoLoop { .. } => {
                 let st = &mut self.state[i];
-                ui.horizontal(|ui| {
+                layout.wide(ui, |ui| {
                     changed |= section::check(ui, &mut st.on, "", true);
-                    changed |= section::spin(ui, &mut st.int, st.min, st.max, " sec", true);
+                    // What the tick box really took (it is at least the field's height).
+                    let rest = ui.available_width();
+                    section::field_of_width(ui, rest, |ui| {
+                        changed |= section::spin(ui, &mut st.int, st.min, st.max, " sec", true);
+                    });
                 });
-                ui.label("");
             }
         }
         if changed && !matches!(row, Row::Rotation { .. }) {
@@ -1489,31 +1513,55 @@ impl Section for FormSection {
                 .map(|s| s.is_empty())
                 .unwrap_or(true)
         };
-        egui::Grid::new(("form", self.spec.kind))
-            .num_columns(3)
-            .striped(false)
-            .show(ui, |ui| {
-                for i in 0..self.spec.rows.len() {
-                    if !self.state[i].visible {
-                        continue;
-                    }
-                    let row = &self.spec.rows[i];
-                    let label_enabled = self.state[i].enabled;
+        let shown = || {
+            self.spec
+                .rows
+                .iter()
+                .zip(&self.state)
+                .filter(|(_, st)| st.visible)
+                .map(|(row, _)| row)
+        };
+        let unit_w = shown()
+            .map(|row| match row {
+                Row::Spin { unit, .. } => section::text_width(ui, unit),
+                _ => 0.0,
+            })
+            .fold(0.0, f32::max);
+        let layout = section::FormLayout::new(ui, shown().map(|row| row.label()), unit_w);
+        // Rows rather than an egui Grid: a row without a unit stretches over
+        // the unit column, as the .ui files' fields do.
+        ui.vertical(|ui| {
+            for i in 0..self.spec.rows.len() {
+                if !self.state[i].visible {
+                    continue;
+                }
+                let label = self.spec.rows[i].label();
+                let label_enabled = self.state[i].enabled;
+                ui.horizontal(|ui| {
                     if output_warn && i == 0 {
-                        ui.colored_label(FIREBRICK, row.label());
-                    } else if let Some(tip) = label_tip(self.spec.kind, row.label()) {
-                        ui.add_enabled(label_enabled, egui::Label::new(row.label()))
+                        layout.label(ui, egui::RichText::new(label).color(FIREBRICK), true);
+                    } else if let Some(tip) = label_tip(self.spec.kind, label) {
+                        layout
+                            .label(ui, label, label_enabled)
                             .on_hover_text(tip)
                             .on_disabled_hover_text(tip);
                     } else {
-                        section::label(ui, row.label(), label_enabled);
+                        layout.label(ui, label, label_enabled);
                     }
-                    self.row_ui(ui, cx, i);
-                    ui.end_row();
-                }
-            });
+                    self.row_ui(ui, cx, i, &layout);
+                });
+            }
+        });
         let _ = InspectorEvent::Preview;
     }
+}
+
+/// A slider and the spin box beside it sharing a field `width` wide: the
+/// spin box as wide as the .ui files make it, the slider the rest.
+fn slider_split(ui: &egui::Ui, width: f32) -> (f32, f32) {
+    let spin_w = 64.0;
+    let slider_w = (width - spin_w - ui.spacing().item_spacing.x).max(40.0);
+    (slider_w, spin_w)
 }
 
 /// The tooltip a field label carries in the .ui file, where it has one.
@@ -1578,5 +1626,152 @@ mod tests {
         assert!(text.starts_with("Item Control\n/control/#UID#/stop\n"));
         assert!(text.contains("\n\nRundown Control\n/control/up\n/control/down\n"));
         assert!(text.ends_with("/control/playnowifchannel"));
+    }
+
+    fn fill_section() -> FormSection {
+        FormSection::new(
+            specs()
+                .into_iter()
+                .find(|s| s.kind == ItemKind::Fill)
+                .unwrap(),
+        )
+    }
+
+    /// Runs `f` with a context for `selection` on `host`.
+    fn with_cx<R>(
+        host: &mut crate::mock::MockHost,
+        selection: &crate::section::Selection,
+        f: impl FnOnce(&mut Ctx) -> R,
+    ) -> R {
+        let mut out = Vec::new();
+        let mut cx = Ctx {
+            host,
+            selection: Some(selection),
+            out: &mut out,
+        };
+        f(&mut cx)
+    }
+
+    // difference: panel-inspector/out-range-channel-lookups-guarded
+    #[test]
+    fn a_channel_past_the_servers_formats_is_no_format() {
+        let mut host = crate::mock::MockHost::new();
+        // Studio has two channels; the item is on channel 5.
+        let id = host.add(
+            ItemKind::Fill,
+            "FILL",
+            "f",
+            &[
+                ("channel", Value::Int(5)),
+                ("positionX", Value::Float(0.25)),
+            ],
+        );
+        let selection = host.select(id);
+        let mut section = fill_section();
+        with_cx(&mut host, &selection, |cx| {
+            assert_eq!(FormSection::resolution(cx, "Studio", 5), Some(None));
+            assert_eq!(FormSection::resolution(cx, "Studio", 0), Some(None));
+            assert_eq!(FormSection::resolution(cx, "Nowhere", 1), None);
+            section.rundown_item_selected(cx);
+            section.device_changed(cx, "Studio");
+        });
+        // No format: the rows are not measured.
+        assert_eq!((section.width, section.height), (0, 0));
+    }
+
+    // difference: panel-inspector/devicechanged-no-longer-leaves-signals-blocked
+    #[test]
+    fn an_unknown_server_does_not_leave_the_section_dead() {
+        let mut host = crate::mock::MockHost::new();
+        let id = host.add(
+            ItemKind::Fill,
+            "FILL",
+            "f",
+            &[("useMipmap", Value::Bool(true))],
+        );
+        host.devices[1].channel_formats = "720p5000".into();
+        let selection = host.select(id);
+        let mut section = fill_section();
+        with_cx(&mut host, &selection, |cx| {
+            section.rundown_item_selected(cx);
+            assert_eq!((section.width, section.height), (1920, 1080));
+            cx.set(id, "useMipmap", Value::Bool(false));
+            section.device_changed(cx, "Nowhere");
+            // The other rows still reloaded.
+            let mipmap = section
+                .spec
+                .rows
+                .iter()
+                .position(|r| r.label() == "Use Mipmapping")
+                .unwrap();
+            assert!(!section.state[mipmap].on);
+            // And the section still follows the next change.
+            section.device_changed(cx, "Backup");
+            assert_eq!((section.width, section.height), (1280, 720));
+        });
+    }
+
+    // difference: panel-inspector/resolution-0-writes-inf-into-width
+    #[test]
+    fn a_resolution_of_zero_writes_inf() {
+        let mut host = crate::mock::MockHost::new();
+        let id = host.add(ItemKind::Fill, "FILL", "f", &[("channel", Value::Int(9))]);
+        let selection = host.select(id);
+        let mut section = fill_section();
+        with_cx(&mut host, &selection, |cx| {
+            section.rundown_item_selected(cx);
+            assert_eq!(section.width, 0);
+            section.state[0].int = 100;
+            section.write(cx, 0);
+        });
+        use crate::host::InspectorHost;
+        assert_eq!(host.get(id, "positionX"), Value::Float(f32::INFINITY));
+    }
+
+    // difference: panel-inspector/solidcolor-fadetoblack-never-load-use-auto
+    #[test]
+    fn solid_colour_and_fade_to_black_never_load_use_auto() {
+        for kind in [ItemKind::SolidColor, ItemKind::FadeToBlack] {
+            let mut host = crate::mock::MockHost::new();
+            let id = host.add(kind, "", "x", &[("useAuto", Value::Bool(true))]);
+            let selection = host.select(id);
+            let mut section =
+                FormSection::new(specs().into_iter().find(|s| s.kind == kind).unwrap());
+            let row = section
+                .spec
+                .rows
+                .iter()
+                .position(|r| r.label() == "Use auto")
+                .unwrap();
+            with_cx(&mut host, &selection, |cx| {
+                section.rundown_item_selected(cx)
+            });
+            assert!(!section.state[row].on, "{kind:?}");
+        }
+        // Other kinds load it.
+        let mut host = crate::mock::MockHost::new();
+        let id = host.add(
+            ItemKind::Still,
+            "STILL",
+            "x",
+            &[("useAuto", Value::Bool(true))],
+        );
+        let selection = host.select(id);
+        let mut section = FormSection::new(
+            specs()
+                .into_iter()
+                .find(|s| s.kind == ItemKind::Still)
+                .unwrap(),
+        );
+        let row = section
+            .spec
+            .rows
+            .iter()
+            .position(|r| r.label() == "Use auto")
+            .unwrap();
+        with_cx(&mut host, &selection, |cx| {
+            section.rundown_item_selected(cx)
+        });
+        assert!(section.state[row].on);
     }
 }

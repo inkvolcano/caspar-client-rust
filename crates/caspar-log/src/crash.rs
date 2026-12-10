@@ -22,12 +22,16 @@
 //!
 //! - A panic caught by [`catch`] (a panel's drawing code, say) is written the
 //!   same way but as a `[C]` line naming what was running, and the client
-//!   carries on. A place that panics again is written as one line on its 2nd,
+//!   carries on. Its report is written on a thread of its own
+//!   (`crash-report`), because naming the frames of a backtrace reads the
+//!   debug info and takes tens to hundreds of milliseconds, and the thread
+//!   that panicked may be the on-air engine's, holding the lock its timers
+//!   need. [`flush`] waits for it. A place that panics again is written as one line on its 2nd,
 //!   4th, 8th... time ([`Repeats`]), so a panel that fails on every frame
 //!   does not fill the log.
 //!
-//! At most [`MAX_DUMPS`] dumps are written per run, and only on the first
-//! panic at a place.
+//! At most [`MAX_DUMPS`] dumps are written per run, only for a panic nothing
+//! caught, and only on the first panic at a place.
 
 use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, PanicHookInfo};
@@ -134,19 +138,35 @@ pub fn install_with(folder: Option<PathBuf>) {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .record(&key);
         match seen {
-            Seen::First => {
-                let backtrace = std::backtrace::Backtrace::force_capture().to_string();
-                let mut text = panic_text(thread.name(), location.clone(), &message, &backtrace);
-                if let Some(context) = &context {
-                    text.push_str(&caught_note(context));
-                }
-                logger::write(level, &text);
-                if let Some(Some(folder)) = FOLDER.get() {
-                    if let Some(path) = write_dump(folder, None) {
-                        logger::write(level, &format!("Crash dump written to {}", path.display()));
+            // A caught panic: the thread goes on, and may be the on-air
+            // engine's with its lock held, so the slow part (naming the
+            // frames, writing the dump) is done on the reporter thread.
+            Seen::First if context.is_some() => {
+                let job = Report {
+                    level,
+                    thread: thread.name().map(str::to_string),
+                    location,
+                    message,
+                    addresses: crate::frames::capture(),
+                    context,
+                };
+                if let Err(unsent) = reporter().send(Job::Report(Box::new(job))) {
+                    if let Job::Report(job) = unsent.0 {
+                        job.write();
                     }
                 }
             }
+            // Not caught: the thread is going down, and with it perhaps the
+            // process; write it now.
+            Seen::First => Report {
+                level,
+                thread: thread.name().map(str::to_string),
+                location,
+                message,
+                addresses: crate::frames::capture(),
+                context,
+            }
+            .write(),
             Seen::Again(times) => logger::write(
                 level,
                 &repeat_text(thread.name(), location, &message, times, context.as_deref()),
@@ -156,6 +176,167 @@ pub fn install_with(folder: Option<PathBuf>) {
     }));
     #[cfg(windows)]
     windows::install_filter();
+}
+
+/// A panic's full report, written by [`Report::write`].
+struct Report {
+    level: Level,
+    thread: Option<String>,
+    location: Option<String>,
+    message: String,
+    /// The return addresses, taken on the panicking thread by
+    /// `frames::capture` (a lock-free walk into a buffer); named here, on
+    /// the reporter. Not `std::backtrace::Backtrace::force_capture`: std
+    /// walks the stack under a process-wide lock that naming the frames also
+    /// holds, for the whole 100-400 ms of it, so a second panic on the
+    /// on-air engine's thread would wait for the first one's report with the
+    /// engine's lock held.
+    addresses: Vec<usize>,
+    context: Option<String>,
+}
+
+impl Report {
+    /// Names the frames (slow: it reads the debug info) and writes the
+    /// entry; for a panic nothing caught, also the dump.
+    fn write(self) {
+        let backtrace = backtrace_text(&self.addresses);
+        let mut text = panic_text(
+            self.thread.as_deref(),
+            self.location,
+            &self.message,
+            &backtrace,
+        );
+        // Where each frame was, as module+offset: a release build's
+        // backtrace names no file or line (its symbols are a release asset),
+        // and `cargo xtask symbolicate` reads these instead.
+        text.push('\n');
+        text.push_str(&crate::frames::block(&self.addresses));
+        if let Some(context) = &self.context {
+            text.push_str(&caught_note(context));
+        }
+        logger::write(self.level, &text);
+        // A caught panic gets no dump: written here, on the reporter thread
+        // after the panicking thread has moved on, it would show the wrong
+        // moment, and writing it on the panicking thread would stall it
+        // (the on-air engine's, perhaps). The log entry has the backtrace.
+        if self.context.is_none() {
+            if let Some(Some(folder)) = FOLDER.get() {
+                if let Some(path) = write_dump(folder, None) {
+                    logger::write(
+                        self.level,
+                        &format!("Crash dump written to {}", path.display()),
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The frames as std prints them (`  3: name` then `at file:line:col`),
+/// starting below the panic machinery.
+fn backtrace_text(addresses: &[usize]) -> String {
+    let mut lines: Vec<(String, Option<String>)> = Vec::new();
+    for (n, &address) in addresses.iter().enumerate() {
+        // A return address points after the call; one back is inside it.
+        let lookup = if n == 0 {
+            address
+        } else {
+            address.saturating_sub(1)
+        };
+        let mut found = false;
+        backtrace::resolve(lookup as *mut std::ffi::c_void, |symbol| {
+            found = true;
+            let name = symbol
+                .name()
+                .map_or_else(|| "<unknown>".to_string(), |n| format!("{n:#}"));
+            let at = symbol.filename().map(|file| {
+                format!(
+                    "{}:{}:{}",
+                    file.display(),
+                    symbol.lineno().unwrap_or(0),
+                    symbol.colno().unwrap_or(0)
+                )
+            });
+            lines.push((name, at));
+        });
+        if !found {
+            lines.push((format!("0x{address:x}"), None));
+        }
+    }
+    // The walk, the hook and the panic machinery come first: skip them, up
+    // to the first frame that is none of those.
+    let machinery = |name: &str| {
+        [
+            "backtrace::",
+            "caspar_log::crash::",
+            "caspar_log::frames::",
+            "std::panicking::",
+            "core::panicking::",
+            "std::sys::backtrace::",
+            "rust_begin_unwind",
+            "__rustc::",
+            "<alloc::boxed::Box<",
+        ]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+            || name.contains("rust_begin_unwind")
+    };
+    let start = lines
+        .iter()
+        .position(|(name, _)| !machinery(name))
+        .unwrap_or(0);
+    let start = if start >= lines.len() { 0 } else { start };
+    let mut text = String::new();
+    for (n, (name, at)) in lines[start..].iter().enumerate() {
+        text.push_str(&format!("{n:>4}: {name}\n"));
+        if let Some(at) = at {
+            text.push_str(&format!("             at {at}\n"));
+        }
+    }
+    text
+}
+
+enum Job {
+    Report(Box<Report>),
+    Flush(std::sync::mpsc::Sender<()>),
+}
+
+/// The thread that writes caught panics' reports, started with the first.
+fn reporter() -> std::sync::mpsc::Sender<Job> {
+    static SENDER: OnceLock<Mutex<std::sync::mpsc::Sender<Job>>> = OnceLock::new();
+    SENDER
+        .get_or_init(|| {
+            let (sender, jobs) = std::sync::mpsc::channel::<Job>();
+            let spawned = std::thread::Builder::new()
+                .name("crash-report".into())
+                .spawn(move || {
+                    for job in jobs {
+                        match job {
+                            Job::Report(report) => report.write(),
+                            Job::Flush(done) => {
+                                let _ = done.send(());
+                            }
+                        }
+                    }
+                });
+            // Without the thread the receiver is gone, sends fail and the
+            // hook writes the report itself.
+            drop(spawned);
+            Mutex::new(sender)
+        })
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}
+
+/// Waits (up to five seconds) until every caught panic's report so far is in
+/// the log. Call before the process ends normally, and in tests before
+/// reading the log.
+pub fn flush() {
+    let (done, wait) = std::sync::mpsc::channel();
+    if reporter().send(Job::Flush(done)).is_ok() {
+        let _ = wait.recv_timeout(std::time::Duration::from_secs(5));
+    }
 }
 
 /// What [`catch`] caught: the panic's message and where it happened.
@@ -385,16 +566,33 @@ mod windows {
         if let Some(Some(folder)) = super::FOLDER.get() {
             let written = super::write_dump(folder, Some(pointers as *const c_void));
             let place = match code {
-                Some((code, address)) => format!("exception 0x{code:08X} at 0x{address:x}"),
+                Some((code, address)) => match crate::frames::module_of(address) {
+                    Some(m) => format!(
+                        "exception 0x{code:08X} at 0x{address:x} ({}+0x{:x})",
+                        m.name,
+                        address - m.base
+                    ),
+                    None => format!("exception 0x{code:08X} at 0x{address:x}"),
+                },
                 None => "exception".to_string(),
             };
-            let line = match written {
+            let mut line = match written {
                 Some(path) => format!(
                     "Unhandled {place}; crash dump written to {}",
                     path.display()
                 ),
                 None => format!("Unhandled {place}"),
             };
+            // The faulting frame first, then this thread's stack, which
+            // still holds the frames below the fault. One past the fault,
+            // since symbolicate looks up the byte before each return address.
+            let mut addresses = Vec::new();
+            if let Some((_, address)) = code {
+                addresses.push(address + 1);
+            }
+            addresses.extend(crate::frames::capture());
+            line.push('\n');
+            line.push_str(&crate::frames::block(&addresses));
             logger::write(Level::Fatal, &line);
         }
         // EXCEPTION_CONTINUE_SEARCH: Windows Error Reporting goes on to
@@ -437,6 +635,7 @@ mod windows {
 mod tests {
     use super::*;
 
+    // difference: log/client-writes-own-crash-dumps-windows
     #[test]
     fn dump_names_are_client_dumps() {
         for nth in 1..=MAX_DUMPS {
@@ -484,6 +683,7 @@ mod tests {
 mod catch_tests {
     use super::*;
 
+    // difference: log/place-panics-again-written-short
     #[test]
     fn repeats_write_the_first_and_then_powers_of_two() {
         let mut repeats = Repeats::new();
@@ -519,6 +719,7 @@ mod catch_tests {
         );
     }
 
+    // difference: log/panic-does-not-end-client-itself
     #[test]
     fn catch_returns_the_value_or_the_panic() {
         assert_eq!(catch("x", || 5), Ok(5));
@@ -537,6 +738,7 @@ mod catch_tests {
 mod windows_tests {
     use super::*;
 
+    // difference: log/client-writes-own-crash-dumps-windows
     #[test]
     fn writes_a_minidump() {
         let dir = std::env::temp_dir().join(format!("caspar-log-dump-{}", std::process::id()));

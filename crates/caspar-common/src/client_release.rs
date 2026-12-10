@@ -23,9 +23,9 @@ use qtcompat::string::{
 /// Fixed when the client is compiled, never at run time: the
 /// `CASPAR_UPDATE_SOURCE` environment variable, read by the compiler, names
 /// the repositories (comma-separated, the first is the one preferred). Unset,
-/// it is [`KNOWN_SOURCES`]: the C++ client's releases repository and this
-/// repository's own releases, so a build keeps finding updates wherever its
-/// releases are published. Every listed repository is asked at each check.
+/// it is [`KNOWN_SOURCES`]: the C++ client's releases repository, where the
+/// Rust releases are published too, and nothing else. Every listed repository
+/// is asked at each check.
 pub fn allowed_sources() -> Vec<&'static str> {
     sources_from(BUILT_IN_SOURCES)
 }
@@ -33,12 +33,11 @@ pub fn allowed_sources() -> Vec<&'static str> {
 /// Where the C++ client fetches builds from.
 pub const ORIGINAL_SOURCE: &str = "inkvolcano/casparcg-builds";
 
-/// Where the Rust client's own release workflow publishes by default.
-pub const RUST_SOURCE: &str = "inkvolcano/caspar-client-rust";
-
-/// Both places releases are published, the C++ client's first: what a build
-/// compiled without `CASPAR_UPDATE_SOURCE` asks.
-pub const KNOWN_SOURCES: &str = "inkvolcano/casparcg-builds,inkvolcano/caspar-client-rust";
+/// Where releases are published, for both clients: what a build compiled
+/// without `CASPAR_UPDATE_SOURCE` asks. The Rust client's own repository is
+/// deliberately not on it: whoever can push a tag there would otherwise reach
+/// every venue (docs/security.md).
+pub const KNOWN_SOURCES: &str = ORIGINAL_SOURCE;
 
 /// The `CASPAR_UPDATE_SOURCE` this build was compiled with.
 pub const BUILT_IN_SOURCES: &str = match option_env!("CASPAR_UPDATE_SOURCE") {
@@ -660,6 +659,31 @@ mod tests {
     }
 
     #[test]
+    fn the_macos_and_linux_symbols_are_never_the_client() {
+        // packaging/symbols.sh (docs/crash-reports.md).
+        let assets = [
+            "casparcg-client-v2.3.1-322-linux-x86_64-symbols.tar.xz",
+            "casparcg-client-v2.3.1-322-macos-arm64-symbols.tar.xz",
+            "casparcg-client-v2.3.1-322-macos-x86_64-symbols.tar.xz",
+            "casparcg-client-v2.3.1-322-symbols.zip",
+        ];
+        for platform in ["windows", "linux", "macos-arm64", "macos-x86_64"] {
+            assert_eq!(asset_for(platform, &assets), None, "{platform}");
+        }
+        let mut with_packages = assets.to_vec();
+        with_packages.push("casparcg-client-v2.3.1-322-linux-amd64.deb");
+        with_packages.push("casparcg-client-v2.3.1-322-macos-arm64.dmg");
+        assert_eq!(
+            asset_for("linux", &with_packages),
+            Some("casparcg-client-v2.3.1-322-linux-amd64.deb")
+        );
+        assert_eq!(
+            asset_for("macos-arm64", &with_packages),
+            Some("casparcg-client-v2.3.1-322-macos-arm64.dmg")
+        );
+    }
+
+    #[test]
     fn nothing_else_in_a_release_is_mistaken_for_the_client() {
         let assets = [
             "casparcg-client-v2.3.1-211-windows.zip",
@@ -820,8 +844,15 @@ mod tests {
         );
         assert_eq!(
             sources_from(KNOWN_SOURCES),
-            vec![ORIGINAL_SOURCE, RUST_SOURCE],
-            "unset, a build asks both places releases go"
+            vec![ORIGINAL_SOURCE],
+            "unset, a build asks only where releases are published"
+        );
+        assert!(
+            !is_allowed_source_in(
+                "inkvolcano/caspar-client-rust",
+                &sources_from(KNOWN_SOURCES)
+            ),
+            "the source repository is not an update source"
         );
         assert_eq!(allowed_sources(), sources_from(BUILT_IN_SOURCES));
         let rust = ["inkvolcano/caspar-client-rust"];
@@ -1017,6 +1048,7 @@ mod tests {
         assert!(!is_plain_file_name("sub/file.zip"), "nor a path");
     }
 
+    // difference: common/n-inside-fields-not-re-substituted
     #[test]
     fn a_percent_in_a_field_is_written_as_it_is() {
         // Deliberate difference: Qt's chained arg() would put the size here.

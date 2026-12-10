@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!-- The classic CasparCG HTML template: global play/stop/next/update
+     functions, update(str) taking the <templateData> XML or JSON string the
+     server sends, with a CSS transition on play. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; font-family: "DejaVu Sans"; background: transparent; }
+  .box { position: absolute; left: 120px; top: 760px; padding: 24px 48px; background: rgba(200, 30, 40, 0.9); color: #fff;
+         transform: translateX(-1400px); transition: transform 300ms ease-out; }
+  .box.in { transform: translateX(0); }
+  .f0 { font-size: 80px; font-weight: bold; }
+  .f1 { font-size: 48px; }
+  .step { position: absolute; right: 60px; top: 60px; font-size: 64px; color: #0f0; }
+</style>
+</head>
+<body>
+<div class="box" id="box"><div class="f0" id="f0"></div><div class="f1" id="f1"></div></div>
+<div class="step" id="step">0</div>
+<script>
+  var steps = 0;
+  function dataFrom(str) {
+    var out = {};
+    if (str.charAt(0) === '<') {
+      var doc = new DOMParser().parseFromString(str, 'text/xml');
+      var parts = doc.getElementsByTagName('componentData');
+      for (var i = 0; i < parts.length; i++) {
+        var data = parts[i].getElementsByTagName('data')[0];
+        out[parts[i].getAttribute('id')] = data ? data.getAttribute('value') : '';
+      }
+    } else {
+      out = JSON.parse(str);
+    }
+    return out;
+  }
+  function update(str) {
+    var data = dataFrom(str);
+    // innerHTML, as templates that take <br> for newlines do.
+    document.getElementById('f0').innerHTML = data.f0 || data.F0 || '';
+    document.getElementById('f1').innerHTML = data.f1 || data.F1 || '';
+  }
+  function play() { document.getElementById('box').className = 'box in'; }
+  function next() { steps++; document.getElementById('step').textContent = String(steps); }
+  function stop() { document.getElementById('box').className = 'box'; }
+</script>
+</body>
+</html>

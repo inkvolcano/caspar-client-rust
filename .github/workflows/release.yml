@@ -2,9 +2,14 @@
 #
 # Owned by work item 34 (Windows packaging). The Windows job lives in
 # release-windows.yml, the macOS and Linux jobs in release-unix.yml (item 35). Every packaging job
-# uploads its assets as an artifact named `release-*`; `publish` collects them,
-# writes one SHA256SUMS.txt over all of them (the format
-# ClientRelease::sha256For reads) and creates the GitHub release.
+# uploads its assets as an artifact named `release-*`; `assemble` collects them
+# and writes one SHA256SUMS.txt over all of them (the format
+# ClientRelease::sha256For reads), `updater` has a build 321 updater on every
+# platform find, download and verify that release, and only then does
+# `publish` create the GitHub release from exactly those files.
+#
+# A dispatch is the dry run (docs/release.md): everything but `publish`, no tag
+# pushed, the assembled release kept as the `release-dist` artifact.
 name: release
 
 on:
@@ -13,9 +18,19 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version to package, e.g. v2.3.1-321 (a dispatch builds and uploads artifacts but publishes nothing)
+        description: Version to package, e.g. v2.3.1-322 (a dispatch is a dry run - it builds, packages and checks, and publishes nothing)
         required: true
         type: string
+
+# Where releases are published: the repository the C++ client's updater reads,
+# and the only update source compiled into Rust builds (CASPAR_UPDATE_SOURCE in
+# release-windows.yml and release-unix.yml). Fixed here, not a repository
+# variable: moving it means moving the updaters' source too, in a release of
+# both clients. The workflow's own token cannot write to another repository,
+# so publishing needs the secret RELEASE_TOKEN: a fine-grained token with
+# contents:write on inkvolcano/casparcg-builds.
+env:
+  RELEASE_REPO: inkvolcano/casparcg-builds
 
 jobs:
   meta:
@@ -48,38 +63,42 @@ jobs:
             *) echo "::error::v$VERSION does not match the source, which is $SOURCE build $BUILD (v$SOURCE-$BUILD)"; exit 1 ;;
           esac
 
-      # C++ and Rust builds share one count (docs/releasing.md). If the C++
-      # client publishes a build after the last one this repository knew of,
-      # a Rust build with the same or a lower number would be hidden by it in
-      # the updater (both sources are asked and builds are told apart by tag).
-      # So the tag must be above every build already in either repository.
+      # C++ and Rust builds share one count (docs/releasing.md), and both
+      # updaters read RELEASE_REPO: a number at or below its latest build would
+      # be hidden by, or hide, the build already there. Checked again in
+      # publish, in case a C++ build was published while this one was built.
       - name: Build number above every published build
         env:
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
-          SOURCES: inkvolcano/casparcg-builds ${{ vars.RELEASE_REPO || github.repository }} ${{ github.repository }}
+        run: packaging/check-build-number.sh "$VERSION" ${{ github.ref_type == 'tag' && 'strict' || '' }}
+
+  # The release's notes: what docs/user/CHANGES.md gained since the newest
+  # build below this one in RELEASE_REPO (the release-notes tool, under the
+  # "## What's new" heading Check for Updates shows), then how to install
+  # (packaging/release-notes.md). A dry run keeps them as the release-body
+  # artifact to read before tagging.
+  notes:
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the tool reads the history of shell.rs and CHANGES.md
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Write the notes
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
         run: |
-          key() { echo "$1" | sed -E 's/^v//; s/^([0-9]+)\.([0-9]+)\.([0-9]+)-?(build)?([0-9]*).*$/\1.\2.\3.\5/'; }
-          mine="$(key "$VERSION")"; mine="${mine%.}"
-          for repo in $(echo $SOURCES | tr ' ' '\n' | sort -u); do
-            if ! tags="$(gh api "repos/$repo/releases?per_page=100" --jq '.[].tag_name' 2>/dev/null)"; then
-              echo "::warning::cannot read the releases of $repo; its build numbers are not checked"
-              continue
-            fi
-            for tag in $tags; do
-              [ "$tag" = "v$VERSION" ] && [ "$repo" = "$GITHUB_REPOSITORY" ] && continue
-              theirs="$(key "$tag")"
-              case "$theirs" in *[!0-9.]* | *.) continue ;; esac
-              highest="$(printf '%s\n%s\n' "$theirs" "$mine" | sort -V | tail -n1)"
-              if [ "$highest" = "$theirs" ]; then
-                msg="$repo already has $tag ($theirs), at or above v$VERSION ($mine). Raise DEV_BUILD_ID in crates/caspar-ui/src/shell.rs above it."
-                # A dispatch only packages; a tag would publish.
-                if [ "$GITHUB_REF_TYPE" = tag ]; then echo "::error::$msg"; exit 1; fi
-                echo "::warning::$msg"; exit 0
-              fi
-            done
-          done
-          echo "v$VERSION ($mine) is above every published build"
+          cargo build -q -p caspar-docs --bin release-notes
+          RELEASE_NOTES=target/debug/release-notes packaging/release-body.sh "$VERSION" > release-body.md
+          cat release-body.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-body
+          path: release-body.md
+          if-no-files-found: error
 
   windows:
     needs: meta
@@ -95,12 +114,11 @@ jobs:
       version: ${{ needs.meta.outputs.version }}
     secrets: inherit
 
-  publish:
+  # Every asset in one place with SHA256SUMS.txt over them: what `publish`
+  # uploads, byte for byte, and what the dry run leaves behind.
+  assemble:
     needs: [meta, windows, unix]
-    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -113,42 +131,144 @@ jobs:
         run: |
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
+          ls -l
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: dist/*
+          if-no-files-found: error
+
+  # The updater of a build before this one, on each platform, against the
+  # assembled release served as GitHub serves a published one: it must be
+  # offered this build, pick its platform's package, download it and verify it
+  # against SHA256SUMS.txt (crates/caspar-updater/tests/end_to_end.rs,
+  # release_dry_run). On Windows the real package is then installed over a C++
+  # client installation, restarted and put back.
+  updater:
+    needs: [meta, assemble]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_TERM_COLOR: always
+      CASPAR_DRY_RUN_VERSION: ${{ needs.meta.outputs.version }}
+      # As the packages are built (release-unix.yml, release-windows.yml):
+      # RELEASE_REPO, which the env context cannot give a job's env.
+      CASPAR_UPDATE_SOURCE: inkvolcano/casparcg-builds
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-updater
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: ${{ runner.temp }}/dist
+
+      - name: Find, download and verify
+        shell: bash
+        run: CASPAR_DRY_RUN_DIST="$RUNNER_TEMP/dist" cargo test --locked -p caspar-updater --test end_to_end -- release_dry_run
+
+      - name: Install, restart and put back (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem "$env:RUNNER_TEMP\dist" -Filter *-windows.zip | Select-Object -First 1
+          $env:CASPAR_E2E_PACKAGE = $zip.FullName
+          $env:CASPAR_E2E_VERSION = $env:CASPAR_DRY_RUN_VERSION
+          cargo test --locked -p caspar-updater --test end_to_end -- cpp_install_to_rust_and_back
+
+      # A venue upgrades with apt: the deb goes over the installed one and the
+      # binary reports the new build.
+      - name: Install the deb (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q "$RUNNER_TEMP"/dist/*-linux-amd64.deb
+          /usr/bin/casparcg-client --version | tee version.txt
+          grep -q "^CasparCG Client ${CASPAR_DRY_RUN_VERSION%%-*}" version.txt
+          dpkg-query -W -f='${Version}\n' casparcg-client | grep -qx "$CASPAR_DRY_RUN_VERSION"
+          # Template Push comes with it (packaging/push/).
+          test -x /usr/bin/casparcg-template-push
+
+      # What a venue downloads holds Template Push beside the client: the
+      # Windows zip and each dmg (the packaging jobs smoke-test them; this is
+      # the assembled release, after SHA256SUMS.txt was written).
+      - name: Template Push in the zip (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem "$env:RUNNER_TEMP\dist" -Filter *-windows.zip | Select-Object -First 1
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $names = [IO.Compression.ZipFile]::OpenRead($zip.FullName).Entries.FullName
+          if (-not ($names -match '/CasparCG Template Push\.exe$')) { throw "$($zip.Name) has no CasparCG Template Push.exe" }
+
+      - name: Template Push in the dmgs (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          for dmg in "$RUNNER_TEMP"/dist/*.dmg; do
+            mount=$(mktemp -d)
+            hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$dmg"
+            test -d "$mount/CasparCG Template Push.app"
+            test -d "$mount/CasparCG Client.app"
+            packaging/macos/detach.sh "$mount"
+          done
+
+  publish:
+    needs: [meta, notes, assemble, updater]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-body
+          path: notes
 
       # How to install, as publish-build.ps1 wrote it for the C++ releases.
       - uses: actions/checkout@v4
         with:
           path: src
-      # Where the release goes. By default this repository; the C++ client
-      # only ever reads inkvolcano/casparcg-builds, so C++ venues do not see it.
-      # The Rust builds are compiled to ask this repository first and then both
-      # inkvolcano/casparcg-builds and inkvolcano/caspar-client-rust
-      # (CASPAR_UPDATE_SOURCE in release-windows.yml, release-unix.yml), so a
-      # Rust client keeps finding updates whichever of the two they go to. To ship to C++ venues, set the
-      # repository variable RELEASE_REPO to inkvolcano/casparcg-builds and the
-      # secret RELEASE_TOKEN to a fine-grained token with contents:write on it
-      # (the workflow's own token cannot write to another repository). The
-      # first such release needs a DEV_BUILD_ID above the last C++ build, or
-      # C++ venues on that build see it as the build they already run.
+      # The last word before venues see it: still above every published
+      # build (a C++ release may have gone out while this one was built).
+      - name: Build number above every published build
+        working-directory: src
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The secret RELEASE_TOKEN is not set: a fine-grained token with contents:write on $RELEASE_REPO (docs/releasing.md)"
+            exit 1
+          fi
+          packaging/check-build-number.sh "$VERSION" strict
+
+      # The tag is this repository's; the releases repository gets a tag of
+      # the same name on its own default branch, as publish-build.ps1 does.
+      # Never over an existing release: a venue may already run it.
       - name: Create the release
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
-          TARGET_REPO: ${{ vars.RELEASE_REPO || github.repository }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
-          if [ "$TARGET_REPO" = "$GITHUB_REPOSITORY" ]; then
-            gh release create "$GITHUB_REF_NAME" dist/* --repo "$TARGET_REPO" --title "$GITHUB_REF_NAME" --notes-file src/packaging/release-notes.md --verify-tag
-          else
-            # The tag is this repository's; the releases repository gets a tag
-            # of the same name on its own default branch, as publish-build.ps1
-            # does. Never over an existing one: a venue may already run it.
-            if gh release view "$GITHUB_REF_NAME" --repo "$TARGET_REPO" >/dev/null 2>&1; then
-              echo "$TARGET_REPO already has a release $GITHUB_REF_NAME; not overwriting it" >&2
-              exit 1
-            fi
-            gh release create "$GITHUB_REF_NAME" dist/* --repo "$TARGET_REPO" --title "$GITHUB_REF_NAME" \
-              --notes-file src/packaging/release-notes.md
+          if gh release view "$GITHUB_REF_NAME" --repo "$RELEASE_REPO" >/dev/null 2>&1; then
+            echo "::error::$RELEASE_REPO already has a release $GITHUB_REF_NAME; not overwriting it"
+            exit 1
           fi
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$RELEASE_REPO" --title "$GITHUB_REF_NAME" \
+            --notes-file notes/release-body.md
           # Read it back: a release missing an asset looks complete until a
           # venue needs the missing one.
-          gh release view "$GITHUB_REF_NAME" --repo "$TARGET_REPO" --json assets --jq '.assets[].name' | sort > published.txt
+          gh release view "$GITHUB_REF_NAME" --repo "$RELEASE_REPO" --json assets --jq '.assets[].name' | sort > published.txt
           (cd dist && ls) | sort > built.txt
           diff built.txt published.txt

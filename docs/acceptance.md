@@ -14,28 +14,28 @@ fake server ([`fake_caspar.py`](../tools/acceptance/fake_caspar.py)), which reco
 comes from a box on a pty and OSC over UDP. Each step's AMCP must be the same lines in the same order as the
 C++ client's.
 
-- Run: 2026-12-10 07:04 UTC
+- Run: 2026-12-10 09:07 UTC
 - C++ client: `073ece65c4`
-- Rust client: `cc35f2744a`
+- Rust client: `a21b0c4656`
 
-**Result: FAIL**
+**Result: PASS**
 
 ## Steps
 
-| Step | What happens | C++ did what the script says | Rust = C++ | Put Back = C++ | Wired into the Rust shell by |
+| Step | What happens | C++ did what the script says | Rust = C++ | Put Back = C++ | Rust needs |
 |---|---|---|---|---|---|
 | `open` | Open last night's rundown and connect | PASS | PASS | PASS |  |
-| `autoplay` | F2 on the bumper; Auto Play takes the Logo when it ends | PASS | FAIL | PASS | #100 |
-| `group` | F2 on the Segment group plays its children | PASS | FAIL | PASS | #100 |
-| `osc-item` | OSC /control/amb/stop stops Ambience | PASS | FAIL | PASS | #100 |
-| `gpi` | GPI port 1 (Play) on the selected Ambience | PASS | FAIL | PASS | #100 |
-| `hotkey-next` | F5 (Next) on the Lower third | PASS | FAIL | PASS | #100 |
-| `inspector` | Inspector: rename the Lower third, F6 updates it | PASS | FAIL | PASS | #102, #100 |
-| `osc-rundown` | OSC /control/stop stops the selected row | PASS | FAIL | PASS | #100 |
-| `load-play` | F3 loads Go, F2 plays it | PASS | FAIL | PASS | #100 |
+| `autoplay` | F2 on the bumper; Auto Play takes the Logo when it ends | PASS | PASS | PASS |  |
+| `group` | F2 on the Segment group plays its children | PASS | PASS | PASS |  |
+| `osc-item` | OSC /control/amb/stop stops Ambience | PASS | PASS | PASS |  |
+| `gpi` | GPI port 1 (Play) on the selected Ambience | PASS | PASS | PASS |  |
+| `hotkey-next` | F5 (Next) on the Lower third | PASS | PASS | PASS |  |
+| `inspector` | Inspector: rename the Lower third, F6 updates it | PASS | PASS | PASS |  |
+| `osc-rundown` | OSC /control/stop stops the selected row | PASS | PASS | PASS |  |
+| `load-play` | F3 loads Go, F2 plays it | PASS | PASS | PASS |  |
 | `library` | Ctrl+R refreshes the Library | PASS | PASS | PASS |  |
-| `stop` | F1 stops Go, F10 clears its layer | PASS | FAIL | PASS | #100 |
-| `save` | Ctrl+S saves the rundown | PASS | FAIL | PASS | #101 |
+| `stop` | F1 stops Go, F10 clears its layer | PASS | PASS | PASS |  |
+| `save` | Ctrl+S saves the rundown | PASS | PASS | PASS |  |
 | `quit` | Quit | PASS | PASS | PASS |  |
 
 ## Files and database
@@ -43,91 +43,20 @@ C++ client's.
 | Check | Result |
 |---|---|
 | The C++ client wrote last night's rundown | PASS |
-| Rust saved the same bytes as C++ after the same show day | FAIL |
+| Rust saved the same bytes as C++ after the same show day | PASS |
 | Put Back C++ saved the same bytes as C++ | PASS |
 | Rust left the database schema as C++ had it | PASS |
 | Rust kept the servers | PASS |
 | Put Back C++ opened the database Rust left (schema unchanged) | PASS |
 | C++ saved the Inspector edit | PASS |
-| Rust saved the Inspector edit | FAIL |
+| Rust saved the Inspector edit | PASS |
 | Put Back C++ saved the Inspector edit | PASS |
 
 Configuration rows the Rust client changed in the C++ database: none.
 
-## Harness notes
-
-- rust, `inspector`: no Inspector Label field to type into in this client
-- rust, `save`: Ctrl+S did not write last-night.xml
-
 ## Differences
 
-### `autoplay`: Rust
-
-```diff
-@@ -1,2 +0,0 @@
--PLAY 1-10 "BUMPERS/OPEN" CUT 0 Linear RIGHT
--PLAY 1-30 "LOGO" MIX 12 Linear RIGHT
-```
-
-### `group`: Rust
-
-```diff
-@@ -1,2 +0,0 @@
--PLAY 1-10 "AMB" CUT 0 Linear RIGHT
--CG 1-20 ADD 1 "LOWER-THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData><componentData id=\"f1\"><data id=\"text\" value=\"Presenter\"/></componentData></templateData>"
-```
-
-### `osc-item`: Rust
-
-```diff
-@@ -1 +0,0 @@
--STOP 1-10
-```
-
-### `gpi`: Rust
-
-```diff
-@@ -1 +0,0 @@
--PLAY 1-10 "AMB" CUT 0 Linear RIGHT
-```
-
-### `hotkey-next`: Rust
-
-```diff
-@@ -1 +0,0 @@
--CG 1-20 NEXT 1
-```
-
-### `inspector`: Rust
-
-```diff
-@@ -1 +0,0 @@
--CG 1-20 UPDATE 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData><componentData id=\"f1\"><data id=\"text\" value=\"Presenter\"/></componentData></templateData>"
-```
-
-### `osc-rundown`: Rust
-
-```diff
-@@ -1 +0,0 @@
--CG 1-20 STOP 1
-```
-
-### `load-play`: Rust
-
-```diff
-@@ -1,2 +0,0 @@
--LOADBG 2-10 "GO1080P25" CUT 0 Linear RIGHT
--PLAY 2-10
-```
-
-### `stop`: Rust
-
-```diff
-@@ -1,2 +0,0 @@
--STOP 2-10
--CLEAR 2-10
-```
-
+None.
 
 ## The C++ reference stream
 

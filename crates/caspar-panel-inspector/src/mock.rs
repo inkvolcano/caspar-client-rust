@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::deps::{
+use crate::host::{
     DeviceInfo, FormatInfo, InspectorEvent, InspectorHost, ItemId, ItemKind, KeyValue, LibraryItem,
     ListKind, TemplateScanRead, Value,
 };

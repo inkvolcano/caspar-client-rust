@@ -52,6 +52,11 @@ pub struct Playback {
     pub looping: bool,
     /// The length that plays, which replaces the Library's in the label.
     pub length_seconds: f64,
+    /// The in point (`labelOscInTime`); empty when hidden by Settings >
+    /// Disable in and out points in video progress.
+    pub in_text: String,
+    /// The out point (`labelOscOutTime`); empty when hidden.
+    pub out_text: String,
 }
 
 /// A gateway or its exit: the badge shows arrows instead of a channel.
@@ -157,6 +162,11 @@ pub struct RundownItem {
     /// A playing movie whose OSC time has not moved for a while
     /// (`caspar_common::frozen_rules`): the row shows a red FROZEN badge.
     pub frozen: bool,
+    /// The on-air engine dropped this item after an error in its timers:
+    /// what the row's STOPPED badge says on hover. It stays until the item
+    /// is played again, so a looping or auto-stepping item that stopped by
+    /// itself is noticed.
+    pub stopped_after_error: Option<String>,
     /// The server's preview channel (0: none). While the preview redirect is
     /// on ([`DisplaySettings::preview_redirect`]) a selected row's badge
     /// shows it instead of the row's own channel.
@@ -207,6 +217,7 @@ impl RundownItem {
             highlight: Highlight::None,
             missing_media: None,
             frozen: false,
+            stopped_after_error: None,
             preview_channel: 0,
             command_line: String::new(),
             play_count: 0,
@@ -254,6 +265,10 @@ pub struct RundownTab {
     pub selected: Vec<ItemId>,
     /// Repository changes are waiting: Insert Repository Changes is enabled.
     pub repository_changes_pending: bool,
+    /// The Auto-Loop settings of the rows that have them (movie, still,
+    /// template, group), for the context menu's Auto-Loop submenu. A row
+    /// missing here shows the defaults (off, 5 seconds).
+    pub auto_loops: std::collections::HashMap<ItemId, crate::menus::AutoLoop>,
 }
 
 impl RundownTab {
@@ -271,6 +286,7 @@ impl RundownTab {
             current: None,
             selected: Vec::new(),
             repository_changes_pending: false,
+            auto_loops: std::collections::HashMap::new(),
         }
     }
 
@@ -356,6 +372,17 @@ pub struct DisplaySettings {
     pub preview_redirect: bool,
     /// Settings > Allow Shell Command items to run (`AllowShellCommands`).
     pub allow_shell_commands: bool,
+    /// Settings > Count video progress down (`ReverseOscTime`): a playing
+    /// clip's time shows what is left rather than what has played.
+    pub reverse_osc_time: bool,
+    /// Settings > Disable in and out points in video progress
+    /// (`DisableInAndOutPoints`).
+    pub disable_in_and_out_points: bool,
+    /// Settings > Gateway re-check (`GatewayRecheckSeconds`), already
+    /// clamped: 1 to 3600, else 30.
+    pub gateway_recheck_seconds: u32,
+    /// The theme's colours for the tree's rows and selection.
+    pub tree: crate::palette::TreeColors,
 }
 
 impl Default for DisplaySettings {
@@ -371,6 +398,10 @@ impl Default for DisplaySettings {
             autostep_highlight: String::new(),
             preview_redirect: false,
             allow_shell_commands: false,
+            reverse_osc_time: true,
+            disable_in_and_out_points: true,
+            gateway_recheck_seconds: 30,
+            tree: crate::palette::TreeColors::default(),
         }
     }
 }
@@ -388,6 +419,46 @@ pub struct RundownView {
     pub settings: DisplaySettings,
     /// Paths for Open Recent, newest first.
     pub recent: Vec<String>,
+    /// Which entries of the ≡ menu are enabled.
+    pub menu: DropdownEnabled,
+}
+
+/// The entries of the ≡ menu that `RundownWidget` switches on and off
+/// (`newRundownMenu`, `repositoryRundown`, `reloadRundownMenu`...).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DropdownEnabled {
+    /// New Rundown: off at `Rundown::MAX_NUMBER_OF_RUNDONWS` tabs.
+    pub new_rundown: bool,
+    /// Open Rundown...: off at the tab limit.
+    pub open_rundown: bool,
+    /// Open Rundown from repository...: off at the tab limit.
+    pub open_from_repository: bool,
+    /// Save: off for a repository rundown.
+    pub save: bool,
+    /// Save As...: off for a repository rundown.
+    pub save_as: bool,
+    /// Allow Remote Triggering: off for a repository rundown.
+    pub allow_remote_triggering: bool,
+    /// Insert Repository Changes: on for a repository rundown.
+    pub insert_repository_changes: bool,
+    /// Reload Rundown (`ReloadRundownMenuEvent`).
+    pub reload: bool,
+}
+
+impl Default for DropdownEnabled {
+    /// As `setupMenus` leaves them.
+    fn default() -> Self {
+        DropdownEnabled {
+            new_rundown: true,
+            open_rundown: true,
+            open_from_repository: true,
+            save: true,
+            save_as: true,
+            allow_remote_triggering: true,
+            insert_repository_changes: false,
+            reload: true,
+        }
+    }
 }
 
 /// What a drag carries, as far as the view can tell.
@@ -550,6 +621,14 @@ pub enum RundownAction {
     },
     /// Move a tab to the other pane.
     MoveTabToOtherPane {
+        /// From this pane.
+        pane: usize,
+        /// This tab.
+        index: usize,
+    },
+    /// A tab dragged out of its bar and dropped on the other pane
+    /// (`application/rundown-tab`): the tab moves and the focus follows it.
+    DropTabOnOtherPane {
         /// From this pane.
         pane: usize,
         /// This tab.

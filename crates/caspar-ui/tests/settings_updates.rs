@@ -6,7 +6,7 @@ use std::sync::Arc;
 use caspar_common::{client_release, server_releases};
 use caspar_core::client::{open_database, DatabaseSource};
 use caspar_core::EventManager;
-use caspar_panel_settings::deps::SettingsServices;
+use caspar_panel_settings::host::SettingsServices;
 use caspar_panel_settings::rules::{CommonLayoutRules, CommonPanels};
 use caspar_panel_settings::settings_dialog::{text_placeholder, Env, Outcome, SettingsDialog};
 use caspar_ui::host::help::DbSettings;

@@ -15,12 +15,13 @@
 //! the three for callers that can simply wait.
 
 use std::io::{Read, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::deps::Settings;
+use crate::host::Settings;
 use crate::http::{self, Http, Request};
 use crate::json::{json_array, json_bool, json_str};
 use crate::platform;
@@ -303,6 +304,7 @@ pub struct DownloadJob {
     asset_name: String,
     staging: String,
     tag: String,
+    cancel: Arc<AtomicBool>,
 }
 
 /// Said on the way, for a dialog to show.
@@ -331,6 +333,17 @@ pub enum DownloadOutcome {
 }
 
 impl DownloadJob {
+    /// Stops the download, as closing the original's dialog aborts its reply
+    /// (the dialog owns the `QNetworkAccessManager`). What arrived is thrown
+    /// away and nothing is recorded.
+    pub fn canceller(&self) -> Arc<AtomicBool> {
+        self.cancel.clone()
+    }
+
+    fn canceled(&self) -> bool {
+        self.cancel.load(Ordering::SeqCst)
+    }
+
     /// Fetches SHA256SUMS.txt, then the package into a `.part` file hashed as
     /// it arrives. `event` hears what the dialog would say on the way, and the
     /// percentage when the size is known.
@@ -363,6 +376,13 @@ impl DownloadJob {
             );
         }
 
+        if self.canceled() {
+            return DownloadOutcome::Problem(format!(
+                "The download failed: {}",
+                http::OPERATION_CANCELED
+            ));
+        }
+
         event(JobEvent::Say(format!("Downloading {}...", self.asset_name)));
 
         let final_path = platform::file_path(&self.staging, &self.asset_name);
@@ -385,6 +405,10 @@ impl DownloadJob {
                 let total = response.content_length.unwrap_or(0);
                 let mut received: u64 = 0;
                 loop {
+                    if self.canceled() {
+                        error = Some(http::OPERATION_CANCELED.to_string());
+                        break;
+                    }
                     match http::next_chunk(&mut response.body, None).await {
                         Ok(Some(chunk)) => {
                             received += chunk.len() as u64;
@@ -951,6 +975,7 @@ impl ClientUpdater {
             asset_name: self.asset_name.clone(),
             staging: self.env.staging_folder(),
             tag: self.found_tag.clone(),
+            cancel: Arc::new(AtomicBool::new(false)),
         })
     }
 
@@ -1084,7 +1109,12 @@ impl ClientUpdater {
     pub fn start_install(&mut self) -> bool {
         let paths = self.script_paths("apply-update.cmd");
         let script = platform::file_path(&self.env.staging_folder(), "apply-update.cmd");
-        if std::fs::write(&script, scripts::updater_script(&paths)).is_err() {
+        if std::fs::write(
+            &script,
+            scripts::to_cmd_file(&scripts::updater_script(&paths)),
+        )
+        .is_err()
+        {
             self.say(
                 format!("Could not write the updater to {}", paths.folder),
                 true,
@@ -1189,7 +1219,12 @@ impl ClientUpdater {
     pub fn start_restore(&mut self) -> bool {
         let paths = self.script_paths("restore-previous.cmd");
         let script = platform::file_path(&self.env.staging_folder(), "restore-previous.cmd");
-        if std::fs::write(&script, scripts::restore_script(&paths)).is_err() {
+        if std::fs::write(
+            &script,
+            scripts::to_cmd_file(&scripts::restore_script(&paths)),
+        )
+        .is_err()
+        {
             self.say(
                 format!("Could not write the restore script to {}", paths.folder),
                 true,

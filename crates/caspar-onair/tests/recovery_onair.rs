@@ -7,7 +7,7 @@ mod common;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use caspar_core::deps::Store;
+use caspar_core::interfaces::Store;
 use caspar_core::{AmcpDevice, DeviceManager, EventManager};
 use caspar_db::{ConfigurationModel, DeviceModel};
 use caspar_onair::onair::Servers;
@@ -59,6 +59,7 @@ fn add(
     id
 }
 
+// difference: onair/panic-engine-does-not-stop-rundown
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_write_that_panics_does_not_stop_the_chain() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

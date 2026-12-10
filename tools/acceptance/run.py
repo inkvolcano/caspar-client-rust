@@ -57,19 +57,21 @@ OSC_CONTROL_PORT = 3250
 SETTLE_MS = 1200
 INSPECTOR_EDIT = '<label>Lower third (guest)</label>'
 
-# The work item that wires each step into the Rust shell (wave 8), named in
-# the report while the Rust client fails that step.
+# What the Rust client needs for each step, named in the report while the
+# Rust client fails that step: opening and saving from the window (#121),
+# rows played on real commands, not the panel's stand-in (#148, on top of
+# #130's playout), and the rundown tree keeping the keyboard (#187).
 WIRED_BY = {
-    'open': '#101 (open from `-r`)', 'autoplay': '#100', 'group': '#100', 'osc-item': '#100', 'gpi': '#100',
-    'hotkey-next': '#100', 'inspector': '#102, #100', 'osc-rundown': '#100', 'load-play': '#100',
-    'library': '', 'stop': '#100', 'save': '#101', 'quit': '#101',
+    'open': '#121', 'autoplay': '#148', 'group': '#148, #187', 'osc-item': '#148', 'gpi': '#148, #187',
+    'hotkey-next': '#148, #187', 'inspector': '#148, #187', 'osc-rundown': '#148, #187', 'load-play': '#148, #187',
+    'library': '', 'stop': '#148, #187', 'save': '#121', 'quit': '',
 }
 
 # Where to click, relative to the main window, for the steps the keyboard
 # can't reach. None: this client has no such place yet; the step says so.
 PROFILES = {
     'cpp': {'rundown_empty': (700, 760), 'inspector_label': (1345, 835)},
-    'rust': {'rundown_empty': (840, 760), 'inspector_label': None},
+    'rust': {'rundown_empty': (840, 760), 'inspector_label': (1350, 806)},
 }
 
 
@@ -581,7 +583,7 @@ def write_report(args, steps, results):
         '',
         '## Steps',
         '',
-        '| Step | What happens | C++ did what the script says | Rust = C++ | Put Back = C++ | Wired into the Rust shell by |',
+        '| Step | What happens | C++ did what the script says | Rust = C++ | Put Back = C++ | Rust needs |',
         '|---|---|---|---|---|---|',
     ]
     for row in results['rows']:

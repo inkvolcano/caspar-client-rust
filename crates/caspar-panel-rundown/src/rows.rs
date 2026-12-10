@@ -138,17 +138,17 @@ pub fn bottom_columns(item: &RundownItem, settings: &DisplaySettings) -> Vec<Opt
     }
 }
 
-/// The duration column: a clip's own length (the length that plays, once the
-/// server reports it), anything else its Duration setting.
+/// The duration column: a movie's own length (the length that plays, once
+/// the server reports it), anything else its Duration setting. An audio row
+/// shows its Duration too (`RundownAudioWidget::updateDurationLabel`), not
+/// the clip's length, which only the timing bar counts.
 pub fn duration_text(item: &RundownItem, settings: &DisplaySettings) -> String {
-    if item.item_type == "MOVIE" || item.item_type == "AUDIO" {
+    if item.item_type == "MOVIE" {
         if let Some(playback) = &item.playback {
-            if item.item_type == "MOVIE" {
-                return format::duration_label(format::format_seconds(
-                    playback.length_seconds,
-                    &settings.duration_format,
-                ));
-            }
+            return format::duration_label(format::format_seconds(
+                playback.length_seconds,
+                &settings.duration_format,
+            ));
         }
         let timecode = item.clip.as_ref().map_or("", |c| c.timecode.as_str());
         return format::clip_duration_label(timecode, &settings.duration_format);
@@ -159,6 +159,16 @@ pub fn duration_text(item: &RundownItem, settings: &DisplaySettings) -> String {
         &settings.duration_format,
         item.fps,
     )
+}
+
+/// Whether the channel badge names the layer. Every row's badge reads
+/// `channel-layer`, the control rows' too although they have no layer
+/// column: 41 forms call `setupChannelBadge(..., getChannel(),
+/// getVideolayer())`, and the five that pass channel 0 (separator, the three
+/// gateways, Stop auto-loops) have it put back to the command's channel and
+/// layer by the channel signal on reading. Only the separator keeps "0".
+pub fn badge_shows_videolayer(item_type: &str) -> bool {
+    item_type != "SEPARATOR"
 }
 
 /// The status icons at the right of a row, left to right as the form orders
@@ -202,6 +212,37 @@ pub fn status_icons(item: &RundownItem) -> Vec<StatusIcon> {
         icons.push(StatusIcon::Disconnected);
     }
     icons
+}
+
+/// What a screen reader reads for a row: its label, type, where it plays
+/// and the states the row's colours and icons show.
+pub fn accessible_text(item: &RundownItem) -> String {
+    let mut text = label_text(item);
+    if !item.item_type.is_empty() {
+        text.push_str(&format!(", {}", item.item_type.to_lowercase()));
+    }
+    if !item.device.is_empty() {
+        text.push_str(&format!(", {}", item.device));
+    }
+    if item.channel > 0 {
+        text.push_str(&format!(", channel {}", item.channel));
+    }
+    if item.videolayer > 0 {
+        text.push_str(&format!(", layer {}", item.videolayer));
+    }
+    for (on, state) in [
+        (item.active, "on air"),
+        (item.disabled, "disabled"),
+        (item.used, "used"),
+        (item.auto_play, "autoplay"),
+        (item.looping, "loop"),
+    ] {
+        if on {
+            text.push_str(", ");
+            text.push_str(state);
+        }
+    }
+    text
 }
 
 /// The row's main label: a movie shows the last part of its Library path, a
@@ -375,6 +416,36 @@ pub fn neighbour(tab: &RundownTab, below: bool) -> Option<ItemId> {
     rows.get(target).map(|r| r.item.id)
 }
 
+/// How far outside the rundown's visible area rows are still drawn, so a
+/// row scrolled into view is complete on its first frame.
+pub const OFFSCREEN_MARGIN: f32 = 200.0;
+
+/// Up and Down pressed in the tree (`QTreeView::moveCursor` with `MoveUp`
+/// and `MoveDown`; `RundownTreeBaseWidget::keyPressEvent` passes them on):
+/// the row above or below on screen, into an open group as into any other
+/// rows. With nothing current, the first row. `None` past either end.
+/// [`neighbour`] is the different rule of the OSC up and down controls.
+pub fn cursor_step(tab: &RundownTab, below: bool) -> Option<ItemId> {
+    cursor_step_from(tab, tab.current, below)
+}
+
+/// [`cursor_step`] from `current` rather than the tab's current row: for a
+/// second arrow key in the same frame, which moves on from where the first
+/// one went, as Qt's key events each see the move before.
+pub fn cursor_step_from(tab: &RundownTab, current: Option<ItemId>, below: bool) -> Option<ItemId> {
+    let rows = visible_rows(tab);
+    let Some(at) = current.and_then(|current| rows.iter().position(|r| r.item.id == current))
+    else {
+        return rows.first().map(|r| r.item.id);
+    };
+    let target = if below {
+        at.checked_add(1)?
+    } else {
+        at.checked_sub(1)?
+    };
+    rows.get(target).map(|r| r.item.id)
+}
+
 /// The row's height, from the compact setting and, for a group, its type list.
 pub fn row_height(item: &RundownItem, compact_view: bool) -> f32 {
     use crate::palette::{COMPACT_ITEM_HEIGHT, DEFAULT_ITEM_HEIGHT};
@@ -405,7 +476,40 @@ pub use caspar_common::reference_image::is_image_file;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Gateway, Group};
+    use crate::model::{ClipTiming, Gateway, Group};
+
+    /// `RundownAudioWidget::updateDurationLabel`: an audio row shows its
+    /// Duration setting, not the clip's length (which only the timing bar
+    /// counts); a movie row shows the clip's length.
+    #[test]
+    fn audio_rows_show_their_duration_movie_rows_their_clip() {
+        let settings = DisplaySettings::default();
+        let clip = ClipTiming {
+            timecode: "00:00:12:00".into(),
+            ..ClipTiming::default()
+        };
+        let mut audio = RundownItem::new(1, "AUDIO", "a");
+        audio.clip = Some(clip.clone());
+        assert_eq!(duration_text(&audio, &settings), "\u{23f1} -");
+        audio.duration = 1500;
+        assert_eq!(
+            duration_text(&audio, &settings),
+            format::format_duration(
+                1500,
+                &settings.duration_unit,
+                &settings.duration_format,
+                audio.fps
+            )
+        );
+        let mut movie = RundownItem::new(2, "MOVIE", "m");
+        movie.duration = 1500;
+        movie.clip = Some(clip);
+        assert_eq!(
+            duration_text(&movie, &settings),
+            format::clip_duration_label("00:00:12:00", &settings.duration_format)
+        );
+        assert_ne!(duration_text(&movie, &settings), "\u{23f1} -");
+    }
 
     #[test]
     fn columns_line_up_across_types() {
@@ -495,6 +599,7 @@ mod tests {
         );
     }
 
+    // difference: panel-rundown/gateway-exit-buttons-drawn-from-row
     #[test]
     fn gateway_rows_have_their_buttons_and_grow_with_them() {
         use crate::palette::DEFAULT_ITEM_HEIGHT;
@@ -585,6 +690,24 @@ mod tests {
         assert_eq!(neighbour(&t, false), Some(ItemId(11)));
         t.current = Some(ItemId(2));
         assert_eq!(neighbour(&t, true), None);
+    }
+
+    #[test]
+    fn keyboard_up_and_down_walk_the_rows_on_screen() {
+        let mut t = tab();
+        assert_eq!(cursor_step(&t, true), Some(ItemId(1)), "nothing current");
+        assert_eq!(cursor_step(&t, false), Some(ItemId(1)));
+        t.current = Some(ItemId(10));
+        assert_eq!(
+            cursor_step(&t, true),
+            Some(ItemId(11)),
+            "into an open group, as the C++ tree does"
+        );
+        t.current = Some(ItemId(2));
+        assert_eq!(cursor_step(&t, false), Some(ItemId(12)));
+        assert_eq!(cursor_step(&t, true), None);
+        t.items[1].group.as_mut().unwrap().expanded = false;
+        assert_eq!(cursor_step(&t, false), Some(ItemId(10)));
     }
 
     #[test]

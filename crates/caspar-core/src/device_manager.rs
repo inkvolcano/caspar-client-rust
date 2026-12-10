@@ -9,7 +9,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use crate::bus::{Bus, Subscription};
-use crate::deps::{DeviceFactory, DeviceModel, SharedDevice, Store};
+use crate::interfaces::{DeviceFactory, DeviceModel, SharedDevice, Store};
 use crate::sync::lock;
 use qtcompat::Utf16Key as QtKey;
 
@@ -329,6 +329,15 @@ impl DeviceManager {
     /// The device count.
     pub fn device_count(&self) -> usize {
         lock(&self.inner.state).devices.len()
+    }
+
+    /// How many of the servers are connected now.
+    pub fn connected_count(&self) -> usize {
+        lock(&self.inner.state)
+            .devices
+            .values()
+            .filter(|device| device.is_connected())
+            .count()
     }
 
     /// The connection to the server named `name`, if there is one.

@@ -126,6 +126,7 @@ mod tests {
         assert!(!outputs.is_frozen("Main", 2) && outputs.is_frozen("Main", 3));
     }
 
+    // difference: preview/frozenoutputs-frozen-channels-sorted
     #[test]
     fn two_rows_on_one_channel_are_one_frozen_channel() {
         let mut outputs = FrozenOutputs::new();

@@ -260,6 +260,7 @@ mod tests {
         assert_eq!(a.execute(PlayoutType::Update, &ctx(&t)).len(), 1);
     }
 
+    // difference: playout/still-solid-colour-fade-black-items
     #[test]
     fn pause_resume_and_clears() {
         let t = targets();

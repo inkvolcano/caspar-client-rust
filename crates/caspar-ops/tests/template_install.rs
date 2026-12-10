@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 
-use caspar_ops::deps::{ConfigStore, MemoryConfig};
+use caspar_ops::host::{ConfigStore, MemoryConfig};
 use caspar_ops::template_installer::sha1_hex;
 use caspar_ops::template_installer::{
     git_blob_sha, install_file, install_status, pack_digests, templates_root,
@@ -26,6 +26,7 @@ fn files_under(dir: &Path, base: &Path, out: &mut Vec<String>) {
     }
 }
 
+// difference: ops/template-installer-backslashes
 #[test]
 fn installing_files() {
     let sandbox = tempfile::tempdir().unwrap();

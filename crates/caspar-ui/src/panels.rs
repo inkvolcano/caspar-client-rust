@@ -5,7 +5,7 @@
 //! `MainWindow::widgetById`. A placeholder is deliberately plain: enough to
 //! see the layout, the theme and the header colours working.
 
-use eframe::egui::{Color32, Ui};
+use eframe::egui::{self, Color32, Ui};
 
 use crate::color::Rgba;
 use crate::hosted::{HostedPanels, HttpLogHostOf, PerformanceHostOf, ShellHost};
@@ -124,11 +124,34 @@ impl PanelKind {
 }
 
 /// The layout's view of which panels exist.
-pub struct Panels;
+pub struct Panels {
+    /// The Clock's `panelFixedHeight`: `expandedHeight()` for its settings.
+    clock_height: i32,
+}
+
+impl Panels {
+    /// The panels as `config` sets them up.
+    pub fn new(config: &crate::config::Config) -> Self {
+        Self {
+            clock_height: crate::hosted::clock_settings(config).expanded_height(),
+        }
+    }
+}
 
 impl crate::layout::PanelSource for Panels {
     fn exists(&self, id: &str) -> bool {
         PanelKind::from_id(id).is_some()
+    }
+
+    /// ClockWidget sets `panelFixedHeight` to its `expandedHeight()` (93 px
+    /// for two clocks side by side with labels), which wins over the
+    /// registry's 58.
+    fn fixed_height(&self, id: &str) -> i32 {
+        if id == "Clock" {
+            self.clock_height
+        } else {
+            0
+        }
     }
 }
 
@@ -157,6 +180,22 @@ impl PanelContext<'_> {
     fn now_ms(&self) -> i64 {
         self.host.now.timestamp_millis()
     }
+}
+
+/// The dock tab bar above a tab body drawn in `ui`: egui_dock lays the body
+/// out under the bar, inside the body's inner margin. The status panels put
+/// their ≡ in its corner (`caspar_panel_status::style::in_tab`).
+pub fn tab_bar_above(ui: &Ui, dock: &egui_dock::Style) -> egui::Rect {
+    let margin = dock.tab.tab_body.inner_margin;
+    let body = ui.max_rect();
+    let bottom = body.top() - f32::from(margin.top);
+    egui::Rect::from_min_max(
+        egui::pos2(
+            body.left() - f32::from(margin.left),
+            bottom - dock.tab_bar.height,
+        ),
+        egui::pos2(body.right() + f32::from(margin.right), bottom),
+    )
 }
 
 /// Draws panel `kind`.
@@ -265,6 +304,7 @@ pub fn rundown(ui: &mut Ui, cx: &mut PanelContext<'_>, compact: bool) {
         cx.hosted.rundown_vm_mut().set_compact_view(compact);
     }
     let hosted = &mut *cx.hosted;
+    hosted.rundown.set_release_outline(cx.release_outline);
     hosted.action.below(ui, |ui| hosted.rundown.ui(ui));
 }
 

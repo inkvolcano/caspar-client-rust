@@ -10,22 +10,24 @@ use egui::{Align, Color32, Layout, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
 
 use caspar_common::text_fit;
 
-use crate::deps::LibraryViewModel;
+use crate::style::{MEDIA_ROW_HEIGHT, TOOLBOX_TAB_HEIGHT, TOOL_ROW_HEIGHT};
+
 use crate::drag::LibraryDrag;
 use crate::panel::{LibraryPanel, MenuAction, MenuEntry, Modifiers};
 use crate::rows::{col, Page};
+use crate::view_model::LibraryViewModel;
 
-const ROW_HEIGHT: f32 = 20.0;
-const HEADER_HEIGHT: f32 = 22.0;
+/// The filter row: the 22 px line edit and device filter.
+const FILTER_ROW_HEIGHT: f32 = 22.0;
 /// `DEVICE_FILTER_WIDTH`.
 const DEVICE_FILTER_WIDTH: f32 = 90.0;
 /// The Videos timecode column.
 const TIMECODE_WIDTH: f32 = 75.0;
+/// Space right of the timecode text (Qt: 10 px to the tree's edge).
+const TIMECODE_MARGIN: f32 = 10.0;
 
 /// `border-color: darkorange;`
 pub const DARK_ORANGE: Color32 = Color32::from_rgb(255, 140, 0);
-/// The Tools category rows: white on rgb(45, 45, 45).
-const CATEGORY_BACKGROUND: Color32 = Color32::from_rgb(45, 45, 45);
 /// `color: rgba(140, 140, 140, 200)` on the "Default" label.
 const DEFAULT_LABEL: Color32 = Color32::from_rgba_unmultiplied_const(140, 140, 140, 200);
 
@@ -39,7 +41,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         self.load_once();
 
         if self.collapsed {
-            self.header_ui(ui);
+            if self.own_header {
+                self.header_ui(ui);
+            }
             return;
         }
 
@@ -49,16 +53,19 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         // ≡ menu button. The sort combo is Qt::NoFocus. egui tabs in the
         // order widgets register, so the header's and the channel row's
         // space is reserved here and they are drawn last.
-        let header = ui
-            .allocate_exact_size(
-                Vec2::new(
-                    ui.available_width(),
-                    text_fit::height(ui, HEADER_ROW_HEIGHT, 5.0),
-                ),
-                Sense::hover(),
-            )
-            .0;
-        ui.separator();
+        let header = self.own_header.then(|| {
+            let rect = ui
+                .allocate_exact_size(
+                    Vec2::new(
+                        ui.available_width(),
+                        text_fit::height(ui, HEADER_ROW_HEIGHT, 5.0),
+                    ),
+                    Sense::hover(),
+                )
+                .0;
+            ui.separator();
+            rect
+        });
         let channel_row = ui
             .allocate_exact_size(
                 Vec2::new(
@@ -73,9 +80,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         }
 
         // The filter row sits at the bottom; the tool box takes what is left.
-        let filter_row_height = header_height(ui) + ui.spacing().item_spacing.y * 2.0;
+        let filter_row_height = text_fit::height(ui, FILTER_ROW_HEIGHT, 5.0);
         let toolbox_height =
-            (ui.available_height() - filter_row_height).max(header_height(ui) * 7.0);
+            (ui.available_height() - filter_row_height).max((header_height(ui) + 1.0) * 7.0);
         ui.allocate_ui(Vec2::new(ui.available_width(), toolbox_height), |ui| {
             self.toolbox_ui(ui);
         });
@@ -84,9 +91,11 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         ui.scope_builder(egui::UiBuilder::new().max_rect(channel_row), |ui| {
             self.channel_row_ui(ui);
         });
-        ui.scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
-            self.header_row_ui(ui);
-        });
+        if let Some(header) = header {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
+                self.header_row_ui(ui);
+            });
+        }
         self.keyboard(ui);
     }
 
@@ -102,6 +111,10 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             self.tree_rect
         };
         let response = ui.interact(rect, id, Sense::FOCUSABLE);
+        // A screen reader names the tree after its page (QTreeWidget).
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::accesskit::Role::Tree, true, page.initial_title())
+        });
         if response.gained_focus() {
             self.focus = Some(page);
         }
@@ -132,15 +145,24 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         ui.horizontal(|ui| {
             ui.strong("Library");
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.menu_button("\u{2261}", |ui| {
-                    let text = if self.collapsed { "Expand" } else { "Collapse" };
-                    if ui.button(text).clicked() {
-                        self.toggle_collapsed();
-                        ui.close();
-                    }
-                });
+                self.menu_button(ui);
             });
         });
+    }
+
+    /// The ≡ panel menu (`menuButton`, the tab widget's corner widget):
+    /// Collapse / Expand. Drawn in the header row, or by a host that shows
+    /// the title in its own tab bar (see [`LibraryPanel::set_own_header`]).
+    pub fn menu_button(&mut self, ui: &mut Ui) -> egui::Response {
+        ui.menu_button("\u{2261}", |ui| {
+            let text = if self.collapsed { "Expand" } else { "Collapse" };
+            if ui.button(text).clicked() {
+                self.toggle_collapsed();
+                ui.close();
+            }
+        })
+        .response
+        .accessible_name("Menu")
     }
 
     fn channel_row_ui(&mut self, ui: &mut Ui) {
@@ -161,6 +183,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                         spin_size(ui, CHANNEL_SPIN_SIZE),
                         egui::DragValue::new(&mut channel).range(1..=99),
                     )
+                    .accessible_name("Default channel")
                     .changed()
                 {
                     self.set_drop_channel(channel);
@@ -172,6 +195,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                         spin_size(ui, LAYER_SPIN_SIZE),
                         egui::DragValue::new(&mut layer).range(1..=999),
                     )
+                    .accessible_name("Default video layer")
                     .changed()
                 {
                     self.set_drop_videolayer(layer);
@@ -181,26 +205,55 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     }
 
     fn toolbox_ui(&mut self, ui: &mut Ui) {
-        let spacing = ui.spacing().item_spacing.y;
+        // QToolBox: page headers 24 px with a 1 px line under each (none
+        // under the last), no gaps, on the tool box's background.
+        let style = self.style;
         let header = header_height(ui);
-        let headers = Page::ALL.len() as f32 * (header + spacing);
-        let content_height = (ui.available_height() - headers).max(row_height(ui));
+        let headers = Page::ALL.len() as f32 * (header + 1.0) - 1.0;
+        let content_height = (ui.available_height() - headers).max(row_height(ui, Page::Tools));
+        ui.painter().rect_filled(
+            ui.available_rect_before_wrap(),
+            0.0,
+            style.toolbox_background,
+        );
+        ui.spacing_mut().item_spacing.y = 0.0;
 
-        for page in Page::ALL {
+        for (index, page) in Page::ALL.into_iter().enumerate() {
             let open = self.page == page;
+            let last = index + 1 == Page::ALL.len();
+            let line = if last { 0.0 } else { 1.0 };
             let (rect, response) = ui.allocate_exact_size(
-                Vec2::new(ui.available_width(), header),
+                Vec2::new(ui.available_width(), header + line),
                 // QToolBoxButton is Qt::NoFocus: not a Tab stop.
                 Sense::CLICK,
             );
-            let visuals = ui.style().interact_selectable(&response, open);
-            ui.painter().rect_filled(rect, 2.0, visuals.weak_bg_fill);
+            let button = Rect::from_min_size(rect.min, Vec2::new(rect.width(), header));
+            if let Some((top, bottom)) = style.tab_fill {
+                crate::style::paint_vertical(ui.painter(), button, top, bottom);
+            }
+            if !last || open {
+                let colour = if open {
+                    style.tab_line_selected
+                } else {
+                    style.tab_line
+                };
+                let y = button.bottom() + 0.5;
+                ui.painter()
+                    .hline(rect.x_range(), y, Stroke::new(1.0, colour));
+            }
+            let text = if open {
+                style.tab_text_selected
+            } else if response.hovered() {
+                style.tab_text_hover
+            } else {
+                style.tab_text
+            };
             ui.painter().text(
-                rect.left_center() + Vec2::new(6.0, 0.0),
+                egui::pos2(button.left() + style.tab_text_x, button.center().y),
                 egui::Align2::LEFT_CENTER,
                 self.title(page),
                 egui::TextStyle::Button.resolve(ui.style()),
-                visuals.text_color(),
+                text,
             );
             if response.clicked() {
                 self.set_page(page);
@@ -209,6 +262,12 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             if open {
                 let inner = ui.allocate_ui(Vec2::new(ui.available_width(), content_height), |ui| {
                     ui.set_min_height(content_height);
+                    let background = if page == Page::Tools {
+                        style.tool_tree_background
+                    } else {
+                        style.tree_background
+                    };
+                    ui.painter().rect_filled(ui.max_rect(), 0.0, background);
                     self.tree_ui(ui, page);
                 });
                 self.tree_rect = inner.response.rect;
@@ -230,7 +289,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         egui::ScrollArea::vertical()
             .id_salt(page.tree_name())
             .auto_shrink([false, false])
-            .show_rows(ui, row_height(ui), visible.len(), |ui, range| {
+            .show_rows(ui, row_height(ui, page), visible.len(), |ui, range| {
+                ui.spacing_mut().item_spacing.y = 0.0;
                 for &row in &visible[range] {
                     let response = self.row_ui(ui, page, row, enabled);
                     if !enabled {
@@ -320,14 +380,10 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     }
 
     fn row_ui(&self, ui: &mut Ui, page: Page, row: usize, enabled: bool) -> egui::Response {
+        let style = &self.style;
         let tree = self.tree(page);
         let item = &tree.rows[row];
         let category = page == Page::Tools && tree.is_top_level(row);
-        let indent = if page == Page::Tools && !category {
-            10.0
-        } else {
-            0.0
-        };
 
         // Rows are not Tab stops; the tree is one (see `tree_stop`).
         let sense = if enabled {
@@ -336,35 +392,38 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             Sense::hover()
         };
         let (rect, response) =
-            ui.allocate_exact_size(Vec2::new(ui.available_width(), row_height(ui)), sense);
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), row_height(ui, page)), sense);
         let painter = ui.painter_at(rect);
         let selected = tree.is_selected(row);
 
+        // `QTreeView::item:hover { background-color: transparent; }`: no
+        // hover highlight.
         let mut text_color = if enabled {
-            ui.visuals().text_color()
+            style.tree_text
         } else {
             ui.visuals().weak_text_color()
         };
         if category {
-            painter.rect_filled(rect, 0.0, CATEGORY_BACKGROUND);
-            text_color = Color32::WHITE;
+            painter.rect_filled(rect, 0.0, style.category_background);
+            text_color = style.category_text;
         }
         if selected {
-            painter.rect_filled(rect, 0.0, ui.visuals().selection.bg_fill);
-            text_color = ui.visuals().selection.stroke.color;
-        } else if response.hovered() && enabled {
-            painter.rect_filled(rect, 0.0, ui.visuals().widgets.hovered.weak_bg_fill);
+            painter.rect_filled(rect, 0.0, style.selected_background);
+            text_color = style.selected_text;
         }
         if tree.current() == Some(row) && self.focus == Some(page) {
             painter.rect_stroke(
                 rect.shrink(0.5),
                 0.0,
-                Stroke::new(1.0, ui.visuals().selection.stroke.color),
+                Stroke::new(1.0, style.selected_text),
                 StrokeKind::Inside,
             );
         }
 
-        let mut x = rect.left() + 4.0 + indent;
+        // Where Qt puts them: the branch arrow at 3 px, a category's text
+        // at 15; a tool's icon at 26 (one 10 px indentation plus the branch
+        // column), other trees' icons at 6 and their text 22 px later.
+        let mut x = rect.left() + if page == Page::Tools { 26.0 } else { 6.0 };
         if category {
             let arrow = if tree.is_expanded(row) {
                 "\u{25BE}"
@@ -372,35 +431,33 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 "\u{25B8}"
             };
             painter.text(
-                egui::pos2(x, rect.center().y),
+                egui::pos2(rect.left() + 3.0, rect.center().y),
                 egui::Align2::LEFT_CENTER,
                 arrow,
-                egui::TextStyle::Body.resolve(ui.style()),
+                egui::TextStyle::Small.resolve(ui.style()),
                 text_color,
             );
-            x += 14.0;
+            x = rect.left() + 15.0;
         }
 
         if let Some(source) = self.vm.icon(item.icon) {
             let icon_rect =
                 Rect::from_min_size(egui::pos2(x, rect.center().y - 8.0), Vec2::splat(16.0));
             egui::Image::new(source).paint_at(ui, icon_rect);
-            x += 20.0;
+            x += if page == Page::Tools { 20.0 } else { 22.0 };
         }
 
         let right = if page == Page::Movie {
-            let timecode_rect = Rect::from_min_max(
-                egui::pos2(rect.right() - TIMECODE_WIDTH, rect.top()),
-                rect.right_bottom(),
-            );
+            // The timecode column, right-aligned in the original's font.
+            let timecode_right = rect.right() - TIMECODE_MARGIN;
             painter.text(
-                timecode_rect.left_center() + Vec2::new(2.0, 0.0),
-                egui::Align2::LEFT_CENTER,
+                egui::pos2(timecode_right, rect.center().y),
+                egui::Align2::RIGHT_CENTER,
                 item.text(col::TIMECODE),
-                egui::TextStyle::Monospace.resolve(ui.style()),
+                egui::TextStyle::Body.resolve(ui.style()),
                 text_color,
             );
-            timecode_rect.left()
+            rect.right() - TIMECODE_WIDTH
         } else {
             rect.right()
         };
@@ -434,7 +491,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 caspar_common::line_edit::line_edit_with_clear(ui, &mut self.filter, |edit| {
                     edit.hint_text("Filter the Library").desired_width(width)
                 })
-                .response;
+                .response
+                // The placeholder is the field's only text (Qt reads it too).
+                .accessible_name("Filter the Library");
             if self.filter_highlighted {
                 ui.painter().rect_stroke(
                     response.rect,
@@ -505,6 +564,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                     }
                 }
             });
+        // The selected text is empty when nothing is filtered.
+        let _ = combo.response.clone().accessible_name("Device filter");
         if self.device_filter.highlighted() {
             ui.painter().rect_stroke(
                 combo.response.rect,
@@ -558,12 +619,16 @@ pub const LAYER_SPIN_SIZE: Vec2 = Vec2::new(50.0, 22.0);
 
 /// The fixed sizes above, grown when the font size setting needs more room
 /// (`caspar_common::text_fit`); at the 12 px default they are the original's.
-fn row_height(ui: &Ui) -> f32 {
-    text_fit::height(ui, ROW_HEIGHT, 3.0)
+fn row_height(ui: &Ui, page: Page) -> f32 {
+    if page == Page::Tools {
+        text_fit::height(ui, TOOL_ROW_HEIGHT, 0.0)
+    } else {
+        text_fit::height(ui, MEDIA_ROW_HEIGHT, 2.0)
+    }
 }
 
 fn header_height(ui: &Ui) -> f32 {
-    text_fit::height(ui, HEADER_HEIGHT, 5.0)
+    text_fit::height(ui, TOOLBOX_TAB_HEIGHT, 5.0)
 }
 
 fn spin_size(ui: &Ui, fixed: Vec2) -> Vec2 {
@@ -649,6 +714,150 @@ mod tests {
         assert!(
             !sizes.iter().any(|s| s.x >= 130.0),
             "sort combo in {sizes:?}"
+        );
+    }
+
+    /// Draws one frame with the body font at `size` px and returns the
+    /// tree row heights, the tool box header height and the spin box sizes.
+    fn sizes_at(size: f32) -> (f32, f32, f32, Vec2, Vec2) {
+        let ctx = egui::Context::default();
+        ctx.global_style_mut(|s| {
+            s.text_styles
+                .insert(egui::TextStyle::Body, egui::FontId::proportional(size));
+        });
+        let mut got = None;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            got = Some((
+                row_height(ui, Page::Tools),
+                row_height(ui, Page::Movie),
+                header_height(ui),
+                spin_size(ui, CHANNEL_SPIN_SIZE),
+                spin_size(ui, LAYER_SPIN_SIZE),
+            ));
+        });
+        output.textures_delta.clear();
+        got.unwrap()
+    }
+
+    // difference: panel-library/fixed-sizes-grow-font-size-setting
+    #[test]
+    fn fixed_sizes_hold_at_the_default_font_and_grow_above_it() {
+        let (tools, media, header, ch, layer) = sizes_at(12.0);
+        assert_eq!(tools, crate::style::TOOL_ROW_HEIGHT);
+        assert_eq!(media, crate::style::MEDIA_ROW_HEIGHT);
+        assert_eq!(header, crate::style::TOOLBOX_TAB_HEIGHT);
+        assert_eq!(ch, CHANNEL_SPIN_SIZE);
+        assert_eq!(layer, LAYER_SPIN_SIZE);
+
+        let (tools, media, header, ch, layer) = sizes_at(30.0);
+        assert!(tools > crate::style::TOOL_ROW_HEIGHT);
+        assert!(media > crate::style::MEDIA_ROW_HEIGHT);
+        assert!(header > crate::style::TOOLBOX_TAB_HEIGHT);
+        assert!(ch.y > 22.0 && layer.y > 22.0);
+        // Spin boxes keep their shape.
+        assert!((ch.x / ch.y - 45.0 / 22.0).abs() < 0.05, "{ch:?}");
+        assert!((layer.x / layer.y - 50.0 / 22.0).abs() < 0.05, "{layer:?}");
+    }
+
+    /// The texts painted by one frame of `panel`.
+    fn painted_texts(panel: &mut LibraryPanel<MockViewModel>) -> Vec<String> {
+        let ctx = egui::Context::default();
+        let mut texts = Vec::new();
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(400.0, 700.0),
+                )),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| panel.ui(ui));
+            output.textures_delta.clear();
+            texts = output
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    egui::Shape::Text(t) => Some(t.galley.text().to_string()),
+                    _ => None,
+                })
+                .collect();
+        }
+        texts
+    }
+
+    // difference: panel-library/one-header-window
+    #[test]
+    fn the_header_row_is_drawn_only_when_the_host_asks_for_it() {
+        let mut panel = LibraryPanel::new(MockViewModel::new());
+        let own = painted_texts(&mut panel);
+        assert!(own.iter().any(|t| t == "\u{2261}"), "{own:?}");
+
+        panel.set_own_header(false);
+        let hosted = painted_texts(&mut panel);
+        assert!(!hosted.iter().any(|t| t == "\u{2261}"), "{hosted:?}");
+        // The host draws the menu button in its own tab bar.
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            panel.menu_button(ui);
+        });
+        output.textures_delta.clear();
+        assert!(output
+            .shapes
+            .iter()
+            .any(|c| matches!(&c.shape, egui::Shape::Text(t) if t.galley.text() == "\u{2261}")));
+    }
+
+    // difference: panel-library/panel-move-actions-panelhelper-addmoveactions-not
+    #[test]
+    fn the_panel_menu_has_no_move_actions() {
+        let mut panel = LibraryPanel::new(MockViewModel::new());
+        let ctx = egui::Context::default();
+        let mut at = None;
+        let mut texts = Vec::new();
+        for frame in 0..6 {
+            let events = match (frame, at) {
+                (2, Some(p)) => vec![egui::Event::PointerMoved(p)],
+                (3, Some(p)) | (4, Some(p)) => vec![egui::Event::PointerButton {
+                    pos: p,
+                    button: egui::PointerButton::Primary,
+                    pressed: frame == 3,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                _ => vec![],
+            };
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                at = Some(panel.menu_button(ui).rect.center());
+            });
+            output.textures_delta.clear();
+            texts = output
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    egui::Shape::Text(t) => Some(t.galley.text().to_string()),
+                    _ => None,
+                })
+                .collect();
+        }
+        // The menu is open and holds Collapse alone: Size Mode, Anchor, Move
+        // and Span are the shell's (egui_dock).
+        assert_eq!(texts, ["\u{2261}", "Collapse"]);
+    }
+
+    // difference: panel-library/sort-control-shown
+    #[test]
+    fn the_sort_control_is_shown_with_the_stored_sort() {
+        let mut vm = MockViewModel::new();
+        vm.configuration
+            .insert("LibrarySortBy".into(), SortBy::ALL[1].to_key().into());
+        let mut panel = LibraryPanel::new(vm);
+        let texts = painted_texts(&mut panel);
+        assert!(
+            texts.iter().any(|t| t == SortBy::ALL[1].label()),
+            "{texts:?}"
         );
     }
 }

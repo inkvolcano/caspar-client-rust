@@ -1,0 +1,124 @@
+== lock A 1
+== lock All 2
+== select A1
+== key F2
+status| Channel 1 is locked on A
+== select A2
+== key F2
+status| Channel 2 is locked on A
+== select A3
+== key F2
+A| PLAY 3-10 "A3" CUT 1 Linear RIGHT
+log| Play | A3 | A 3-10
+== select B1
+== key F2
+B| PLAY 1-10 "B1" CUT 1 Linear RIGHT
+log| Play | B1 | B 1-10
+== select B2
+== key F2
+status| Channel 2 is locked on B
+== select B3
+== key F2
+B| PLAY 3-10 "B3" CUT 1 Linear RIGHT
+log| Play | B3 | B 3-10
+== preview on
+== select B1
+== key F2
+status| Channel 2 is locked on B
+== select A3
+== key F2
+A| PLAY 3-10 "A3" CUT 1 Linear RIGHT
+status| PVW: no preview channel on 'A'
+log| Play | A3 | A 3-10
+== preview off
+== select A1
+== gpi play
+status| Channel 1 is locked on A
+== select B2
+== gpi play
+status| Channel 2 is locked on B
+== select B1
+== gpi play
+B| PLAY 1-10 "B1" CUT 1 Linear RIGHT
+log| Play | B1 | B 1-10
+== osc /control/a1/play 1
+== osc /control/b2/play 1
+== osc /control/b1/play 1
+B| PLAY 1-10 "B1" CUT 1 Linear RIGHT
+log| Play (OSC) | B1 | B 1-10
+== osc /control/b3/play 1
+B| PLAY 3-10 "B3" CUT 1 Linear RIGHT
+log| Play (OSC) | B3 | B 3-10
+== osc /control/bank1/play 1
+== osc /control/bank2/play 1
+B| PLAY 1-10 "B1" CUT 1 Linear RIGHT
+log| Play (OSC) | B1 | B 1-10
+== shot 0 play
+status| Channel 1 is locked on A
+== shot 1 play
+status| Channel 2 is locked on A
+== shot 2 play
+A| PLAY 3-10 "S A3" CUT 1 Linear RIGHT
+log| Play (Shotbox) | S A3 | A 3-10
+== shot 3 play
+B| PLAY 1-10 "S B1" CUT 1 Linear RIGHT
+log| Play (Shotbox) | S B1 | B 1-10
+== shot 4 play
+status| Channel 2 is locked on B
+== preview on
+== shot 3 play
+status| Channel 2 is locked on B
+== preview off
+== select Every channel
+== key F2
+A| PLAY 3-10 "G A3" CUT 1 Linear RIGHT
+B| PLAY 1-10 "G B1" CUT 1 Linear RIGHT
+B| PLAY 3-10 "G B3" CUT 1 Linear RIGHT
+status| Channel 1 is locked on A (skipped)
+status| Channel 2 is locked on A (skipped)
+log| Play | G A3 | A 3-10
+log| Play | G B1 | B 1-10
+status| Channel 2 is locked on B (skipped)
+log| Play | G B3 | B 3-10
+== select Chain
+== key F2
+B| PLAY 1-10 "C B1" CUT 1 Linear RIGHT
+log| Play | C B1 | B 1-10
+status| Channel 1 is locked on A (skipped)
+status| Channel 2 is locked on B (skipped)
+== lock B 3
+== wait 1200
+A| PLAY 3-10 "C A3" CUT 1 Linear RIGHT
+B| PLAY 3-10 "C B3" CUT 1 Linear RIGHT
+== wait 1200
+== wait 1200
+== lock B 3
+== timed B 1 60
+== select B1
+== key F2
+status| Channel 1 is locked on B
+== osc /control/b1/play 1
+== shot 3 play
+status| Channel 1 is locked on B
+== lock B 1
+== key F2
+B| PLAY 1-10 "B1" CUT 1 Linear RIGHT
+log| Play | B1 | B 1-10
+== lock All 2
+== select B2
+== key F2
+B| PLAY 2-10 "B2" CUT 1 Linear RIGHT
+log| Play | B2 | B 2-10
+== select A2
+== key F2
+A| PLAY 2-10 "A2" CUT 1 Linear RIGHT
+log| Play | A2 | A 2-10
+== panic
+status| Press Esc again to CLEAR ALL outputs
+== panic
+A| CLEAR 2
+A| CLEAR 3
+B| CLEAR 1
+B| CLEAR 2
+B| CLEAR 3
+status| PANIC: Cleared all outputs except the locked A channel 1

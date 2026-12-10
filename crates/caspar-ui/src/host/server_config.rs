@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 
 use caspar_panel_settings::rules::CommonServerConfig;
 use caspar_panel_settings::server_config::{Request, ServerConfigDialog, ServerHost};
-use caspar_updater::deps::Devices;
+use caspar_updater::host::Devices;
 use caspar_updater::platform;
 use caspar_updater::process_control::{self as pc, Processes};
 use eframe::egui;
@@ -315,7 +315,7 @@ impl ServerConfigWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use caspar_updater::deps::Device;
+    use caspar_updater::host::DeviceModel;
 
     struct NoProcesses;
     impl Processes for NoProcesses {
@@ -341,8 +341,8 @@ mod tests {
 
     struct OneServer(String);
     impl Devices for OneServer {
-        fn all(&self) -> Vec<Device> {
-            vec![Device {
+        fn all(&self) -> Vec<DeviceModel> {
+            vec![DeviceModel {
                 name: "Studio A".into(),
                 address: "127.0.0.1".into(),
                 port: 5250,
@@ -350,6 +350,7 @@ mod tests {
                 template_path: String::new(),
                 media_path: String::new(),
                 server_path: self.0.clone(),
+                ..DeviceModel::default()
             }]
         }
         fn set_server_path(&self, _: &str, _: &str) {}
@@ -537,6 +538,7 @@ mod tests {
         assert!(window.handle(Request::Close, &mut answers));
     }
 
+    // difference: ui/file-folder-pickers-platform-s
     #[test]
     fn qt_filters_become_name_and_extensions() {
         assert_eq!(

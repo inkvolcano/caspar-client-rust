@@ -18,7 +18,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use crate::deps::{status, ConfigStore, Devices, ItemId, LibraryEntry, OpsEvent, Rundown};
+use crate::host::{status, ConfigStore, Devices, ItemId, LibraryEntry, OpsEvent, Rundown};
 use crate::rules::qt::to_int;
 use caspar_common::watch_folder_rules::{self as rules, Media};
 
@@ -189,7 +189,7 @@ impl WatchFolders {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::{CommandKind, DeviceInfo, GroupData, ItemData, MemoryConfig, WatchSettings};
+    use crate::host::{CommandKind, DeviceInfo, GroupData, ItemData, MemoryConfig, WatchSettings};
     use crate::mock::{MockDevices, MockRundown};
 
     fn media(name: &str, kind: &str) -> Media {
@@ -272,6 +272,7 @@ mod tests {
         assert_eq!(r.children(Some(g)).len(), 1);
     }
 
+    // difference: ops/time-trigger-badges-watch-folder-gone
     #[test]
     fn a_gone_file_sweeps_once_and_locked_or_other_servers_are_left_alone() {
         let (mut r, _) = watched(&[]);
