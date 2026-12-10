@@ -249,6 +249,7 @@ fn random_batch_a_answers_are_the_originals() {
 }
 
 // difference: common/server-config-error-wording
+// difference: common/presets-releases-read-qt-json
 #[test]
 fn random_batch_b_and_c_answers_are_the_originals() {
     let mut parsed = HashMap::new();

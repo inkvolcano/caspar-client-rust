@@ -32,6 +32,7 @@
 //   scan-strip       TemplateScan::withoutBase64Payloads on the UTF-8 bytes
 //   capture-find     ReferenceCaptureRules::findSource
 //   capture-still    ReferenceCaptureRules::stillCommand(channel, stillName(stamp))
+//   github-releases  ServerReleases::parseGitHubReleases (item 331), each build's fields
 //
 // Build and run with oracle/common_differential/build.sh.
 
@@ -233,6 +234,17 @@ static bool answer(QJsonObject& r)
     }
     else if (k == "tag")
         r["out"] = ServerReleases::versionFromTag(in);
+    else if (k == "github-releases")
+    {
+        QJsonArray builds;
+        for (const ServerReleases::Build& b : ServerReleases::parseGitHubReleases(in.toUtf8()))
+            builds.append(QJsonObject{ { "kind", b.kind == ServerReleases::Kind::PreRelease ? "pre" : "stable" },
+                                       { "version", b.version }, { "title", b.title },
+                                       { "date", b.date.isValid() ? b.date.toUTC().toString(Qt::ISODate) : QString() },
+                                       { "size", QString::number(b.size) }, { "url", b.url }, { "notes", b.notes },
+                                       { "sha256", b.sha256 } });
+        r["out"] = builds;
+    }
     else if (k == "size")
         r["out"] = QString::number(ServerReleases::listingSize(in));
     else

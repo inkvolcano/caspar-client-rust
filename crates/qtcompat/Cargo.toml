@@ -17,6 +17,8 @@ tls = ["dep:rustls", "dep:rustls-platform-verifier"]
 tls-testing = ["tls", "dep:socket2"]
 
 [dependencies]
+# QCryptographicHash::Md5 (imported as md5).
+md-5 = { workspace = true }
 idna = { version = "1.1", optional = true }
 # The UTS #46 mapping alone, for QUrl::toAce (which skips the validity checks).
 idna_adapter = { version = "1.2", features = ["compiled_data"], optional = true }
@@ -37,3 +39,6 @@ caspar-perf = { path = "../caspar-perf" }
 [[bench]]
 name = "qtcompat"
 harness = false
+
+[package.metadata.cargo-machete]
+ignored = ["md-5"]
