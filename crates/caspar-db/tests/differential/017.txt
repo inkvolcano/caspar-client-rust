@@ -1,0 +1,359 @@
+# script sha256 5b8a170cf4219745476bb4c3a744228e0ee58fcbf02e368beb42a7a14619744e
+initialize
+db 2a88a1e6ef54656adddf14e878ea241b698417adcdfadcbfe7122698b8dfe8e2
+[1] device-insert
+insertDevice -> 
+db 75acea4f4053a941ef945e23c70179d1e7e7f10a023488489e0f13d6941e1962
+[2] device-insert
+insertDevice -> 
+db fc4cb9c4754282c07591cba33b3d91e94935505c36fa69d48b2daa4e03593e77
+[3] device-insert
+insertDevice -> 
+db 40918bc8b324a5371ee35c89b9ba0d2da23107810ce7199ac1805efd28d15e53
+[4] device-update
+db 40918bc8b324a5371ee35c89b9ba0d2da23107810ce7199ac1805efd28d15e53
+[5] library-delete
+db 40918bc8b324a5371ee35c89b9ba0d2da23107810ce7199ac1805efd28d15e53
+[6] config
+db 7e48489626ddf49059cca447c44f7046bf41ab4c6ccf9aaa78aca54b203e3465
+[7] type-by-value
+Type{4|}
+[8] thumbnail
+db 7e48489626ddf49059cca447c44f7046bf41ab4c6ccf9aaa78aca54b203e3465
+[9] config
+db a6075d8f32a0c837a5bc071bd3f808e0a4331933eb99437012551ddb5a340917
+[10] config
+db a6075d8f32a0c837a5bc071bd3f808e0a4331933eb99437012551ddb5a340917
+[11] thumb-name-device
+Thumbnail{0|||||}
+[12] layouts
+getLayoutPresets -> 0
+[13] library-data
+db 27035427fa3c0927dc1ee6cec74ec3dc9e7183d0faa150275e9e696c133d0973
+[14] device-name
+Device{1|main|10.1.0.1|65536|admin|s3cr;et	|Studio 1|2.3.3|Yes|0|1080I5000|1|1|||}
+[15] get-config
+Configuration{0||}
+[16] thumb-name-device
+Thumbnail{0|||||}
+[17] gpi
+db 736aa54144c60d9230c48e67e51fd8bbfc1db7ea2bd29bf187c36033025b8325
+[18] device-name
+Device{0|||0||||||0||0|0|||}
+[19] thumbnail
+db 736aa54144c60d9230c48e67e51fd8bbfc1db7ea2bd29bf187c36033025b8325
+[20] thumbnail
+db 736aa54144c60d9230c48e67e51fd8bbfc1db7ea2bd29bf187c36033025b8325
+[21] library-details
+db 736aa54144c60d9230c48e67e51fd8bbfc1db7ea2bd29bf187c36033025b8325
+[22] device-channel-formats
+db 736aa54144c60d9230c48e67e51fd8bbfc1db7ea2bd29bf187c36033025b8325
+[23] lib-media-filter
+getLibraryMediaByFilter -> 0
+[24] get-config
+Configuration{0||}
+[25] recent-insert
+db 04c4a4a4282f6c5788ed576e29b037ab04cea9eaa34ca3b137c04ed38bd9bcbe
+[26] config
+db cf5e4bcc1df9ee59cab989afa10847f374871fccc212554c41543d78411abde8
+[27] get-config
+Configuration{18|RundownRepository|}
+[28] preset
+Preset{0||}
+[29] lib-name-device
+getLibraryByNameAndDeviceId -> 0
+[30] thumbnail
+db cf5e4bcc1df9ee59cab989afa10847f374871fccc212554c41543d78411abde8
+[31] device-name
+Device{0|||0||||||0||0|0|||}
+[32] preset-filter
+getPresetByFilter -> 0
+[33] sql
+sql -> ok
+db 3d319374ddb4af00de86d045397e5ea29b0c942d9e788c9d8f480e353087b85f
+[34] config
+db b834eb1b2253e135b3756c7b831c14c1250b429fc8bc1e58a2936a760c6541b6
+[35] gpi-ports
+getGpiPorts -> 12
+  GpiPort{0|1|Stop}
+  GpiPort{1|1|Play}
+  GpiPort{2|1|Play Now}
+  GpiPort{3|1|Pause / Resume}
+  GpiPort{4|1|Load}
+  GpiPort{5|1|Next}
+  GpiPort{6|1|Update}
+  GpiPort{7|1|Invoke}
+  GpiPort{8|0|Next}
+  GpiPort{9|1|Clear}
+  GpiPort{10|1|Clear Video Layer}
+  GpiPort{11|1|Clear Channel}
+[36] library-details
+db b834eb1b2253e135b3756c7b831c14c1250b429fc8bc1e58a2936a760c6541b6
+[37] get-format
+Format{0||0|0|}
+[38] layout-save
+db d0927d9bc9e08966d043c820f679709df057e539469515addaaa6ffb58309ed0
+[39] gpi
+db ef09b499f9393a1ced352773b8cffa8bbc9b844b1ea4a3d9ae1c1b0e89a90722
+[40] get-config
+Configuration{0||}
+[41] device-name
+Device{1|main|10.1.0.1|65536|admin|s3cr;et	|Studio 1|2.3.3|Yes|0|1080I5000|1|1|||}
+[42] device-channel-formats
+db ef09b499f9393a1ced352773b8cffa8bbc9b844b1ea4a3d9ae1c1b0e89a90722
+[43] device-address
+Device{0|||0||||||0||0|0|||}
+[44] device-name
+Device{0|||0||||||0||0|0|||}
+[45] preset-insert
+db 8439e0895c5f57cbaaffa277aca97a4bbb7bf025c1fff652fa0f9406ddcf9b24
+[46] sql
+sql -> ok
+db b9637c27ea8d74dcfcfe06cde1bf65cff550fa00de083246fe2c149c463528f0
+[47] lib-data-address
+getLibraryDataByDeviceAddress -> 0
+[48] layout-delete
+db b9637c27ea8d74dcfcfe06cde1bf65cff550fa00de083246fe2c149c463528f0
+[49] preset
+Preset{0||}
+[50] get-config
+Configuration{0||}
+[51] device-delete
+db b9637c27ea8d74dcfcfe06cde1bf65cff550fa00de083246fe2c149c463528f0
+[52] osc-update
+db b9637c27ea8d74dcfcfe06cde1bf65cff550fa00de083246fe2c149c463528f0
+[53] gpi-ports
+getGpiPorts -> 12
+  GpiPort{0|1|Stop}
+  GpiPort{1|1|Play}
+  GpiPort{2|1|Play Now}
+  GpiPort{3|1|Pause / Resume}
+  GpiPort{4|1|Load}
+  GpiPort{5|1|Next}
+  GpiPort{6|1|Update}
+  GpiPort{7|0|Invoke}
+  GpiPort{8|0|Next}
+  GpiPort{9|1|Clear}
+  GpiPort{10|1|Clear Video Layer}
+  GpiPort{11|1|Clear Channel}
+[54] preset-insert
+db 5fa5e8202d0ff27e86b06997c03544e60a09e37538e602a64ec78074a35339da
+[55] device-name
+Device{0|||0||||||0||0|0|||}
+[56] device-channels
+db 5fa5e8202d0ff27e86b06997c03544e60a09e37538e602a64ec78074a35339da
+[57] thumbs-address
+getThumbnailByDeviceAddress -> 0
+[58] sql
+sql -> ok
+db 09d8f51c9a552c44a1dc2b53200a73a09ddf2e858147bff486d95b082fccc208
+[59] config
+db f791859b294b510a2c109ed2742fc41fb0d972ce99211eb91efdf55d45ea8e05
+[60] devices
+getDevice -> 3
+  Device{2|Backup|10.1.0.1|5250|admin|s3cr;et	||~|No|0|720p5000|0|2|C:/server/template|C:/server/media|C:\\server\\casparcg.exe}
+  Device{3|Backup|truck.local|5250|admin|||2.4.0 a5e0f4c Stable|No|4|PAL|2|1|C:/server/template||C:\\server\\casparcg.exe}
+  Device{1|main|10.1.0.1|65536|admin|s3cr;et	|Studio 1|2.3.3|Yes|0|1080I5000|1|1|||}
+[61] gpi
+db 63af1ab657ca3fec0ab0ddb166c20b269427be91019a1010d98b2c8632c727a1
+[62] recent-insert
+db fb569293b47099b8fc4e30417f520ebf6c99eaad1bc7609db51bae91a5b452a2
+[63] layout-save
+db 7ca6865068ad351dcf26b51da60a0b9d30c203fca6e65e7ef10d178847561ac5
+[64] osc-update
+db 7ca6865068ad351dcf26b51da60a0b9d30c203fca6e65e7ef10d178847561ac5
+[65] device-insert
+insertDevice -> 
+db 4260aac00870a062dcfb961e511dd40266bb3afd4386ce09748e412898c2e0e1
+[66] get-config
+Configuration{18|RundownRepository|}
+[67] layouts
+getLayoutPresets -> 0
+[68] get-config
+Configuration{0||}
+[69] preset-insert
+db 3a3c12e34625da35e7f1e7b289bd12a8f810761475784e68e95a7ff93516a2c2
+[70] library-media
+db 1c0066a83f5c50aa26c83a716d3573c48ddb5de91c7d73b88b6f5d4ce77cd2e6
+[71] thumbnail
+db 1c0066a83f5c50aa26c83a716d3573c48ddb5de91c7d73b88b6f5d4ce77cd2e6
+[72] all-config
+getAllConfigurations -> 134
+  ActiveIndicatorPerChannel=true
+  ActivityGrowMode=grow
+  AllowShellCommands=false
+  AutoRefreshLibrary=false
+  AutoSaveEnabled=true
+  AutoSaveMinutes=3
+  ClockTimezone1=Local
+  ClockTimezone2=UTC
+  DatabaseVersion=262
+  DelayType=Milliseconds
+  DisableAudioInStream=true
+  DisableInAndOutPoints=true
+  DisconnectMode=ask
+  EnableOscInputControl=true
+  EnableOscInputMonitor=true
+  EnableOscInputWebSocket=true
+  FontSize=duplicate
+  GpiBaudRate=115200
+  GpiSerialPort=COM1
+  HideWhatsNew=false
+  HotkeyBank1=Ctrl+1
+  HotkeyBank1Alt=
+  HotkeyBank2=Ctrl+2
+  HotkeyBank2Alt=
+  HotkeyBank3=Ctrl+3
+  HotkeyBank3Alt=
+  HotkeyBank4=Ctrl+4
+  HotkeyBank4Alt=
+  HotkeyBank5=Ctrl+5
+  HotkeyBank5Alt=
+  HotkeyBank6=Ctrl+6
+  HotkeyBank6Alt=
+  HotkeyBank7=Ctrl+7
+  HotkeyBank7Alt=
+  HotkeyBank8=Ctrl+8
+  HotkeyBank8Alt=
+  HotkeyBank9=Ctrl+9
+  HotkeyBank9Alt=
+  HotkeyClear=F10
+  HotkeyClearAlt=
+  HotkeyClearChannel=F12
+  HotkeyClearChannelAlt=
+  HotkeyClearVideoLayer=F11
+  HotkeyClearVideoLayerAlt=
+  HotkeyInvoke=F7
+  HotkeyInvokeAlt=
+  HotkeyLoad=F3
+  HotkeyLoadAlt=
+  HotkeyNext=F5
+  HotkeyNextAlt=
+  HotkeyPauseResume=F4
+  HotkeyPauseResumeAlt=
+  HotkeyPlay=F2
+  HotkeyPlayAlt=
+  HotkeyPlayNow=
+  HotkeyPlayNowAlt=
+  HotkeyPreview=F8
+  HotkeyPreviewAlt=
+  HotkeyStop=F1
+  HotkeyStopAlt=
+  HotkeyToggleAutostep=Ctrl+Shift+N
+  HotkeyToggleAutostepAlt=
+  HotkeyTogglePreview=Ctrl+P
+  HotkeyTogglePreviewAlt=
+  HotkeyUpdate=F6
+  HotkeyUpdateAlt=
+  LayoutColumnOrder=panel1,mainwindow,panel2
+  LayoutPanel1=AudioLevels,Library,StatusBar
+  LayoutPanel2=Clock,ServerStatus,Activity,TriggerBanks,HttpLog,Inspector
+  LayoutPanel3=
+  LayoutPanel4=
+  LogLevel=-1
+  MarkUsedItems=false
+  NdiRestoreOutputs=true
+  NetworkCache=300
+  OgrafEnabled=false
+  OscControlPort=3250
+  OscMonitorPort=6250
+  OscWebSocketPort=4250
+  PanelSizeMode_Activity=expanding
+  PanelSizeMode_AudioLevels=fixed
+  PanelSizeMode_Clock=fixed
+  PanelSizeMode_HttpLog=fixed
+  PanelSizeMode_Inspector=expanding
+  PanelSizeMode_Library=expanding
+  PanelSizeMode_Live=resizable
+  PanelSizeMode_NDI=resizable
+  PanelSizeMode_Performance=fixed
+  PanelSizeMode_Preview=resizable
+  PanelSizeMode_ServerStatus=fixed
+  PanelSizeMode_StatusBar=fixed
+  PanelSizeMode_TriggerBanks=fixed
+  PreviewAudioMeters=true
+  PreviewAutoPlayVideo=false
+  PreviewLegacyMode=false
+  PreviewModifier=Shift
+  PreviewTemplates=true
+  RefreshLibraryInterval=60
+  RelayCheckInToken=
+  RelayCheckInUrl=
+  RelayEnabled=false
+  RelayGitHubApi=
+  RelayPacks=
+  RelayPacksLocal=false
+  RelayPollMinutes=15
+  RelayToken=
+  RelayUrl=
+  RepositoryPort=8250
+  ReverseOscTime=true
+  RundownRepository=
+  ShowBankIcons=true
+  ShowChannelHeaders=true
+  ShowChannelLocks=true
+  ShowLastAction=false
+  ShowPVWButton=true
+  ShowPreviewBorder=true
+  ShowSTEPButton=true
+  ShowServers=true
+  ShowThumbnailTooltip=true
+  StartFullscreen=false
+  StoreThumbnailsInDatabase=12
+  StreamParameters=
+  StreamPort=9250
+  StreamQuality=25
+  TemplatePushEnabled=false
+  TemplatePushPath=
+  TemplatePushToken=
+  Theme=Flat
+  UseDropFrameNotation=false
+  UseFreezeOnLoad=false
+  WarnMissingMedia=true
+  fontsize=x\ny
+  ~=false
+  Ü=12
+[73] recent
+getOpenRecent -> 2
+  /shows/rundown-12.xml
+  
+[74] config
+db a3cdd4bc266b3666972094415a8ab5753e06ffd95296f37b3906154e3fec5248
+[75] lib-name-device
+getLibraryByNameAndDeviceId -> 0
+[76] library-data
+db 93137d4ebff65cfaa9a07504df68855a6a794fc0b7f05c958b964d0e7c51ae2b
+[77] device-update
+db 93137d4ebff65cfaa9a07504df68855a6a794fc0b7f05c958b964d0e7c51ae2b
+[78] osc-address
+OscOutput{0|||0|}
+[79] preset-insert
+db 0c40dc41912de2c7e6b457cc0e60cab3e4d19ff5bd78d74cc1d4bbf14e61a283
+[80] thumbnail
+db 0c40dc41912de2c7e6b457cc0e60cab3e4d19ff5bd78d74cc1d4bbf14e61a283
+[81] lib-data-filter
+getLibraryDataByFilter -> 0
+[82] lib-template-filter
+getLibraryTemplateByFilter -> 0
+[83] recent-insert
+db db8f54246e9e5ddee98447310080cda6667550b017eb8d647f9c4a1c37ac514d
+[84] gpo
+db e1d34dee829802cdf2dfecbb527fdc91efa1af297554bb2a8d8b7f52d93930f3
+[85] preset-insert
+db 6929cebf9a61618df47f17bedd6e4621b8a828e2ccbe371cea2473a1e8309294
+[86] get-format
+Format{14|1080i5000|1920|1080|25}
+[87] gpi
+db 52f53dd047e58fdcc2d655f6a907e7531ac86ea7b7d893e9585aec9b550997e0
+[88] library-template
+db 68f611d10a3f9a4fb8a06867439f99eec8333ff4edcc543c5806a2839f8781cc
+[89] device-name
+Device{0|||0||||||0||0|0|||}
+[90] layout-delete
+db 68f611d10a3f9a4fb8a06867439f99eec8333ff4edcc543c5806a2839f8781cc
+[91] library-details
+db 68f611d10a3f9a4fb8a06867439f99eec8333ff4edcc543c5806a2839f8781cc
+[92] get-config
+Configuration{17|Theme|Flat}
+[93] get-config
+Configuration{17|Theme|Flat}
