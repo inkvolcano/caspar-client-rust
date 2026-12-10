@@ -33,6 +33,10 @@ Each of these is odd but something may rely on it, so it is kept and tested:
 ## Not in this crate
 
 Only what the items send and which timers they start is ported here. The
+timers themselves, the auto-loop countdown and the sending to the item's
+server and the shadows are `caspar-onair`. `clearDelayedCommands()` of every
+item is in `src/clear_delayed.rs`; the bodies differ per widget and each is
+kept as it is. The
 widgets' OSC-driven parts (end-of-clip autoplay, time display, frozen
 detection) and all drawing stay with the rundown view and core ports.
 

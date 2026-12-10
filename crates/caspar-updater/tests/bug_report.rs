@@ -2,8 +2,8 @@
 
 use chrono::{Duration, NaiveDate, NaiveDateTime};
 
+use caspar_common::bug_report_rules as rules;
 use caspar_updater::bug_report::{self, BugReportEnv};
-use caspar_updater::deps::bug_report_rules as rules;
 use caspar_updater::deps::{ClientFacts, Device, Devices};
 
 fn at(y: i32, m: u32, d: u32, h: u32, min: u32) -> NaiveDateTime {
@@ -50,7 +50,7 @@ fn what_is_a_secret() {
 fn names_and_folders() {
     assert_eq!(
         rules::log_file_names(NaiveDate::from_ymd_opt(2026, 9, 15).unwrap()),
-        vec!["Client_2026-09-15.log", "Client_2026-09-14.log"],
+        ["Client_2026-09-15.log", "Client_2026-09-14.log"],
         "today's log and yesterday's"
     );
     assert_eq!(
