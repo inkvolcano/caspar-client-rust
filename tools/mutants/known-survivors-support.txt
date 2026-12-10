@@ -64,7 +64,7 @@ crates/caspar-settings/src/layout.rs: replace > with >= in sanitise_name
 # The `_` arm gives the same empty string.
 crates/caspar-settings/src/value.rs: delete match arm Value::Invalid in Value::to_qstring
 # Windows-only (home_path, user_config_dir) and macOS-only branches: not
-# compiled on the Linux runner; tests/paths_env.rs runs them on those OSes.
+# compiled, or always false, on the Linux runner the weekly job uses.
 crates/caspar-settings/src/paths.rs: delete ! in home_path
 crates/caspar-settings/src/paths.rs: delete match arm (Some(d), Some(p)) in home_path
 crates/caspar-settings/src/paths.rs: replace && with || in home_path
