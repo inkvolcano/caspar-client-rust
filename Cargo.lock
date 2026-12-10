@@ -1070,7 +1070,6 @@ dependencies = [
  "core-foundation-sys",
  "plist",
  "qtcompat",
- "serde_json",
  "tempfile",
  "winreg 0.55.0",
 ]

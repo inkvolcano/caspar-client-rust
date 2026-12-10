@@ -49,8 +49,10 @@ CI-less cross checks (`cargo check --target x86_64-pc-windows-msvc` and
 - **Integers from CFPreferences.** A number that fits a C `int` is read as one,
   others as 64-bit. Qt reads `int` only when CFNumber reports `kCFNumberIntType`.
   `toInt()`/`toString()` give the same either way.
-- **JSON parsing** goes through `serde_json`. It rejects a lone surrogate
-  escape (`"\ud83c"`) that Qt would accept; a pair is read the same.
+- **JSON parsing** is Qt's own parser (`caspar_common::qt_json`), and the
+  oracle replays saved targets with odd numbers, escapes, a BOM and invalid
+  documents. One corner differs: a lone surrogate escape (`"\ud83c"`) reads
+  as U+FFFD, where Qt keeps the lone UTF-16 code unit.
 - **Lossy UTF-8.** Invalid UTF-8 in an INI value becomes U+FFFD per invalid
   sequence (`String::from_utf8_lossy`); Qt's decoder substitutes per byte in
   some truncated sequences.
