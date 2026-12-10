@@ -74,6 +74,8 @@ pub struct CasparApp {
     /// `minimumSizeHint`), and the one the window was last given.
     min_size: egui::Vec2,
     sent_min_size: Option<egui::Vec2>,
+    /// Qt's own cursor pictures and WM_CLASS on the native window.
+    native_cursors: crate::native_cursor::NativeCursors,
     status_bar_fit: crate::dock::HeightFit,
     /// The layout rows the panels' Size Mode / Anchor / Move / Span entries read.
     layout_menu_rows: crate::panel_menu::LayoutMenuRows,
@@ -343,6 +345,7 @@ impl CasparApp {
             column_fit,
             min_size,
             sent_min_size: None,
+            native_cursors: crate::native_cursor::NativeCursors::install(cc),
             status_bar_fit: crate::dock::HeightFit,
             layout_menu_rows: crate::panel_menu::LayoutMenuRows::default(),
             data: MockData::new(),
@@ -2390,6 +2393,8 @@ impl CasparApp {
         // A drag in flight shows the drop action's cursor where it is taken
         // and Qt's forbidden cursor elsewhere.
         caspar_common::cursor::drag_feedback(&ctx);
+        // Qt's cursor pictures where winit has only system ones.
+        self.native_cursors.frame(ctx.output(|o| o.cursor_icon));
         // Panels ask for their own frames and the core wakes the window when
         // something arrives (crate::repaint); this only catches the rest.
         ctx.request_repaint_after(crate::repaint::IDLE_POLL);

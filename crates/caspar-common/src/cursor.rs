@@ -47,7 +47,8 @@ impl QtCursor {
     ///
     /// Qt draws its own pictures on Windows for the hands, the splitters and
     /// the drag cursors; winit has only system cursors, so there the hands
-    /// and splitters come out as `IDC_SIZEALL`/`IDC_SIZEWE` (DIFFERENCES.md).
+    /// and splitters would come out as `IDC_SIZEALL`/`IDC_SIZEWE`; the window
+    /// puts Qt's pictures back (`caspar_ui::native_cursor`).
     pub fn egui(self) -> CursorIcon {
         match self {
             QtCursor::Arrow => CursorIcon::Default,
@@ -60,11 +61,11 @@ impl QtCursor {
             QtCursor::SplitV => CursorIcon::ResizeRow,
             // xcb: "size_ver"/"ns-resize".
             QtCursor::SizeVer => CursorIcon::ResizeVertical,
-            // macOS draws the plain arrow for a move drag, Qt on Windows an
-            // arrow with a small box, xcb the theme's "dnd-move" (an arrow
-            // with a box). egui's Move is the four-way arrow on Windows and
-            // macOS (IDC_SIZEALL, WebKit move), so the arrow is the nearest.
-            QtCursor::DragMove => CursorIcon::Default,
+            // macOS draws the plain arrow for a move drag. Elsewhere egui's
+            // Move, which the window turns into Qt's picture (Windows) or
+            // the theme's "dnd-move" (X11): caspar_ui::native_cursor.
+            QtCursor::DragMove if cfg!(target_os = "macos") => CursorIcon::Default,
+            QtCursor::DragMove => CursorIcon::Move,
             // xcb "dnd-copy"/"copy", macOS dragCopyCursor; Windows the arrow
             // (Qt adds a small plus there).
             QtCursor::DragCopy => CursorIcon::Copy,
@@ -120,7 +121,6 @@ pub fn drag_feedback(ctx: &egui::Context) {
 mod tests {
     use super::*;
 
-    // difference: ui/move-drag-arrow
     #[test]
     fn qt_shapes_map_to_the_platform_cursors_qt_uses() {
         use QtCursor::*;
@@ -133,7 +133,14 @@ mod tests {
             (SplitH, CursorIcon::ResizeColumn),
             (SplitV, CursorIcon::ResizeRow),
             (SizeVer, CursorIcon::ResizeVertical),
-            (DragMove, CursorIcon::Default),
+            (
+                DragMove,
+                if cfg!(target_os = "macos") {
+                    CursorIcon::Default
+                } else {
+                    CursorIcon::Move
+                },
+            ),
             (DragCopy, CursorIcon::Copy),
             (Forbidden, CursorIcon::NotAllowed),
         ];

@@ -6,7 +6,9 @@ sizes in _NET_WM_ICON.
 
 Uses capture.py's data (the smoke server and rundown, a fresh home and
 database). DISPLAY must be an Xvfb screen of at least 1600x1000. LAYOUT names
-are the keys of LAYOUTS below (all of them by default). Prints one JSON line
+are the keys of LAYOUTS below (all of them by default), "only:<Panel>" for
+one panel alone in a column beside the rundown, or "rows:Name=Value;..."
+for any configuration rows. Prints one JSON line
 per layout; compare the C++ and the Rust lines with chrome_compare.py, or
 paste the C++ ones into crates/caspar-ui/tests/golden/window_chrome.json.
 """
@@ -90,7 +92,14 @@ def main():
             rows = {"HideWhatsNew": "true", "StartFullscreen": "false",
                     "LayoutColumnOrder": "panel1,mainwindow,panel2", "LayoutPanel3": "",
                     "SimpleMode": "false"}
-            rows.update(LAYOUTS[name])
+            if name.startswith("only:"):
+                # One panel alone in a column beside the rundown.
+                rows.update({"LayoutColumnOrder": "mainwindow,panel2", "LayoutPanel2": name[5:]})
+            elif name.startswith("rows:"):
+                # rows:Name=Value,Name=Value (values without commas).
+                rows.update(dict(kv.split("=", 1) for kv in name[5:].split(";")))
+            else:
+                rows.update(LAYOUTS[name])
             capture.set_rows(db_path, rows, port)
             client = subprocess.Popen([binary, "--sqlitepath", db_path], env=env,
                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

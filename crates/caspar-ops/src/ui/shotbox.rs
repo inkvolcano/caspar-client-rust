@@ -158,6 +158,8 @@ impl ShotboxPanel {
                 (rgba(45, 45, 45, 180), rgba(70, 70, 70, 200))
             };
             let label = label_of(&row.data);
+            // The row's buttons keep the arrow (setCursor(Qt::ArrowCursor)).
+            let mut over_button = false;
             let frame = Frame::new()
                 .fill(fill)
                 .stroke(Stroke::new(1.0, border))
@@ -194,7 +196,7 @@ impl ShotboxPanel {
                                 ("\u{25A0}", "Stop", PlayoutType::Stop),
                                 ("\u{25B6}", "Play", PlayoutType::Play),
                             ] {
-                                if ui
+                                let pressed = ui
                                     .add_sized(
                                         button,
                                         // The row's own QPushButton style.
@@ -203,7 +205,9 @@ impl ShotboxPanel {
                                             .stroke(Stroke::new(1.0, rgba(80, 80, 80, 200)))
                                             .corner_radius(3.0)
                                             .min_size(button),
-                                    ).on_hover_text(tip).clicked() {
+                                    ).on_hover_text(tip);
+                                over_button |= pressed.contains_pointer();
+                                if pressed.clicked() {
                                     fire = Some((i, kind));
                                 }
                             }
@@ -218,7 +222,7 @@ impl ShotboxPanel {
                 )
                 .on_hover_text("Drag to reorder. Right-click to remove.");
             // ShotboxPanelWidget: row.frame->setCursor(Qt::OpenHandCursor).
-            if response.hovered() {
+            if response.contains_pointer() && !over_button {
                 caspar_common::cursor::QtCursor::OpenHand.set(ui.ctx());
             }
             response.dnd_set_drag_payload(RowDrag(i));

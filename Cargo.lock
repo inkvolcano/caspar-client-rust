@@ -1354,6 +1354,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "x11rb",
 ]
 
 [[package]]
@@ -7549,6 +7550,7 @@ dependencies = [
  "once_cell",
  "rustix 1.1.6",
  "x11rb-protocol",
+ "xcursor",
 ]
 
 [[package]]

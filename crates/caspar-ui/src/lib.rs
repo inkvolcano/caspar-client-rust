@@ -29,6 +29,7 @@ pub mod hosted;
 pub mod layout;
 pub mod menu;
 pub mod mock;
+pub mod native_cursor;
 pub mod ndi;
 pub mod onair_host;
 pub mod panel_guard;
