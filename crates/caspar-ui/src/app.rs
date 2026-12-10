@@ -48,6 +48,8 @@ pub struct CasparApp {
     started: Instant,
     selected: Option<usize>,
     hosted: HostedPanels,
+    /// `constrainToScreen` (#50).
+    screen: crate::window::ScreenClamp,
     timed_locks: TimedLocks,
     show_about: bool,
     show_settings: bool,
@@ -125,6 +127,7 @@ impl CasparApp {
             started: Instant::now(),
             selected: None,
             hosted,
+            screen: crate::window::ScreenClamp::default(),
             timed_locks: TimedLocks::new(),
             show_about: false,
             show_settings: false,
@@ -215,6 +218,14 @@ impl CasparApp {
         }
         match self.shell.run(command) {
             Effect::None => {
+                if crate::host::commands::run(
+                    command,
+                    &mut self.shell,
+                    &mut self.hosted,
+                    self.services.as_ref(),
+                ) {
+                    return;
+                }
                 if let Some(&queued) = self.shell.queued.last() {
                     if queued == command {
                         self.shell.status.push(StatusMessage::timed(
@@ -650,6 +661,19 @@ impl CasparApp {
     }
 }
 
+/// The active rundown's path (`ActiveRundownChangedEvent`): the current tab
+/// of the focused pane, "New Rundown" when there is none.
+fn active_rundown_path(hosted: &mut HostedPanels) -> String {
+    let view = hosted.rundown_vm_mut().view();
+    view.panes
+        .get(view.focused_pane)
+        .or_else(|| view.panes.first())
+        .and_then(|p| p.tabs.get(p.current))
+        .map(|t| t.path.clone())
+        .filter(|path| !path.is_empty())
+        .unwrap_or_else(|| crate::rundown_vm::NEW_RUNDOWN.to_string())
+}
+
 /// The rundown's tab title: its file name, or "New Rundown".
 fn rundown_title(hosted: &mut HostedPanels) -> String {
     let vm = hosted.rundown_vm_mut();
@@ -742,7 +766,13 @@ impl eframe::App for CasparApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.restyle(&ctx);
-        ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.shell.title()));
+        // MainWindow::activeRundownChanged (#51).
+        let title = crate::window::title_with_rundown(
+            &self.shell.title(),
+            &active_rundown_path(&mut self.hosted),
+        );
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
+        self.screen.apply(&ctx);
         self.handle_keys(&ctx);
         self.window_events(&ctx);
         self.repository_host();
@@ -802,6 +832,8 @@ impl eframe::App for CasparApp {
                     .show_leaf_collapse_buttons(false)
                     .draggable_tabs(true)
                     .show_inside(ui, &mut viewer);
+                // A QSplitter column is never narrower than its panels (#52).
+                crate::dock::enforce_min_widths(&mut self.dock);
                 (
                     std::mem::take(&mut viewer.cx.host.writes),
                     viewer.cx.rebuild_layout,
@@ -823,6 +855,7 @@ impl eframe::App for CasparApp {
         }
         let produced = self.hosted.pump(local_now, self.services.as_ref());
         self.shell.status.extend(produced);
+        crate::host::commands::sync_checks(&mut self.shell, &self.hosted);
         self.overlays(&ctx, central.response.rect);
         self.dialogs(&ctx);
         let opened = self.repository.ui(&ctx, self.hosted.rundown_vm_mut());
@@ -851,8 +884,8 @@ fn settings_from(services: &Services) -> Config {
 pub fn run(options: Options) -> eframe::Result {
     let viewport = egui::ViewportBuilder::default()
         .with_title(crate::shell::window_title(options.safe_start))
-        .with_inner_size([1440.0, 900.0])
-        .with_min_inner_size([800.0, 500.0])
+        // MainWindow.ui's size; no minimum beyond the layout's (#50).
+        .with_inner_size(crate::window::DEFAULT_SIZE)
         .with_fullscreen(options.fullscreen)
         .with_icon(
             eframe::icon_data::from_png_bytes(include_bytes!("../assets/CasparCG.png"))

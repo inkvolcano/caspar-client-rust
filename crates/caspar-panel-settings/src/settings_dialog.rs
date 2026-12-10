@@ -917,8 +917,10 @@ impl SettingsDialog {
                 let question = self.session.reset_question(self.section_name());
                 let reset = ui.add_enabled(
                     question.is_some(),
-                    egui::Button::new("Reset Section to Defaults"),
-                );
+                    egui::Button::new("Reset Section to Defaults..."),
+                )
+                .on_hover_text("Puts the settings in the section on screen back to how a new installation has them.")
+                .on_disabled_hover_text("Puts the settings in the section on screen back to how a new installation has them.");
                 if reset.clicked() {
                     if let Some(q) = question {
                         self.prompt = Some((
@@ -959,7 +961,11 @@ impl SettingsDialog {
                                 .max_height(height / 2.0)
                                 .show(ui, |ui| {
                                     for hit in &self.hits {
-                                        if ui.selectable_label(false, &hit.line).clicked() {
+                                        if ui
+                                            .selectable_label(false, &hit.line)
+                                            .on_hover_text(&hit.line)
+                                            .clicked()
+                                        {
                                             chosen = Some(hit.clone());
                                         }
                                     }
@@ -967,6 +973,10 @@ impl SettingsDialog {
                             if let Some(hit) = chosen {
                                 self.go_to(&hit);
                             }
+                            ui.separator();
+                        } else if !self.search.trim().is_empty() {
+                            // A list item with no flags: shown, greyed, not selectable.
+                            ui.add_enabled(false, egui::Label::new("Nothing matches"));
                             ui.separator();
                         }
                         for (i, (name, _)) in SECTIONS.iter().enumerate() {
@@ -1154,7 +1164,7 @@ impl SettingsDialog {
 
     fn styled(&self, env: &Env, row: &Row, text: String) -> (RichText, String) {
         let mut rich = RichText::new(text);
-        let mut tip = row.tip.to_string();
+        let mut tip = catalog::tip(row);
         if let Some(key) = row.key() {
             if let Some(def) = self.changed(env, key) {
                 rich = rich.color(CHANGED_COLOR);
@@ -1184,7 +1194,10 @@ impl SettingsDialog {
                 ui.label("");
             }
             _ => {
-                let (text, tip) = self.styled(env, row, Self::label_text(row));
+                let (text, mut tip) = self.styled(env, row, Self::label_text(row));
+                if let Some(own) = catalog::label_tip(row.id) {
+                    tip = tip.replacen(&catalog::tip(row), own, 1);
+                }
                 let response = ui.label(text);
                 if !tip.is_empty() {
                     response.on_hover_text(tip);
@@ -1203,13 +1216,34 @@ impl SettingsDialog {
             }
             Kind::Check { on, off, read } => {
                 let mut checked = check_value(&env.backend.config(row.id), on, off, read);
-                let (text, tip) = self.styled(env, row, Self::label_text(row));
+                // Said plainly when the build cannot render, rather than a
+                // tickbox that quietly achieves nothing.
+                let no_renderer = match row.id {
+                    "OgrafEnabled" | "PreviewTemplates" => {
+                        !env.services.template_rendering_available()
+                    }
+                    _ => false,
+                };
+                let (label, mut tip) = (Self::label_text(row), None);
+                let label = match (no_renderer, row.id) {
+                    (true, "OgrafEnabled") => {
+                        tip = Some("This client was built without Qt WebEngine, so a graphic cannot be rendered.\nThe Library and the Inspector still read manifests when this is on.");
+                        "Enable OGraf graphics support (rendering needs Qt WebEngine)".to_string()
+                    }
+                    (true, _) => {
+                        tip = Some("This client was built without Qt WebEngine, so it cannot render a template. Everything else in the panel works.");
+                        "Render templates in the Preview panel (needs Qt WebEngine)".to_string()
+                    }
+                    _ => label,
+                };
+                let (text, row_tip) = self.styled(env, row, label);
+                let tip = tip.map(str::to_string).unwrap_or(row_tip);
                 let response = ui.checkbox(&mut checked, text);
                 if response.changed() {
                     self.write(env, row.id, if checked { on } else { off });
                 }
                 if !tip.is_empty() {
-                    response.on_hover_text(tip);
+                    response.on_hover_text(&tip).on_disabled_hover_text(&tip);
                 }
             }
             Kind::Int {
@@ -1240,8 +1274,8 @@ impl SettingsDialog {
                 if response.changed() {
                     self.write(env, row.id, &value.to_string());
                 }
-                if !row.tip.is_empty() {
-                    response.on_hover_text(row.tip);
+                if !catalog::tip(row).is_empty() {
+                    response.on_hover_text(catalog::tip(row));
                 }
             }
             Kind::Double {
@@ -1265,8 +1299,8 @@ impl SettingsDialog {
                         // The standard combo follows (`showPreset`).
                     }
                 }
-                if !row.tip.is_empty() {
-                    response.on_hover_text(row.tip);
+                if !catalog::tip(row).is_empty() {
+                    response.on_hover_text(catalog::tip(row));
                 }
             }
             Kind::Text { placeholder } => {
@@ -1297,8 +1331,8 @@ impl SettingsDialog {
                     }
                     self.texts.insert(row.id.to_string(), value);
                 }
-                if !row.tip.is_empty() {
-                    response.on_hover_text(row.tip);
+                if !catalog::tip(row).is_empty() {
+                    response.on_hover_text(catalog::tip(row));
                 }
             }
             Kind::Combo(items) => {
@@ -1358,10 +1392,18 @@ impl SettingsDialog {
     fn custom_row(&mut self, ui: &mut Ui, env: &mut Env, row: &'static Row) {
         match row.id {
             "DeleteThumbnails" => {
-                if ui.button("Delete").clicked() {
+                // "&Delete Now!": egui draws no mnemonics.
+                if ui.button("Delete Now!").clicked() {
                     env.services.status("Deleting thumbnails...", 0, false);
                     env.backend.delete_thumbnails();
                     env.services.status("", 0, false);
+                    self.prompt = Some((
+                        Prompt::info(
+                            "Database",
+                            "Successfully deleted all thumbnails from the database.",
+                        ),
+                        Pending::Nothing,
+                    ));
                 }
             }
             "KeepAwake" => {
@@ -1389,7 +1431,7 @@ impl SettingsDialog {
                 let mut on = env.services.server_release_notice_enabled();
                 if ui
                     .checkbox(&mut on, row.label)
-                    .on_hover_text(row.tip)
+                    .on_hover_text(catalog::tip(row))
                     .changed()
                 {
                     env.services.set_server_release_notice(on);
@@ -1935,7 +1977,7 @@ impl SettingsDialog {
         let mut legacy = env.backend.config("ShowLegacyPanels") == "true";
         if ui
             .checkbox(&mut legacy, row.label)
-            .on_hover_text(row.tip)
+            .on_hover_text(catalog::tip(row))
             .changed()
         {
             env.backend
@@ -1959,8 +2001,8 @@ impl SettingsDialog {
                 let row = catalog::row(key);
                 let mut on = self.ok_fields.check.get(key).copied().unwrap_or(true);
                 let mut response = ui.checkbox(&mut on, row.label);
-                if !row.tip.is_empty() {
-                    response = response.on_hover_text(row.tip);
+                if !catalog::tip(row).is_empty() {
+                    response = response.on_hover_text(catalog::tip(row));
                 }
                 if response.changed() {
                     self.ok_fields.check.insert(key, on);
@@ -1978,8 +2020,8 @@ impl SettingsDialog {
                 .desired_width(340.0),
         );
         if let Some(row) = row {
-            if !row.tip.is_empty() {
-                response = response.on_hover_text(row.tip);
+            if !catalog::tip(row).is_empty() {
+                response = response.on_hover_text(catalog::tip(row));
             }
         }
         let _ = response;
@@ -2007,8 +2049,8 @@ impl SettingsDialog {
         let row = catalog::row(key);
         let on = self.ok_fields.check.entry(key).or_insert(false);
         let response = ui.checkbox(on, row.label);
-        if !row.tip.is_empty() {
-            response.on_hover_text(row.tip);
+        if !catalog::tip(row).is_empty() {
+            response.on_hover_text(catalog::tip(row));
         }
     }
 
@@ -2061,21 +2103,28 @@ impl SettingsDialog {
                     ui.end_row();
                 });
             self.ok_check(ui, "SheetsCacheBypass");
+            let tip = "Deletes the cached sheet files. Nothing is lost that a read will not fetch again \u{2014}\nthe next request for each tab goes to the sheet and warms it back up.";
             clear = ui
                 .add_enabled(enabled, egui::Button::new(button_text))
+                .on_hover_text(tip)
+                .on_disabled_hover_text(tip)
                 .clicked();
         });
         if clear {
-            let (count, bytes) = env.services.cached_sheet_count();
+            let (count, _) = env.services.cached_sheet_count();
             if count == 0 {
                 env.services
                     .status("The sheet cache is already empty", 0, false);
             } else {
-                let size = session::sheet_cache_button(count, bytes).0;
+                // setText, then setInformativeText under it.
+                let informative = format!(
+                    "{}\n\nEach tab is read from the sheet again the next time something asks for it, so this costs reads rather than data.",
+                    env.services.sheet_cache_directory()
+                );
                 self.prompt = Some((
                     Prompt::question(
                         "Clear Sheet Cache",
-                        format!("Delete {count} cached sheet file(s)?\n\n{size}"),
+                        format!("Delete {count} cached sheet file(s)?\n\n{informative}"),
                     )
                     .with_buttons(Buttons::YesCancel),
                     Pending::ClearSheetCache,
@@ -2095,7 +2144,11 @@ impl SettingsDialog {
             for (i, (project, key, local, found)) in self.sheet_projects.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
                     ui.label(&project.name).on_hover_text(&project.folder);
-                    if ui.add(egui::TextEdit::singleline(key).hint_text("Google API key")).changed() {
+                    let key_tip = format!(
+                        "The API key in {}/project.js. Written as you type, so a half-typed key is a half-typed key on disk. Templates pick it up the next time they load.",
+                        project.folder
+                    );
+                    if ui.add(egui::TextEdit::singleline(key).hint_text("Google API key")).on_hover_text(key_tip).changed() {
                         writes.push((i, Some(key.trim().to_string()), None));
                     }
                     let tip = if *found {
@@ -2232,7 +2285,10 @@ impl SettingsDialog {
                                 ui.checkbox(&mut item.ticked, &item.text);
                             }
                         });
-                    get_packs = ui.button("Get packs").clicked();
+                    get_packs = ui
+                        .button("Get packs")
+                        .on_hover_text("Ask the source which packs it has. Installs nothing.")
+                        .clicked();
                 });
                 ui.end_row();
                 ui.label("");
@@ -2241,8 +2297,14 @@ impl SettingsDialog {
             });
             self.ok_check(ui, "RelayPacksLocal");
             ui.horizontal(|ui| {
-                test = ui.button("Test").clicked();
-                check_now = ui.button("Check now").clicked();
+                test = ui
+                    .button("Test")
+                    .on_hover_text("Reach the source and say what it is. Writes nothing.")
+                    .clicked();
+                check_now = ui
+                    .button("Check now")
+                    .on_hover_text("Check now and install anything that differs.")
+                    .clicked();
             });
             ui.label(RichText::new(catalog::row("x.private").label).strong());
             ui.label(RichText::new(catalog::row("x.relayhelp").label).color(HELP_COLOR));
@@ -2282,8 +2344,12 @@ impl SettingsDialog {
                 .get("RelayMaster")
                 .copied()
                 .unwrap_or(false);
+            let push_tip =
+                "Read the repository, show what differs, ask for a commit message, then send.";
             push = ui
                 .add_enabled(master, egui::Button::new("Push my changes..."))
+                .on_hover_text(push_tip)
+                .on_disabled_hover_text(push_tip)
                 .clicked();
             ui.label(RichText::new(catalog::row("x.masterhelp").label).color(HELP_COLOR));
             ui.label(&self.push_status);
@@ -2316,8 +2382,13 @@ impl SettingsDialog {
                 ui.end_row();
                 ui.label("Report at least every:");
                 ui.horizontal(|ui| {
-                    self.ok_int(ui, "RelayCheckInHeartbeat", 0, 10080, 1, " minutes");
-                    test_check_in = ui.button("Test").clicked();
+                    let value = self.ok_fields.int.entry("RelayCheckInHeartbeat").or_insert(0);
+                    ui.add(heartbeat_spin(value))
+                        .on_hover_text(catalog::row("RelayCheckInHeartbeat").tip);
+                    test_check_in = ui
+                        .button("Test")
+                        .on_hover_text("Reach the address above with the token above and say what answered.\nWrites nothing, and tells you if the token is the wrong one of the two.")
+                        .clicked();
                 });
                 ui.end_row();
             });
@@ -2361,12 +2432,47 @@ impl SettingsDialog {
                 );
                 ui.end_row();
             });
-            check_updates = ui.button("Check for Updates...").clicked();
+            check_updates = ui
+                .button("Check for Updates...")
+                .on_hover_text("The same as Help -> Check for Updates.")
+                .clicked();
             ui.label(RichText::new(catalog::row("x.updatehelp").label).color(HELP_COLOR));
         });
         if check_updates {
             env.services.open_update_dialog();
         }
+    }
+}
+
+/// `spinBoxRelayHeartbeat`: 0 to 10080 minutes, with 0 shown as its special
+/// value text.
+fn heartbeat_spin(value: &mut i32) -> DragValue<'_> {
+    DragValue::new(value)
+        .range(0..=10080)
+        .speed(0.25)
+        .custom_formatter(|n, _| heartbeat_text(n as i32))
+        .custom_parser(|text| {
+            let text = text.trim();
+            if text == HEARTBEAT_SPECIAL {
+                return Some(0.0);
+            }
+            text.trim_end_matches(HEARTBEAT_SUFFIX.trim())
+                .trim()
+                .parse::<i32>()
+                .ok()
+                .map(f64::from)
+        })
+}
+
+const HEARTBEAT_SPECIAL: &str = "only when something changes";
+const HEARTBEAT_SUFFIX: &str = " minutes";
+
+/// `QSpinBox::textFromValue` with `setSpecialValueText`: the minimum shows the text.
+fn heartbeat_text(minutes: i32) -> String {
+    if minutes == 0 {
+        HEARTBEAT_SPECIAL.to_string()
+    } else {
+        format!("{minutes}{HEARTBEAT_SUFFIX}")
     }
 }
 
@@ -2621,6 +2727,12 @@ mod tests {
         assert_eq!(f.backend.config("StreamParameters"), "-codec x");
         assert_eq!(f.backend.config("SheetsWarmStaleSeconds"), "30");
         assert!(!f.services.calls.iter().any(|c| c == "rebuild layout"));
+    }
+
+    #[test]
+    fn heartbeat_zero_shows_the_special_value_text() {
+        assert_eq!(heartbeat_text(0), "only when something changes");
+        assert_eq!(heartbeat_text(60), "60 minutes");
     }
 
     #[test]

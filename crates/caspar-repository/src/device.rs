@@ -12,8 +12,9 @@
 //!   that never connected). Losing an established connection reports
 //!   `ConnectionStateChanged { connected: false }` and arms the timer.
 //! - `disconnect_device` closes the socket without the disconnected signal,
-//!   reports `ConnectionStateChanged { connected: false }` itself, and leaves
-//!   a pending retry timer running, as the original does.
+//!   reports `ConnectionStateChanged { connected: false }` itself, and
+//!   cancels a pending retry, as caspar-amcp does (the original left the
+//!   timer running; see DIFFERENCES.md).
 //! - Messages are only written while connected; otherwise they are dropped.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -217,6 +218,7 @@ impl Actor {
                     if let Some(c) = self.connecting.take() {
                         c.abort();
                     }
+                    self.retry_at = None;
                     self.set_connected(false);
                 }
                 Step::Command(Command::Write(bytes)) => {
