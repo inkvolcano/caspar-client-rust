@@ -813,6 +813,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-panel-action"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "egui",
+]
+
+[[package]]
 name = "caspar-panel-library"
 version = "0.1.0"
 dependencies = [
