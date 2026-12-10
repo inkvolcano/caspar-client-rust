@@ -362,6 +362,14 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 - **A Shell Command item set to wait blocks the window** until its program
   ends or times out, as the original blocks its GUI thread on purpose. Item
   timers, GPI and OSC wait with it, as they did. <!-- difference: ui/shell-command-item-set-wait-blocks -->
+- **A Shell Command's output is what it wrote by the time it exits**, read
+  for up to 50 ms after the exit. Qt reads what is buffered at that moment.
+  A program it started that keeps the output pipe open (`cmd /c start ...`,
+  `sh -c "... &"`) holds neither the window nor the report. What that
+  program writes later is read and dropped, where Qt closes the pipe. <!-- difference: ui/shell-command-s-output-what-wrote -->
+- **The time triggers, watch folders and as-run log run on the clock while
+  the window is hidden** (`OpsHost::background` from `App::logic`), and
+  HTTP log lines are stamped when the reply arrives. <!-- difference: ui/time-triggers-watch-folders-run-log -->
 - **An HTTP item's reply is logged with the URL as Qt's `QUrl::toString`
   writes it** (`caspar_web`), as the original logs it; a client without a
   database (the examples) has no network runtime and sends nothing. <!-- difference: ui/http-item-s-reply-logged-url -->
@@ -430,6 +438,18 @@ the servers. What differs:
   open and which servers are connected, then closes as through the window's
   close box. The C++ client has nothing like it; unset (always, outside the
   test) nothing changes. <!-- difference: ui/caspar-smoke-quit-file-closes-window -->
+
+## Watch folders (`src/host/triggers.rs`)
+
+- The poll timer and the one-turn delay before a listing is applied run on
+  the window's frames, like the rest of the Ops host: the timer starts with
+  the first frame and a listing is applied on the frame after the one that
+  heard it. The original's `QTimer::singleShot(0)` is there so the Library
+  takes the listing in first. Here the Library manager hears the same
+  listing on its own subscription, so it has almost always taken it in by
+  then, but nothing orders the two. <!-- difference: ui/poll-timer-one-turn-delay-before -->
+- Every open tab is watched, and each group's settings and what it has had
+  are read from and written to its own command, as in the original. <!-- difference: ui/every-open-tab-watched-each-group -->
 
 ## Performance-gates hook (`src/perf.rs`)
 

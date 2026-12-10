@@ -867,6 +867,15 @@ impl CasparApp {
                 vm.settle();
             }
         }
+        // Time triggers, watch folders and the as-run log run on their
+        // clocks while hidden too; what they fire plays now.
+        crate::host::ops::OpsHost::background(
+            &mut self.hosted,
+            &self.shell.config,
+            self.services.as_ref(),
+            chrono::Local::now(),
+        );
+        self.hosted.ops_playout(self.services.as_ref());
         if let Some(services) = self.services.as_mut() {
             // The rows' server and GPI icons follow the connections.
             let names = self.hosted.rundown_vm_mut().device_names();

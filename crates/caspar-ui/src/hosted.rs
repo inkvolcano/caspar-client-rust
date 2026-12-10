@@ -295,6 +295,9 @@ pub struct HostedPanels {
     /// `HttpResponseLog::responseReceived`: the replies of HTTP items and
     /// the ends of Shell Command programs, for the HTTP log panel.
     http_responses: std::sync::mpsc::Receiver<caspar_web::HttpResponse>,
+    /// Replies heard, with the time they were heard (HttpResponsePanelWidget
+    /// stamps them on receipt), for the HTTP log at the next frame.
+    http_received: Vec<(String, caspar_web::HttpResponse)>,
     /// What playout reported and the panels have not taken yet.
     onair_events: Vec<(Option<TabId>, caspar_onair::Event)>,
     /// Shotbox, Trigger Banks, Simple Mode and the show-operation dialogs
@@ -425,6 +428,7 @@ impl HostedPanels {
             no_rundown: Default::default(),
             onair_events: Vec::new(),
             http_responses: caspar_web::HttpResponseLog::instance().subscribe(),
+            http_received: Vec::new(),
             preview_redirect: false,
             autostep: false,
             ops: crate::host::ops::OpsHost::new(config, services, safe_start),
@@ -486,6 +490,7 @@ impl HostedPanels {
     /// [`pump`](Self::pump), and after the frame for what its keys and menus
     /// played; what comes out waits for the panels there.
     pub fn play(&mut self, services: Option<&Services>) {
+        self.hear_http_responses();
         let mut effects: BTreeMap<TabId, Vec<caspar_rundown::Effect>> = BTreeMap::new();
         for (tab, effect) in self.rundown.model.take_effects() {
             effects.entry(tab).or_default().push(effect);
@@ -497,7 +502,9 @@ impl HostedPanels {
         let mut outside = None;
         for tab in tabs {
             let tab_effects = effects.remove(&tab).unwrap_or_default();
-            if tab_effects.is_empty() && !self.onair.entry(tab).or_default().due() {
+            let onair = self.onair.entry(tab).or_default();
+            onair.poll_programs();
+            if tab_effects.is_empty() && !onair.due() {
                 continue;
             }
             let outside = outside.get_or_insert_with(|| outside_for(&hook, services, redirect));
@@ -508,6 +515,7 @@ impl HostedPanels {
         // A rundown's Stop Auto-Loops reaches every tab and the Shotbox.
         self.stop_all_if_asked(services);
         // The Shotbox's timers and its movies' OSC.
+        self.shots.poll_programs();
         if self.shots.due() {
             let rows = self.ops.shotbox.shotbox.rows.iter();
             self.shots
@@ -517,6 +525,16 @@ impl HostedPanels {
             self.onair_events
                 .extend(events.into_iter().map(|e| (None, e)));
             self.shot_requests(services);
+        }
+    }
+
+    /// Takes in the HTTP and Shell Command replies that arrived, stamped
+    /// now, also while the window is hidden.
+    fn hear_http_responses(&mut self) {
+        let mut time = None;
+        while let Ok(response) = self.http_responses.try_recv() {
+            let time = time.get_or_insert_with(|| clock_text(chrono::Local::now()));
+            self.http_received.push((time.clone(), response));
         }
     }
 
@@ -1077,7 +1095,8 @@ impl HostedPanels {
         self.rundown.model.tick_osc_times(now_ms);
         self.shot_reports(&time, now_ms);
         let events = std::mem::take(&mut self.onair_events);
-        while let Ok(response) = self.http_responses.try_recv() {
+        self.hear_http_responses();
+        for (time, response) in std::mem::take(&mut self.http_received) {
             self.http_log.log.response(
                 &time,
                 &response.method,
