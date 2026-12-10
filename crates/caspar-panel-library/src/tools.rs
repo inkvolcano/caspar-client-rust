@@ -10,9 +10,11 @@ use crate::rows::Row;
 pub const CATEGORIES: [&str; 3] = ["Library", "Mixer", "Other"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// One entry of the Tools tree.
 pub struct Tool {
     /// Index into [`CATEGORIES`].
     pub category: usize,
+    /// Its icon resource.
     pub icon: &'static str,
     /// Column 0, what the operator reads.
     pub name: &'static str,
@@ -23,6 +25,7 @@ pub struct Tool {
 }
 
 impl Tool {
+    /// Its tree row.
     pub fn row(&self) -> Row {
         Row {
             cols: vec![

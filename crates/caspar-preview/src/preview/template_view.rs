@@ -10,6 +10,7 @@
 
 use std::path::Path;
 
+/// Where templates are previewed: a web view.
 pub trait TemplateView {
     /// `load(QUrl::fromLocalFile(path))`.
     fn load_file(&mut self, path: &Path);
@@ -18,6 +19,7 @@ pub trait TemplateView {
     fn clear(&mut self);
     /// `page()->runJavaScript(script)`.
     fn run_script(&mut self, script: &str);
+    /// Shows or hides the view.
     fn set_visible(&mut self, visible: bool);
     /// Where the view sits in the window, in egui points.
     fn set_bounds(&mut self, rect: egui::Rect);

@@ -1,6 +1,8 @@
 //! Server status, activity and monitoring panels, ported from the C++
 //! client's `src/Widgets`.
 
+#![deny(missing_docs)]
+
 pub mod activity;
 pub mod clock;
 pub mod duration;

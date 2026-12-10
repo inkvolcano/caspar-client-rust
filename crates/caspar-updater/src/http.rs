@@ -15,11 +15,15 @@ use futures_util::stream::BoxStream;
 use futures_util::StreamExt;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// An HTTP request.
 pub struct Request {
+    /// The method.
     pub method: String,
+    /// The URL.
     pub url: String,
     /// In the order the original sets them.
     pub headers: Vec<(String, String)>,
+    /// The body; empty for none.
     pub body: Vec<u8>,
     /// `QNetworkRequest::setTransferTimeout`, in Qt's sense: no data for this
     /// long ends the request.
@@ -27,6 +31,7 @@ pub struct Request {
 }
 
 impl Request {
+    /// A `GET` of `url`.
     pub fn get(url: impl Into<String>) -> Self {
         Request {
             method: "GET".into(),
@@ -35,11 +40,13 @@ impl Request {
         }
     }
 
+    /// Adds a header.
     pub fn header(mut self, name: &str, value: impl Into<String>) -> Self {
         self.headers.push((name.to_string(), value.into()));
         self
     }
 
+    /// The value of header `name`, matched without case.
     pub fn header_value(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
@@ -48,18 +55,25 @@ impl Request {
     }
 }
 
+/// A response body as it arrives.
 pub type Body = BoxStream<'static, Result<Vec<u8>, String>>;
 
+/// A response, before the body is read.
 pub struct Response {
+    /// The HTTP status.
     pub status: u16,
+    /// The reason phrase.
     pub reason: String,
+    /// The `Content-Length`, when given.
     pub content_length: Option<u64>,
+    /// The body.
     pub body: Body,
 }
 
 /// Sends a request. Err is a transport failure (no response at all), with the
 /// text Qt's errorString() would give as near as can be told.
 pub trait Http: Send + Sync {
+    /// Sends `request`; Err is a transport failure.
     fn send(&self, request: Request) -> BoxFuture<'static, Result<Response, String>>;
 }
 
@@ -68,15 +82,18 @@ pub trait Http: Send + Sync {
 pub struct Reply {
     /// `HttpStatusCodeAttribute`: 0 when there was no response.
     pub status: u16,
+    /// The body.
     pub body: Vec<u8>,
     /// `reply->error() != NoError`, with `errorString()`.
     pub error: Option<String>,
 }
 
+/// Qt's error text for an HTTP error reply.
 pub fn qt_http_error(url: &str, reason: &str) -> String {
     format!("Error transferring {url} - server replied: {reason}")
 }
 
+/// Qt's error text for a cancelled request.
 pub const OPERATION_CANCELED: &str = "Operation canceled";
 
 /// Waits for the next chunk within the inactivity limit.
@@ -157,6 +174,7 @@ impl Default for ReqwestHttp {
 }
 
 impl ReqwestHttp {
+    /// A client using the system's proxy settings.
     pub fn new() -> Self {
         ReqwestHttp {
             // reqwest sets no User-Agent of its own; every request here names one.
@@ -222,26 +240,36 @@ pub mod scripted {
     use std::sync::{Arc, Mutex};
 
     #[derive(Clone)]
+    /// One scripted answer.
     pub struct Route {
+        /// The method it answers.
         pub method: String,
+        /// The URL prefix it answers.
         pub url_prefix: String,
+        /// The status it answers with.
         pub status: u16,
+        /// The body it answers with.
         pub body: Vec<u8>,
         /// Served in chunks of this size, to exercise streaming.
         pub chunk: usize,
     }
 
     #[derive(Clone, Default)]
+    /// An [`Http`] that answers from routes and records requests.
     pub struct ScriptedHttp {
+        /// The routes, first match wins.
         pub routes: Arc<Mutex<Vec<Route>>>,
+        /// Every request sent, in order.
         pub requests: Arc<Mutex<Vec<Request>>>,
     }
 
     impl ScriptedHttp {
+        /// One with no routes.
         pub fn new() -> Self {
             Self::default()
         }
 
+        /// Adds a route answering `method` requests to URLs starting with `url_prefix`.
         pub fn route(&self, method: &str, url_prefix: &str, status: u16, body: impl Into<Vec<u8>>) {
             self.routes.lock().unwrap().push(Route {
                 method: method.into(),
@@ -252,10 +280,12 @@ pub mod scripted {
             });
         }
 
+        /// Removes every route.
         pub fn clear_routes(&self) {
             self.routes.lock().unwrap().clear();
         }
 
+        /// The requests sent so far.
         pub fn requests(&self) -> Vec<Request> {
             self.requests.lock().unwrap().clone()
         }

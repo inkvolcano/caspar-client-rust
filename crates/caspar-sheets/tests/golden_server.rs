@@ -475,7 +475,26 @@ async fn bypass_from_a_web_page_needs_the_token_and_guesses_are_throttled() {
     assert_eq!(
         status_of(&send_raw(port, &request("GET", "/bypass?on=0", None, b""), 3000).await),
         200,
-        "a typed URL or a tool on this machine still needs no token"
+        "a tool on this machine (no browser headers) still needs no token"
+    );
+    let fetched = |site: &str| {
+        let mut raw = request("GET", "/bypass?on=1", None, b"");
+        let at = raw.len() - 2;
+        let header = format!("Sec-Fetch-Site: {site}\r\n");
+        raw.splice(at..at, header.bytes());
+        raw
+    };
+    for site in ["cross-site", "same-site", "same-origin"] {
+        assert_eq!(
+            status_of(&send_raw(port, &fetched(site), 3000).await),
+            403,
+            "an <img>, prefetch or link from a page ({site}) sends no Origin but may not flip it"
+        );
+    }
+    assert_eq!(
+        status_of(&send_raw(port, &fetched("None"), 3000).await),
+        200,
+        "a typed URL or a bookmark in this machine's browser needs no token"
     );
 
     for _ in 0..5 {

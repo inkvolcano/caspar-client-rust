@@ -20,9 +20,13 @@ pub mod channel_color {
     /// its own copy so a frame paints with one consistent set.
     #[derive(Debug, Clone, Copy, PartialEq)]
     pub struct ChannelColorSettings {
+        /// Hue step between channels, in degrees.
         pub angle: f64,
+        /// Hue of channel 1, in degrees.
         pub offset: f64,
+        /// Saturation (0 to 1).
         pub saturation: f64,
+        /// Lightness (0 to 1).
         pub lightness: f64,
     }
 
@@ -81,7 +85,9 @@ pub mod channel_color {
     }
 }
 
+/// Default group row colour.
 pub const DEFAULT_GROUP_COLOR: &str = color::DEFAULT_GROUP_COLOR;
+/// Fully transparent colour.
 pub const DEFAULT_TRANSPARENT_COLOR: &str = color::DEFAULT_TRANSPARENT_COLOR;
 
 /// The Colorize Item menu, top to bottom, with the colour each sets. `None`
@@ -150,8 +156,13 @@ pub fn color_for_name(name: &str) -> &'static str {
         .unwrap_or("")
 }
 
+/// Row height in normal view.
 pub const DEFAULT_ITEM_HEIGHT: f32 = rundown::DEFAULT_ITEM_HEIGHT as f32;
+/// Row height in compact view.
 pub const COMPACT_ITEM_HEIGHT: f32 = rundown::COMPACT_ITEM_HEIGHT as f32;
+/// Icon size in normal view.
 pub const DEFAULT_ICON_SIZE: f32 = rundown::DEFAULT_ICON_WIDTH as f32;
+/// Icon size in compact view.
 pub const COMPACT_ICON_SIZE: f32 = rundown::COMPACT_ICON_WIDTH as f32;
+/// Default rundown name.
 pub const DEFAULT_NAME: &str = rundown::DEFAULT_NAME;

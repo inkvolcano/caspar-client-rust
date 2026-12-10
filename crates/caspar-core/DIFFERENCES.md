@@ -33,6 +33,14 @@ Ported from `src/Core` at inkvolcano/casparcg-client `073ece65`: `EventManager`,
 
 ## Behaviour
 
+- **`AmcpDevice::resolve_ip_address` never blocks for long.** It is
+  `caspar_amcp::resolve::SharedResolver`: the lookup runs on its own thread
+  and the caller waits at most 250 ms (the original blocked the GUI thread
+  on `QHostInfo::fromName`). It also takes every address form `QHostAddress`
+  takes (`127.1`, padded, scoped) without a lookup, which the earlier copy
+  here did not. `AmcpDevice::spawn_with` / `factory_with` take the
+  connection settings and resolver, for tests.
+
 - **`ClientCore` is `Main.cpp`'s start and stop** (`client.rs`): the database opened as
   `loadDatabase` does (`--dbmemory`, `--sqlitepath`, `~/.CasparCG/Client/Database.s3db`, the
   folder made if missing), then the event bus, library and device managers on a tokio runtime

@@ -4,47 +4,75 @@
 /// A key the rundown tree handles itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
+    /// Insert.
     Insert,
+    /// Delete.
     Delete,
+    /// C.
     C,
+    /// D.
     D,
+    /// G.
     G,
+    /// U.
     U,
+    /// V.
     V,
+    /// X.
     X,
+    /// Up arrow.
     Up,
+    /// Down arrow.
     Down,
+    /// Left arrow.
     Left,
+    /// Right arrow.
     Right,
+    /// Home.
     Home,
+    /// End.
     End,
 }
 
 /// What a key asks of the rundown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyCommand {
+    /// Insert: apply waiting repository changes.
     ApplyRepositoryChanges,
+    /// Delete: remove the selection.
     Remove,
+    /// Ctrl+D: duplicate the selection.
     Duplicate,
+    /// D: disable or enable the selection.
     ToggleDisable,
+    /// Ctrl+C.
     Copy,
+    /// Ctrl+Shift+V: paste as linked clones.
     PasteAsLinkedClones,
     /// Ctrl+V. After a cut the paste keeps the cut items' clone links.
     Paste,
+    /// Ctrl+G.
     Group,
+    /// Ctrl+U.
     Ungroup,
     /// Ctrl+X: copy, remember it was a cut, remove.
     Cut,
+    /// Ctrl+Up.
     MoveUp,
+    /// Ctrl+Down.
     MoveDown,
+    /// Ctrl+Left: out of the group.
     MoveOutOfGroup,
+    /// Ctrl+Right: into the group above.
     MoveIntoGroup,
     /// Left and Right on a group: close and open it, then the tree's own
     /// handling (moving the selection) still runs.
     Collapse,
+    /// Right on a closed group.
     Expand,
     /// Ctrl+Home and Ctrl+End: select the first or last row (upstream #220).
     GoToTop,
+    /// Ctrl+End.
     GoToBottom,
 }
 
@@ -52,9 +80,13 @@ pub enum KeyCommand {
 /// arrow keys on a numeric keypad carry.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Modifiers {
+    /// Ctrl (Cmd on macOS).
     pub ctrl: bool,
+    /// Shift.
     pub shift: bool,
+    /// Alt.
     pub alt: bool,
+    /// The key is on the numeric keypad.
     pub keypad: bool,
 }
 

@@ -23,9 +23,13 @@ use std::path::{Path, PathBuf};
 /// One row of the clients table, as the operator typed it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TargetRow {
+    /// Whether the target is ticked to receive.
     pub send: bool,
+    /// The name shown in the log.
     pub name: String,
+    /// What the operator typed: `host[:port]`, a relay URL or a GitHub address.
     pub address: String,
+    /// The client's push token, or the relay's or GitHub's access token.
     pub token: String,
 }
 
@@ -71,8 +75,11 @@ impl TargetRow {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// Everything the tool keeps between runs.
 pub struct Saved {
+    /// The templates folder.
     pub source: String,
+    /// The clients table.
     pub targets: Vec<TargetRow>,
 }
 
@@ -108,8 +115,11 @@ pub fn targets_json(rows: &[TargetRow]) -> Vec<u8> {
 
 // ---- where it lives ----
 
+/// Where [`Saved`] lives: `QSettings` in the tool, memory in tests.
 pub trait Store: Send {
+    /// Reads the saved state.
     fn load(&self) -> Saved;
+    /// Writes the state.
     fn save(&self, saved: &Saved);
 }
 
