@@ -9,8 +9,7 @@
 //! where it was read.
 
 use eframe::egui::{
-    self, containers::menu::MenuButton, Color32, CornerRadius, InnerResponse, Margin, Rect,
-    Response, RichText, Shape, Stroke, Style, Ui,
+    self, Color32, CornerRadius, InnerResponse, Margin, Rect, RichText, Shape, Stroke, Style, Ui,
 };
 
 use super::{Palette, Theme};
@@ -247,32 +246,66 @@ impl MenuChrome {
             .fill(Color32::TRANSPARENT)
             .stroke(Stroke::NONE)
             .min_size(egui::vec2(width, self.bar_height));
-        let (response, inner): (Response, _) = MenuButton::from_button(button).ui(ui, |ui| {
-            // The open menu reads as "File menu", not a bare "menu".
-            crate::a11y::name_menu(ui, text);
-            content(ui)
-        });
-        // QMenuBar::mousePressEvent opens the menu on the press, so press,
-        // drag to an entry and let go triggers it (menu::Item takes the
-        // release); egui's MenuButton toggles on the click, which would shut
-        // the menu again on that release, so it is opened once more then.
-        let popup = egui::Popup::default_response_id(&response);
-        let by_press = response.id.with("opened-on-press");
+        // The title's popup is driven here rather than by egui's
+        // MenuButton, which toggles on the click: QMenuBar::mousePressEvent
+        // opens the menu on the press (and a press on the open title shuts
+        // it), the release on the title leaves it as it is, and letting go
+        // over an entry triggers that entry (menu::Item).
+        let response = ui.add(button);
         let ctx = ui.ctx().clone();
-        if response.is_pointer_button_down_on()
-            && ctx.input(|i| i.pointer.primary_pressed())
-            && !egui::Popup::is_id_open(&ctx, popup)
+        let popup = egui::Popup::default_response_id(&response);
+        let was_open = egui::Popup::is_id_open(&ctx, popup);
+        let pressed = response.is_pointer_button_down_on()
+            && ctx.input(|i| i.pointer.any_pressed() && i.pointer.primary_pressed());
+        // The bar's open menu, so hovering another title switches to it.
+        let bar_open = ui.scope_id().with("caspar_ui::menu_chrome::open_menu");
+        // The press acted already: its release on the title leaves the menu
+        // as the press left it.
+        let by_press = response.id.with("caspar_ui::menu_chrome::by_press");
+        let released = ctx.input(|i| i.pointer.any_released());
+        let command = if pressed {
+            if !was_open {
+                caspar_common::menu::opened_by_press(&ctx);
+            }
+            ui.data_mut(|d| d.insert_temp(by_press, true));
+            Some(egui::SetOpenCommand::Bool(!was_open))
+        } else if response.clicked() {
+            if ui.data_mut(|d| d.remove_temp::<bool>(by_press)) == Some(true) {
+                None
+            } else {
+                // Enter, Space, an accessibility click, or a press and
+                // release that came in one frame.
+                Some(egui::SetOpenCommand::Toggle)
+            }
+        } else if !was_open
+            && response.hovered()
+            && ui
+                .data(|d| d.get_temp::<egui::Id>(bar_open))
+                .is_some_and(|open| open != popup && egui::Popup::is_id_open(&ctx, open))
         {
-            egui::Popup::open_id(&ctx, popup);
-            ctx.data_mut(|d| d.insert_temp(by_press, true));
-            ctx.request_repaint();
-        } else if ctx.input(|i| i.pointer.any_released())
-            && ctx.data_mut(|d| d.remove_temp::<bool>(by_press)) == Some(true)
-            && response.clicked()
-            && !egui::Popup::is_id_open(&ctx, popup)
-        {
-            // Let go on the title itself: the menu stays open, as in Qt.
-            egui::Popup::open_id(&ctx, popup);
+            Some(egui::SetOpenCommand::Bool(true))
+        } else {
+            None
+        };
+        if released && !response.clicked() {
+            ui.data_mut(|d| d.remove::<bool>(by_press));
+        }
+        let config = caspar_common::menu::config(&ctx);
+        let inner = egui::Popup::menu(&response)
+            .open_memory(command)
+            .close_behavior(config.close_behavior)
+            .style(config.style.clone())
+            .info(
+                egui::UiStackInfo::new(egui::UiKind::Menu)
+                    .with_tag_value(egui::containers::menu::MenuConfig::MENU_CONFIG_TAG, config),
+            )
+            .show(|ui| {
+                // The open menu reads as "File menu", not a bare "menu".
+                crate::a11y::name_menu(ui, text);
+                content(ui)
+            });
+        if inner.is_some() {
+            ui.data_mut(|d| d.insert_temp(bar_open, popup));
         }
         // A QMenuBar entry reads as a menu item ("File"), not a push button.
         crate::a11y::menu_role(ui.ctx(), response.id, egui::accesskit::Role::MenuItem, None);

@@ -1,0 +1,1990 @@
+clear => - state=0 count=0 index=0 limit=50 can=00 text=|
+limit -3 => - state=0 count=0 index=0 limit=0 can=00 text=|
+undo => - state=0 count=0 index=0 limit=0 can=00 text=|
+push Remove Items => - state=1 count=1 index=1 limit=0 can=10 text=Remove Items|
+undo => 0 state=0 count=1 index=0 limit=0 can=01 text=|Remove Items
+redo => 1 state=1 count=1 index=1 limit=0 can=10 text=Remove Items|
+undo => 0 state=0 count=1 index=0 limit=0 can=01 text=|Remove Items
+redo => 1 state=1 count=1 index=1 limit=0 can=10 text=Remove Items|
+push Edit Opening titles => - state=2 count=2 index=2 limit=0 can=10 text=Edit Opening titles|
+push Drag & Drop => - state=3 count=3 index=3 limit=0 can=10 text=Drag & Drop|
+push Add Item => - state=4 count=4 index=4 limit=0 can=10 text=Add Item|
+limit 7 => - state=4 count=4 index=4 limit=0 can=10 text=Add Item|
+push Edit Opening titles => - state=5 count=5 index=5 limit=0 can=10 text=Edit Opening titles|
+undo => 4 state=4 count=5 index=4 limit=0 can=11 text=Add Item|Edit Opening titles
+undo => 3 state=3 count=5 index=3 limit=0 can=11 text=Drag & Drop|Add Item
+push Remove Items => - state=6 count=4 index=4 limit=0 can=10 text=Remove Items|
+clear => - state=6 count=0 index=0 limit=0 can=00 text=|
+limit 0 => - state=6 count=0 index=0 limit=0 can=00 text=|
+push Paste Items => - state=7 count=1 index=1 limit=0 can=10 text=Paste Items|
+redo => - state=7 count=1 index=1 limit=0 can=10 text=Paste Items|
+push Remove Items => - state=8 count=2 index=2 limit=0 can=10 text=Remove Items|
+undo => 7 state=7 count=2 index=1 limit=0 can=11 text=Paste Items|Remove Items
+undo => 6 state=6 count=2 index=0 limit=0 can=01 text=|Paste Items
+undo => - state=6 count=2 index=0 limit=0 can=01 text=|Paste Items
+push Edit => - state=9 count=1 index=1 limit=0 can=10 text=Edit|
+redo => - state=9 count=1 index=1 limit=0 can=10 text=Edit|
+undo => 6 state=6 count=1 index=0 limit=0 can=01 text=|Edit
+push Paste Items => - state=10 count=1 index=1 limit=0 can=10 text=Paste Items|
+undo => 6 state=6 count=1 index=0 limit=0 can=01 text=|Paste Items
+undo => - state=6 count=1 index=0 limit=0 can=01 text=|Paste Items
+undo => - state=6 count=1 index=0 limit=0 can=01 text=|Paste Items
+push Add Item => - state=11 count=1 index=1 limit=0 can=10 text=Add Item|
+redo => - state=11 count=1 index=1 limit=0 can=10 text=Add Item|
+push Group Items => - state=12 count=2 index=2 limit=0 can=10 text=Group Items|
+undo => 11 state=11 count=2 index=1 limit=0 can=11 text=Add Item|Group Items
+push Move Up => - state=13 count=2 index=2 limit=0 can=10 text=Move Up|
+redo => - state=13 count=2 index=2 limit=0 can=10 text=Move Up|
+push Edit Opening titles => - state=14 count=3 index=3 limit=0 can=10 text=Edit Opening titles|
+push Group Items => - state=15 count=4 index=4 limit=0 can=10 text=Group Items|
+push Move Up => - state=16 count=5 index=5 limit=0 can=10 text=Move Up|
+push Edit Opening titles => - state=17 count=6 index=6 limit=0 can=10 text=Edit Opening titles|
+redo => - state=17 count=6 index=6 limit=0 can=10 text=Edit Opening titles|
+undo => 16 state=16 count=6 index=5 limit=0 can=11 text=Move Up|Edit Opening titles
+undo => 15 state=15 count=6 index=4 limit=0 can=11 text=Group Items|Move Up
+undo => 14 state=14 count=6 index=3 limit=0 can=11 text=Edit Opening titles|Group Items
+push Group Items => - state=18 count=4 index=4 limit=0 can=10 text=Group Items|
+push Move Up => - state=19 count=5 index=5 limit=0 can=10 text=Move Up|
+redo => - state=19 count=5 index=5 limit=0 can=10 text=Move Up|
+push Group Items => - state=20 count=6 index=6 limit=0 can=10 text=Group Items|
+undo => 19 state=19 count=6 index=5 limit=0 can=11 text=Move Up|Group Items
+undo => 18 state=18 count=6 index=4 limit=0 can=11 text=Group Items|Move Up
+undo => 14 state=14 count=6 index=3 limit=0 can=11 text=Edit Opening titles|Group Items
+redo => 18 state=18 count=6 index=4 limit=0 can=11 text=Group Items|Move Up
+undo => 14 state=14 count=6 index=3 limit=0 can=11 text=Edit Opening titles|Group Items
+push Paste Items => - state=21 count=4 index=4 limit=0 can=10 text=Paste Items|
+push Remove Items => - state=22 count=5 index=5 limit=0 can=10 text=Remove Items|
+push Paste Items => - state=23 count=6 index=6 limit=0 can=10 text=Paste Items|
+redo => - state=23 count=6 index=6 limit=0 can=10 text=Paste Items|
+redo => - state=23 count=6 index=6 limit=0 can=10 text=Paste Items|
+redo => - state=23 count=6 index=6 limit=0 can=10 text=Paste Items|
+push Move Up => - state=24 count=7 index=7 limit=0 can=10 text=Move Up|
+limit 5 => - state=24 count=7 index=7 limit=0 can=10 text=Move Up|
+limit 3 => - state=24 count=7 index=7 limit=0 can=10 text=Move Up|
+redo => - state=24 count=7 index=7 limit=0 can=10 text=Move Up|
+undo => 23 state=23 count=7 index=6 limit=0 can=11 text=Paste Items|Move Up
+redo => 24 state=24 count=7 index=7 limit=0 can=10 text=Move Up|
+redo => - state=24 count=7 index=7 limit=0 can=10 text=Move Up|
+redo => - state=24 count=7 index=7 limit=0 can=10 text=Move Up|
+redo => - state=24 count=7 index=7 limit=0 can=10 text=Move Up|
+redo => - state=24 count=7 index=7 limit=0 can=10 text=Move Up|
+clear => - state=24 count=0 index=0 limit=0 can=00 text=|
+limit -2 => - state=24 count=0 index=0 limit=0 can=00 text=|
+undo => - state=24 count=0 index=0 limit=0 can=00 text=|
+undo => - state=24 count=0 index=0 limit=0 can=00 text=|
+push Remove Items => - state=25 count=1 index=1 limit=0 can=10 text=Remove Items|
+undo => 24 state=24 count=1 index=0 limit=0 can=01 text=|Remove Items
+redo => 25 state=25 count=1 index=1 limit=0 can=10 text=Remove Items|
+redo => - state=25 count=1 index=1 limit=0 can=10 text=Remove Items|
+redo => - state=25 count=1 index=1 limit=0 can=10 text=Remove Items|
+push Group Items => - state=26 count=2 index=2 limit=0 can=10 text=Group Items|
+push Move Up => - state=27 count=3 index=3 limit=0 can=10 text=Move Up|
+redo => - state=27 count=3 index=3 limit=0 can=10 text=Move Up|
+undo => 26 state=26 count=3 index=2 limit=0 can=11 text=Group Items|Move Up
+undo => 25 state=25 count=3 index=1 limit=0 can=11 text=Remove Items|Group Items
+redo => 26 state=26 count=3 index=2 limit=0 can=11 text=Group Items|Move Up
+push Edit Opening titles => - state=28 count=3 index=3 limit=0 can=10 text=Edit Opening titles|
+redo => - state=28 count=3 index=3 limit=0 can=10 text=Edit Opening titles|
+push Drag & Drop => - state=29 count=4 index=4 limit=0 can=10 text=Drag & Drop|
+push Add Item => - state=30 count=5 index=5 limit=0 can=10 text=Add Item|
+redo => - state=30 count=5 index=5 limit=0 can=10 text=Add Item|
+push Remove Items => - state=31 count=6 index=6 limit=0 can=10 text=Remove Items|
+push Paste Items => - state=32 count=7 index=7 limit=0 can=10 text=Paste Items|
+undo => 31 state=31 count=7 index=6 limit=0 can=11 text=Remove Items|Paste Items
+redo => 32 state=32 count=7 index=7 limit=0 can=10 text=Paste Items|
+undo => 31 state=31 count=7 index=6 limit=0 can=11 text=Remove Items|Paste Items
+push Paste Items => - state=33 count=7 index=7 limit=0 can=10 text=Paste Items|
+undo => 31 state=31 count=7 index=6 limit=0 can=11 text=Remove Items|Paste Items
+clear => - state=31 count=0 index=0 limit=0 can=00 text=|
+limit 2 => - state=31 count=0 index=0 limit=2 can=00 text=|
+redo => - state=31 count=0 index=0 limit=2 can=00 text=|
+clear => - state=31 count=0 index=0 limit=2 can=00 text=|
+limit -2 => - state=31 count=0 index=0 limit=0 can=00 text=|
+undo => - state=31 count=0 index=0 limit=0 can=00 text=|
+undo => - state=31 count=0 index=0 limit=0 can=00 text=|
+push Drag & Drop => - state=34 count=1 index=1 limit=0 can=10 text=Drag & Drop|
+undo => 31 state=31 count=1 index=0 limit=0 can=01 text=|Drag & Drop
+limit 6 => - state=31 count=1 index=0 limit=0 can=01 text=|Drag & Drop
+push Paste Items => - state=35 count=1 index=1 limit=0 can=10 text=Paste Items|
+push Group Items => - state=36 count=2 index=2 limit=0 can=10 text=Group Items|
+undo => 35 state=35 count=2 index=1 limit=0 can=11 text=Paste Items|Group Items
+redo => 36 state=36 count=2 index=2 limit=0 can=10 text=Group Items|
+push Move Up => - state=37 count=3 index=3 limit=0 can=10 text=Move Up|
+push Paste Items => - state=38 count=4 index=4 limit=0 can=10 text=Paste Items|
+limit 5 => - state=38 count=4 index=4 limit=0 can=10 text=Paste Items|
+clear => - state=38 count=0 index=0 limit=0 can=00 text=|
+limit 4 => - state=38 count=0 index=0 limit=4 can=00 text=|
+push Add Item => - state=39 count=1 index=1 limit=4 can=10 text=Add Item|
+push Add Item => - state=40 count=2 index=2 limit=4 can=10 text=Add Item|
+redo => - state=40 count=2 index=2 limit=4 can=10 text=Add Item|
+push Paste Items => - state=41 count=3 index=3 limit=4 can=10 text=Paste Items|
+redo => - state=41 count=3 index=3 limit=4 can=10 text=Paste Items|
+undo => 40 state=40 count=3 index=2 limit=4 can=11 text=Add Item|Paste Items
+undo => 39 state=39 count=3 index=1 limit=4 can=11 text=Add Item|Add Item
+redo => 40 state=40 count=3 index=2 limit=4 can=11 text=Add Item|Paste Items
+redo => 41 state=41 count=3 index=3 limit=4 can=10 text=Paste Items|
+redo => - state=41 count=3 index=3 limit=4 can=10 text=Paste Items|
+push Remove Items => - state=42 count=4 index=4 limit=4 can=10 text=Remove Items|
+push Add Item => - state=43 count=4 index=4 limit=4 can=10 text=Add Item|
+redo => - state=43 count=4 index=4 limit=4 can=10 text=Add Item|
+push Add Item => - state=44 count=4 index=4 limit=4 can=10 text=Add Item|
+limit 5 => - state=44 count=4 index=4 limit=4 can=10 text=Add Item|
+clear => - state=44 count=0 index=0 limit=4 can=00 text=|
+limit -1 => - state=44 count=0 index=0 limit=0 can=00 text=|
+push Add Item => - state=45 count=1 index=1 limit=0 can=10 text=Add Item|
+push Edit Opening titles => - state=46 count=2 index=2 limit=0 can=10 text=Edit Opening titles|
+push Edit => - state=47 count=3 index=3 limit=0 can=10 text=Edit|
+undo => 46 state=46 count=3 index=2 limit=0 can=11 text=Edit Opening titles|Edit
+push Move Up => - state=48 count=3 index=3 limit=0 can=10 text=Move Up|
+redo => - state=48 count=3 index=3 limit=0 can=10 text=Move Up|
+push Add Item => - state=49 count=4 index=4 limit=0 can=10 text=Add Item|
+undo => 48 state=48 count=4 index=3 limit=0 can=11 text=Move Up|Add Item
+undo => 46 state=46 count=4 index=2 limit=0 can=11 text=Edit Opening titles|Move Up
+push Group Items => - state=50 count=3 index=3 limit=0 can=10 text=Group Items|
+push Drag & Drop => - state=51 count=4 index=4 limit=0 can=10 text=Drag & Drop|
+limit 2 => - state=51 count=4 index=4 limit=0 can=10 text=Drag & Drop|
+undo => 50 state=50 count=4 index=3 limit=0 can=11 text=Group Items|Drag & Drop
+push Paste Items => - state=52 count=4 index=4 limit=0 can=10 text=Paste Items|
+undo => 50 state=50 count=4 index=3 limit=0 can=11 text=Group Items|Paste Items
+push Move Up => - state=53 count=4 index=4 limit=0 can=10 text=Move Up|
+push Remove Items => - state=54 count=5 index=5 limit=0 can=10 text=Remove Items|
+undo => 53 state=53 count=5 index=4 limit=0 can=11 text=Move Up|Remove Items
+clear => - state=53 count=0 index=0 limit=0 can=00 text=|
+limit 0 => - state=53 count=0 index=0 limit=0 can=00 text=|
+undo => - state=53 count=0 index=0 limit=0 can=00 text=|
+undo => - state=53 count=0 index=0 limit=0 can=00 text=|
+push Group Items => - state=55 count=1 index=1 limit=0 can=10 text=Group Items|
+limit 1 => - state=55 count=1 index=1 limit=0 can=10 text=Group Items|
+push Remove Items => - state=56 count=2 index=2 limit=0 can=10 text=Remove Items|
+push Move Up => - state=57 count=3 index=3 limit=0 can=10 text=Move Up|
+push Group Items => - state=58 count=4 index=4 limit=0 can=10 text=Group Items|
+push Remove Items => - state=59 count=5 index=5 limit=0 can=10 text=Remove Items|
+push Add Item => - state=60 count=6 index=6 limit=0 can=10 text=Add Item|
+undo => 59 state=59 count=6 index=5 limit=0 can=11 text=Remove Items|Add Item
+redo => 60 state=60 count=6 index=6 limit=0 can=10 text=Add Item|
+push Drag & Drop => - state=61 count=7 index=7 limit=0 can=10 text=Drag & Drop|
+undo => 60 state=60 count=7 index=6 limit=0 can=11 text=Add Item|Drag & Drop
+push Remove Items => - state=62 count=7 index=7 limit=0 can=10 text=Remove Items|
+undo => 60 state=60 count=7 index=6 limit=0 can=11 text=Add Item|Remove Items
+undo => 59 state=59 count=7 index=5 limit=0 can=11 text=Remove Items|Add Item
+limit 4 => - state=59 count=7 index=5 limit=0 can=11 text=Remove Items|Add Item
+limit 0 => - state=59 count=7 index=5 limit=0 can=11 text=Remove Items|Add Item
+undo => 58 state=58 count=7 index=4 limit=0 can=11 text=Group Items|Remove Items
+undo => 57 state=57 count=7 index=3 limit=0 can=11 text=Move Up|Group Items
+undo => 56 state=56 count=7 index=2 limit=0 can=11 text=Remove Items|Move Up
+push Group Items => - state=63 count=3 index=3 limit=0 can=10 text=Group Items|
+undo => 56 state=56 count=3 index=2 limit=0 can=11 text=Remove Items|Group Items
+push Remove Items => - state=64 count=3 index=3 limit=0 can=10 text=Remove Items|
+undo => 56 state=56 count=3 index=2 limit=0 can=11 text=Remove Items|Remove Items
+push Edit => - state=65 count=3 index=3 limit=0 can=10 text=Edit|
+undo => 56 state=56 count=3 index=2 limit=0 can=11 text=Remove Items|Edit
+limit 0 => - state=56 count=3 index=2 limit=0 can=11 text=Remove Items|Edit
+undo => 55 state=55 count=3 index=1 limit=0 can=11 text=Group Items|Remove Items
+clear => - state=55 count=0 index=0 limit=0 can=00 text=|
+limit -1 => - state=55 count=0 index=0 limit=0 can=00 text=|
+push Move Up => - state=66 count=1 index=1 limit=0 can=10 text=Move Up|
+limit 6 => - state=66 count=1 index=1 limit=0 can=10 text=Move Up|
+limit 2 => - state=66 count=1 index=1 limit=0 can=10 text=Move Up|
+redo => - state=66 count=1 index=1 limit=0 can=10 text=Move Up|
+undo => 55 state=55 count=1 index=0 limit=0 can=01 text=|Move Up
+undo => - state=55 count=1 index=0 limit=0 can=01 text=|Move Up
+undo => - state=55 count=1 index=0 limit=0 can=01 text=|Move Up
+undo => - state=55 count=1 index=0 limit=0 can=01 text=|Move Up
+push Edit => - state=67 count=1 index=1 limit=0 can=10 text=Edit|
+push Edit => - state=68 count=2 index=2 limit=0 can=10 text=Edit|
+redo => - state=68 count=2 index=2 limit=0 can=10 text=Edit|
+undo => 67 state=67 count=2 index=1 limit=0 can=11 text=Edit|Edit
+undo => 55 state=55 count=2 index=0 limit=0 can=01 text=|Edit
+push Remove Items => - state=69 count=1 index=1 limit=0 can=10 text=Remove Items|
+undo => 55 state=55 count=1 index=0 limit=0 can=01 text=|Remove Items
+undo => - state=55 count=1 index=0 limit=0 can=01 text=|Remove Items
+undo => - state=55 count=1 index=0 limit=0 can=01 text=|Remove Items
+undo => - state=55 count=1 index=0 limit=0 can=01 text=|Remove Items
+redo => 69 state=69 count=1 index=1 limit=0 can=10 text=Remove Items|
+limit 7 => - state=69 count=1 index=1 limit=0 can=10 text=Remove Items|
+redo => - state=69 count=1 index=1 limit=0 can=10 text=Remove Items|
+undo => 55 state=55 count=1 index=0 limit=0 can=01 text=|Remove Items
+undo => - state=55 count=1 index=0 limit=0 can=01 text=|Remove Items
+redo => 69 state=69 count=1 index=1 limit=0 can=10 text=Remove Items|
+undo => 55 state=55 count=1 index=0 limit=0 can=01 text=|Remove Items
+push Drag & Drop => - state=70 count=1 index=1 limit=0 can=10 text=Drag & Drop|
+undo => 55 state=55 count=1 index=0 limit=0 can=01 text=|Drag & Drop
+push Edit Opening titles => - state=71 count=1 index=1 limit=0 can=10 text=Edit Opening titles|
+push Move Up => - state=72 count=2 index=2 limit=0 can=10 text=Move Up|
+redo => - state=72 count=2 index=2 limit=0 can=10 text=Move Up|
+undo => 71 state=71 count=2 index=1 limit=0 can=11 text=Edit Opening titles|Move Up
+undo => 55 state=55 count=2 index=0 limit=0 can=01 text=|Edit Opening titles
+redo => 71 state=71 count=2 index=1 limit=0 can=11 text=Edit Opening titles|Move Up
+push Edit Opening titles => - state=73 count=2 index=2 limit=0 can=10 text=Edit Opening titles|
+push Move Up => - state=74 count=3 index=3 limit=0 can=10 text=Move Up|
+push Edit => - state=75 count=4 index=4 limit=0 can=10 text=Edit|
+push Paste Items => - state=76 count=5 index=5 limit=0 can=10 text=Paste Items|
+push Drag & Drop => - state=77 count=6 index=6 limit=0 can=10 text=Drag & Drop|
+push Move Up => - state=78 count=7 index=7 limit=0 can=10 text=Move Up|
+redo => - state=78 count=7 index=7 limit=0 can=10 text=Move Up|
+push Remove Items => - state=79 count=8 index=8 limit=0 can=10 text=Remove Items|
+clear => - state=79 count=0 index=0 limit=0 can=00 text=|
+limit 50 => - state=79 count=0 index=0 limit=50 can=00 text=|
+push Move Up => - state=80 count=1 index=1 limit=50 can=10 text=Move Up|
+push Remove Items => - state=81 count=2 index=2 limit=50 can=10 text=Remove Items|
+push Remove Items => - state=82 count=3 index=3 limit=50 can=10 text=Remove Items|
+push Remove Items => - state=83 count=4 index=4 limit=50 can=10 text=Remove Items|
+redo => - state=83 count=4 index=4 limit=50 can=10 text=Remove Items|
+redo => - state=83 count=4 index=4 limit=50 can=10 text=Remove Items|
+redo => - state=83 count=4 index=4 limit=50 can=10 text=Remove Items|
+redo => - state=83 count=4 index=4 limit=50 can=10 text=Remove Items|
+undo => 82 state=82 count=4 index=3 limit=50 can=11 text=Remove Items|Remove Items
+undo => 81 state=81 count=4 index=2 limit=50 can=11 text=Remove Items|Remove Items
+push Move Up => - state=84 count=3 index=3 limit=50 can=10 text=Move Up|
+push Edit Opening titles => - state=85 count=4 index=4 limit=50 can=10 text=Edit Opening titles|
+push Remove Items => - state=86 count=5 index=5 limit=50 can=10 text=Remove Items|
+undo => 85 state=85 count=5 index=4 limit=50 can=11 text=Edit Opening titles|Remove Items
+undo => 84 state=84 count=5 index=3 limit=50 can=11 text=Move Up|Edit Opening titles
+undo => 81 state=81 count=5 index=2 limit=50 can=11 text=Remove Items|Move Up
+push Add Item => - state=87 count=3 index=3 limit=50 can=10 text=Add Item|
+undo => 81 state=81 count=3 index=2 limit=50 can=11 text=Remove Items|Add Item
+limit 6 => - state=81 count=3 index=2 limit=50 can=11 text=Remove Items|Add Item
+undo => 80 state=80 count=3 index=1 limit=50 can=11 text=Move Up|Remove Items
+push Move Up => - state=88 count=2 index=2 limit=50 can=10 text=Move Up|
+undo => 80 state=80 count=2 index=1 limit=50 can=11 text=Move Up|Move Up
+undo => 79 state=79 count=2 index=0 limit=50 can=01 text=|Move Up
+push Paste Items => - state=89 count=1 index=1 limit=50 can=10 text=Paste Items|
+push Drag & Drop => - state=90 count=2 index=2 limit=50 can=10 text=Drag & Drop|
+push Add Item => - state=91 count=3 index=3 limit=50 can=10 text=Add Item|
+redo => - state=91 count=3 index=3 limit=50 can=10 text=Add Item|
+undo => 90 state=90 count=3 index=2 limit=50 can=11 text=Drag & Drop|Add Item
+undo => 89 state=89 count=3 index=1 limit=50 can=11 text=Paste Items|Drag & Drop
+redo => 90 state=90 count=3 index=2 limit=50 can=11 text=Drag & Drop|Add Item
+push Drag & Drop => - state=92 count=3 index=3 limit=50 can=10 text=Drag & Drop|
+push Edit => - state=93 count=4 index=4 limit=50 can=10 text=Edit|
+push Edit => - state=94 count=5 index=5 limit=50 can=10 text=Edit|
+undo => 93 state=93 count=5 index=4 limit=50 can=11 text=Edit|Edit
+redo => 94 state=94 count=5 index=5 limit=50 can=10 text=Edit|
+push Move Up => - state=95 count=6 index=6 limit=50 can=10 text=Move Up|
+push Paste Items => - state=96 count=7 index=7 limit=50 can=10 text=Paste Items|
+push Add Item => - state=97 count=8 index=8 limit=50 can=10 text=Add Item|
+push Edit => - state=98 count=9 index=9 limit=50 can=10 text=Edit|
+undo => 97 state=97 count=9 index=8 limit=50 can=11 text=Add Item|Edit
+push Edit Opening titles => - state=99 count=9 index=9 limit=50 can=10 text=Edit Opening titles|
+clear => - state=99 count=0 index=0 limit=50 can=00 text=|
+limit 6 => - state=99 count=0 index=0 limit=6 can=00 text=|
+undo => - state=99 count=0 index=0 limit=6 can=00 text=|
+limit 3 => - state=99 count=0 index=0 limit=3 can=00 text=|
+undo => - state=99 count=0 index=0 limit=3 can=00 text=|
+push Group Items => - state=100 count=1 index=1 limit=3 can=10 text=Group Items|
+push Edit Opening titles => - state=101 count=2 index=2 limit=3 can=10 text=Edit Opening titles|
+push Remove Items => - state=102 count=3 index=3 limit=3 can=10 text=Remove Items|
+undo => 101 state=101 count=3 index=2 limit=3 can=11 text=Edit Opening titles|Remove Items
+undo => 100 state=100 count=3 index=1 limit=3 can=11 text=Group Items|Edit Opening titles
+push Paste Items => - state=103 count=2 index=2 limit=3 can=10 text=Paste Items|
+push Move Up => - state=104 count=3 index=3 limit=3 can=10 text=Move Up|
+push Edit Opening titles => - state=105 count=3 index=3 limit=3 can=10 text=Edit Opening titles|
+redo => - state=105 count=3 index=3 limit=3 can=10 text=Edit Opening titles|
+undo => 104 state=104 count=3 index=2 limit=3 can=11 text=Move Up|Edit Opening titles
+undo => 103 state=103 count=3 index=1 limit=3 can=11 text=Paste Items|Move Up
+push Edit Opening titles => - state=106 count=2 index=2 limit=3 can=10 text=Edit Opening titles|
+undo => 103 state=103 count=2 index=1 limit=3 can=11 text=Paste Items|Edit Opening titles
+redo => 106 state=106 count=2 index=2 limit=3 can=10 text=Edit Opening titles|
+push Drag & Drop => - state=107 count=3 index=3 limit=3 can=10 text=Drag & Drop|
+undo => 106 state=106 count=3 index=2 limit=3 can=11 text=Edit Opening titles|Drag & Drop
+redo => 107 state=107 count=3 index=3 limit=3 can=10 text=Drag & Drop|
+push Group Items => - state=108 count=3 index=3 limit=3 can=10 text=Group Items|
+push Move Up => - state=109 count=3 index=3 limit=3 can=10 text=Move Up|
+clear => - state=109 count=0 index=0 limit=3 can=00 text=|
+limit 50 => - state=109 count=0 index=0 limit=50 can=00 text=|
+limit 0 => - state=109 count=0 index=0 limit=0 can=00 text=|
+redo => - state=109 count=0 index=0 limit=0 can=00 text=|
+push Group Items => - state=110 count=1 index=1 limit=0 can=10 text=Group Items|
+undo => 109 state=109 count=1 index=0 limit=0 can=01 text=|Group Items
+redo => 110 state=110 count=1 index=1 limit=0 can=10 text=Group Items|
+undo => 109 state=109 count=1 index=0 limit=0 can=01 text=|Group Items
+redo => 110 state=110 count=1 index=1 limit=0 can=10 text=Group Items|
+undo => 109 state=109 count=1 index=0 limit=0 can=01 text=|Group Items
+undo => - state=109 count=1 index=0 limit=0 can=01 text=|Group Items
+push Move Up => - state=111 count=1 index=1 limit=0 can=10 text=Move Up|
+push Edit Opening titles => - state=112 count=2 index=2 limit=0 can=10 text=Edit Opening titles|
+push Move Up => - state=113 count=3 index=3 limit=0 can=10 text=Move Up|
+push Edit Opening titles => - state=114 count=4 index=4 limit=0 can=10 text=Edit Opening titles|
+limit 3 => - state=114 count=4 index=4 limit=0 can=10 text=Edit Opening titles|
+push Drag & Drop => - state=115 count=5 index=5 limit=0 can=10 text=Drag & Drop|
+redo => - state=115 count=5 index=5 limit=0 can=10 text=Drag & Drop|
+push Remove Items => - state=116 count=6 index=6 limit=0 can=10 text=Remove Items|
+undo => 115 state=115 count=6 index=5 limit=0 can=11 text=Drag & Drop|Remove Items
+push Paste Items => - state=117 count=6 index=6 limit=0 can=10 text=Paste Items|
+push Remove Items => - state=118 count=7 index=7 limit=0 can=10 text=Remove Items|
+push Move Up => - state=119 count=8 index=8 limit=0 can=10 text=Move Up|
+redo => - state=119 count=8 index=8 limit=0 can=10 text=Move Up|
+undo => 118 state=118 count=8 index=7 limit=0 can=11 text=Remove Items|Move Up
+undo => 117 state=117 count=8 index=6 limit=0 can=11 text=Paste Items|Remove Items
+push Remove Items => - state=120 count=7 index=7 limit=0 can=10 text=Remove Items|
+push Edit => - state=121 count=8 index=8 limit=0 can=10 text=Edit|
+limit 2 => - state=121 count=8 index=8 limit=0 can=10 text=Edit|
+push Move Up => - state=122 count=9 index=9 limit=0 can=10 text=Move Up|
+push Add Item => - state=123 count=10 index=10 limit=0 can=10 text=Add Item|
+push Drag & Drop => - state=124 count=11 index=11 limit=0 can=10 text=Drag & Drop|
+undo => 123 state=123 count=11 index=10 limit=0 can=11 text=Add Item|Drag & Drop
+undo => 122 state=122 count=11 index=9 limit=0 can=11 text=Move Up|Add Item
+redo => 123 state=123 count=11 index=10 limit=0 can=11 text=Add Item|Drag & Drop
+push Add Item => - state=125 count=11 index=11 limit=0 can=10 text=Add Item|
+push Group Items => - state=126 count=12 index=12 limit=0 can=10 text=Group Items|
+undo => 125 state=125 count=12 index=11 limit=0 can=11 text=Add Item|Group Items
+push Remove Items => - state=127 count=12 index=12 limit=0 can=10 text=Remove Items|
+undo => 125 state=125 count=12 index=11 limit=0 can=11 text=Add Item|Remove Items
+limit 6 => - state=125 count=12 index=11 limit=0 can=11 text=Add Item|Remove Items
+push Move Up => - state=128 count=12 index=12 limit=0 can=10 text=Move Up|
+redo => - state=128 count=12 index=12 limit=0 can=10 text=Move Up|
+push Edit Opening titles => - state=129 count=13 index=13 limit=0 can=10 text=Edit Opening titles|
+undo => 128 state=128 count=13 index=12 limit=0 can=11 text=Move Up|Edit Opening titles
+limit 7 => - state=128 count=13 index=12 limit=0 can=11 text=Move Up|Edit Opening titles
+undo => 125 state=125 count=13 index=11 limit=0 can=11 text=Add Item|Move Up
+undo => 123 state=123 count=13 index=10 limit=0 can=11 text=Add Item|Add Item
+limit 7 => - state=123 count=13 index=10 limit=0 can=11 text=Add Item|Add Item
+push Drag & Drop => - state=130 count=11 index=11 limit=0 can=10 text=Drag & Drop|
+redo => - state=130 count=11 index=11 limit=0 can=10 text=Drag & Drop|
+push Paste Items => - state=131 count=12 index=12 limit=0 can=10 text=Paste Items|
+push Edit => - state=132 count=13 index=13 limit=0 can=10 text=Edit|
+undo => 131 state=131 count=13 index=12 limit=0 can=11 text=Paste Items|Edit
+limit 7 => - state=131 count=13 index=12 limit=0 can=11 text=Paste Items|Edit
+push Paste Items => - state=133 count=13 index=13 limit=0 can=10 text=Paste Items|
+clear => - state=133 count=0 index=0 limit=0 can=00 text=|
+limit -3 => - state=133 count=0 index=0 limit=0 can=00 text=|
+undo => - state=133 count=0 index=0 limit=0 can=00 text=|
+redo => - state=133 count=0 index=0 limit=0 can=00 text=|
+redo => - state=133 count=0 index=0 limit=0 can=00 text=|
+limit 5 => - state=133 count=0 index=0 limit=5 can=00 text=|
+undo => - state=133 count=0 index=0 limit=5 can=00 text=|
+undo => - state=133 count=0 index=0 limit=5 can=00 text=|
+redo => - state=133 count=0 index=0 limit=5 can=00 text=|
+redo => - state=133 count=0 index=0 limit=5 can=00 text=|
+push Add Item => - state=134 count=1 index=1 limit=5 can=10 text=Add Item|
+push Add Item => - state=135 count=2 index=2 limit=5 can=10 text=Add Item|
+undo => 134 state=134 count=2 index=1 limit=5 can=11 text=Add Item|Add Item
+push Group Items => - state=136 count=2 index=2 limit=5 can=10 text=Group Items|
+redo => - state=136 count=2 index=2 limit=5 can=10 text=Group Items|
+limit 2 => - state=136 count=2 index=2 limit=5 can=10 text=Group Items|
+push Edit => - state=137 count=3 index=3 limit=5 can=10 text=Edit|
+push Edit Opening titles => - state=138 count=4 index=4 limit=5 can=10 text=Edit Opening titles|
+push Remove Items => - state=139 count=5 index=5 limit=5 can=10 text=Remove Items|
+push Drag & Drop => - state=140 count=5 index=5 limit=5 can=10 text=Drag & Drop|
+clear => - state=140 count=0 index=0 limit=5 can=00 text=|
+limit 1 => - state=140 count=0 index=0 limit=1 can=00 text=|
+redo => - state=140 count=0 index=0 limit=1 can=00 text=|
+limit 6 => - state=140 count=0 index=0 limit=6 can=00 text=|
+push Remove Items => - state=141 count=1 index=1 limit=6 can=10 text=Remove Items|
+undo => 140 state=140 count=1 index=0 limit=6 can=01 text=|Remove Items
+redo => 141 state=141 count=1 index=1 limit=6 can=10 text=Remove Items|
+undo => 140 state=140 count=1 index=0 limit=6 can=01 text=|Remove Items
+redo => 141 state=141 count=1 index=1 limit=6 can=10 text=Remove Items|
+undo => 140 state=140 count=1 index=0 limit=6 can=01 text=|Remove Items
+push Group Items => - state=142 count=1 index=1 limit=6 can=10 text=Group Items|
+undo => 140 state=140 count=1 index=0 limit=6 can=01 text=|Group Items
+undo => - state=140 count=1 index=0 limit=6 can=01 text=|Group Items
+limit 4 => - state=140 count=1 index=0 limit=6 can=01 text=|Group Items
+push Move Up => - state=143 count=1 index=1 limit=6 can=10 text=Move Up|
+push Remove Items => - state=144 count=2 index=2 limit=6 can=10 text=Remove Items|
+redo => - state=144 count=2 index=2 limit=6 can=10 text=Remove Items|
+push Drag & Drop => - state=145 count=3 index=3 limit=6 can=10 text=Drag & Drop|
+push Add Item => - state=146 count=4 index=4 limit=6 can=10 text=Add Item|
+undo => 145 state=145 count=4 index=3 limit=6 can=11 text=Drag & Drop|Add Item
+limit 5 => - state=145 count=4 index=3 limit=6 can=11 text=Drag & Drop|Add Item
+undo => 144 state=144 count=4 index=2 limit=6 can=11 text=Remove Items|Drag & Drop
+undo => 143 state=143 count=4 index=1 limit=6 can=11 text=Move Up|Remove Items
+undo => 140 state=140 count=4 index=0 limit=6 can=01 text=|Move Up
+push Edit => - state=147 count=1 index=1 limit=6 can=10 text=Edit|
+redo => - state=147 count=1 index=1 limit=6 can=10 text=Edit|
+redo => - state=147 count=1 index=1 limit=6 can=10 text=Edit|
+push Remove Items => - state=148 count=2 index=2 limit=6 can=10 text=Remove Items|
+push Edit => - state=149 count=3 index=3 limit=6 can=10 text=Edit|
+push Remove Items => - state=150 count=4 index=4 limit=6 can=10 text=Remove Items|
+push Drag & Drop => - state=151 count=5 index=5 limit=6 can=10 text=Drag & Drop|
+limit 3 => - state=151 count=5 index=5 limit=6 can=10 text=Drag & Drop|
+undo => 150 state=150 count=5 index=4 limit=6 can=11 text=Remove Items|Drag & Drop
+clear => - state=150 count=0 index=0 limit=6 can=00 text=|
+limit 50 => - state=150 count=0 index=0 limit=50 can=00 text=|
+push Move Up => - state=152 count=1 index=1 limit=50 can=10 text=Move Up|
+undo => 150 state=150 count=1 index=0 limit=50 can=01 text=|Move Up
+push Move Up => - state=153 count=1 index=1 limit=50 can=10 text=Move Up|
+redo => - state=153 count=1 index=1 limit=50 can=10 text=Move Up|
+redo => - state=153 count=1 index=1 limit=50 can=10 text=Move Up|
+undo => 150 state=150 count=1 index=0 limit=50 can=01 text=|Move Up
+redo => 153 state=153 count=1 index=1 limit=50 can=10 text=Move Up|
+redo => - state=153 count=1 index=1 limit=50 can=10 text=Move Up|
+push Edit Opening titles => - state=154 count=2 index=2 limit=50 can=10 text=Edit Opening titles|
+push Drag & Drop => - state=155 count=3 index=3 limit=50 can=10 text=Drag & Drop|
+undo => 154 state=154 count=3 index=2 limit=50 can=11 text=Edit Opening titles|Drag & Drop
+redo => 155 state=155 count=3 index=3 limit=50 can=10 text=Drag & Drop|
+redo => - state=155 count=3 index=3 limit=50 can=10 text=Drag & Drop|
+limit 6 => - state=155 count=3 index=3 limit=50 can=10 text=Drag & Drop|
+redo => - state=155 count=3 index=3 limit=50 can=10 text=Drag & Drop|
+redo => - state=155 count=3 index=3 limit=50 can=10 text=Drag & Drop|
+push Edit Opening titles => - state=156 count=4 index=4 limit=50 can=10 text=Edit Opening titles|
+push Move Up => - state=157 count=5 index=5 limit=50 can=10 text=Move Up|
+undo => 156 state=156 count=5 index=4 limit=50 can=11 text=Edit Opening titles|Move Up
+push Edit Opening titles => - state=158 count=5 index=5 limit=50 can=10 text=Edit Opening titles|
+push Add Item => - state=159 count=6 index=6 limit=50 can=10 text=Add Item|
+push Group Items => - state=160 count=7 index=7 limit=50 can=10 text=Group Items|
+redo => - state=160 count=7 index=7 limit=50 can=10 text=Group Items|
+push Remove Items => - state=161 count=8 index=8 limit=50 can=10 text=Remove Items|
+limit 5 => - state=161 count=8 index=8 limit=50 can=10 text=Remove Items|
+push Drag & Drop => - state=162 count=9 index=9 limit=50 can=10 text=Drag & Drop|
+push Edit => - state=163 count=10 index=10 limit=50 can=10 text=Edit|
+push Edit Opening titles => - state=164 count=11 index=11 limit=50 can=10 text=Edit Opening titles|
+push Paste Items => - state=165 count=12 index=12 limit=50 can=10 text=Paste Items|
+undo => 164 state=164 count=12 index=11 limit=50 can=11 text=Edit Opening titles|Paste Items
+undo => 163 state=163 count=12 index=10 limit=50 can=11 text=Edit|Edit Opening titles
+undo => 162 state=162 count=12 index=9 limit=50 can=11 text=Drag & Drop|Edit
+push Drag & Drop => - state=166 count=10 index=10 limit=50 can=10 text=Drag & Drop|
+undo => 162 state=162 count=10 index=9 limit=50 can=11 text=Drag & Drop|Drag & Drop
+push Edit => - state=167 count=10 index=10 limit=50 can=10 text=Edit|
+redo => - state=167 count=10 index=10 limit=50 can=10 text=Edit|
+undo => 162 state=162 count=10 index=9 limit=50 can=11 text=Drag & Drop|Edit
+redo => 167 state=167 count=10 index=10 limit=50 can=10 text=Edit|
+push Move Up => - state=168 count=11 index=11 limit=50 can=10 text=Move Up|
+limit 6 => - state=168 count=11 index=11 limit=50 can=10 text=Move Up|
+push Paste Items => - state=169 count=12 index=12 limit=50 can=10 text=Paste Items|
+push Paste Items => - state=170 count=13 index=13 limit=50 can=10 text=Paste Items|
+undo => 169 state=169 count=13 index=12 limit=50 can=11 text=Paste Items|Paste Items
+push Edit => - state=171 count=13 index=13 limit=50 can=10 text=Edit|
+push Remove Items => - state=172 count=14 index=14 limit=50 can=10 text=Remove Items|
+push Drag & Drop => - state=173 count=15 index=15 limit=50 can=10 text=Drag & Drop|
+push Move Up => - state=174 count=16 index=16 limit=50 can=10 text=Move Up|
+undo => 173 state=173 count=16 index=15 limit=50 can=11 text=Drag & Drop|Move Up
+undo => 172 state=172 count=16 index=14 limit=50 can=11 text=Remove Items|Drag & Drop
+limit 0 => - state=172 count=16 index=14 limit=50 can=11 text=Remove Items|Drag & Drop
+clear => - state=172 count=0 index=0 limit=50 can=00 text=|
+limit 0 => - state=172 count=0 index=0 limit=0 can=00 text=|
+undo => - state=172 count=0 index=0 limit=0 can=00 text=|
+push Add Item => - state=175 count=1 index=1 limit=0 can=10 text=Add Item|
+push Move Up => - state=176 count=2 index=2 limit=0 can=10 text=Move Up|
+redo => - state=176 count=2 index=2 limit=0 can=10 text=Move Up|
+redo => - state=176 count=2 index=2 limit=0 can=10 text=Move Up|
+limit 4 => - state=176 count=2 index=2 limit=0 can=10 text=Move Up|
+push Paste Items => - state=177 count=3 index=3 limit=0 can=10 text=Paste Items|
+limit 4 => - state=177 count=3 index=3 limit=0 can=10 text=Paste Items|
+push Drag & Drop => - state=178 count=4 index=4 limit=0 can=10 text=Drag & Drop|
+undo => 177 state=177 count=4 index=3 limit=0 can=11 text=Paste Items|Drag & Drop
+undo => 176 state=176 count=4 index=2 limit=0 can=11 text=Move Up|Paste Items
+push Remove Items => - state=179 count=3 index=3 limit=0 can=10 text=Remove Items|
+undo => 176 state=176 count=3 index=2 limit=0 can=11 text=Move Up|Remove Items
+redo => 179 state=179 count=3 index=3 limit=0 can=10 text=Remove Items|
+redo => - state=179 count=3 index=3 limit=0 can=10 text=Remove Items|
+redo => - state=179 count=3 index=3 limit=0 can=10 text=Remove Items|
+undo => 176 state=176 count=3 index=2 limit=0 can=11 text=Move Up|Remove Items
+push Paste Items => - state=180 count=3 index=3 limit=0 can=10 text=Paste Items|
+undo => 176 state=176 count=3 index=2 limit=0 can=11 text=Move Up|Paste Items
+undo => 175 state=175 count=3 index=1 limit=0 can=11 text=Add Item|Move Up
+push Edit Opening titles => - state=181 count=2 index=2 limit=0 can=10 text=Edit Opening titles|
+undo => 175 state=175 count=2 index=1 limit=0 can=11 text=Add Item|Edit Opening titles
+limit 4 => - state=175 count=2 index=1 limit=0 can=11 text=Add Item|Edit Opening titles
+undo => 172 state=172 count=2 index=0 limit=0 can=01 text=|Add Item
+push Remove Items => - state=182 count=1 index=1 limit=0 can=10 text=Remove Items|
+undo => 172 state=172 count=1 index=0 limit=0 can=01 text=|Remove Items
+clear => - state=172 count=0 index=0 limit=0 can=00 text=|
+limit 6 => - state=172 count=0 index=0 limit=6 can=00 text=|
+limit 0 => - state=172 count=0 index=0 limit=0 can=00 text=|
+undo => - state=172 count=0 index=0 limit=0 can=00 text=|
+push Add Item => - state=183 count=1 index=1 limit=0 can=10 text=Add Item|
+undo => 172 state=172 count=1 index=0 limit=0 can=01 text=|Add Item
+push Edit Opening titles => - state=184 count=1 index=1 limit=0 can=10 text=Edit Opening titles|
+undo => 172 state=172 count=1 index=0 limit=0 can=01 text=|Edit Opening titles
+push Edit => - state=185 count=1 index=1 limit=0 can=10 text=Edit|
+push Paste Items => - state=186 count=2 index=2 limit=0 can=10 text=Paste Items|
+push Add Item => - state=187 count=3 index=3 limit=0 can=10 text=Add Item|
+undo => 186 state=186 count=3 index=2 limit=0 can=11 text=Paste Items|Add Item
+push Edit => - state=188 count=3 index=3 limit=0 can=10 text=Edit|
+redo => - state=188 count=3 index=3 limit=0 can=10 text=Edit|
+undo => 186 state=186 count=3 index=2 limit=0 can=11 text=Paste Items|Edit
+undo => 185 state=185 count=3 index=1 limit=0 can=11 text=Edit|Paste Items
+undo => 172 state=172 count=3 index=0 limit=0 can=01 text=|Edit
+redo => 185 state=185 count=3 index=1 limit=0 can=11 text=Edit|Paste Items
+redo => 186 state=186 count=3 index=2 limit=0 can=11 text=Paste Items|Edit
+push Drag & Drop => - state=189 count=3 index=3 limit=0 can=10 text=Drag & Drop|
+push Add Item => - state=190 count=4 index=4 limit=0 can=10 text=Add Item|
+push Drag & Drop => - state=191 count=5 index=5 limit=0 can=10 text=Drag & Drop|
+undo => 190 state=190 count=5 index=4 limit=0 can=11 text=Add Item|Drag & Drop
+redo => 191 state=191 count=5 index=5 limit=0 can=10 text=Drag & Drop|
+push Remove Items => - state=192 count=6 index=6 limit=0 can=10 text=Remove Items|
+push Move Up => - state=193 count=7 index=7 limit=0 can=10 text=Move Up|
+limit 2 => - state=193 count=7 index=7 limit=0 can=10 text=Move Up|
+limit 0 => - state=193 count=7 index=7 limit=0 can=10 text=Move Up|
+push Add Item => - state=194 count=8 index=8 limit=0 can=10 text=Add Item|
+push Edit => - state=195 count=9 index=9 limit=0 can=10 text=Edit|
+push Add Item => - state=196 count=10 index=10 limit=0 can=10 text=Add Item|
+push Edit Opening titles => - state=197 count=11 index=11 limit=0 can=10 text=Edit Opening titles|
+push Paste Items => - state=198 count=12 index=12 limit=0 can=10 text=Paste Items|
+redo => - state=198 count=12 index=12 limit=0 can=10 text=Paste Items|
+push Add Item => - state=199 count=13 index=13 limit=0 can=10 text=Add Item|
+undo => 198 state=198 count=13 index=12 limit=0 can=11 text=Paste Items|Add Item
+limit 4 => - state=198 count=13 index=12 limit=0 can=11 text=Paste Items|Add Item
+clear => - state=198 count=0 index=0 limit=0 can=00 text=|
+limit 50 => - state=198 count=0 index=0 limit=50 can=00 text=|
+push Add Item => - state=200 count=1 index=1 limit=50 can=10 text=Add Item|
+push Group Items => - state=201 count=2 index=2 limit=50 can=10 text=Group Items|
+push Move Up => - state=202 count=3 index=3 limit=50 can=10 text=Move Up|
+push Drag & Drop => - state=203 count=4 index=4 limit=50 can=10 text=Drag & Drop|
+redo => - state=203 count=4 index=4 limit=50 can=10 text=Drag & Drop|
+push Group Items => - state=204 count=5 index=5 limit=50 can=10 text=Group Items|
+push Edit => - state=205 count=6 index=6 limit=50 can=10 text=Edit|
+push Remove Items => - state=206 count=7 index=7 limit=50 can=10 text=Remove Items|
+redo => - state=206 count=7 index=7 limit=50 can=10 text=Remove Items|
+push Edit => - state=207 count=8 index=8 limit=50 can=10 text=Edit|
+push Group Items => - state=208 count=9 index=9 limit=50 can=10 text=Group Items|
+redo => - state=208 count=9 index=9 limit=50 can=10 text=Group Items|
+limit 0 => - state=208 count=9 index=9 limit=50 can=10 text=Group Items|
+limit 0 => - state=208 count=9 index=9 limit=50 can=10 text=Group Items|
+undo => 207 state=207 count=9 index=8 limit=50 can=11 text=Edit|Group Items
+push Edit => - state=209 count=9 index=9 limit=50 can=10 text=Edit|
+push Remove Items => - state=210 count=10 index=10 limit=50 can=10 text=Remove Items|
+undo => 209 state=209 count=10 index=9 limit=50 can=11 text=Edit|Remove Items
+undo => 207 state=207 count=10 index=8 limit=50 can=11 text=Edit|Edit
+limit 3 => - state=207 count=10 index=8 limit=50 can=11 text=Edit|Edit
+redo => 209 state=209 count=10 index=9 limit=50 can=11 text=Edit|Remove Items
+undo => 207 state=207 count=10 index=8 limit=50 can=11 text=Edit|Edit
+limit 3 => - state=207 count=10 index=8 limit=50 can=11 text=Edit|Edit
+push Group Items => - state=211 count=9 index=9 limit=50 can=10 text=Group Items|
+push Edit => - state=212 count=10 index=10 limit=50 can=10 text=Edit|
+limit 0 => - state=212 count=10 index=10 limit=50 can=10 text=Edit|
+push Add Item => - state=213 count=11 index=11 limit=50 can=10 text=Add Item|
+push Edit => - state=214 count=12 index=12 limit=50 can=10 text=Edit|
+redo => - state=214 count=12 index=12 limit=50 can=10 text=Edit|
+push Edit Opening titles => - state=215 count=13 index=13 limit=50 can=10 text=Edit Opening titles|
+undo => 214 state=214 count=13 index=12 limit=50 can=11 text=Edit|Edit Opening titles
+push Drag & Drop => - state=216 count=13 index=13 limit=50 can=10 text=Drag & Drop|
+push Group Items => - state=217 count=14 index=14 limit=50 can=10 text=Group Items|
+undo => 216 state=216 count=14 index=13 limit=50 can=11 text=Drag & Drop|Group Items
+redo => 217 state=217 count=14 index=14 limit=50 can=10 text=Group Items|
+redo => - state=217 count=14 index=14 limit=50 can=10 text=Group Items|
+undo => 216 state=216 count=14 index=13 limit=50 can=11 text=Drag & Drop|Group Items
+undo => 214 state=214 count=14 index=12 limit=50 can=11 text=Edit|Drag & Drop
+undo => 213 state=213 count=14 index=11 limit=50 can=11 text=Add Item|Edit
+limit 7 => - state=213 count=14 index=11 limit=50 can=11 text=Add Item|Edit
+push Paste Items => - state=218 count=12 index=12 limit=50 can=10 text=Paste Items|
+push Remove Items => - state=219 count=13 index=13 limit=50 can=10 text=Remove Items|
+undo => 218 state=218 count=13 index=12 limit=50 can=11 text=Paste Items|Remove Items
+push Edit => - state=220 count=13 index=13 limit=50 can=10 text=Edit|
+push Add Item => - state=221 count=14 index=14 limit=50 can=10 text=Add Item|
+undo => 220 state=220 count=14 index=13 limit=50 can=11 text=Edit|Add Item
+clear => - state=220 count=0 index=0 limit=50 can=00 text=|
+limit 50 => - state=220 count=0 index=0 limit=50 can=00 text=|
+redo => - state=220 count=0 index=0 limit=50 can=00 text=|
+redo => - state=220 count=0 index=0 limit=50 can=00 text=|
+push Remove Items => - state=222 count=1 index=1 limit=50 can=10 text=Remove Items|
+push Group Items => - state=223 count=2 index=2 limit=50 can=10 text=Group Items|
+push Add Item => - state=224 count=3 index=3 limit=50 can=10 text=Add Item|
+push Group Items => - state=225 count=4 index=4 limit=50 can=10 text=Group Items|
+redo => - state=225 count=4 index=4 limit=50 can=10 text=Group Items|
+undo => 224 state=224 count=4 index=3 limit=50 can=11 text=Add Item|Group Items
+push Drag & Drop => - state=226 count=4 index=4 limit=50 can=10 text=Drag & Drop|
+undo => 224 state=224 count=4 index=3 limit=50 can=11 text=Add Item|Drag & Drop
+push Edit Opening titles => - state=227 count=4 index=4 limit=50 can=10 text=Edit Opening titles|
+push Group Items => - state=228 count=5 index=5 limit=50 can=10 text=Group Items|
+push Move Up => - state=229 count=6 index=6 limit=50 can=10 text=Move Up|
+push Group Items => - state=230 count=7 index=7 limit=50 can=10 text=Group Items|
+push Edit Opening titles => - state=231 count=8 index=8 limit=50 can=10 text=Edit Opening titles|
+push Remove Items => - state=232 count=9 index=9 limit=50 can=10 text=Remove Items|
+redo => - state=232 count=9 index=9 limit=50 can=10 text=Remove Items|
+undo => 231 state=231 count=9 index=8 limit=50 can=11 text=Edit Opening titles|Remove Items
+limit 4 => - state=231 count=9 index=8 limit=50 can=11 text=Edit Opening titles|Remove Items
+undo => 230 state=230 count=9 index=7 limit=50 can=11 text=Group Items|Edit Opening titles
+push Add Item => - state=233 count=8 index=8 limit=50 can=10 text=Add Item|
+push Edit => - state=234 count=9 index=9 limit=50 can=10 text=Edit|
+push Remove Items => - state=235 count=10 index=10 limit=50 can=10 text=Remove Items|
+push Remove Items => - state=236 count=11 index=11 limit=50 can=10 text=Remove Items|
+limit 3 => - state=236 count=11 index=11 limit=50 can=10 text=Remove Items|
+redo => - state=236 count=11 index=11 limit=50 can=10 text=Remove Items|
+redo => - state=236 count=11 index=11 limit=50 can=10 text=Remove Items|
+undo => 235 state=235 count=11 index=10 limit=50 can=11 text=Remove Items|Remove Items
+clear => - state=235 count=0 index=0 limit=50 can=00 text=|
+limit -1 => - state=235 count=0 index=0 limit=0 can=00 text=|
+push Edit Opening titles => - state=237 count=1 index=1 limit=0 can=10 text=Edit Opening titles|
+undo => 235 state=235 count=1 index=0 limit=0 can=01 text=|Edit Opening titles
+redo => 237 state=237 count=1 index=1 limit=0 can=10 text=Edit Opening titles|
+push Add Item => - state=238 count=2 index=2 limit=0 can=10 text=Add Item|
+undo => 237 state=237 count=2 index=1 limit=0 can=11 text=Edit Opening titles|Add Item
+undo => 235 state=235 count=2 index=0 limit=0 can=01 text=|Edit Opening titles
+push Drag & Drop => - state=239 count=1 index=1 limit=0 can=10 text=Drag & Drop|
+push Add Item => - state=240 count=2 index=2 limit=0 can=10 text=Add Item|
+undo => 239 state=239 count=2 index=1 limit=0 can=11 text=Drag & Drop|Add Item
+push Paste Items => - state=241 count=2 index=2 limit=0 can=10 text=Paste Items|
+push Paste Items => - state=242 count=3 index=3 limit=0 can=10 text=Paste Items|
+push Edit Opening titles => - state=243 count=4 index=4 limit=0 can=10 text=Edit Opening titles|
+undo => 242 state=242 count=4 index=3 limit=0 can=11 text=Paste Items|Edit Opening titles
+push Paste Items => - state=244 count=4 index=4 limit=0 can=10 text=Paste Items|
+redo => - state=244 count=4 index=4 limit=0 can=10 text=Paste Items|
+redo => - state=244 count=4 index=4 limit=0 can=10 text=Paste Items|
+push Remove Items => - state=245 count=5 index=5 limit=0 can=10 text=Remove Items|
+redo => - state=245 count=5 index=5 limit=0 can=10 text=Remove Items|
+push Drag & Drop => - state=246 count=6 index=6 limit=0 can=10 text=Drag & Drop|
+undo => 245 state=245 count=6 index=5 limit=0 can=11 text=Remove Items|Drag & Drop
+push Add Item => - state=247 count=6 index=6 limit=0 can=10 text=Add Item|
+push Edit => - state=248 count=7 index=7 limit=0 can=10 text=Edit|
+undo => 247 state=247 count=7 index=6 limit=0 can=11 text=Add Item|Edit
+push Move Up => - state=249 count=7 index=7 limit=0 can=10 text=Move Up|
+push Add Item => - state=250 count=8 index=8 limit=0 can=10 text=Add Item|
+push Edit => - state=251 count=9 index=9 limit=0 can=10 text=Edit|
+push Add Item => - state=252 count=10 index=10 limit=0 can=10 text=Add Item|
+redo => - state=252 count=10 index=10 limit=0 can=10 text=Add Item|
+push Drag & Drop => - state=253 count=11 index=11 limit=0 can=10 text=Drag & Drop|
+undo => 252 state=252 count=11 index=10 limit=0 can=11 text=Add Item|Drag & Drop
+redo => 253 state=253 count=11 index=11 limit=0 can=10 text=Drag & Drop|
+limit 4 => - state=253 count=11 index=11 limit=0 can=10 text=Drag & Drop|
+redo => - state=253 count=11 index=11 limit=0 can=10 text=Drag & Drop|
+limit 3 => - state=253 count=11 index=11 limit=0 can=10 text=Drag & Drop|
+redo => - state=253 count=11 index=11 limit=0 can=10 text=Drag & Drop|
+undo => 252 state=252 count=11 index=10 limit=0 can=11 text=Add Item|Drag & Drop
+redo => 253 state=253 count=11 index=11 limit=0 can=10 text=Drag & Drop|
+redo => - state=253 count=11 index=11 limit=0 can=10 text=Drag & Drop|
+push Edit Opening titles => - state=254 count=12 index=12 limit=0 can=10 text=Edit Opening titles|
+undo => 253 state=253 count=12 index=11 limit=0 can=11 text=Drag & Drop|Edit Opening titles
+redo => 254 state=254 count=12 index=12 limit=0 can=10 text=Edit Opening titles|
+clear => - state=254 count=0 index=0 limit=0 can=00 text=|
+limit -2 => - state=254 count=0 index=0 limit=0 can=00 text=|
+push Edit => - state=255 count=1 index=1 limit=0 can=10 text=Edit|
+undo => 254 state=254 count=1 index=0 limit=0 can=01 text=|Edit
+push Move Up => - state=256 count=1 index=1 limit=0 can=10 text=Move Up|
+undo => 254 state=254 count=1 index=0 limit=0 can=01 text=|Move Up
+undo => - state=254 count=1 index=0 limit=0 can=01 text=|Move Up
+limit 4 => - state=254 count=1 index=0 limit=0 can=01 text=|Move Up
+undo => - state=254 count=1 index=0 limit=0 can=01 text=|Move Up
+push Paste Items => - state=257 count=1 index=1 limit=0 can=10 text=Paste Items|
+redo => - state=257 count=1 index=1 limit=0 can=10 text=Paste Items|
+redo => - state=257 count=1 index=1 limit=0 can=10 text=Paste Items|
+limit 0 => - state=257 count=1 index=1 limit=0 can=10 text=Paste Items|
+undo => 254 state=254 count=1 index=0 limit=0 can=01 text=|Paste Items
+undo => - state=254 count=1 index=0 limit=0 can=01 text=|Paste Items
+redo => 257 state=257 count=1 index=1 limit=0 can=10 text=Paste Items|
+push Paste Items => - state=258 count=2 index=2 limit=0 can=10 text=Paste Items|
+redo => - state=258 count=2 index=2 limit=0 can=10 text=Paste Items|
+redo => - state=258 count=2 index=2 limit=0 can=10 text=Paste Items|
+undo => 257 state=257 count=2 index=1 limit=0 can=11 text=Paste Items|Paste Items
+push Group Items => - state=259 count=2 index=2 limit=0 can=10 text=Group Items|
+clear => - state=259 count=0 index=0 limit=0 can=00 text=|
+limit 4 => - state=259 count=0 index=0 limit=4 can=00 text=|
+limit 6 => - state=259 count=0 index=0 limit=6 can=00 text=|
+redo => - state=259 count=0 index=0 limit=6 can=00 text=|
+redo => - state=259 count=0 index=0 limit=6 can=00 text=|
+redo => - state=259 count=0 index=0 limit=6 can=00 text=|
+push Edit => - state=260 count=1 index=1 limit=6 can=10 text=Edit|
+push Add Item => - state=261 count=2 index=2 limit=6 can=10 text=Add Item|
+undo => 260 state=260 count=2 index=1 limit=6 can=11 text=Edit|Add Item
+push Add Item => - state=262 count=2 index=2 limit=6 can=10 text=Add Item|
+push Edit Opening titles => - state=263 count=3 index=3 limit=6 can=10 text=Edit Opening titles|
+push Add Item => - state=264 count=4 index=4 limit=6 can=10 text=Add Item|
+redo => - state=264 count=4 index=4 limit=6 can=10 text=Add Item|
+undo => 263 state=263 count=4 index=3 limit=6 can=11 text=Edit Opening titles|Add Item
+push Remove Items => - state=265 count=4 index=4 limit=6 can=10 text=Remove Items|
+push Remove Items => - state=266 count=5 index=5 limit=6 can=10 text=Remove Items|
+limit 2 => - state=266 count=5 index=5 limit=6 can=10 text=Remove Items|
+clear => - state=266 count=0 index=0 limit=6 can=00 text=|
+limit 50 => - state=266 count=0 index=0 limit=50 can=00 text=|
+redo => - state=266 count=0 index=0 limit=50 can=00 text=|
+limit 6 => - state=266 count=0 index=0 limit=6 can=00 text=|
+push Edit Opening titles => - state=267 count=1 index=1 limit=6 can=10 text=Edit Opening titles|
+redo => - state=267 count=1 index=1 limit=6 can=10 text=Edit Opening titles|
+redo => - state=267 count=1 index=1 limit=6 can=10 text=Edit Opening titles|
+push Paste Items => - state=268 count=2 index=2 limit=6 can=10 text=Paste Items|
+redo => - state=268 count=2 index=2 limit=6 can=10 text=Paste Items|
+push Move Up => - state=269 count=3 index=3 limit=6 can=10 text=Move Up|
+push Drag & Drop => - state=270 count=4 index=4 limit=6 can=10 text=Drag & Drop|
+clear => - state=270 count=0 index=0 limit=6 can=00 text=|
+limit 0 => - state=270 count=0 index=0 limit=0 can=00 text=|
+push Paste Items => - state=271 count=1 index=1 limit=0 can=10 text=Paste Items|
+push Group Items => - state=272 count=2 index=2 limit=0 can=10 text=Group Items|
+undo => 271 state=271 count=2 index=1 limit=0 can=11 text=Paste Items|Group Items
+limit 5 => - state=271 count=2 index=1 limit=0 can=11 text=Paste Items|Group Items
+push Add Item => - state=273 count=2 index=2 limit=0 can=10 text=Add Item|
+push Edit => - state=274 count=3 index=3 limit=0 can=10 text=Edit|
+redo => - state=274 count=3 index=3 limit=0 can=10 text=Edit|
+redo => - state=274 count=3 index=3 limit=0 can=10 text=Edit|
+push Remove Items => - state=275 count=4 index=4 limit=0 can=10 text=Remove Items|
+limit 4 => - state=275 count=4 index=4 limit=0 can=10 text=Remove Items|
+redo => - state=275 count=4 index=4 limit=0 can=10 text=Remove Items|
+redo => - state=275 count=4 index=4 limit=0 can=10 text=Remove Items|
+redo => - state=275 count=4 index=4 limit=0 can=10 text=Remove Items|
+redo => - state=275 count=4 index=4 limit=0 can=10 text=Remove Items|
+redo => - state=275 count=4 index=4 limit=0 can=10 text=Remove Items|
+redo => - state=275 count=4 index=4 limit=0 can=10 text=Remove Items|
+push Edit Opening titles => - state=276 count=5 index=5 limit=0 can=10 text=Edit Opening titles|
+redo => - state=276 count=5 index=5 limit=0 can=10 text=Edit Opening titles|
+undo => 275 state=275 count=5 index=4 limit=0 can=11 text=Remove Items|Edit Opening titles
+push Remove Items => - state=277 count=5 index=5 limit=0 can=10 text=Remove Items|
+push Group Items => - state=278 count=6 index=6 limit=0 can=10 text=Group Items|
+push Remove Items => - state=279 count=7 index=7 limit=0 can=10 text=Remove Items|
+push Add Item => - state=280 count=8 index=8 limit=0 can=10 text=Add Item|
+clear => - state=280 count=0 index=0 limit=0 can=00 text=|
+limit 0 => - state=280 count=0 index=0 limit=0 can=00 text=|
+redo => - state=280 count=0 index=0 limit=0 can=00 text=|
+undo => - state=280 count=0 index=0 limit=0 can=00 text=|
+push Edit Opening titles => - state=281 count=1 index=1 limit=0 can=10 text=Edit Opening titles|
+push Remove Items => - state=282 count=2 index=2 limit=0 can=10 text=Remove Items|
+push Edit Opening titles => - state=283 count=3 index=3 limit=0 can=10 text=Edit Opening titles|
+push Paste Items => - state=284 count=4 index=4 limit=0 can=10 text=Paste Items|
+push Group Items => - state=285 count=5 index=5 limit=0 can=10 text=Group Items|
+push Move Up => - state=286 count=6 index=6 limit=0 can=10 text=Move Up|
+push Add Item => - state=287 count=7 index=7 limit=0 can=10 text=Add Item|
+undo => 286 state=286 count=7 index=6 limit=0 can=11 text=Move Up|Add Item
+undo => 285 state=285 count=7 index=5 limit=0 can=11 text=Group Items|Move Up
+redo => 286 state=286 count=7 index=6 limit=0 can=11 text=Move Up|Add Item
+push Group Items => - state=288 count=7 index=7 limit=0 can=10 text=Group Items|
+push Move Up => - state=289 count=8 index=8 limit=0 can=10 text=Move Up|
+undo => 288 state=288 count=8 index=7 limit=0 can=11 text=Group Items|Move Up
+undo => 286 state=286 count=8 index=6 limit=0 can=11 text=Move Up|Group Items
+limit 7 => - state=286 count=8 index=6 limit=0 can=11 text=Move Up|Group Items
+undo => 285 state=285 count=8 index=5 limit=0 can=11 text=Group Items|Move Up
+push Drag & Drop => - state=290 count=6 index=6 limit=0 can=10 text=Drag & Drop|
+redo => - state=290 count=6 index=6 limit=0 can=10 text=Drag & Drop|
+push Edit => - state=291 count=7 index=7 limit=0 can=10 text=Edit|
+push Group Items => - state=292 count=8 index=8 limit=0 can=10 text=Group Items|
+push Edit Opening titles => - state=293 count=9 index=9 limit=0 can=10 text=Edit Opening titles|
+push Edit Opening titles => - state=294 count=10 index=10 limit=0 can=10 text=Edit Opening titles|
+redo => - state=294 count=10 index=10 limit=0 can=10 text=Edit Opening titles|
+push Edit => - state=295 count=11 index=11 limit=0 can=10 text=Edit|
+push Paste Items => - state=296 count=12 index=12 limit=0 can=10 text=Paste Items|
+push Edit Opening titles => - state=297 count=13 index=13 limit=0 can=10 text=Edit Opening titles|
+undo => 296 state=296 count=13 index=12 limit=0 can=11 text=Paste Items|Edit Opening titles
+push Paste Items => - state=298 count=13 index=13 limit=0 can=10 text=Paste Items|
+limit 4 => - state=298 count=13 index=13 limit=0 can=10 text=Paste Items|
+undo => 296 state=296 count=13 index=12 limit=0 can=11 text=Paste Items|Paste Items
+push Drag & Drop => - state=299 count=13 index=13 limit=0 can=10 text=Drag & Drop|
+push Paste Items => - state=300 count=14 index=14 limit=0 can=10 text=Paste Items|
+push Edit => - state=301 count=15 index=15 limit=0 can=10 text=Edit|
+limit 2 => - state=301 count=15 index=15 limit=0 can=10 text=Edit|
+push Drag & Drop => - state=302 count=16 index=16 limit=0 can=10 text=Drag & Drop|
+push Drag & Drop => - state=303 count=17 index=17 limit=0 can=10 text=Drag & Drop|
+undo => 302 state=302 count=17 index=16 limit=0 can=11 text=Drag & Drop|Drag & Drop
+undo => 301 state=301 count=17 index=15 limit=0 can=11 text=Edit|Drag & Drop
+undo => 300 state=300 count=17 index=14 limit=0 can=11 text=Paste Items|Edit
+push Paste Items => - state=304 count=15 index=15 limit=0 can=10 text=Paste Items|
+push Drag & Drop => - state=305 count=16 index=16 limit=0 can=10 text=Drag & Drop|
+push Remove Items => - state=306 count=17 index=17 limit=0 can=10 text=Remove Items|
+redo => - state=306 count=17 index=17 limit=0 can=10 text=Remove Items|
+redo => - state=306 count=17 index=17 limit=0 can=10 text=Remove Items|
+push Group Items => - state=307 count=18 index=18 limit=0 can=10 text=Group Items|
+redo => - state=307 count=18 index=18 limit=0 can=10 text=Group Items|
+redo => - state=307 count=18 index=18 limit=0 can=10 text=Group Items|
+redo => - state=307 count=18 index=18 limit=0 can=10 text=Group Items|
+push Drag & Drop => - state=308 count=19 index=19 limit=0 can=10 text=Drag & Drop|
+push Group Items => - state=309 count=20 index=20 limit=0 can=10 text=Group Items|
+undo => 308 state=308 count=20 index=19 limit=0 can=11 text=Drag & Drop|Group Items
+clear => - state=308 count=0 index=0 limit=0 can=00 text=|
+limit 50 => - state=308 count=0 index=0 limit=50 can=00 text=|
+undo => - state=308 count=0 index=0 limit=50 can=00 text=|
+push Drag & Drop => - state=310 count=1 index=1 limit=50 can=10 text=Drag & Drop|
+push Paste Items => - state=311 count=2 index=2 limit=50 can=10 text=Paste Items|
+undo => 310 state=310 count=2 index=1 limit=50 can=11 text=Drag & Drop|Paste Items
+undo => 308 state=308 count=2 index=0 limit=50 can=01 text=|Drag & Drop
+push Paste Items => - state=312 count=1 index=1 limit=50 can=10 text=Paste Items|
+undo => 308 state=308 count=1 index=0 limit=50 can=01 text=|Paste Items
+redo => 312 state=312 count=1 index=1 limit=50 can=10 text=Paste Items|
+redo => - state=312 count=1 index=1 limit=50 can=10 text=Paste Items|
+push Remove Items => - state=313 count=2 index=2 limit=50 can=10 text=Remove Items|
+undo => 312 state=312 count=2 index=1 limit=50 can=11 text=Paste Items|Remove Items
+push Paste Items => - state=314 count=2 index=2 limit=50 can=10 text=Paste Items|
+limit 2 => - state=314 count=2 index=2 limit=50 can=10 text=Paste Items|
+limit 4 => - state=314 count=2 index=2 limit=50 can=10 text=Paste Items|
+push Drag & Drop => - state=315 count=3 index=3 limit=50 can=10 text=Drag & Drop|
+push Group Items => - state=316 count=4 index=4 limit=50 can=10 text=Group Items|
+undo => 315 state=315 count=4 index=3 limit=50 can=11 text=Drag & Drop|Group Items
+push Add Item => - state=317 count=4 index=4 limit=50 can=10 text=Add Item|
+undo => 315 state=315 count=4 index=3 limit=50 can=11 text=Drag & Drop|Add Item
+undo => 314 state=314 count=4 index=2 limit=50 can=11 text=Paste Items|Drag & Drop
+redo => 315 state=315 count=4 index=3 limit=50 can=11 text=Drag & Drop|Add Item
+push Paste Items => - state=318 count=4 index=4 limit=50 can=10 text=Paste Items|
+push Add Item => - state=319 count=5 index=5 limit=50 can=10 text=Add Item|
+limit 5 => - state=319 count=5 index=5 limit=50 can=10 text=Add Item|
+redo => - state=319 count=5 index=5 limit=50 can=10 text=Add Item|
+redo => - state=319 count=5 index=5 limit=50 can=10 text=Add Item|
+undo => 318 state=318 count=5 index=4 limit=50 can=11 text=Paste Items|Add Item
+redo => 319 state=319 count=5 index=5 limit=50 can=10 text=Add Item|
+redo => - state=319 count=5 index=5 limit=50 can=10 text=Add Item|
+push Edit Opening titles => - state=320 count=6 index=6 limit=50 can=10 text=Edit Opening titles|
+push Add Item => - state=321 count=7 index=7 limit=50 can=10 text=Add Item|
+push Remove Items => - state=322 count=8 index=8 limit=50 can=10 text=Remove Items|
+redo => - state=322 count=8 index=8 limit=50 can=10 text=Remove Items|
+redo => - state=322 count=8 index=8 limit=50 can=10 text=Remove Items|
+push Add Item => - state=323 count=9 index=9 limit=50 can=10 text=Add Item|
+push Group Items => - state=324 count=10 index=10 limit=50 can=10 text=Group Items|
+redo => - state=324 count=10 index=10 limit=50 can=10 text=Group Items|
+redo => - state=324 count=10 index=10 limit=50 can=10 text=Group Items|
+push Add Item => - state=325 count=11 index=11 limit=50 can=10 text=Add Item|
+redo => - state=325 count=11 index=11 limit=50 can=10 text=Add Item|
+redo => - state=325 count=11 index=11 limit=50 can=10 text=Add Item|
+push Remove Items => - state=326 count=12 index=12 limit=50 can=10 text=Remove Items|
+redo => - state=326 count=12 index=12 limit=50 can=10 text=Remove Items|
+undo => 325 state=325 count=12 index=11 limit=50 can=11 text=Add Item|Remove Items
+push Paste Items => - state=327 count=12 index=12 limit=50 can=10 text=Paste Items|
+push Remove Items => - state=328 count=13 index=13 limit=50 can=10 text=Remove Items|
+push Paste Items => - state=329 count=14 index=14 limit=50 can=10 text=Paste Items|
+redo => - state=329 count=14 index=14 limit=50 can=10 text=Paste Items|
+undo => 328 state=328 count=14 index=13 limit=50 can=11 text=Remove Items|Paste Items
+undo => 327 state=327 count=14 index=12 limit=50 can=11 text=Paste Items|Remove Items
+clear => - state=327 count=0 index=0 limit=50 can=00 text=|
+limit 3 => - state=327 count=0 index=0 limit=3 can=00 text=|
+push Edit => - state=330 count=1 index=1 limit=3 can=10 text=Edit|
+push Edit Opening titles => - state=331 count=2 index=2 limit=3 can=10 text=Edit Opening titles|
+undo => 330 state=330 count=2 index=1 limit=3 can=11 text=Edit|Edit Opening titles
+undo => 327 state=327 count=2 index=0 limit=3 can=01 text=|Edit
+limit 1 => - state=327 count=2 index=0 limit=3 can=01 text=|Edit
+push Group Items => - state=332 count=1 index=1 limit=3 can=10 text=Group Items|
+undo => 327 state=327 count=1 index=0 limit=3 can=01 text=|Group Items
+undo => - state=327 count=1 index=0 limit=3 can=01 text=|Group Items
+redo => 332 state=332 count=1 index=1 limit=3 can=10 text=Group Items|
+redo => - state=332 count=1 index=1 limit=3 can=10 text=Group Items|
+push Move Up => - state=333 count=2 index=2 limit=3 can=10 text=Move Up|
+undo => 332 state=332 count=2 index=1 limit=3 can=11 text=Group Items|Move Up
+push Group Items => - state=334 count=2 index=2 limit=3 can=10 text=Group Items|
+limit 5 => - state=334 count=2 index=2 limit=3 can=10 text=Group Items|
+push Move Up => - state=335 count=3 index=3 limit=3 can=10 text=Move Up|
+redo => - state=335 count=3 index=3 limit=3 can=10 text=Move Up|
+push Edit Opening titles => - state=336 count=3 index=3 limit=3 can=10 text=Edit Opening titles|
+push Edit => - state=337 count=3 index=3 limit=3 can=10 text=Edit|
+undo => 336 state=336 count=3 index=2 limit=3 can=11 text=Edit Opening titles|Edit
+undo => 335 state=335 count=3 index=1 limit=3 can=11 text=Move Up|Edit Opening titles
+undo => 334 state=334 count=3 index=0 limit=3 can=01 text=|Move Up
+push Edit => - state=338 count=1 index=1 limit=3 can=10 text=Edit|
+push Add Item => - state=339 count=2 index=2 limit=3 can=10 text=Add Item|
+undo => 338 state=338 count=2 index=1 limit=3 can=11 text=Edit|Add Item
+push Add Item => - state=340 count=2 index=2 limit=3 can=10 text=Add Item|
+push Edit Opening titles => - state=341 count=3 index=3 limit=3 can=10 text=Edit Opening titles|
+redo => - state=341 count=3 index=3 limit=3 can=10 text=Edit Opening titles|
+redo => - state=341 count=3 index=3 limit=3 can=10 text=Edit Opening titles|
+undo => 340 state=340 count=3 index=2 limit=3 can=11 text=Add Item|Edit Opening titles
+push Add Item => - state=342 count=3 index=3 limit=3 can=10 text=Add Item|
+undo => 340 state=340 count=3 index=2 limit=3 can=11 text=Add Item|Add Item
+push Edit => - state=343 count=3 index=3 limit=3 can=10 text=Edit|
+undo => 340 state=340 count=3 index=2 limit=3 can=11 text=Add Item|Edit
+redo => 343 state=343 count=3 index=3 limit=3 can=10 text=Edit|
+push Add Item => - state=344 count=3 index=3 limit=3 can=10 text=Add Item|
+undo => 343 state=343 count=3 index=2 limit=3 can=11 text=Edit|Add Item
+clear => - state=343 count=0 index=0 limit=3 can=00 text=|
+limit 5 => - state=343 count=0 index=0 limit=5 can=00 text=|
+limit 5 => - state=343 count=0 index=0 limit=5 can=00 text=|
+push Edit => - state=345 count=1 index=1 limit=5 can=10 text=Edit|
+redo => - state=345 count=1 index=1 limit=5 can=10 text=Edit|
+undo => 343 state=343 count=1 index=0 limit=5 can=01 text=|Edit
+redo => 345 state=345 count=1 index=1 limit=5 can=10 text=Edit|
+limit 3 => - state=345 count=1 index=1 limit=5 can=10 text=Edit|
+redo => - state=345 count=1 index=1 limit=5 can=10 text=Edit|
+push Move Up => - state=346 count=2 index=2 limit=5 can=10 text=Move Up|
+push Edit Opening titles => - state=347 count=3 index=3 limit=5 can=10 text=Edit Opening titles|
+undo => 346 state=346 count=3 index=2 limit=5 can=11 text=Move Up|Edit Opening titles
+push Edit => - state=348 count=3 index=3 limit=5 can=10 text=Edit|
+push Edit => - state=349 count=4 index=4 limit=5 can=10 text=Edit|
+redo => - state=349 count=4 index=4 limit=5 can=10 text=Edit|
+undo => 348 state=348 count=4 index=3 limit=5 can=11 text=Edit|Edit
+undo => 346 state=346 count=4 index=2 limit=5 can=11 text=Move Up|Edit
+push Remove Items => - state=350 count=3 index=3 limit=5 can=10 text=Remove Items|
+push Move Up => - state=351 count=4 index=4 limit=5 can=10 text=Move Up|
+limit 4 => - state=351 count=4 index=4 limit=5 can=10 text=Move Up|
+redo => - state=351 count=4 index=4 limit=5 can=10 text=Move Up|
+push Remove Items => - state=352 count=5 index=5 limit=5 can=10 text=Remove Items|
+redo => - state=352 count=5 index=5 limit=5 can=10 text=Remove Items|
+push Edit => - state=353 count=5 index=5 limit=5 can=10 text=Edit|
+redo => - state=353 count=5 index=5 limit=5 can=10 text=Edit|
+limit 6 => - state=353 count=5 index=5 limit=5 can=10 text=Edit|
+push Drag & Drop => - state=354 count=5 index=5 limit=5 can=10 text=Drag & Drop|
+redo => - state=354 count=5 index=5 limit=5 can=10 text=Drag & Drop|
+redo => - state=354 count=5 index=5 limit=5 can=10 text=Drag & Drop|
+undo => 353 state=353 count=5 index=4 limit=5 can=11 text=Edit|Drag & Drop
+push Add Item => - state=355 count=5 index=5 limit=5 can=10 text=Add Item|
+undo => 353 state=353 count=5 index=4 limit=5 can=11 text=Edit|Add Item
+push Edit Opening titles => - state=356 count=5 index=5 limit=5 can=10 text=Edit Opening titles|
+push Add Item => - state=357 count=5 index=5 limit=5 can=10 text=Add Item|
+clear => - state=357 count=0 index=0 limit=5 can=00 text=|
+limit -2 => - state=357 count=0 index=0 limit=0 can=00 text=|
+push Drag & Drop => - state=358 count=1 index=1 limit=0 can=10 text=Drag & Drop|
+push Edit Opening titles => - state=359 count=2 index=2 limit=0 can=10 text=Edit Opening titles|
+redo => - state=359 count=2 index=2 limit=0 can=10 text=Edit Opening titles|
+undo => 358 state=358 count=2 index=1 limit=0 can=11 text=Drag & Drop|Edit Opening titles
+push Edit => - state=360 count=2 index=2 limit=0 can=10 text=Edit|
+push Group Items => - state=361 count=3 index=3 limit=0 can=10 text=Group Items|
+undo => 360 state=360 count=3 index=2 limit=0 can=11 text=Edit|Group Items
+push Edit Opening titles => - state=362 count=3 index=3 limit=0 can=10 text=Edit Opening titles|
+push Edit => - state=363 count=4 index=4 limit=0 can=10 text=Edit|
+limit 4 => - state=363 count=4 index=4 limit=0 can=10 text=Edit|
+undo => 362 state=362 count=4 index=3 limit=0 can=11 text=Edit Opening titles|Edit
+push Add Item => - state=364 count=4 index=4 limit=0 can=10 text=Add Item|
+redo => - state=364 count=4 index=4 limit=0 can=10 text=Add Item|
+push Edit => - state=365 count=5 index=5 limit=0 can=10 text=Edit|
+redo => - state=365 count=5 index=5 limit=0 can=10 text=Edit|
+push Edit => - state=366 count=6 index=6 limit=0 can=10 text=Edit|
+push Edit Opening titles => - state=367 count=7 index=7 limit=0 can=10 text=Edit Opening titles|
+push Move Up => - state=368 count=8 index=8 limit=0 can=10 text=Move Up|
+limit 6 => - state=368 count=8 index=8 limit=0 can=10 text=Move Up|
+push Drag & Drop => - state=369 count=9 index=9 limit=0 can=10 text=Drag & Drop|
+redo => - state=369 count=9 index=9 limit=0 can=10 text=Drag & Drop|
+undo => 368 state=368 count=9 index=8 limit=0 can=11 text=Move Up|Drag & Drop
+redo => 369 state=369 count=9 index=9 limit=0 can=10 text=Drag & Drop|
+undo => 368 state=368 count=9 index=8 limit=0 can=11 text=Move Up|Drag & Drop
+limit 6 => - state=368 count=9 index=8 limit=0 can=11 text=Move Up|Drag & Drop
+push Move Up => - state=370 count=9 index=9 limit=0 can=10 text=Move Up|
+undo => 368 state=368 count=9 index=8 limit=0 can=11 text=Move Up|Move Up
+push Move Up => - state=371 count=9 index=9 limit=0 can=10 text=Move Up|
+push Paste Items => - state=372 count=10 index=10 limit=0 can=10 text=Paste Items|
+clear => - state=372 count=0 index=0 limit=0 can=00 text=|
+limit 2 => - state=372 count=0 index=0 limit=2 can=00 text=|
+undo => - state=372 count=0 index=0 limit=2 can=00 text=|
+redo => - state=372 count=0 index=0 limit=2 can=00 text=|
+undo => - state=372 count=0 index=0 limit=2 can=00 text=|
+push Drag & Drop => - state=373 count=1 index=1 limit=2 can=10 text=Drag & Drop|
+push Move Up => - state=374 count=2 index=2 limit=2 can=10 text=Move Up|
+push Add Item => - state=375 count=2 index=2 limit=2 can=10 text=Add Item|
+push Add Item => - state=376 count=2 index=2 limit=2 can=10 text=Add Item|
+undo => 375 state=375 count=2 index=1 limit=2 can=11 text=Add Item|Add Item
+push Move Up => - state=377 count=2 index=2 limit=2 can=10 text=Move Up|
+undo => 375 state=375 count=2 index=1 limit=2 can=11 text=Add Item|Move Up
+push Remove Items => - state=378 count=2 index=2 limit=2 can=10 text=Remove Items|
+limit 0 => - state=378 count=2 index=2 limit=2 can=10 text=Remove Items|
+undo => 375 state=375 count=2 index=1 limit=2 can=11 text=Add Item|Remove Items
+undo => 374 state=374 count=2 index=0 limit=2 can=01 text=|Add Item
+redo => 375 state=375 count=2 index=1 limit=2 can=11 text=Add Item|Remove Items
+undo => 374 state=374 count=2 index=0 limit=2 can=01 text=|Add Item
+push Remove Items => - state=379 count=1 index=1 limit=2 can=10 text=Remove Items|
+undo => 374 state=374 count=1 index=0 limit=2 can=01 text=|Remove Items
+limit 6 => - state=374 count=1 index=0 limit=2 can=01 text=|Remove Items
+redo => 379 state=379 count=1 index=1 limit=2 can=10 text=Remove Items|
+undo => 374 state=374 count=1 index=0 limit=2 can=01 text=|Remove Items
+push Move Up => - state=380 count=1 index=1 limit=2 can=10 text=Move Up|
+clear => - state=380 count=0 index=0 limit=2 can=00 text=|
+limit 0 => - state=380 count=0 index=0 limit=0 can=00 text=|
+push Edit => - state=381 count=1 index=1 limit=0 can=10 text=Edit|
+push Move Up => - state=382 count=2 index=2 limit=0 can=10 text=Move Up|
+push Remove Items => - state=383 count=3 index=3 limit=0 can=10 text=Remove Items|
+push Edit Opening titles => - state=384 count=4 index=4 limit=0 can=10 text=Edit Opening titles|
+redo => - state=384 count=4 index=4 limit=0 can=10 text=Edit Opening titles|
+redo => - state=384 count=4 index=4 limit=0 can=10 text=Edit Opening titles|
+push Edit => - state=385 count=5 index=5 limit=0 can=10 text=Edit|
+redo => - state=385 count=5 index=5 limit=0 can=10 text=Edit|
+redo => - state=385 count=5 index=5 limit=0 can=10 text=Edit|
+redo => - state=385 count=5 index=5 limit=0 can=10 text=Edit|
+undo => 384 state=384 count=5 index=4 limit=0 can=11 text=Edit Opening titles|Edit
+push Drag & Drop => - state=386 count=5 index=5 limit=0 can=10 text=Drag & Drop|
+clear => - state=386 count=0 index=0 limit=0 can=00 text=|
+limit 50 => - state=386 count=0 index=0 limit=50 can=00 text=|
+push Drag & Drop => - state=387 count=1 index=1 limit=50 can=10 text=Drag & Drop|
+redo => - state=387 count=1 index=1 limit=50 can=10 text=Drag & Drop|
+push Paste Items => - state=388 count=2 index=2 limit=50 can=10 text=Paste Items|
+undo => 387 state=387 count=2 index=1 limit=50 can=11 text=Drag & Drop|Paste Items
+redo => 388 state=388 count=2 index=2 limit=50 can=10 text=Paste Items|
+redo => - state=388 count=2 index=2 limit=50 can=10 text=Paste Items|
+undo => 387 state=387 count=2 index=1 limit=50 can=11 text=Drag & Drop|Paste Items
+push Drag & Drop => - state=389 count=2 index=2 limit=50 can=10 text=Drag & Drop|
+push Edit => - state=390 count=3 index=3 limit=50 can=10 text=Edit|
+push Group Items => - state=391 count=4 index=4 limit=50 can=10 text=Group Items|
+push Drag & Drop => - state=392 count=5 index=5 limit=50 can=10 text=Drag & Drop|
+undo => 391 state=391 count=5 index=4 limit=50 can=11 text=Group Items|Drag & Drop
+push Edit Opening titles => - state=393 count=5 index=5 limit=50 can=10 text=Edit Opening titles|
+push Paste Items => - state=394 count=6 index=6 limit=50 can=10 text=Paste Items|
+redo => - state=394 count=6 index=6 limit=50 can=10 text=Paste Items|
+redo => - state=394 count=6 index=6 limit=50 can=10 text=Paste Items|
+push Group Items => - state=395 count=7 index=7 limit=50 can=10 text=Group Items|
+undo => 394 state=394 count=7 index=6 limit=50 can=11 text=Paste Items|Group Items
+redo => 395 state=395 count=7 index=7 limit=50 can=10 text=Group Items|
+push Move Up => - state=396 count=8 index=8 limit=50 can=10 text=Move Up|
+undo => 395 state=395 count=8 index=7 limit=50 can=11 text=Group Items|Move Up
+redo => 396 state=396 count=8 index=8 limit=50 can=10 text=Move Up|
+limit 7 => - state=396 count=8 index=8 limit=50 can=10 text=Move Up|
+push Paste Items => - state=397 count=9 index=9 limit=50 can=10 text=Paste Items|
+undo => 396 state=396 count=9 index=8 limit=50 can=11 text=Move Up|Paste Items
+undo => 395 state=395 count=9 index=7 limit=50 can=11 text=Group Items|Move Up
+redo => 396 state=396 count=9 index=8 limit=50 can=11 text=Move Up|Paste Items
+undo => 395 state=395 count=9 index=7 limit=50 can=11 text=Group Items|Move Up
+push Edit => - state=398 count=8 index=8 limit=50 can=10 text=Edit|
+redo => - state=398 count=8 index=8 limit=50 can=10 text=Edit|
+undo => 395 state=395 count=8 index=7 limit=50 can=11 text=Group Items|Edit
+limit 5 => - state=395 count=8 index=7 limit=50 can=11 text=Group Items|Edit
+redo => 398 state=398 count=8 index=8 limit=50 can=10 text=Edit|
+push Edit => - state=399 count=9 index=9 limit=50 can=10 text=Edit|
+undo => 398 state=398 count=9 index=8 limit=50 can=11 text=Edit|Edit
+redo => 399 state=399 count=9 index=9 limit=50 can=10 text=Edit|
+push Drag & Drop => - state=400 count=10 index=10 limit=50 can=10 text=Drag & Drop|
+limit 1 => - state=400 count=10 index=10 limit=50 can=10 text=Drag & Drop|
+push Edit => - state=401 count=11 index=11 limit=50 can=10 text=Edit|
+undo => 400 state=400 count=11 index=10 limit=50 can=11 text=Drag & Drop|Edit
+push Remove Items => - state=402 count=11 index=11 limit=50 can=10 text=Remove Items|
+limit 1 => - state=402 count=11 index=11 limit=50 can=10 text=Remove Items|
+undo => 400 state=400 count=11 index=10 limit=50 can=11 text=Drag & Drop|Remove Items
+limit 4 => - state=400 count=11 index=10 limit=50 can=11 text=Drag & Drop|Remove Items
+redo => 402 state=402 count=11 index=11 limit=50 can=10 text=Remove Items|
+clear => - state=402 count=0 index=0 limit=50 can=00 text=|
+limit 5 => - state=402 count=0 index=0 limit=5 can=00 text=|
+push Edit Opening titles => - state=403 count=1 index=1 limit=5 can=10 text=Edit Opening titles|
+push Move Up => - state=404 count=2 index=2 limit=5 can=10 text=Move Up|
+undo => 403 state=403 count=2 index=1 limit=5 can=11 text=Edit Opening titles|Move Up
+redo => 404 state=404 count=2 index=2 limit=5 can=10 text=Move Up|
+push Drag & Drop => - state=405 count=3 index=3 limit=5 can=10 text=Drag & Drop|
+undo => 404 state=404 count=3 index=2 limit=5 can=11 text=Move Up|Drag & Drop
+push Drag & Drop => - state=406 count=3 index=3 limit=5 can=10 text=Drag & Drop|
+limit 3 => - state=406 count=3 index=3 limit=5 can=10 text=Drag & Drop|
+undo => 404 state=404 count=3 index=2 limit=5 can=11 text=Move Up|Drag & Drop
+push Remove Items => - state=407 count=3 index=3 limit=5 can=10 text=Remove Items|
+push Move Up => - state=408 count=4 index=4 limit=5 can=10 text=Move Up|
+undo => 407 state=407 count=4 index=3 limit=5 can=11 text=Remove Items|Move Up
+redo => 408 state=408 count=4 index=4 limit=5 can=10 text=Move Up|
+push Paste Items => - state=409 count=5 index=5 limit=5 can=10 text=Paste Items|
+push Edit => - state=410 count=5 index=5 limit=5 can=10 text=Edit|
+limit 5 => - state=410 count=5 index=5 limit=5 can=10 text=Edit|
+undo => 409 state=409 count=5 index=4 limit=5 can=11 text=Paste Items|Edit
+redo => 410 state=410 count=5 index=5 limit=5 can=10 text=Edit|
+push Edit => - state=411 count=5 index=5 limit=5 can=10 text=Edit|
+push Move Up => - state=412 count=5 index=5 limit=5 can=10 text=Move Up|
+undo => 411 state=411 count=5 index=4 limit=5 can=11 text=Edit|Move Up
+push Edit Opening titles => - state=413 count=5 index=5 limit=5 can=10 text=Edit Opening titles|
+push Remove Items => - state=414 count=5 index=5 limit=5 can=10 text=Remove Items|
+push Drag & Drop => - state=415 count=5 index=5 limit=5 can=10 text=Drag & Drop|
+redo => - state=415 count=5 index=5 limit=5 can=10 text=Drag & Drop|
+push Edit Opening titles => - state=416 count=5 index=5 limit=5 can=10 text=Edit Opening titles|
+push Edit Opening titles => - state=417 count=5 index=5 limit=5 can=10 text=Edit Opening titles|
+push Edit Opening titles => - state=418 count=5 index=5 limit=5 can=10 text=Edit Opening titles|
+redo => - state=418 count=5 index=5 limit=5 can=10 text=Edit Opening titles|
+redo => - state=418 count=5 index=5 limit=5 can=10 text=Edit Opening titles|
+undo => 417 state=417 count=5 index=4 limit=5 can=11 text=Edit Opening titles|Edit Opening titles
+undo => 416 state=416 count=5 index=3 limit=5 can=11 text=Edit Opening titles|Edit Opening titles
+undo => 415 state=415 count=5 index=2 limit=5 can=11 text=Drag & Drop|Edit Opening titles
+undo => 414 state=414 count=5 index=1 limit=5 can=11 text=Remove Items|Drag & Drop
+push Add Item => - state=419 count=2 index=2 limit=5 can=10 text=Add Item|
+push Add Item => - state=420 count=3 index=3 limit=5 can=10 text=Add Item|
+redo => - state=420 count=3 index=3 limit=5 can=10 text=Add Item|
+push Paste Items => - state=421 count=4 index=4 limit=5 can=10 text=Paste Items|
+push Move Up => - state=422 count=5 index=5 limit=5 can=10 text=Move Up|
+push Group Items => - state=423 count=5 index=5 limit=5 can=10 text=Group Items|
+undo => 422 state=422 count=5 index=4 limit=5 can=11 text=Move Up|Group Items
+limit 2 => - state=422 count=5 index=4 limit=5 can=11 text=Move Up|Group Items
+push Drag & Drop => - state=424 count=5 index=5 limit=5 can=10 text=Drag & Drop|
+undo => 422 state=422 count=5 index=4 limit=5 can=11 text=Move Up|Drag & Drop
+undo => 421 state=421 count=5 index=3 limit=5 can=11 text=Paste Items|Move Up
+push Group Items => - state=425 count=4 index=4 limit=5 can=10 text=Group Items|
+undo => 421 state=421 count=4 index=3 limit=5 can=11 text=Paste Items|Group Items
+push Remove Items => - state=426 count=4 index=4 limit=5 can=10 text=Remove Items|
+limit 7 => - state=426 count=4 index=4 limit=5 can=10 text=Remove Items|
+undo => 421 state=421 count=4 index=3 limit=5 can=11 text=Paste Items|Remove Items
+push Edit => - state=427 count=4 index=4 limit=5 can=10 text=Edit|
+push Edit => - state=428 count=5 index=5 limit=5 can=10 text=Edit|
+push Group Items => - state=429 count=5 index=5 limit=5 can=10 text=Group Items|
+clear => - state=429 count=0 index=0 limit=5 can=00 text=|
+limit 3 => - state=429 count=0 index=0 limit=3 can=00 text=|
+push Remove Items => - state=430 count=1 index=1 limit=3 can=10 text=Remove Items|
+push Edit Opening titles => - state=431 count=2 index=2 limit=3 can=10 text=Edit Opening titles|
+push Group Items => - state=432 count=3 index=3 limit=3 can=10 text=Group Items|
+push Move Up => - state=433 count=3 index=3 limit=3 can=10 text=Move Up|
+redo => - state=433 count=3 index=3 limit=3 can=10 text=Move Up|
+push Edit => - state=434 count=3 index=3 limit=3 can=10 text=Edit|
+redo => - state=434 count=3 index=3 limit=3 can=10 text=Edit|
+push Edit Opening titles => - state=435 count=3 index=3 limit=3 can=10 text=Edit Opening titles|
+push Move Up => - state=436 count=3 index=3 limit=3 can=10 text=Move Up|
+push Remove Items => - state=437 count=3 index=3 limit=3 can=10 text=Remove Items|
+undo => 436 state=436 count=3 index=2 limit=3 can=11 text=Move Up|Remove Items
+undo => 435 state=435 count=3 index=1 limit=3 can=11 text=Edit Opening titles|Move Up
+push Edit Opening titles => - state=438 count=2 index=2 limit=3 can=10 text=Edit Opening titles|
+push Paste Items => - state=439 count=3 index=3 limit=3 can=10 text=Paste Items|
+push Remove Items => - state=440 count=3 index=3 limit=3 can=10 text=Remove Items|
+redo => - state=440 count=3 index=3 limit=3 can=10 text=Remove Items|
+undo => 439 state=439 count=3 index=2 limit=3 can=11 text=Paste Items|Remove Items
+redo => 440 state=440 count=3 index=3 limit=3 can=10 text=Remove Items|
+push Edit Opening titles => - state=441 count=3 index=3 limit=3 can=10 text=Edit Opening titles|
+push Group Items => - state=442 count=3 index=3 limit=3 can=10 text=Group Items|
+undo => 441 state=441 count=3 index=2 limit=3 can=11 text=Edit Opening titles|Group Items
+undo => 440 state=440 count=3 index=1 limit=3 can=11 text=Remove Items|Edit Opening titles
+redo => 441 state=441 count=3 index=2 limit=3 can=11 text=Edit Opening titles|Group Items
+push Move Up => - state=443 count=3 index=3 limit=3 can=10 text=Move Up|
+undo => 441 state=441 count=3 index=2 limit=3 can=11 text=Edit Opening titles|Move Up
+push Drag & Drop => - state=444 count=3 index=3 limit=3 can=10 text=Drag & Drop|
+redo => - state=444 count=3 index=3 limit=3 can=10 text=Drag & Drop|
+undo => 441 state=441 count=3 index=2 limit=3 can=11 text=Edit Opening titles|Drag & Drop
+push Move Up => - state=445 count=3 index=3 limit=3 can=10 text=Move Up|
+push Group Items => - state=446 count=3 index=3 limit=3 can=10 text=Group Items|
+undo => 445 state=445 count=3 index=2 limit=3 can=11 text=Move Up|Group Items
+redo => 446 state=446 count=3 index=3 limit=3 can=10 text=Group Items|
+push Move Up => - state=447 count=3 index=3 limit=3 can=10 text=Move Up|
+clear => - state=447 count=0 index=0 limit=3 can=00 text=|
+limit 3 => - state=447 count=0 index=0 limit=3 can=00 text=|
+undo => - state=447 count=0 index=0 limit=3 can=00 text=|
+redo => - state=447 count=0 index=0 limit=3 can=00 text=|
+undo => - state=447 count=0 index=0 limit=3 can=00 text=|
+redo => - state=447 count=0 index=0 limit=3 can=00 text=|
+push Drag & Drop => - state=448 count=1 index=1 limit=3 can=10 text=Drag & Drop|
+undo => 447 state=447 count=1 index=0 limit=3 can=01 text=|Drag & Drop
+clear => - state=447 count=0 index=0 limit=3 can=00 text=|
+limit 50 => - state=447 count=0 index=0 limit=50 can=00 text=|
+redo => - state=447 count=0 index=0 limit=50 can=00 text=|
+undo => - state=447 count=0 index=0 limit=50 can=00 text=|
+push Group Items => - state=449 count=1 index=1 limit=50 can=10 text=Group Items|
+undo => 447 state=447 count=1 index=0 limit=50 can=01 text=|Group Items
+redo => 449 state=449 count=1 index=1 limit=50 can=10 text=Group Items|
+push Edit => - state=450 count=2 index=2 limit=50 can=10 text=Edit|
+push Edit => - state=451 count=3 index=3 limit=50 can=10 text=Edit|
+limit 6 => - state=451 count=3 index=3 limit=50 can=10 text=Edit|
+push Remove Items => - state=452 count=4 index=4 limit=50 can=10 text=Remove Items|
+undo => 451 state=451 count=4 index=3 limit=50 can=11 text=Edit|Remove Items
+push Drag & Drop => - state=453 count=4 index=4 limit=50 can=10 text=Drag & Drop|
+limit 7 => - state=453 count=4 index=4 limit=50 can=10 text=Drag & Drop|
+undo => 451 state=451 count=4 index=3 limit=50 can=11 text=Edit|Drag & Drop
+redo => 453 state=453 count=4 index=4 limit=50 can=10 text=Drag & Drop|
+push Move Up => - state=454 count=5 index=5 limit=50 can=10 text=Move Up|
+undo => 453 state=453 count=5 index=4 limit=50 can=11 text=Drag & Drop|Move Up
+redo => 454 state=454 count=5 index=5 limit=50 can=10 text=Move Up|
+push Group Items => - state=455 count=6 index=6 limit=50 can=10 text=Group Items|
+redo => - state=455 count=6 index=6 limit=50 can=10 text=Group Items|
+undo => 454 state=454 count=6 index=5 limit=50 can=11 text=Move Up|Group Items
+undo => 453 state=453 count=6 index=4 limit=50 can=11 text=Drag & Drop|Move Up
+limit 3 => - state=453 count=6 index=4 limit=50 can=11 text=Drag & Drop|Move Up
+redo => 454 state=454 count=6 index=5 limit=50 can=11 text=Move Up|Group Items
+push Paste Items => - state=456 count=6 index=6 limit=50 can=10 text=Paste Items|
+limit 4 => - state=456 count=6 index=6 limit=50 can=10 text=Paste Items|
+push Edit => - state=457 count=7 index=7 limit=50 can=10 text=Edit|
+redo => - state=457 count=7 index=7 limit=50 can=10 text=Edit|
+redo => - state=457 count=7 index=7 limit=50 can=10 text=Edit|
+undo => 456 state=456 count=7 index=6 limit=50 can=11 text=Paste Items|Edit
+redo => 457 state=457 count=7 index=7 limit=50 can=10 text=Edit|
+undo => 456 state=456 count=7 index=6 limit=50 can=11 text=Paste Items|Edit
+clear => - state=456 count=0 index=0 limit=50 can=00 text=|
+limit -3 => - state=456 count=0 index=0 limit=0 can=00 text=|
+redo => - state=456 count=0 index=0 limit=0 can=00 text=|
+undo => - state=456 count=0 index=0 limit=0 can=00 text=|
+push Drag & Drop => - state=458 count=1 index=1 limit=0 can=10 text=Drag & Drop|
+redo => - state=458 count=1 index=1 limit=0 can=10 text=Drag & Drop|
+limit 1 => - state=458 count=1 index=1 limit=0 can=10 text=Drag & Drop|
+redo => - state=458 count=1 index=1 limit=0 can=10 text=Drag & Drop|
+push Group Items => - state=459 count=2 index=2 limit=0 can=10 text=Group Items|
+undo => 458 state=458 count=2 index=1 limit=0 can=11 text=Drag & Drop|Group Items
+push Remove Items => - state=460 count=2 index=2 limit=0 can=10 text=Remove Items|
+redo => - state=460 count=2 index=2 limit=0 can=10 text=Remove Items|
+push Move Up => - state=461 count=3 index=3 limit=0 can=10 text=Move Up|
+undo => 460 state=460 count=3 index=2 limit=0 can=11 text=Remove Items|Move Up
+push Move Up => - state=462 count=3 index=3 limit=0 can=10 text=Move Up|
+push Paste Items => - state=463 count=4 index=4 limit=0 can=10 text=Paste Items|
+undo => 462 state=462 count=4 index=3 limit=0 can=11 text=Move Up|Paste Items
+push Group Items => - state=464 count=4 index=4 limit=0 can=10 text=Group Items|
+push Paste Items => - state=465 count=5 index=5 limit=0 can=10 text=Paste Items|
+redo => - state=465 count=5 index=5 limit=0 can=10 text=Paste Items|
+redo => - state=465 count=5 index=5 limit=0 can=10 text=Paste Items|
+undo => 464 state=464 count=5 index=4 limit=0 can=11 text=Group Items|Paste Items
+undo => 462 state=462 count=5 index=3 limit=0 can=11 text=Move Up|Group Items
+undo => 460 state=460 count=5 index=2 limit=0 can=11 text=Remove Items|Move Up
+redo => 462 state=462 count=5 index=3 limit=0 can=11 text=Move Up|Group Items
+push Drag & Drop => - state=466 count=4 index=4 limit=0 can=10 text=Drag & Drop|
+push Remove Items => - state=467 count=5 index=5 limit=0 can=10 text=Remove Items|
+undo => 466 state=466 count=5 index=4 limit=0 can=11 text=Drag & Drop|Remove Items
+push Move Up => - state=468 count=5 index=5 limit=0 can=10 text=Move Up|
+redo => - state=468 count=5 index=5 limit=0 can=10 text=Move Up|
+push Paste Items => - state=469 count=6 index=6 limit=0 can=10 text=Paste Items|
+redo => - state=469 count=6 index=6 limit=0 can=10 text=Paste Items|
+push Remove Items => - state=470 count=7 index=7 limit=0 can=10 text=Remove Items|
+push Group Items => - state=471 count=8 index=8 limit=0 can=10 text=Group Items|
+push Move Up => - state=472 count=9 index=9 limit=0 can=10 text=Move Up|
+limit 0 => - state=472 count=9 index=9 limit=0 can=10 text=Move Up|
+redo => - state=472 count=9 index=9 limit=0 can=10 text=Move Up|
+push Move Up => - state=473 count=10 index=10 limit=0 can=10 text=Move Up|
+push Drag & Drop => - state=474 count=11 index=11 limit=0 can=10 text=Drag & Drop|
+redo => - state=474 count=11 index=11 limit=0 can=10 text=Drag & Drop|
+push Drag & Drop => - state=475 count=12 index=12 limit=0 can=10 text=Drag & Drop|
+push Add Item => - state=476 count=13 index=13 limit=0 can=10 text=Add Item|
+push Group Items => - state=477 count=14 index=14 limit=0 can=10 text=Group Items|
+undo => 476 state=476 count=14 index=13 limit=0 can=11 text=Add Item|Group Items
+undo => 475 state=475 count=14 index=12 limit=0 can=11 text=Drag & Drop|Add Item
+push Edit => - state=478 count=13 index=13 limit=0 can=10 text=Edit|
+push Edit => - state=479 count=14 index=14 limit=0 can=10 text=Edit|
+push Add Item => - state=480 count=15 index=15 limit=0 can=10 text=Add Item|
+undo => 479 state=479 count=15 index=14 limit=0 can=11 text=Edit|Add Item
+push Drag & Drop => - state=481 count=15 index=15 limit=0 can=10 text=Drag & Drop|
+undo => 479 state=479 count=15 index=14 limit=0 can=11 text=Edit|Drag & Drop
+redo => 481 state=481 count=15 index=15 limit=0 can=10 text=Drag & Drop|
+redo => - state=481 count=15 index=15 limit=0 can=10 text=Drag & Drop|
+undo => 479 state=479 count=15 index=14 limit=0 can=11 text=Edit|Drag & Drop
+push Drag & Drop => - state=482 count=15 index=15 limit=0 can=10 text=Drag & Drop|
+push Group Items => - state=483 count=16 index=16 limit=0 can=10 text=Group Items|
+redo => - state=483 count=16 index=16 limit=0 can=10 text=Group Items|
+undo => 482 state=482 count=16 index=15 limit=0 can=11 text=Drag & Drop|Group Items
+redo => 483 state=483 count=16 index=16 limit=0 can=10 text=Group Items|
+clear => - state=483 count=0 index=0 limit=0 can=00 text=|
+limit 2 => - state=483 count=0 index=0 limit=2 can=00 text=|
+undo => - state=483 count=0 index=0 limit=2 can=00 text=|
+push Move Up => - state=484 count=1 index=1 limit=2 can=10 text=Move Up|
+push Add Item => - state=485 count=2 index=2 limit=2 can=10 text=Add Item|
+undo => 484 state=484 count=2 index=1 limit=2 can=11 text=Move Up|Add Item
+redo => 485 state=485 count=2 index=2 limit=2 can=10 text=Add Item|
+push Add Item => - state=486 count=2 index=2 limit=2 can=10 text=Add Item|
+push Drag & Drop => - state=487 count=2 index=2 limit=2 can=10 text=Drag & Drop|
+undo => 486 state=486 count=2 index=1 limit=2 can=11 text=Add Item|Drag & Drop
+undo => 485 state=485 count=2 index=0 limit=2 can=01 text=|Add Item
+push Group Items => - state=488 count=1 index=1 limit=2 can=10 text=Group Items|
+redo => - state=488 count=1 index=1 limit=2 can=10 text=Group Items|
+push Group Items => - state=489 count=2 index=2 limit=2 can=10 text=Group Items|
+push Edit => - state=490 count=2 index=2 limit=2 can=10 text=Edit|
+redo => - state=490 count=2 index=2 limit=2 can=10 text=Edit|
+redo => - state=490 count=2 index=2 limit=2 can=10 text=Edit|
+push Move Up => - state=491 count=2 index=2 limit=2 can=10 text=Move Up|
+push Drag & Drop => - state=492 count=2 index=2 limit=2 can=10 text=Drag & Drop|
+undo => 491 state=491 count=2 index=1 limit=2 can=11 text=Move Up|Drag & Drop
+push Edit => - state=493 count=2 index=2 limit=2 can=10 text=Edit|
+push Remove Items => - state=494 count=2 index=2 limit=2 can=10 text=Remove Items|
+push Drag & Drop => - state=495 count=2 index=2 limit=2 can=10 text=Drag & Drop|
+redo => - state=495 count=2 index=2 limit=2 can=10 text=Drag & Drop|
+redo => - state=495 count=2 index=2 limit=2 can=10 text=Drag & Drop|
+push Paste Items => - state=496 count=2 index=2 limit=2 can=10 text=Paste Items|
+push Remove Items => - state=497 count=2 index=2 limit=2 can=10 text=Remove Items|
+push Remove Items => - state=498 count=2 index=2 limit=2 can=10 text=Remove Items|
+push Edit Opening titles => - state=499 count=2 index=2 limit=2 can=10 text=Edit Opening titles|
+undo => 498 state=498 count=2 index=1 limit=2 can=11 text=Remove Items|Edit Opening titles
+push Move Up => - state=500 count=2 index=2 limit=2 can=10 text=Move Up|
+push Edit Opening titles => - state=501 count=2 index=2 limit=2 can=10 text=Edit Opening titles|
+redo => - state=501 count=2 index=2 limit=2 can=10 text=Edit Opening titles|
+undo => 500 state=500 count=2 index=1 limit=2 can=11 text=Move Up|Edit Opening titles
+undo => 498 state=498 count=2 index=0 limit=2 can=01 text=|Move Up
+undo => - state=498 count=2 index=0 limit=2 can=01 text=|Move Up
+clear => - state=498 count=0 index=0 limit=2 can=00 text=|
+limit 0 => - state=498 count=0 index=0 limit=0 can=00 text=|
+push Add Item => - state=502 count=1 index=1 limit=0 can=10 text=Add Item|
+undo => 498 state=498 count=1 index=0 limit=0 can=01 text=|Add Item
+push Move Up => - state=503 count=1 index=1 limit=0 can=10 text=Move Up|
+limit 4 => - state=503 count=1 index=1 limit=0 can=10 text=Move Up|
+push Edit Opening titles => - state=504 count=2 index=2 limit=0 can=10 text=Edit Opening titles|
+push Remove Items => - state=505 count=3 index=3 limit=0 can=10 text=Remove Items|
+push Add Item => - state=506 count=4 index=4 limit=0 can=10 text=Add Item|
+undo => 505 state=505 count=4 index=3 limit=0 can=11 text=Remove Items|Add Item
+push Add Item => - state=507 count=4 index=4 limit=0 can=10 text=Add Item|
+undo => 505 state=505 count=4 index=3 limit=0 can=11 text=Remove Items|Add Item
+push Move Up => - state=508 count=4 index=4 limit=0 can=10 text=Move Up|
+undo => 505 state=505 count=4 index=3 limit=0 can=11 text=Remove Items|Move Up
+push Group Items => - state=509 count=4 index=4 limit=0 can=10 text=Group Items|
+push Drag & Drop => - state=510 count=5 index=5 limit=0 can=10 text=Drag & Drop|
+push Move Up => - state=511 count=6 index=6 limit=0 can=10 text=Move Up|
+push Drag & Drop => - state=512 count=7 index=7 limit=0 can=10 text=Drag & Drop|
+push Edit => - state=513 count=8 index=8 limit=0 can=10 text=Edit|
+undo => 512 state=512 count=8 index=7 limit=0 can=11 text=Drag & Drop|Edit
+redo => 513 state=513 count=8 index=8 limit=0 can=10 text=Edit|
+push Move Up => - state=514 count=9 index=9 limit=0 can=10 text=Move Up|
+push Group Items => - state=515 count=10 index=10 limit=0 can=10 text=Group Items|
+push Paste Items => - state=516 count=11 index=11 limit=0 can=10 text=Paste Items|
+undo => 515 state=515 count=11 index=10 limit=0 can=11 text=Group Items|Paste Items
+limit 6 => - state=515 count=11 index=10 limit=0 can=11 text=Group Items|Paste Items
+push Paste Items => - state=517 count=11 index=11 limit=0 can=10 text=Paste Items|
+undo => 515 state=515 count=11 index=10 limit=0 can=11 text=Group Items|Paste Items
+redo => 517 state=517 count=11 index=11 limit=0 can=10 text=Paste Items|
+push Paste Items => - state=518 count=12 index=12 limit=0 can=10 text=Paste Items|
+push Remove Items => - state=519 count=13 index=13 limit=0 can=10 text=Remove Items|
+push Drag & Drop => - state=520 count=14 index=14 limit=0 can=10 text=Drag & Drop|
+push Paste Items => - state=521 count=15 index=15 limit=0 can=10 text=Paste Items|
+limit 2 => - state=521 count=15 index=15 limit=0 can=10 text=Paste Items|
+undo => 520 state=520 count=15 index=14 limit=0 can=11 text=Drag & Drop|Paste Items
+undo => 519 state=519 count=15 index=13 limit=0 can=11 text=Remove Items|Drag & Drop
+push Edit Opening titles => - state=522 count=14 index=14 limit=0 can=10 text=Edit Opening titles|
+push Add Item => - state=523 count=15 index=15 limit=0 can=10 text=Add Item|
+limit 1 => - state=523 count=15 index=15 limit=0 can=10 text=Add Item|
+limit 2 => - state=523 count=15 index=15 limit=0 can=10 text=Add Item|
+undo => 522 state=522 count=15 index=14 limit=0 can=11 text=Edit Opening titles|Add Item
+push Remove Items => - state=524 count=15 index=15 limit=0 can=10 text=Remove Items|
+push Paste Items => - state=525 count=16 index=16 limit=0 can=10 text=Paste Items|
+push Group Items => - state=526 count=17 index=17 limit=0 can=10 text=Group Items|
+undo => 525 state=525 count=17 index=16 limit=0 can=11 text=Paste Items|Group Items
+push Paste Items => - state=527 count=17 index=17 limit=0 can=10 text=Paste Items|
+undo => 525 state=525 count=17 index=16 limit=0 can=11 text=Paste Items|Paste Items
+push Group Items => - state=528 count=17 index=17 limit=0 can=10 text=Group Items|
+push Add Item => - state=529 count=18 index=18 limit=0 can=10 text=Add Item|
+push Add Item => - state=530 count=19 index=19 limit=0 can=10 text=Add Item|
+push Edit => - state=531 count=20 index=20 limit=0 can=10 text=Edit|
+push Edit Opening titles => - state=532 count=21 index=21 limit=0 can=10 text=Edit Opening titles|
+clear => - state=532 count=0 index=0 limit=0 can=00 text=|
+limit 5 => - state=532 count=0 index=0 limit=5 can=00 text=|
+push Drag & Drop => - state=533 count=1 index=1 limit=5 can=10 text=Drag & Drop|
+push Drag & Drop => - state=534 count=2 index=2 limit=5 can=10 text=Drag & Drop|
+push Paste Items => - state=535 count=3 index=3 limit=5 can=10 text=Paste Items|
+redo => - state=535 count=3 index=3 limit=5 can=10 text=Paste Items|
+undo => 534 state=534 count=3 index=2 limit=5 can=11 text=Drag & Drop|Paste Items
+limit 1 => - state=534 count=3 index=2 limit=5 can=11 text=Drag & Drop|Paste Items
+push Paste Items => - state=536 count=3 index=3 limit=5 can=10 text=Paste Items|
+push Paste Items => - state=537 count=4 index=4 limit=5 can=10 text=Paste Items|
+undo => 536 state=536 count=4 index=3 limit=5 can=11 text=Paste Items|Paste Items
+push Edit => - state=538 count=4 index=4 limit=5 can=10 text=Edit|
+push Group Items => - state=539 count=5 index=5 limit=5 can=10 text=Group Items|
+push Remove Items => - state=540 count=5 index=5 limit=5 can=10 text=Remove Items|
+push Edit => - state=541 count=5 index=5 limit=5 can=10 text=Edit|
+push Drag & Drop => - state=542 count=5 index=5 limit=5 can=10 text=Drag & Drop|
+undo => 541 state=541 count=5 index=4 limit=5 can=11 text=Edit|Drag & Drop
+push Group Items => - state=543 count=5 index=5 limit=5 can=10 text=Group Items|
+push Remove Items => - state=544 count=5 index=5 limit=5 can=10 text=Remove Items|
+limit 7 => - state=544 count=5 index=5 limit=5 can=10 text=Remove Items|
+push Drag & Drop => - state=545 count=5 index=5 limit=5 can=10 text=Drag & Drop|
+undo => 544 state=544 count=5 index=4 limit=5 can=11 text=Remove Items|Drag & Drop
+push Move Up => - state=546 count=5 index=5 limit=5 can=10 text=Move Up|
+undo => 544 state=544 count=5 index=4 limit=5 can=11 text=Remove Items|Move Up
+undo => 543 state=543 count=5 index=3 limit=5 can=11 text=Group Items|Remove Items
+push Paste Items => - state=547 count=4 index=4 limit=5 can=10 text=Paste Items|
+redo => - state=547 count=4 index=4 limit=5 can=10 text=Paste Items|
+undo => 543 state=543 count=4 index=3 limit=5 can=11 text=Group Items|Paste Items
+undo => 541 state=541 count=4 index=2 limit=5 can=11 text=Edit|Group Items
+push Drag & Drop => - state=548 count=3 index=3 limit=5 can=10 text=Drag & Drop|
+push Move Up => - state=549 count=4 index=4 limit=5 can=10 text=Move Up|
+push Edit => - state=550 count=5 index=5 limit=5 can=10 text=Edit|
+push Remove Items => - state=551 count=5 index=5 limit=5 can=10 text=Remove Items|
+undo => 550 state=550 count=5 index=4 limit=5 can=11 text=Edit|Remove Items
+redo => 551 state=551 count=5 index=5 limit=5 can=10 text=Remove Items|
+clear => - state=551 count=0 index=0 limit=5 can=00 text=|
+limit 4 => - state=551 count=0 index=0 limit=4 can=00 text=|
+undo => - state=551 count=0 index=0 limit=4 can=00 text=|
+limit 7 => - state=551 count=0 index=0 limit=7 can=00 text=|
+redo => - state=551 count=0 index=0 limit=7 can=00 text=|
+redo => - state=551 count=0 index=0 limit=7 can=00 text=|
+undo => - state=551 count=0 index=0 limit=7 can=00 text=|
+redo => - state=551 count=0 index=0 limit=7 can=00 text=|
+undo => - state=551 count=0 index=0 limit=7 can=00 text=|
+push Add Item => - state=552 count=1 index=1 limit=7 can=10 text=Add Item|
+redo => - state=552 count=1 index=1 limit=7 can=10 text=Add Item|
+push Edit Opening titles => - state=553 count=2 index=2 limit=7 can=10 text=Edit Opening titles|
+limit 1 => - state=553 count=2 index=2 limit=7 can=10 text=Edit Opening titles|
+redo => - state=553 count=2 index=2 limit=7 can=10 text=Edit Opening titles|
+push Edit Opening titles => - state=554 count=3 index=3 limit=7 can=10 text=Edit Opening titles|
+undo => 553 state=553 count=3 index=2 limit=7 can=11 text=Edit Opening titles|Edit Opening titles
+redo => 554 state=554 count=3 index=3 limit=7 can=10 text=Edit Opening titles|
+redo => - state=554 count=3 index=3 limit=7 can=10 text=Edit Opening titles|
+limit 2 => - state=554 count=3 index=3 limit=7 can=10 text=Edit Opening titles|
+undo => 553 state=553 count=3 index=2 limit=7 can=11 text=Edit Opening titles|Edit Opening titles
+push Remove Items => - state=555 count=3 index=3 limit=7 can=10 text=Remove Items|
+redo => - state=555 count=3 index=3 limit=7 can=10 text=Remove Items|
+undo => 553 state=553 count=3 index=2 limit=7 can=11 text=Edit Opening titles|Remove Items
+redo => 555 state=555 count=3 index=3 limit=7 can=10 text=Remove Items|
+push Edit Opening titles => - state=556 count=4 index=4 limit=7 can=10 text=Edit Opening titles|
+redo => - state=556 count=4 index=4 limit=7 can=10 text=Edit Opening titles|
+undo => 555 state=555 count=4 index=3 limit=7 can=11 text=Remove Items|Edit Opening titles
+redo => 556 state=556 count=4 index=4 limit=7 can=10 text=Edit Opening titles|
+push Drag & Drop => - state=557 count=5 index=5 limit=7 can=10 text=Drag & Drop|
+redo => - state=557 count=5 index=5 limit=7 can=10 text=Drag & Drop|
+redo => - state=557 count=5 index=5 limit=7 can=10 text=Drag & Drop|
+undo => 556 state=556 count=5 index=4 limit=7 can=11 text=Edit Opening titles|Drag & Drop
+undo => 555 state=555 count=5 index=3 limit=7 can=11 text=Remove Items|Edit Opening titles
+redo => 556 state=556 count=5 index=4 limit=7 can=11 text=Edit Opening titles|Drag & Drop
+clear => - state=556 count=0 index=0 limit=7 can=00 text=|
+limit 50 => - state=556 count=0 index=0 limit=50 can=00 text=|
+redo => - state=556 count=0 index=0 limit=50 can=00 text=|
+undo => - state=556 count=0 index=0 limit=50 can=00 text=|
+undo => - state=556 count=0 index=0 limit=50 can=00 text=|
+push Drag & Drop => - state=558 count=1 index=1 limit=50 can=10 text=Drag & Drop|
+undo => 556 state=556 count=1 index=0 limit=50 can=01 text=|Drag & Drop
+redo => 558 state=558 count=1 index=1 limit=50 can=10 text=Drag & Drop|
+push Edit => - state=559 count=2 index=2 limit=50 can=10 text=Edit|
+undo => 558 state=558 count=2 index=1 limit=50 can=11 text=Drag & Drop|Edit
+undo => 556 state=556 count=2 index=0 limit=50 can=01 text=|Drag & Drop
+limit 2 => - state=556 count=2 index=0 limit=50 can=01 text=|Drag & Drop
+push Drag & Drop => - state=560 count=1 index=1 limit=50 can=10 text=Drag & Drop|
+undo => 556 state=556 count=1 index=0 limit=50 can=01 text=|Drag & Drop
+push Paste Items => - state=561 count=1 index=1 limit=50 can=10 text=Paste Items|
+redo => - state=561 count=1 index=1 limit=50 can=10 text=Paste Items|
+push Group Items => - state=562 count=2 index=2 limit=50 can=10 text=Group Items|
+push Drag & Drop => - state=563 count=3 index=3 limit=50 can=10 text=Drag & Drop|
+push Remove Items => - state=564 count=4 index=4 limit=50 can=10 text=Remove Items|
+limit 4 => - state=564 count=4 index=4 limit=50 can=10 text=Remove Items|
+undo => 563 state=563 count=4 index=3 limit=50 can=11 text=Drag & Drop|Remove Items
+limit 1 => - state=563 count=4 index=3 limit=50 can=11 text=Drag & Drop|Remove Items
+push Group Items => - state=565 count=4 index=4 limit=50 can=10 text=Group Items|
+undo => 563 state=563 count=4 index=3 limit=50 can=11 text=Drag & Drop|Group Items
+push Group Items => - state=566 count=4 index=4 limit=50 can=10 text=Group Items|
+push Group Items => - state=567 count=5 index=5 limit=50 can=10 text=Group Items|
+redo => - state=567 count=5 index=5 limit=50 can=10 text=Group Items|
+redo => - state=567 count=5 index=5 limit=50 can=10 text=Group Items|
+undo => 566 state=566 count=5 index=4 limit=50 can=11 text=Group Items|Group Items
+undo => 563 state=563 count=5 index=3 limit=50 can=11 text=Drag & Drop|Group Items
+redo => 566 state=566 count=5 index=4 limit=50 can=11 text=Group Items|Group Items
+undo => 563 state=563 count=5 index=3 limit=50 can=11 text=Drag & Drop|Group Items
+redo => 566 state=566 count=5 index=4 limit=50 can=11 text=Group Items|Group Items
+limit 5 => - state=566 count=5 index=4 limit=50 can=11 text=Group Items|Group Items
+push Group Items => - state=568 count=5 index=5 limit=50 can=10 text=Group Items|
+redo => - state=568 count=5 index=5 limit=50 can=10 text=Group Items|
+push Add Item => - state=569 count=6 index=6 limit=50 can=10 text=Add Item|
+push Move Up => - state=570 count=7 index=7 limit=50 can=10 text=Move Up|
+limit 4 => - state=570 count=7 index=7 limit=50 can=10 text=Move Up|
+redo => - state=570 count=7 index=7 limit=50 can=10 text=Move Up|
+clear => - state=570 count=0 index=0 limit=50 can=00 text=|
+limit 5 => - state=570 count=0 index=0 limit=5 can=00 text=|
+undo => - state=570 count=0 index=0 limit=5 can=00 text=|
+undo => - state=570 count=0 index=0 limit=5 can=00 text=|
+push Drag & Drop => - state=571 count=1 index=1 limit=5 can=10 text=Drag & Drop|
+push Add Item => - state=572 count=2 index=2 limit=5 can=10 text=Add Item|
+undo => 571 state=571 count=2 index=1 limit=5 can=11 text=Drag & Drop|Add Item
+redo => 572 state=572 count=2 index=2 limit=5 can=10 text=Add Item|
+push Add Item => - state=573 count=3 index=3 limit=5 can=10 text=Add Item|
+undo => 572 state=572 count=3 index=2 limit=5 can=11 text=Add Item|Add Item
+push Group Items => - state=574 count=3 index=3 limit=5 can=10 text=Group Items|
+undo => 572 state=572 count=3 index=2 limit=5 can=11 text=Add Item|Group Items
+push Edit => - state=575 count=3 index=3 limit=5 can=10 text=Edit|
+push Paste Items => - state=576 count=4 index=4 limit=5 can=10 text=Paste Items|
+undo => 575 state=575 count=4 index=3 limit=5 can=11 text=Edit|Paste Items
+redo => 576 state=576 count=4 index=4 limit=5 can=10 text=Paste Items|
+redo => - state=576 count=4 index=4 limit=5 can=10 text=Paste Items|
+undo => 575 state=575 count=4 index=3 limit=5 can=11 text=Edit|Paste Items
+redo => 576 state=576 count=4 index=4 limit=5 can=10 text=Paste Items|
+limit 5 => - state=576 count=4 index=4 limit=5 can=10 text=Paste Items|
+push Add Item => - state=577 count=5 index=5 limit=5 can=10 text=Add Item|
+push Edit Opening titles => - state=578 count=5 index=5 limit=5 can=10 text=Edit Opening titles|
+push Remove Items => - state=579 count=5 index=5 limit=5 can=10 text=Remove Items|
+push Drag & Drop => - state=580 count=5 index=5 limit=5 can=10 text=Drag & Drop|
+undo => 579 state=579 count=5 index=4 limit=5 can=11 text=Remove Items|Drag & Drop
+push Move Up => - state=581 count=5 index=5 limit=5 can=10 text=Move Up|
+push Remove Items => - state=582 count=5 index=5 limit=5 can=10 text=Remove Items|
+redo => - state=582 count=5 index=5 limit=5 can=10 text=Remove Items|
+limit 3 => - state=582 count=5 index=5 limit=5 can=10 text=Remove Items|
+undo => 581 state=581 count=5 index=4 limit=5 can=11 text=Move Up|Remove Items
+redo => 582 state=582 count=5 index=5 limit=5 can=10 text=Remove Items|
+undo => 581 state=581 count=5 index=4 limit=5 can=11 text=Move Up|Remove Items
+push Add Item => - state=583 count=5 index=5 limit=5 can=10 text=Add Item|
+push Edit => - state=584 count=5 index=5 limit=5 can=10 text=Edit|
+push Drag & Drop => - state=585 count=5 index=5 limit=5 can=10 text=Drag & Drop|
+push Paste Items => - state=586 count=5 index=5 limit=5 can=10 text=Paste Items|
+undo => 585 state=585 count=5 index=4 limit=5 can=11 text=Drag & Drop|Paste Items
+redo => 586 state=586 count=5 index=5 limit=5 can=10 text=Paste Items|
+limit 4 => - state=586 count=5 index=5 limit=5 can=10 text=Paste Items|
+undo => 585 state=585 count=5 index=4 limit=5 can=11 text=Drag & Drop|Paste Items
+undo => 584 state=584 count=5 index=3 limit=5 can=11 text=Edit|Drag & Drop
+push Paste Items => - state=587 count=4 index=4 limit=5 can=10 text=Paste Items|
+push Drag & Drop => - state=588 count=5 index=5 limit=5 can=10 text=Drag & Drop|
+push Move Up => - state=589 count=5 index=5 limit=5 can=10 text=Move Up|
+push Drag & Drop => - state=590 count=5 index=5 limit=5 can=10 text=Drag & Drop|
+redo => - state=590 count=5 index=5 limit=5 can=10 text=Drag & Drop|
+undo => 589 state=589 count=5 index=4 limit=5 can=11 text=Move Up|Drag & Drop
+push Move Up => - state=591 count=5 index=5 limit=5 can=10 text=Move Up|
+push Drag & Drop => - state=592 count=5 index=5 limit=5 can=10 text=Drag & Drop|
+clear => - state=592 count=0 index=0 limit=5 can=00 text=|
+limit 4 => - state=592 count=0 index=0 limit=4 can=00 text=|
+push Remove Items => - state=593 count=1 index=1 limit=4 can=10 text=Remove Items|
+redo => - state=593 count=1 index=1 limit=4 can=10 text=Remove Items|
+push Add Item => - state=594 count=2 index=2 limit=4 can=10 text=Add Item|
+limit 3 => - state=594 count=2 index=2 limit=4 can=10 text=Add Item|
+redo => - state=594 count=2 index=2 limit=4 can=10 text=Add Item|
+undo => 593 state=593 count=2 index=1 limit=4 can=11 text=Remove Items|Add Item
+undo => 592 state=592 count=2 index=0 limit=4 can=01 text=|Remove Items
+undo => - state=592 count=2 index=0 limit=4 can=01 text=|Remove Items
+push Group Items => - state=595 count=1 index=1 limit=4 can=10 text=Group Items|
+undo => 592 state=592 count=1 index=0 limit=4 can=01 text=|Group Items
+push Move Up => - state=596 count=1 index=1 limit=4 can=10 text=Move Up|
+push Add Item => - state=597 count=2 index=2 limit=4 can=10 text=Add Item|
+limit 4 => - state=597 count=2 index=2 limit=4 can=10 text=Add Item|
+undo => 596 state=596 count=2 index=1 limit=4 can=11 text=Move Up|Add Item
+push Edit Opening titles => - state=598 count=2 index=2 limit=4 can=10 text=Edit Opening titles|
+redo => - state=598 count=2 index=2 limit=4 can=10 text=Edit Opening titles|
+undo => 596 state=596 count=2 index=1 limit=4 can=11 text=Move Up|Edit Opening titles
+push Edit => - state=599 count=2 index=2 limit=4 can=10 text=Edit|
+push Move Up => - state=600 count=3 index=3 limit=4 can=10 text=Move Up|
+undo => 599 state=599 count=3 index=2 limit=4 can=11 text=Edit|Move Up
+undo => 596 state=596 count=3 index=1 limit=4 can=11 text=Move Up|Edit
+undo => 592 state=592 count=3 index=0 limit=4 can=01 text=|Move Up
+push Edit => - state=601 count=1 index=1 limit=4 can=10 text=Edit|
+redo => - state=601 count=1 index=1 limit=4 can=10 text=Edit|
+limit 2 => - state=601 count=1 index=1 limit=4 can=10 text=Edit|
+redo => - state=601 count=1 index=1 limit=4 can=10 text=Edit|
+limit 1 => - state=601 count=1 index=1 limit=4 can=10 text=Edit|
+limit 1 => - state=601 count=1 index=1 limit=4 can=10 text=Edit|
+redo => - state=601 count=1 index=1 limit=4 can=10 text=Edit|
+redo => - state=601 count=1 index=1 limit=4 can=10 text=Edit|
+undo => 592 state=592 count=1 index=0 limit=4 can=01 text=|Edit
+undo => - state=592 count=1 index=0 limit=4 can=01 text=|Edit
+undo => - state=592 count=1 index=0 limit=4 can=01 text=|Edit
+push Move Up => - state=602 count=1 index=1 limit=4 can=10 text=Move Up|
+redo => - state=602 count=1 index=1 limit=4 can=10 text=Move Up|
+redo => - state=602 count=1 index=1 limit=4 can=10 text=Move Up|
+undo => 592 state=592 count=1 index=0 limit=4 can=01 text=|Move Up
+push Move Up => - state=603 count=1 index=1 limit=4 can=10 text=Move Up|
+undo => 592 state=592 count=1 index=0 limit=4 can=01 text=|Move Up
+undo => - state=592 count=1 index=0 limit=4 can=01 text=|Move Up
+redo => 603 state=603 count=1 index=1 limit=4 can=10 text=Move Up|
+push Edit => - state=604 count=2 index=2 limit=4 can=10 text=Edit|
+push Group Items => - state=605 count=3 index=3 limit=4 can=10 text=Group Items|
+undo => 604 state=604 count=3 index=2 limit=4 can=11 text=Edit|Group Items
+limit 0 => - state=604 count=3 index=2 limit=4 can=11 text=Edit|Group Items
+undo => 603 state=603 count=3 index=1 limit=4 can=11 text=Move Up|Edit
+redo => 604 state=604 count=3 index=2 limit=4 can=11 text=Edit|Group Items
+redo => 605 state=605 count=3 index=3 limit=4 can=10 text=Group Items|
+redo => - state=605 count=3 index=3 limit=4 can=10 text=Group Items|
+push Edit Opening titles => - state=606 count=4 index=4 limit=4 can=10 text=Edit Opening titles|
+redo => - state=606 count=4 index=4 limit=4 can=10 text=Edit Opening titles|
+redo => - state=606 count=4 index=4 limit=4 can=10 text=Edit Opening titles|
+undo => 605 state=605 count=4 index=3 limit=4 can=11 text=Group Items|Edit Opening titles
+push Remove Items => - state=607 count=4 index=4 limit=4 can=10 text=Remove Items|
+push Edit => - state=608 count=4 index=4 limit=4 can=10 text=Edit|
+push Group Items => - state=609 count=4 index=4 limit=4 can=10 text=Group Items|
+redo => - state=609 count=4 index=4 limit=4 can=10 text=Group Items|
+undo => 608 state=608 count=4 index=3 limit=4 can=11 text=Edit|Group Items
+push Edit Opening titles => - state=610 count=4 index=4 limit=4 can=10 text=Edit Opening titles|
+clear => - state=610 count=0 index=0 limit=4 can=00 text=|
+limit 5 => - state=610 count=0 index=0 limit=5 can=00 text=|
+push Edit => - state=611 count=1 index=1 limit=5 can=10 text=Edit|
+push Paste Items => - state=612 count=2 index=2 limit=5 can=10 text=Paste Items|
+limit 4 => - state=612 count=2 index=2 limit=5 can=10 text=Paste Items|
+limit 5 => - state=612 count=2 index=2 limit=5 can=10 text=Paste Items|
+push Edit Opening titles => - state=613 count=3 index=3 limit=5 can=10 text=Edit Opening titles|
+undo => 612 state=612 count=3 index=2 limit=5 can=11 text=Paste Items|Edit Opening titles
+undo => 611 state=611 count=3 index=1 limit=5 can=11 text=Edit|Paste Items
+undo => 610 state=610 count=3 index=0 limit=5 can=01 text=|Edit
+undo => - state=610 count=3 index=0 limit=5 can=01 text=|Edit
+redo => 611 state=611 count=3 index=1 limit=5 can=11 text=Edit|Paste Items
+undo => 610 state=610 count=3 index=0 limit=5 can=01 text=|Edit
+push Move Up => - state=614 count=1 index=1 limit=5 can=10 text=Move Up|
+push Edit Opening titles => - state=615 count=2 index=2 limit=5 can=10 text=Edit Opening titles|
+redo => - state=615 count=2 index=2 limit=5 can=10 text=Edit Opening titles|
+undo => 614 state=614 count=2 index=1 limit=5 can=11 text=Move Up|Edit Opening titles
+undo => 610 state=610 count=2 index=0 limit=5 can=01 text=|Move Up
+push Remove Items => - state=616 count=1 index=1 limit=5 can=10 text=Remove Items|
+limit 4 => - state=616 count=1 index=1 limit=5 can=10 text=Remove Items|
+undo => 610 state=610 count=1 index=0 limit=5 can=01 text=|Remove Items
+undo => - state=610 count=1 index=0 limit=5 can=01 text=|Remove Items
+undo => - state=610 count=1 index=0 limit=5 can=01 text=|Remove Items
+push Drag & Drop => - state=617 count=1 index=1 limit=5 can=10 text=Drag & Drop|
+push Edit Opening titles => - state=618 count=2 index=2 limit=5 can=10 text=Edit Opening titles|
+push Edit Opening titles => - state=619 count=3 index=3 limit=5 can=10 text=Edit Opening titles|
+undo => 618 state=618 count=3 index=2 limit=5 can=11 text=Edit Opening titles|Edit Opening titles
+push Edit Opening titles => - state=620 count=3 index=3 limit=5 can=10 text=Edit Opening titles|
+redo => - state=620 count=3 index=3 limit=5 can=10 text=Edit Opening titles|
+undo => 618 state=618 count=3 index=2 limit=5 can=11 text=Edit Opening titles|Edit Opening titles
+undo => 617 state=617 count=3 index=1 limit=5 can=11 text=Drag & Drop|Edit Opening titles
+push Remove Items => - state=621 count=2 index=2 limit=5 can=10 text=Remove Items|
+limit 3 => - state=621 count=2 index=2 limit=5 can=10 text=Remove Items|
+push Drag & Drop => - state=622 count=3 index=3 limit=5 can=10 text=Drag & Drop|
+push Edit Opening titles => - state=623 count=4 index=4 limit=5 can=10 text=Edit Opening titles|
+push Remove Items => - state=624 count=5 index=5 limit=5 can=10 text=Remove Items|
+push Group Items => - state=625 count=5 index=5 limit=5 can=10 text=Group Items|
+undo => 624 state=624 count=5 index=4 limit=5 can=11 text=Remove Items|Group Items
+limit 3 => - state=624 count=5 index=4 limit=5 can=11 text=Remove Items|Group Items
+undo => 623 state=623 count=5 index=3 limit=5 can=11 text=Edit Opening titles|Remove Items
+redo => 624 state=624 count=5 index=4 limit=5 can=11 text=Remove Items|Group Items
+push Group Items => - state=626 count=5 index=5 limit=5 can=10 text=Group Items|
+push Edit Opening titles => - state=627 count=5 index=5 limit=5 can=10 text=Edit Opening titles|
+undo => 626 state=626 count=5 index=4 limit=5 can=11 text=Group Items|Edit Opening titles
+undo => 624 state=624 count=5 index=3 limit=5 can=11 text=Remove Items|Group Items
+push Edit => - state=628 count=4 index=4 limit=5 can=10 text=Edit|
+push Edit Opening titles => - state=629 count=5 index=5 limit=5 can=10 text=Edit Opening titles|
+undo => 628 state=628 count=5 index=4 limit=5 can=11 text=Edit|Edit Opening titles
+undo => 624 state=624 count=5 index=3 limit=5 can=11 text=Remove Items|Edit
+redo => 628 state=628 count=5 index=4 limit=5 can=11 text=Edit|Edit Opening titles
+limit 0 => - state=628 count=5 index=4 limit=5 can=11 text=Edit|Edit Opening titles
+limit 7 => - state=628 count=5 index=4 limit=5 can=11 text=Edit|Edit Opening titles
+redo => 629 state=629 count=5 index=5 limit=5 can=10 text=Edit Opening titles|
+undo => 628 state=628 count=5 index=4 limit=5 can=11 text=Edit|Edit Opening titles
+redo => 629 state=629 count=5 index=5 limit=5 can=10 text=Edit Opening titles|
+undo => 628 state=628 count=5 index=4 limit=5 can=11 text=Edit|Edit Opening titles
+clear => - state=628 count=0 index=0 limit=5 can=00 text=|
+limit -1 => - state=628 count=0 index=0 limit=0 can=00 text=|
+redo => - state=628 count=0 index=0 limit=0 can=00 text=|
+redo => - state=628 count=0 index=0 limit=0 can=00 text=|
+push Edit Opening titles => - state=630 count=1 index=1 limit=0 can=10 text=Edit Opening titles|
+push Group Items => - state=631 count=2 index=2 limit=0 can=10 text=Group Items|
+push Edit Opening titles => - state=632 count=3 index=3 limit=0 can=10 text=Edit Opening titles|
+push Add Item => - state=633 count=4 index=4 limit=0 can=10 text=Add Item|
+push Remove Items => - state=634 count=5 index=5 limit=0 can=10 text=Remove Items|
+push Drag & Drop => - state=635 count=6 index=6 limit=0 can=10 text=Drag & Drop|
+undo => 634 state=634 count=6 index=5 limit=0 can=11 text=Remove Items|Drag & Drop
+push Paste Items => - state=636 count=6 index=6 limit=0 can=10 text=Paste Items|
+clear => - state=636 count=0 index=0 limit=0 can=00 text=|
+limit -2 => - state=636 count=0 index=0 limit=0 can=00 text=|
+push Drag & Drop => - state=637 count=1 index=1 limit=0 can=10 text=Drag & Drop|
+undo => 636 state=636 count=1 index=0 limit=0 can=01 text=|Drag & Drop
+push Drag & Drop => - state=638 count=1 index=1 limit=0 can=10 text=Drag & Drop|
+redo => - state=638 count=1 index=1 limit=0 can=10 text=Drag & Drop|
+push Drag & Drop => - state=639 count=2 index=2 limit=0 can=10 text=Drag & Drop|
+push Drag & Drop => - state=640 count=3 index=3 limit=0 can=10 text=Drag & Drop|
+undo => 639 state=639 count=3 index=2 limit=0 can=11 text=Drag & Drop|Drag & Drop
+redo => 640 state=640 count=3 index=3 limit=0 can=10 text=Drag & Drop|
+limit 2 => - state=640 count=3 index=3 limit=0 can=10 text=Drag & Drop|
+push Add Item => - state=641 count=4 index=4 limit=0 can=10 text=Add Item|
+undo => 640 state=640 count=4 index=3 limit=0 can=11 text=Drag & Drop|Add Item
+push Add Item => - state=642 count=4 index=4 limit=0 can=10 text=Add Item|
+limit 2 => - state=642 count=4 index=4 limit=0 can=10 text=Add Item|
+undo => 640 state=640 count=4 index=3 limit=0 can=11 text=Drag & Drop|Add Item
+limit 2 => - state=640 count=4 index=3 limit=0 can=11 text=Drag & Drop|Add Item
+undo => 639 state=639 count=4 index=2 limit=0 can=11 text=Drag & Drop|Drag & Drop
+undo => 638 state=638 count=4 index=1 limit=0 can=11 text=Drag & Drop|Drag & Drop
+undo => 636 state=636 count=4 index=0 limit=0 can=01 text=|Drag & Drop
+undo => - state=636 count=4 index=0 limit=0 can=01 text=|Drag & Drop
+push Group Items => - state=643 count=1 index=1 limit=0 can=10 text=Group Items|
+push Add Item => - state=644 count=2 index=2 limit=0 can=10 text=Add Item|
+limit 5 => - state=644 count=2 index=2 limit=0 can=10 text=Add Item|
+push Remove Items => - state=645 count=3 index=3 limit=0 can=10 text=Remove Items|
+redo => - state=645 count=3 index=3 limit=0 can=10 text=Remove Items|
+push Remove Items => - state=646 count=4 index=4 limit=0 can=10 text=Remove Items|
+undo => 645 state=645 count=4 index=3 limit=0 can=11 text=Remove Items|Remove Items
+push Move Up => - state=647 count=4 index=4 limit=0 can=10 text=Move Up|
+undo => 645 state=645 count=4 index=3 limit=0 can=11 text=Remove Items|Move Up
+limit 6 => - state=645 count=4 index=3 limit=0 can=11 text=Remove Items|Move Up
+push Move Up => - state=648 count=4 index=4 limit=0 can=10 text=Move Up|
+undo => 645 state=645 count=4 index=3 limit=0 can=11 text=Remove Items|Move Up
+push Move Up => - state=649 count=4 index=4 limit=0 can=10 text=Move Up|
+limit 4 => - state=649 count=4 index=4 limit=0 can=10 text=Move Up|
+undo => 645 state=645 count=4 index=3 limit=0 can=11 text=Remove Items|Move Up
+push Remove Items => - state=650 count=4 index=4 limit=0 can=10 text=Remove Items|
+redo => - state=650 count=4 index=4 limit=0 can=10 text=Remove Items|
+push Edit => - state=651 count=5 index=5 limit=0 can=10 text=Edit|
+redo => - state=651 count=5 index=5 limit=0 can=10 text=Edit|
+push Paste Items => - state=652 count=6 index=6 limit=0 can=10 text=Paste Items|
+redo => - state=652 count=6 index=6 limit=0 can=10 text=Paste Items|
+push Group Items => - state=653 count=7 index=7 limit=0 can=10 text=Group Items|
+undo => 652 state=652 count=7 index=6 limit=0 can=11 text=Paste Items|Group Items
+undo => 651 state=651 count=7 index=5 limit=0 can=11 text=Edit|Paste Items
+redo => 652 state=652 count=7 index=6 limit=0 can=11 text=Paste Items|Group Items
+undo => 651 state=651 count=7 index=5 limit=0 can=11 text=Edit|Paste Items
+undo => 650 state=650 count=7 index=4 limit=0 can=11 text=Remove Items|Edit
+undo => 645 state=645 count=7 index=3 limit=0 can=11 text=Remove Items|Remove Items
+push Drag & Drop => - state=654 count=4 index=4 limit=0 can=10 text=Drag & Drop|
+push Remove Items => - state=655 count=5 index=5 limit=0 can=10 text=Remove Items|
+undo => 654 state=654 count=5 index=4 limit=0 can=11 text=Drag & Drop|Remove Items
+push Paste Items => - state=656 count=5 index=5 limit=0 can=10 text=Paste Items|
+redo => - state=656 count=5 index=5 limit=0 can=10 text=Paste Items|
+push Drag & Drop => - state=657 count=6 index=6 limit=0 can=10 text=Drag & Drop|
+clear => - state=657 count=0 index=0 limit=0 can=00 text=|
+limit -1 => - state=657 count=0 index=0 limit=0 can=00 text=|
+undo => - state=657 count=0 index=0 limit=0 can=00 text=|
+redo => - state=657 count=0 index=0 limit=0 can=00 text=|
+limit 3 => - state=657 count=0 index=0 limit=3 can=00 text=|
+push Add Item => - state=658 count=1 index=1 limit=3 can=10 text=Add Item|
+push Remove Items => - state=659 count=2 index=2 limit=3 can=10 text=Remove Items|
+undo => 658 state=658 count=2 index=1 limit=3 can=11 text=Add Item|Remove Items
+push Group Items => - state=660 count=2 index=2 limit=3 can=10 text=Group Items|
+redo => - state=660 count=2 index=2 limit=3 can=10 text=Group Items|
+limit 7 => - state=660 count=2 index=2 limit=3 can=10 text=Group Items|
+redo => - state=660 count=2 index=2 limit=3 can=10 text=Group Items|
+push Move Up => - state=661 count=3 index=3 limit=3 can=10 text=Move Up|
+undo => 660 state=660 count=3 index=2 limit=3 can=11 text=Group Items|Move Up
+push Edit => - state=662 count=3 index=3 limit=3 can=10 text=Edit|
+limit 0 => - state=662 count=3 index=3 limit=3 can=10 text=Edit|
+undo => 660 state=660 count=3 index=2 limit=3 can=11 text=Group Items|Edit
+undo => 658 state=658 count=3 index=1 limit=3 can=11 text=Add Item|Group Items
+redo => 660 state=660 count=3 index=2 limit=3 can=11 text=Group Items|Edit
+push Move Up => - state=663 count=3 index=3 limit=3 can=10 text=Move Up|
+limit 6 => - state=663 count=3 index=3 limit=3 can=10 text=Move Up|
+undo => 660 state=660 count=3 index=2 limit=3 can=11 text=Group Items|Move Up
+redo => 663 state=663 count=3 index=3 limit=3 can=10 text=Move Up|
+undo => 660 state=660 count=3 index=2 limit=3 can=11 text=Group Items|Move Up
+undo => 658 state=658 count=3 index=1 limit=3 can=11 text=Add Item|Group Items
+limit 2 => - state=658 count=3 index=1 limit=3 can=11 text=Add Item|Group Items
+undo => 657 state=657 count=3 index=0 limit=3 can=01 text=|Add Item
+push Add Item => - state=664 count=1 index=1 limit=3 can=10 text=Add Item|
+undo => 657 state=657 count=1 index=0 limit=3 can=01 text=|Add Item
+clear => - state=657 count=0 index=0 limit=3 can=00 text=|
+limit 50 => - state=657 count=0 index=0 limit=50 can=00 text=|
+push Paste Items => - state=665 count=1 index=1 limit=50 can=10 text=Paste Items|
+undo => 657 state=657 count=1 index=0 limit=50 can=01 text=|Paste Items
+push Drag & Drop => - state=666 count=1 index=1 limit=50 can=10 text=Drag & Drop|
+undo => 657 state=657 count=1 index=0 limit=50 can=01 text=|Drag & Drop
+push Move Up => - state=667 count=1 index=1 limit=50 can=10 text=Move Up|
+undo => 657 state=657 count=1 index=0 limit=50 can=01 text=|Move Up
+limit 2 => - state=657 count=1 index=0 limit=50 can=01 text=|Move Up
+undo => - state=657 count=1 index=0 limit=50 can=01 text=|Move Up
+push Edit Opening titles => - state=668 count=1 index=1 limit=50 can=10 text=Edit Opening titles|
+undo => 657 state=657 count=1 index=0 limit=50 can=01 text=|Edit Opening titles
+undo => - state=657 count=1 index=0 limit=50 can=01 text=|Edit Opening titles
+redo => 668 state=668 count=1 index=1 limit=50 can=10 text=Edit Opening titles|
+undo => 657 state=657 count=1 index=0 limit=50 can=01 text=|Edit Opening titles
+push Drag & Drop => - state=669 count=1 index=1 limit=50 can=10 text=Drag & Drop|
+push Group Items => - state=670 count=2 index=2 limit=50 can=10 text=Group Items|
+push Drag & Drop => - state=671 count=3 index=3 limit=50 can=10 text=Drag & Drop|
+push Add Item => - state=672 count=4 index=4 limit=50 can=10 text=Add Item|
+push Add Item => - state=673 count=5 index=5 limit=50 can=10 text=Add Item|
+undo => 672 state=672 count=5 index=4 limit=50 can=11 text=Add Item|Add Item
+push Add Item => - state=674 count=5 index=5 limit=50 can=10 text=Add Item|
+push Paste Items => - state=675 count=6 index=6 limit=50 can=10 text=Paste Items|
+clear => - state=675 count=0 index=0 limit=50 can=00 text=|
+limit -2 => - state=675 count=0 index=0 limit=0 can=00 text=|
+push Move Up => - state=676 count=1 index=1 limit=0 can=10 text=Move Up|
+undo => 675 state=675 count=1 index=0 limit=0 can=01 text=|Move Up
+redo => 676 state=676 count=1 index=1 limit=0 can=10 text=Move Up|
+undo => 675 state=675 count=1 index=0 limit=0 can=01 text=|Move Up
+push Group Items => - state=677 count=1 index=1 limit=0 can=10 text=Group Items|
+push Remove Items => - state=678 count=2 index=2 limit=0 can=10 text=Remove Items|
+undo => 677 state=677 count=2 index=1 limit=0 can=11 text=Group Items|Remove Items
+redo => 678 state=678 count=2 index=2 limit=0 can=10 text=Remove Items|
+undo => 677 state=677 count=2 index=1 limit=0 can=11 text=Group Items|Remove Items
+redo => 678 state=678 count=2 index=2 limit=0 can=10 text=Remove Items|
+push Paste Items => - state=679 count=3 index=3 limit=0 can=10 text=Paste Items|
+push Paste Items => - state=680 count=4 index=4 limit=0 can=10 text=Paste Items|
+push Edit Opening titles => - state=681 count=5 index=5 limit=0 can=10 text=Edit Opening titles|
+undo => 680 state=680 count=5 index=4 limit=0 can=11 text=Paste Items|Edit Opening titles
+undo => 679 state=679 count=5 index=3 limit=0 can=11 text=Paste Items|Paste Items
+push Move Up => - state=682 count=4 index=4 limit=0 can=10 text=Move Up|
+undo => 679 state=679 count=4 index=3 limit=0 can=11 text=Paste Items|Move Up
+push Edit Opening titles => - state=683 count=4 index=4 limit=0 can=10 text=Edit Opening titles|
+redo => - state=683 count=4 index=4 limit=0 can=10 text=Edit Opening titles|
+push Move Up => - state=684 count=5 index=5 limit=0 can=10 text=Move Up|
+push Remove Items => - state=685 count=6 index=6 limit=0 can=10 text=Remove Items|
+limit 2 => - state=685 count=6 index=6 limit=0 can=10 text=Remove Items|
+undo => 684 state=684 count=6 index=5 limit=0 can=11 text=Move Up|Remove Items
+undo => 683 state=683 count=6 index=4 limit=0 can=11 text=Edit Opening titles|Move Up
+redo => 684 state=684 count=6 index=5 limit=0 can=11 text=Move Up|Remove Items
+push Edit => - state=686 count=6 index=6 limit=0 can=10 text=Edit|
+redo => - state=686 count=6 index=6 limit=0 can=10 text=Edit|
+undo => 684 state=684 count=6 index=5 limit=0 can=11 text=Move Up|Edit
+redo => 686 state=686 count=6 index=6 limit=0 can=10 text=Edit|
+push Drag & Drop => - state=687 count=7 index=7 limit=0 can=10 text=Drag & Drop|
+limit 5 => - state=687 count=7 index=7 limit=0 can=10 text=Drag & Drop|
+undo => 686 state=686 count=7 index=6 limit=0 can=11 text=Edit|Drag & Drop
+limit 6 => - state=686 count=7 index=6 limit=0 can=11 text=Edit|Drag & Drop
+undo => 684 state=684 count=7 index=5 limit=0 can=11 text=Move Up|Edit
+push Paste Items => - state=688 count=6 index=6 limit=0 can=10 text=Paste Items|
+push Edit Opening titles => - state=689 count=7 index=7 limit=0 can=10 text=Edit Opening titles|
+clear => - state=689 count=0 index=0 limit=0 can=00 text=|
+limit -1 => - state=689 count=0 index=0 limit=0 can=00 text=|
+push Add Item => - state=690 count=1 index=1 limit=0 can=10 text=Add Item|
+limit 6 => - state=690 count=1 index=1 limit=0 can=10 text=Add Item|
+push Edit => - state=691 count=2 index=2 limit=0 can=10 text=Edit|
+push Move Up => - state=692 count=3 index=3 limit=0 can=10 text=Move Up|
+push Paste Items => - state=693 count=4 index=4 limit=0 can=10 text=Paste Items|
+push Remove Items => - state=694 count=5 index=5 limit=0 can=10 text=Remove Items|
+push Paste Items => - state=695 count=6 index=6 limit=0 can=10 text=Paste Items|
+push Edit => - state=696 count=7 index=7 limit=0 can=10 text=Edit|
+limit 2 => - state=696 count=7 index=7 limit=0 can=10 text=Edit|
+redo => - state=696 count=7 index=7 limit=0 can=10 text=Edit|
+undo => 695 state=695 count=7 index=6 limit=0 can=11 text=Paste Items|Edit
+undo => 694 state=694 count=7 index=5 limit=0 can=11 text=Remove Items|Paste Items
+limit 7 => - state=694 count=7 index=5 limit=0 can=11 text=Remove Items|Paste Items
+limit 0 => - state=694 count=7 index=5 limit=0 can=11 text=Remove Items|Paste Items
+redo => 695 state=695 count=7 index=6 limit=0 can=11 text=Paste Items|Edit
+push Add Item => - state=697 count=7 index=7 limit=0 can=10 text=Add Item|
+redo => - state=697 count=7 index=7 limit=0 can=10 text=Add Item|
+redo => - state=697 count=7 index=7 limit=0 can=10 text=Add Item|
+limit 5 => - state=697 count=7 index=7 limit=0 can=10 text=Add Item|
+undo => 695 state=695 count=7 index=6 limit=0 can=11 text=Paste Items|Add Item
+push Group Items => - state=698 count=7 index=7 limit=0 can=10 text=Group Items|
+push Edit => - state=699 count=8 index=8 limit=0 can=10 text=Edit|
+redo => - state=699 count=8 index=8 limit=0 can=10 text=Edit|
+undo => 698 state=698 count=8 index=7 limit=0 can=11 text=Group Items|Edit
+push Edit => - state=700 count=8 index=8 limit=0 can=10 text=Edit|
+limit 3 => - state=700 count=8 index=8 limit=0 can=10 text=Edit|
+limit 0 => - state=700 count=8 index=8 limit=0 can=10 text=Edit|
+redo => - state=700 count=8 index=8 limit=0 can=10 text=Edit|
+push Drag & Drop => - state=701 count=9 index=9 limit=0 can=10 text=Drag & Drop|
+push Move Up => - state=702 count=10 index=10 limit=0 can=10 text=Move Up|
+redo => - state=702 count=10 index=10 limit=0 can=10 text=Move Up|
+undo => 701 state=701 count=10 index=9 limit=0 can=11 text=Drag & Drop|Move Up
+redo => 702 state=702 count=10 index=10 limit=0 can=10 text=Move Up|
+undo => 701 state=701 count=10 index=9 limit=0 can=11 text=Drag & Drop|Move Up
+push Remove Items => - state=703 count=10 index=10 limit=0 can=10 text=Remove Items|
+push Add Item => - state=704 count=11 index=11 limit=0 can=10 text=Add Item|
+push Edit Opening titles => - state=705 count=12 index=12 limit=0 can=10 text=Edit Opening titles|
+undo => 704 state=704 count=12 index=11 limit=0 can=11 text=Add Item|Edit Opening titles
+redo => 705 state=705 count=12 index=12 limit=0 can=10 text=Edit Opening titles|
+limit 0 => - state=705 count=12 index=12 limit=0 can=10 text=Edit Opening titles|
+push Drag & Drop => - state=706 count=13 index=13 limit=0 can=10 text=Drag & Drop|
+undo => 705 state=705 count=13 index=12 limit=0 can=11 text=Edit Opening titles|Drag & Drop
+push Paste Items => - state=707 count=13 index=13 limit=0 can=10 text=Paste Items|
+redo => - state=707 count=13 index=13 limit=0 can=10 text=Paste Items|
+push Paste Items => - state=708 count=14 index=14 limit=0 can=10 text=Paste Items|
+push Group Items => - state=709 count=15 index=15 limit=0 can=10 text=Group Items|
+push Edit Opening titles => - state=710 count=16 index=16 limit=0 can=10 text=Edit Opening titles|
+limit 7 => - state=710 count=16 index=16 limit=0 can=10 text=Edit Opening titles|
+undo => 709 state=709 count=16 index=15 limit=0 can=11 text=Group Items|Edit Opening titles
+undo => 708 state=708 count=16 index=14 limit=0 can=11 text=Paste Items|Group Items
+push Move Up => - state=711 count=15 index=15 limit=0 can=10 text=Move Up|
+redo => - state=711 count=15 index=15 limit=0 can=10 text=Move Up|
+clear => - state=711 count=0 index=0 limit=0 can=00 text=|
+limit 50 => - state=711 count=0 index=0 limit=50 can=00 text=|
+undo => - state=711 count=0 index=0 limit=50 can=00 text=|
+push Move Up => - state=712 count=1 index=1 limit=50 can=10 text=Move Up|
+push Edit => - state=713 count=2 index=2 limit=50 can=10 text=Edit|
+push Edit => - state=714 count=3 index=3 limit=50 can=10 text=Edit|
+push Group Items => - state=715 count=4 index=4 limit=50 can=10 text=Group Items|
+push Edit Opening titles => - state=716 count=5 index=5 limit=50 can=10 text=Edit Opening titles|
+undo => 715 state=715 count=5 index=4 limit=50 can=11 text=Group Items|Edit Opening titles
+redo => 716 state=716 count=5 index=5 limit=50 can=10 text=Edit Opening titles|
+limit 0 => - state=716 count=5 index=5 limit=50 can=10 text=Edit Opening titles|
+push Move Up => - state=717 count=6 index=6 limit=50 can=10 text=Move Up|
+limit 1 => - state=717 count=6 index=6 limit=50 can=10 text=Move Up|
+push Add Item => - state=718 count=7 index=7 limit=50 can=10 text=Add Item|
+push Group Items => - state=719 count=8 index=8 limit=50 can=10 text=Group Items|
+push Edit => - state=720 count=9 index=9 limit=50 can=10 text=Edit|
+push Add Item => - state=721 count=10 index=10 limit=50 can=10 text=Add Item|
+push Edit Opening titles => - state=722 count=11 index=11 limit=50 can=10 text=Edit Opening titles|
+push Paste Items => - state=723 count=12 index=12 limit=50 can=10 text=Paste Items|
+undo => 722 state=722 count=12 index=11 limit=50 can=11 text=Edit Opening titles|Paste Items
+clear => - state=722 count=0 index=0 limit=50 can=00 text=|
+limit 0 => - state=722 count=0 index=0 limit=0 can=00 text=|
+clear => - state=722 count=0 index=0 limit=0 can=00 text=|
+limit 50 => - state=722 count=0 index=0 limit=50 can=00 text=|
+undo => - state=722 count=0 index=0 limit=50 can=00 text=|
+undo => - state=722 count=0 index=0 limit=50 can=00 text=|
+undo => - state=722 count=0 index=0 limit=50 can=00 text=|
+push Add Item => - state=724 count=1 index=1 limit=50 can=10 text=Add Item|
+clear => - state=724 count=0 index=0 limit=50 can=00 text=|
+limit -2 => - state=724 count=0 index=0 limit=0 can=00 text=|
+undo => - state=724 count=0 index=0 limit=0 can=00 text=|
+limit 2 => - state=724 count=0 index=0 limit=2 can=00 text=|
+push Drag & Drop => - state=725 count=1 index=1 limit=2 can=10 text=Drag & Drop|
+push Drag & Drop => - state=726 count=2 index=2 limit=2 can=10 text=Drag & Drop|
+undo => 725 state=725 count=2 index=1 limit=2 can=11 text=Drag & Drop|Drag & Drop
+limit 7 => - state=725 count=2 index=1 limit=2 can=11 text=Drag & Drop|Drag & Drop
+push Edit Opening titles => - state=727 count=2 index=2 limit=2 can=10 text=Edit Opening titles|
+redo => - state=727 count=2 index=2 limit=2 can=10 text=Edit Opening titles|
+push Move Up => - state=728 count=2 index=2 limit=2 can=10 text=Move Up|
+push Remove Items => - state=729 count=2 index=2 limit=2 can=10 text=Remove Items|
+clear => - state=729 count=0 index=0 limit=2 can=00 text=|
+limit 50 => - state=729 count=0 index=0 limit=50 can=00 text=|
+undo => - state=729 count=0 index=0 limit=50 can=00 text=|
+undo => - state=729 count=0 index=0 limit=50 can=00 text=|
+undo => - state=729 count=0 index=0 limit=50 can=00 text=|
+limit 5 => - state=729 count=0 index=0 limit=5 can=00 text=|
+undo => - state=729 count=0 index=0 limit=5 can=00 text=|
+limit 0 => - state=729 count=0 index=0 limit=0 can=00 text=|
+push Edit => - state=730 count=1 index=1 limit=0 can=10 text=Edit|
+push Move Up => - state=731 count=2 index=2 limit=0 can=10 text=Move Up|
+redo => - state=731 count=2 index=2 limit=0 can=10 text=Move Up|
+push Move Up => - state=732 count=3 index=3 limit=0 can=10 text=Move Up|
+undo => 731 state=731 count=3 index=2 limit=0 can=11 text=Move Up|Move Up
+push Move Up => - state=733 count=3 index=3 limit=0 can=10 text=Move Up|
+undo => 731 state=731 count=3 index=2 limit=0 can=11 text=Move Up|Move Up
+push Group Items => - state=734 count=3 index=3 limit=0 can=10 text=Group Items|
+push Remove Items => - state=735 count=4 index=4 limit=0 can=10 text=Remove Items|
+undo => 734 state=734 count=4 index=3 limit=0 can=11 text=Group Items|Remove Items
+push Paste Items => - state=736 count=4 index=4 limit=0 can=10 text=Paste Items|
+push Drag & Drop => - state=737 count=5 index=5 limit=0 can=10 text=Drag & Drop|
+redo => - state=737 count=5 index=5 limit=0 can=10 text=Drag & Drop|
+undo => 736 state=736 count=5 index=4 limit=0 can=11 text=Paste Items|Drag & Drop
+undo => 734 state=734 count=5 index=3 limit=0 can=11 text=Group Items|Paste Items
+undo => 731 state=731 count=5 index=2 limit=0 can=11 text=Move Up|Group Items
+push Paste Items => - state=738 count=3 index=3 limit=0 can=10 text=Paste Items|
+undo => 731 state=731 count=3 index=2 limit=0 can=11 text=Move Up|Paste Items
+push Edit => - state=739 count=3 index=3 limit=0 can=10 text=Edit|
+undo => 731 state=731 count=3 index=2 limit=0 can=11 text=Move Up|Edit
+undo => 730 state=730 count=3 index=1 limit=0 can=11 text=Edit|Move Up
+undo => 729 state=729 count=3 index=0 limit=0 can=01 text=|Edit
+push Remove Items => - state=740 count=1 index=1 limit=0 can=10 text=Remove Items|
+push Add Item => - state=741 count=2 index=2 limit=0 can=10 text=Add Item|
+push Paste Items => - state=742 count=3 index=3 limit=0 can=10 text=Paste Items|
+limit 3 => - state=742 count=3 index=3 limit=0 can=10 text=Paste Items|
+push Move Up => - state=743 count=4 index=4 limit=0 can=10 text=Move Up|
+undo => 742 state=742 count=4 index=3 limit=0 can=11 text=Paste Items|Move Up
+push Move Up => - state=744 count=4 index=4 limit=0 can=10 text=Move Up|
+clear => - state=744 count=0 index=0 limit=0 can=00 text=|
+limit -3 => - state=744 count=0 index=0 limit=0 can=00 text=|
+push Group Items => - state=745 count=1 index=1 limit=0 can=10 text=Group Items|
+push Move Up => - state=746 count=2 index=2 limit=0 can=10 text=Move Up|
+redo => - state=746 count=2 index=2 limit=0 can=10 text=Move Up|
+undo => 745 state=745 count=2 index=1 limit=0 can=11 text=Group Items|Move Up
+limit 1 => - state=745 count=2 index=1 limit=0 can=11 text=Group Items|Move Up
+undo => 744 state=744 count=2 index=0 limit=0 can=01 text=|Group Items
+push Add Item => - state=747 count=1 index=1 limit=0 can=10 text=Add Item|
+limit 6 => - state=747 count=1 index=1 limit=0 can=10 text=Add Item|
+push Edit => - state=748 count=2 index=2 limit=0 can=10 text=Edit|
+push Edit Opening titles => - state=749 count=3 index=3 limit=0 can=10 text=Edit Opening titles|
+undo => 748 state=748 count=3 index=2 limit=0 can=11 text=Edit|Edit Opening titles
+push Edit Opening titles => - state=750 count=3 index=3 limit=0 can=10 text=Edit Opening titles|
+push Add Item => - state=751 count=4 index=4 limit=0 can=10 text=Add Item|
+push Move Up => - state=752 count=5 index=5 limit=0 can=10 text=Move Up|
+undo => 751 state=751 count=5 index=4 limit=0 can=11 text=Add Item|Move Up
+limit 3 => - state=751 count=5 index=4 limit=0 can=11 text=Add Item|Move Up
+push Add Item => - state=753 count=5 index=5 limit=0 can=10 text=Add Item|
+redo => - state=753 count=5 index=5 limit=0 can=10 text=Add Item|
+limit 4 => - state=753 count=5 index=5 limit=0 can=10 text=Add Item|
+push Drag & Drop => - state=754 count=6 index=6 limit=0 can=10 text=Drag & Drop|
+push Remove Items => - state=755 count=7 index=7 limit=0 can=10 text=Remove Items|
+limit 4 => - state=755 count=7 index=7 limit=0 can=10 text=Remove Items|
+undo => 754 state=754 count=7 index=6 limit=0 can=11 text=Drag & Drop|Remove Items
+redo => 755 state=755 count=7 index=7 limit=0 can=10 text=Remove Items|
+redo => - state=755 count=7 index=7 limit=0 can=10 text=Remove Items|
+undo => 754 state=754 count=7 index=6 limit=0 can=11 text=Drag & Drop|Remove Items
+redo => 755 state=755 count=7 index=7 limit=0 can=10 text=Remove Items|
+undo => 754 state=754 count=7 index=6 limit=0 can=11 text=Drag & Drop|Remove Items
+limit 1 => - state=754 count=7 index=6 limit=0 can=11 text=Drag & Drop|Remove Items
+redo => 755 state=755 count=7 index=7 limit=0 can=10 text=Remove Items|
+redo => - state=755 count=7 index=7 limit=0 can=10 text=Remove Items|
+redo => - state=755 count=7 index=7 limit=0 can=10 text=Remove Items|
+undo => 754 state=754 count=7 index=6 limit=0 can=11 text=Drag & Drop|Remove Items
+undo => 753 state=753 count=7 index=5 limit=0 can=11 text=Add Item|Drag & Drop
+push Add Item => - state=756 count=6 index=6 limit=0 can=10 text=Add Item|
+undo => 753 state=753 count=6 index=5 limit=0 can=11 text=Add Item|Add Item
+push Group Items => - state=757 count=6 index=6 limit=0 can=10 text=Group Items|
+push Group Items => - state=758 count=7 index=7 limit=0 can=10 text=Group Items|
+limit 3 => - state=758 count=7 index=7 limit=0 can=10 text=Group Items|
+redo => - state=758 count=7 index=7 limit=0 can=10 text=Group Items|
+push Add Item => - state=759 count=8 index=8 limit=0 can=10 text=Add Item|
+undo => 758 state=758 count=8 index=7 limit=0 can=11 text=Group Items|Add Item
+undo => 757 state=757 count=8 index=6 limit=0 can=11 text=Group Items|Group Items
+redo => 758 state=758 count=8 index=7 limit=0 can=11 text=Group Items|Add Item
+limit 6 => - state=758 count=8 index=7 limit=0 can=11 text=Group Items|Add Item
+limit 4 => - state=758 count=8 index=7 limit=0 can=11 text=Group Items|Add Item
+undo => 757 state=757 count=8 index=6 limit=0 can=11 text=Group Items|Group Items
+clear => - state=757 count=0 index=0 limit=0 can=00 text=|
+limit 50 => - state=757 count=0 index=0 limit=50 can=00 text=|
+push Paste Items => - state=760 count=1 index=1 limit=50 can=10 text=Paste Items|
+undo => 757 state=757 count=1 index=0 limit=50 can=01 text=|Paste Items
+undo => - state=757 count=1 index=0 limit=50 can=01 text=|Paste Items
+push Paste Items => - state=761 count=1 index=1 limit=50 can=10 text=Paste Items|
+limit 1 => - state=761 count=1 index=1 limit=50 can=10 text=Paste Items|
+undo => 757 state=757 count=1 index=0 limit=50 can=01 text=|Paste Items
+undo => - state=757 count=1 index=0 limit=50 can=01 text=|Paste Items
+push Edit Opening titles => - state=762 count=1 index=1 limit=50 can=10 text=Edit Opening titles|
+undo => 757 state=757 count=1 index=0 limit=50 can=01 text=|Edit Opening titles
+push Edit Opening titles => - state=763 count=1 index=1 limit=50 can=10 text=Edit Opening titles|
+limit 4 => - state=763 count=1 index=1 limit=50 can=10 text=Edit Opening titles|
+push Remove Items => - state=764 count=2 index=2 limit=50 can=10 text=Remove Items|
+push Add Item => - state=765 count=3 index=3 limit=50 can=10 text=Add Item|
+push Group Items => - state=766 count=4 index=4 limit=50 can=10 text=Group Items|
+push Drag & Drop => - state=767 count=5 index=5 limit=50 can=10 text=Drag & Drop|
+redo => - state=767 count=5 index=5 limit=50 can=10 text=Drag & Drop|
+undo => 766 state=766 count=5 index=4 limit=50 can=11 text=Group Items|Drag & Drop
+redo => 767 state=767 count=5 index=5 limit=50 can=10 text=Drag & Drop|
+redo => - state=767 count=5 index=5 limit=50 can=10 text=Drag & Drop|
+undo => 766 state=766 count=5 index=4 limit=50 can=11 text=Group Items|Drag & Drop
+push Drag & Drop => - state=768 count=5 index=5 limit=50 can=10 text=Drag & Drop|
+push Remove Items => - state=769 count=6 index=6 limit=50 can=10 text=Remove Items|
+push Edit Opening titles => - state=770 count=7 index=7 limit=50 can=10 text=Edit Opening titles|
+limit 0 => - state=770 count=7 index=7 limit=50 can=10 text=Edit Opening titles|
+undo => 769 state=769 count=7 index=6 limit=50 can=11 text=Remove Items|Edit Opening titles
+push Group Items => - state=771 count=7 index=7 limit=50 can=10 text=Group Items|
+undo => 769 state=769 count=7 index=6 limit=50 can=11 text=Remove Items|Group Items
+undo => 768 state=768 count=7 index=5 limit=50 can=11 text=Drag & Drop|Remove Items
+limit 2 => - state=768 count=7 index=5 limit=50 can=11 text=Drag & Drop|Remove Items
+redo => 769 state=769 count=7 index=6 limit=50 can=11 text=Remove Items|Group Items
+push Paste Items => - state=772 count=7 index=7 limit=50 can=10 text=Paste Items|
+redo => - state=772 count=7 index=7 limit=50 can=10 text=Paste Items|
+undo => 769 state=769 count=7 index=6 limit=50 can=11 text=Remove Items|Paste Items
+push Move Up => - state=773 count=7 index=7 limit=50 can=10 text=Move Up|
+redo => - state=773 count=7 index=7 limit=50 can=10 text=Move Up|
+undo => 769 state=769 count=7 index=6 limit=50 can=11 text=Remove Items|Move Up
+push Edit Opening titles => - state=774 count=7 index=7 limit=50 can=10 text=Edit Opening titles|
+redo => - state=774 count=7 index=7 limit=50 can=10 text=Edit Opening titles|
+undo => 769 state=769 count=7 index=6 limit=50 can=11 text=Remove Items|Edit Opening titles
+push Group Items => - state=775 count=7 index=7 limit=50 can=10 text=Group Items|
+undo => 769 state=769 count=7 index=6 limit=50 can=11 text=Remove Items|Group Items
+push Edit => - state=776 count=7 index=7 limit=50 can=10 text=Edit|
+push Paste Items => - state=777 count=8 index=8 limit=50 can=10 text=Paste Items|
+undo => 776 state=776 count=8 index=7 limit=50 can=11 text=Edit|Paste Items
+redo => 777 state=777 count=8 index=8 limit=50 can=10 text=Paste Items|
+undo => 776 state=776 count=8 index=7 limit=50 can=11 text=Edit|Paste Items
+push Drag & Drop => - state=778 count=8 index=8 limit=50 can=10 text=Drag & Drop|
+redo => - state=778 count=8 index=8 limit=50 can=10 text=Drag & Drop|
+limit 5 => - state=778 count=8 index=8 limit=50 can=10 text=Drag & Drop|
+undo => 776 state=776 count=8 index=7 limit=50 can=11 text=Edit|Drag & Drop
+limit 1 => - state=776 count=8 index=7 limit=50 can=11 text=Edit|Drag & Drop
+clear => - state=776 count=0 index=0 limit=50 can=00 text=|
+limit 50 => - state=776 count=0 index=0 limit=50 can=00 text=|
+undo => - state=776 count=0 index=0 limit=50 can=00 text=|
+undo => - state=776 count=0 index=0 limit=50 can=00 text=|
+push Drag & Drop => - state=779 count=1 index=1 limit=50 can=10 text=Drag & Drop|
+push Edit => - state=780 count=2 index=2 limit=50 can=10 text=Edit|
+redo => - state=780 count=2 index=2 limit=50 can=10 text=Edit|
+push Group Items => - state=781 count=3 index=3 limit=50 can=10 text=Group Items|
+redo => - state=781 count=3 index=3 limit=50 can=10 text=Group Items|
+undo => 780 state=780 count=3 index=2 limit=50 can=11 text=Edit|Group Items
+push Edit => - state=782 count=3 index=3 limit=50 can=10 text=Edit|
+limit 3 => - state=782 count=3 index=3 limit=50 can=10 text=Edit|
+undo => 780 state=780 count=3 index=2 limit=50 can=11 text=Edit|Edit
+clear => - state=780 count=0 index=0 limit=50 can=00 text=|
+limit 0 => - state=780 count=0 index=0 limit=0 can=00 text=|
+push Move Up => - state=783 count=1 index=1 limit=0 can=10 text=Move Up|
+redo => - state=783 count=1 index=1 limit=0 can=10 text=Move Up|
+limit 0 => - state=783 count=1 index=1 limit=0 can=10 text=Move Up|
+undo => 780 state=780 count=1 index=0 limit=0 can=01 text=|Move Up
+limit 1 => - state=780 count=1 index=0 limit=0 can=01 text=|Move Up
+undo => - state=780 count=1 index=0 limit=0 can=01 text=|Move Up
+redo => 783 state=783 count=1 index=1 limit=0 can=10 text=Move Up|
+undo => 780 state=780 count=1 index=0 limit=0 can=01 text=|Move Up
+limit 5 => - state=780 count=1 index=0 limit=0 can=01 text=|Move Up
+push Drag & Drop => - state=784 count=1 index=1 limit=0 can=10 text=Drag & Drop|
+undo => 780 state=780 count=1 index=0 limit=0 can=01 text=|Drag & Drop
+limit 2 => - state=780 count=1 index=0 limit=0 can=01 text=|Drag & Drop
+push Edit Opening titles => - state=785 count=1 index=1 limit=0 can=10 text=Edit Opening titles|
+limit 7 => - state=785 count=1 index=1 limit=0 can=10 text=Edit Opening titles|
+undo => 780 state=780 count=1 index=0 limit=0 can=01 text=|Edit Opening titles
+push Remove Items => - state=786 count=1 index=1 limit=0 can=10 text=Remove Items|
+undo => 780 state=780 count=1 index=0 limit=0 can=01 text=|Remove Items
+push Edit Opening titles => - state=787 count=1 index=1 limit=0 can=10 text=Edit Opening titles|
+push Group Items => - state=788 count=2 index=2 limit=0 can=10 text=Group Items|
+redo => - state=788 count=2 index=2 limit=0 can=10 text=Group Items|
+undo => 787 state=787 count=2 index=1 limit=0 can=11 text=Edit Opening titles|Group Items
+undo => 780 state=780 count=2 index=0 limit=0 can=01 text=|Edit Opening titles
+redo => 787 state=787 count=2 index=1 limit=0 can=11 text=Edit Opening titles|Group Items
+undo => 780 state=780 count=2 index=0 limit=0 can=01 text=|Edit Opening titles

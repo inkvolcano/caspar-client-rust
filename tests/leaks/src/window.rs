@@ -53,6 +53,8 @@ impl Window {
         let home = tempfile::tempdir().expect("a temporary home");
         std::env::set_var("HOME", home.path());
         std::env::set_var("USERPROFILE", home.path());
+        // Windows takes the home folder from the profile, not %USERPROFILE%.
+        std::env::set_var("CASPAR_TEST_HOME", home.path());
         for var in ["DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET"] {
             std::env::remove_var(var);
         }
