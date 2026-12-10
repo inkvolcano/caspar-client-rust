@@ -643,20 +643,17 @@ impl DeviceDialog {
                 ui.end_row();
             });
         ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            if ui.button("OK").clicked() {
-                match self.form.accept(backend) {
-                    Ok(()) => closed = Some(Closed::Accepted),
-                    Err(Refused::Silent) => {}
-                    Err(Refused::Message(title, text)) => {
-                        self.prompt = Some(Prompt::info(&title, text))
-                    }
-                }
-            }
-            if ui.button("Cancel").clicked() {
-                closed = Some(Closed::Rejected);
-            }
-        });
+        // The .ui's lone OK (Qt::NoFocus, Alt+O); Esc rejects. The C++ dialog
+        // has no Cancel button: the title bar's close box and Esc cancel.
+        match ok_row_keys(ui, self.prompt.is_none()) {
+            Some(true) => match self.form.accept(backend) {
+                Ok(()) => closed = Some(Closed::Accepted),
+                Err(Refused::Silent) => {}
+                Err(Refused::Message(title, text)) => self.prompt = Some(Prompt::warning(&title, text)),
+            },
+            Some(false) => closed = Some(Closed::Rejected),
+            None => {}
+        }
         closed
     }
 
@@ -771,20 +768,17 @@ impl OscOutputDialog {
             });
         let mut closed = None;
         ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            if ui.button("OK").clicked() {
-                match self.form.accept(backend) {
-                    Ok(()) => closed = Some(Closed::Accepted),
-                    Err(Refused::Silent) => {}
-                    Err(Refused::Message(title, text)) => {
-                        self.prompt = Some(Prompt::info(&title, text))
-                    }
-                }
-            }
-            if ui.button("Cancel").clicked() {
-                closed = Some(Closed::Rejected);
-            }
-        });
+        // The .ui's lone OK (Qt::NoFocus, Alt+O); Esc rejects. The C++ dialog
+        // has no Cancel button: the title bar's close box and Esc cancel.
+        match ok_row_keys(ui, self.prompt.is_none()) {
+            Some(true) => match self.form.accept(backend) {
+                Ok(()) => closed = Some(Closed::Accepted),
+                Err(Refused::Silent) => {}
+                Err(Refused::Message(title, text)) => self.prompt = Some(Prompt::warning(&title, text)),
+            },
+            Some(false) => closed = Some(Closed::Rejected),
+            None => {}
+        }
         closed
     }
 }
@@ -847,14 +841,11 @@ impl ImportDeviceDialog {
                         }
                     });
             });
-        ui.horizontal(|ui| {
-            if ui.button("OK").clicked() {
-                closed = Some(Closed::Accepted);
-            }
-            if ui.button("Cancel").clicked() {
-                closed = Some(Closed::Rejected);
-            }
-        });
+        match ok_row_keys(ui, true) {
+            Some(true) => closed = Some(Closed::Accepted),
+            Some(false) => closed = Some(Closed::Rejected),
+            None => {}
+        }
         closed
     }
 }
@@ -1018,5 +1009,19 @@ mod tests {
         dialog.selected[2] = true;
         assert_eq!(dialog.chosen().len(), 1);
         assert_eq!(imported_model(&dialog.chosen()[0]).name, "Backup");
+    }
+}
+
+/// The `.ui` dialogs' OK row: `Some(true)` for OK (click or Alt+O),
+/// `Some(false)` for Esc (`QDialog::reject`), when `keys` is set.
+fn ok_row_keys(ui: &mut Ui, keys: bool) -> Option<bool> {
+    let row = caspar_common::button_box::FixedRow::new().stretch().no_focus_button("&OK");
+    let r = caspar_common::dialog::fixed_row(ui, &row, &|_| true, keys, false);
+    if r.clicked.is_some() {
+        Some(true)
+    } else if r.rejected {
+        Some(false)
+    } else {
+        None
     }
 }

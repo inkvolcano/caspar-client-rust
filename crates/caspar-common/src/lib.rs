@@ -11,11 +11,14 @@ pub mod as_run_log;
 pub mod audio_level_track;
 pub mod auto_save_naming;
 pub mod bug_report_rules;
+pub mod button_box;
 pub mod channel_badge;
 pub mod check_in_target;
 pub mod child_process;
 pub mod client_release;
 pub mod clip_window;
+#[cfg(feature = "egui")]
+pub mod dialog;
 pub mod contrast;
 pub mod drop_rules;
 pub mod find_replace_rules;

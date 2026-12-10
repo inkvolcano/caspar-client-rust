@@ -1,0 +1,100 @@
+static-ok win order=~|OK default=OK focus=OK enter=OK esc=OK
+static-ok mac order=~|OK default=OK focus=OK enter=OK esc=OK
+static-ok kde order=~|OK default=OK focus=OK enter=OK esc=OK
+static-ok gnome order=~|OK default=OK focus=OK enter=OK esc=OK
+static-yes-no win order=~|Yes|No default=Yes focus=Yes enter=Yes esc=No
+static-yes-no mac order=~|No|Yes default=No focus=No enter=No esc=No
+static-yes-no kde order=~|Yes|No default=Yes focus=Yes enter=Yes esc=No
+static-yes-no gnome order=~|No|Yes default=No focus=No enter=No esc=No
+static-yes-no-default-no win order=~|Yes|No default=No focus=No enter=No esc=No
+static-yes-no-default-no mac order=~|No|Yes default=No focus=No enter=No esc=No
+static-yes-no-default-no kde order=~|Yes|No default=No focus=No enter=No esc=No
+static-yes-no-default-no gnome order=~|No|Yes default=No focus=No enter=No esc=No
+static-yes-cancel win order=~|Yes|Cancel default=Yes focus=Yes enter=Yes esc=Cancel
+static-yes-cancel mac order=~|Cancel|Yes default=Cancel focus=Cancel enter=Cancel esc=Cancel
+static-yes-cancel kde order=~|Yes|Cancel default=Yes focus=Yes enter=Yes esc=Cancel
+static-yes-cancel gnome order=~|Cancel|Yes default=Cancel focus=Cancel enter=Cancel esc=Cancel
+static-save-discard-cancel win order=~|Save|Discard|Cancel default=Save focus=Save enter=Save esc=Cancel
+static-save-discard-cancel mac order=~|Discard|_|Cancel|Save default=Save focus=Save enter=Save esc=Cancel
+static-save-discard-cancel kde order=~|Save|Discard|Cancel default=Save focus=Save enter=Save esc=Cancel
+static-save-discard-cancel gnome order=~|Discard|Cancel|Save default=Save focus=Save enter=Save esc=Cancel
+ok-no-focus win order=~|OK default=OK focus=- enter=OK esc=OK
+ok-no-focus mac order=~|OK default=OK focus=- enter=OK esc=OK
+ok-no-focus kde order=~|OK default=OK focus=- enter=OK esc=OK
+ok-no-focus gnome order=~|OK default=OK focus=- enter=OK esc=OK
+auto-ok win order=~|OK default=OK focus=OK enter=closed esc=closed
+auto-ok mac order=~|OK default=OK focus=OK enter=closed esc=closed
+auto-ok kde order=~|OK default=OK focus=OK enter=closed esc=closed
+auto-ok gnome order=~|OK default=OK focus=OK enter=closed esc=closed
+yes-no-cancel-no-focus win order=~|Yes|No|Cancel default=- focus=- enter=nothing esc=Cancel
+yes-no-cancel-no-focus mac order=~|Cancel|No|Yes default=- focus=- enter=nothing esc=Cancel
+yes-no-cancel-no-focus kde order=~|Yes|No|Cancel default=- focus=- enter=nothing esc=Cancel
+yes-no-cancel-no-focus gnome order=~|Cancel|No|Yes default=- focus=- enter=nothing esc=Cancel
+cancel-yes-default-cancel win order=~|Yes|Cancel default=Cancel focus=Cancel enter=Cancel esc=Cancel
+cancel-yes-default-cancel mac order=~|Cancel|Yes default=Cancel focus=Cancel enter=Cancel esc=Cancel
+cancel-yes-default-cancel kde order=~|Yes|Cancel default=Cancel focus=Cancel enter=Cancel esc=Cancel
+cancel-yes-default-cancel gnome order=~|Cancel|Yes default=Cancel focus=Cancel enter=Cancel esc=Cancel
+cancel-ok-default-cancel win order=~|Close and install|Cancel default=Cancel focus=Cancel enter=Cancel esc=Cancel
+cancel-ok-default-cancel mac order=~|Cancel|Close and install default=Cancel focus=Cancel enter=Cancel esc=Cancel
+cancel-ok-default-cancel kde order=~|Close and install|Cancel default=Cancel focus=Cancel enter=Cancel esc=Cancel
+cancel-ok-default-cancel gnome order=~|Cancel|Close and install default=Cancel focus=Cancel enter=Cancel esc=Cancel
+recover-rundowns win order=~|Open|Delete|Not Now default=Open focus=Open enter=Open esc=Not Now
+recover-rundowns mac order=~|Delete|_|Not Now|Open default=Open focus=Open enter=Open esc=Not Now
+recover-rundowns kde order=~|Open|Delete|Not Now default=Open focus=Open enter=Open esc=Not Now
+recover-rundowns gnome order=~|Delete|Not Now|Open default=Open focus=Open enter=Open esc=Not Now
+safe-start win order=~|Safe Start|Start Normally default=Safe Start focus=Safe Start enter=Safe Start esc=Start Normally
+safe-start mac order=~|Start Normally|Safe Start default=Safe Start focus=Safe Start enter=Safe Start esc=Start Normally
+safe-start kde order=~|Safe Start|Start Normally default=Safe Start focus=Safe Start enter=Safe Start esc=Start Normally
+safe-start gnome order=~|Start Normally|Safe Start default=Safe Start focus=Safe Start enter=Safe Start esc=Start Normally
+bug-report-collected win order=~|Open Folder|Close default=Open Folder focus=Open Folder enter=Open Folder esc=Close
+bug-report-collected mac order=Open Folder|~|Close default=Open Folder focus=Open Folder enter=Open Folder esc=Close
+bug-report-collected kde order=~|Open Folder|Close default=Open Folder focus=Open Folder enter=Open Folder esc=Close
+bug-report-collected gnome order=~|Open Folder|Close default=Open Folder focus=Open Folder enter=Open Folder esc=Close
+ok-details win order=~|OK|Show Details... default=OK focus=OK enter=OK esc=OK
+ok-details mac order=Show Details...|~|OK default=Show Details... focus=Show Details... enter=Show Details... esc=OK
+ok-details kde order=~|Show Details...|OK default=Show Details... focus=Show Details... enter=Show Details... esc=OK
+ok-details gnome order=~|Show Details...|OK default=Show Details... focus=Show Details... enter=Show Details... esc=OK
+update-dialog win order=~|Check Now|Download|Install and Restart|Put Back Previous Build|Show Download|Close default=Check Now focus=Check Now enter=Check Now esc=closed
+update-dialog mac order=Check Now|Download|Install and Restart|Put Back Previous Build|Show Download|~|Close default=Check Now focus=Check Now enter=Check Now esc=closed
+update-dialog kde order=~|Check Now|Download|Install and Restart|Put Back Previous Build|Show Download|Close default=Check Now focus=Check Now enter=Check Now esc=closed
+update-dialog gnome order=~|Check Now|Download|Install and Restart|Put Back Previous Build|Show Download|Close default=Check Now focus=Check Now enter=Check Now esc=closed
+presenter-output win order=~|Put On|Take Off|Close default=Put On focus=Put On enter=Put On esc=closed
+presenter-output mac order=Put On|Take Off|~|Close default=Put On focus=Put On enter=Put On esc=closed
+presenter-output kde order=~|Put On|Take Off|Close default=Put On focus=Put On enter=Put On esc=closed
+presenter-output gnome order=~|Put On|Take Off|Close default=Put On focus=Put On enter=Put On esc=closed
+find-replace win order=~|Show|Find All|Replace All|Close default=Show focus=QLineEdit enter=Show esc=closed
+find-replace mac order=Show|Find All|Replace All|~|Close default=Show focus=QLineEdit enter=Show esc=closed
+find-replace kde order=~|Show|Find All|Replace All|Close default=Show focus=QLineEdit enter=Show esc=closed
+find-replace gnome order=~|Show|Find All|Replace All|Close default=Show focus=QLineEdit enter=Show esc=closed
+save-cancel win order=~|Save|Cancel default=Save focus=QLineEdit enter=Save esc=closed
+save-cancel mac order=~|Cancel|Save default=Save focus=QLineEdit enter=Save esc=closed
+save-cancel kde order=~|Save|Cancel default=Save focus=QLineEdit enter=Save esc=closed
+save-cancel gnome order=~|Cancel|Save default=Save focus=QLineEdit enter=Save esc=closed
+ok-cancel win order=~|OK|Cancel default=OK focus=QLineEdit enter=OK esc=closed
+ok-cancel mac order=~|Cancel|OK default=OK focus=QLineEdit enter=OK esc=closed
+ok-cancel kde order=~|OK|Cancel default=OK focus=QLineEdit enter=OK esc=closed
+ok-cancel gnome order=~|Cancel|OK default=OK focus=QLineEdit enter=OK esc=closed
+ok-cancel-no-field win order=~|OK|Cancel default=OK focus=OK enter=OK esc=closed
+ok-cancel-no-field mac order=~|Cancel|OK default=Cancel focus=Cancel enter=Cancel esc=closed
+ok-cancel-no-field kde order=~|OK|Cancel default=OK focus=OK enter=OK esc=closed
+ok-cancel-no-field gnome order=~|Cancel|OK default=Cancel focus=Cancel enter=Cancel esc=closed
+close-only win order=~|Close default=Close focus=Close enter=Close esc=closed
+close-only mac order=~|Close default=Close focus=Close enter=Close esc=closed
+close-only kde order=~|Close default=Close focus=Close enter=Close esc=closed
+close-only gnome order=~|Close default=Close focus=Close enter=Close esc=closed
+ok-no-focus-after-field win order=~|OK default=- focus=QLineEdit enter=nothing esc=closed
+ok-no-focus-after-field mac order=~|OK default=- focus=QLineEdit enter=nothing esc=closed
+ok-no-focus-after-field kde order=~|OK default=- focus=QLineEdit enter=nothing esc=closed
+ok-no-focus-after-field gnome order=~|OK default=- focus=QLineEdit enter=nothing esc=closed
+settings-top-bar win order=Reset Section to Defaults...|~|Cancel|OK default=- focus=QLineEdit enter=nothing esc=closed
+settings-top-bar mac order=Reset Section to Defaults...|~|Cancel|OK default=- focus=QLineEdit enter=nothing esc=closed
+settings-top-bar kde order=Reset Section to Defaults...|~|Cancel|OK default=- focus=QLineEdit enter=nothing esc=closed
+settings-top-bar gnome order=Reset Section to Defaults...|~|Cancel|OK default=- focus=QLineEdit enter=nothing esc=closed
+readiness win order=Show|Check Again|~|Close default=Show focus=Show enter=Show esc=closed
+readiness mac order=Show|Check Again|~|Close default=Show focus=Show enter=Show esc=closed
+readiness kde order=Show|Check Again|~|Close default=Show focus=Show enter=Show esc=closed
+readiness gnome order=Show|Check Again|~|Close default=Show focus=Show enter=Show esc=closed
+versions win order=Open in a New Tab|Put Back...|~|Open Folder|Close default=Open in a New Tab focus=Open in a New Tab enter=Open in a New Tab esc=closed
+versions mac order=Open in a New Tab|Put Back...|~|Open Folder|Close default=Open in a New Tab focus=Open in a New Tab enter=Open in a New Tab esc=closed
+versions kde order=Open in a New Tab|Put Back...|~|Open Folder|Close default=Open in a New Tab focus=Open in a New Tab enter=Open in a New Tab esc=closed
+versions gnome order=Open in a New Tab|Put Back...|~|Open Folder|Close default=Open in a New Tab focus=Open in a New Tab enter=Open in a New Tab esc=closed

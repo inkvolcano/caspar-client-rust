@@ -1280,14 +1280,15 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 Prompt::question(
                     "Save",
                     format!("{stops} of the problems listed would stop the server from starting. Save anyway?"),
-                ),
+                )
+                .with_default(Answer::No),
                 Pending::SaveWithStops { restart: then_restart },
             );
             return;
         }
         if self.save(api, host) && then_restart {
             self.ask(
-                Prompt::question("Restart Server", self.restart_question(host)),
+                Prompt::question("Restart Server", self.restart_question(host)).with_default(Answer::No),
                 Pending::Restart,
             );
         }
@@ -1326,7 +1327,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 if self.save(api, host) && restart {
                     let question = self.restart_question(host);
                     self.ask(
-                        Prompt::question("Restart Server", question),
+                        Prompt::question("Restart Server", question).with_default(Answer::No),
                         Pending::Restart,
                     );
                 }
@@ -1352,7 +1353,8 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                         Prompt::question(
                             "Save",
                             format!("{stops} of the problems listed would stop the server from starting. Save anyway?"),
-                        ),
+                        )
+                        .with_default(Answer::No),
                         Pending::SaveWithStops { restart: false },
                     );
                 }

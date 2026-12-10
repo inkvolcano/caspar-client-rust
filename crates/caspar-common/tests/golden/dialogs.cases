@@ -1,0 +1,31 @@
+# QMessageBox and QDialogButtonBox set-ups the C++ client uses.
+# kind name key=value;... (kinds: mb = QMessageBox, bb = QDialogButtonBox in a QDialog)
+# A name starting with "static-" is built as QMessageBox::question/warning/information do it.
+# std=  standard buttons; custom= Text:Role,...; default= / escape= a button; nofocus=all;
+# rename=Std=Text; field=1 puts a line edit with focus before the box; details=1 adds detailed text.
+mb static-ok std=Ok
+mb static-yes-no std=Yes|No
+mb static-yes-no-default-no std=Yes|No;default=No
+mb static-yes-cancel std=Yes|Cancel
+mb static-save-discard-cancel std=Save|Discard|Cancel;default=Save
+mb ok-no-focus std=Ok;nofocus=all
+mb auto-ok std=
+mb yes-no-cancel-no-focus std=Yes|No|Cancel;nofocus=all
+mb cancel-yes-default-cancel std=Cancel|Yes;default=Cancel
+mb cancel-ok-default-cancel std=Cancel|Ok;default=Cancel;rename=Ok=Close and install
+mb recover-rundowns custom=Open:Accept,Delete:Destructive,Not Now:Reject;default=Open;escape=Not Now;nofocus=all
+mb safe-start custom=Safe Start:Accept,Start Normally:Reject;default=Safe Start
+mb bug-report-collected custom=Open Folder:Action;std=Close
+mb ok-details std=Ok;details=1
+bb update-dialog custom=Check Now:Action,Download:Action,Install and Restart:Action,Put Back Previous Build:Action,Show Download:Action;std=Close
+bb presenter-output custom=Put On:Action,Take Off:Action;std=Close
+bb find-replace custom=Show:Action,Find All:Action,Replace All:Action;std=Close;field=1
+bb save-cancel std=Save|Cancel;field=1
+bb ok-cancel std=Ok|Cancel;field=1
+bb ok-cancel-no-field std=Ok|Cancel
+bb close-only std=Close
+# fx: plain QPushButtons in a row (the .ui dialogs). row= texts left to right, ~ a stretch, ! Qt::NoFocus.
+fx ok-no-focus-after-field row=~,&OK!;field=1
+fx settings-top-bar row=Reset Section to Defaults...!,~,Cancel!,&OK!;field=1
+fx readiness row=Show,Check Again,~,Close
+fx versions row=Open in a New Tab,Put Back...,~,Open Folder,Close

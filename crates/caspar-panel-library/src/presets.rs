@@ -121,20 +121,18 @@ impl PresetDialog {
                         );
                     }
                     response.request_focus();
-                    if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                        result = self.accept();
-                    }
                 });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("OK").clicked() {
-                        result = self.accept();
-                    }
-                });
+                // "&OK" is Qt::NoFocus in PresetDialog.ui, so the dialog has no
+                // default button: Enter in the name does nothing, Alt+O and a
+                // click accept, Esc rejects.
+                let row = caspar_common::button_box::FixedRow::new().stretch().no_focus_button("&OK");
+                let r = caspar_common::dialog::fixed_row(ui, &row, &|_| true, true, true);
+                if r.clicked.is_some() {
+                    result = self.accept();
+                } else if r.rejected {
+                    result = Some(self.reject());
+                }
             });
-
-        if result.is_none() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            result = Some(self.reject());
-        }
         result
     }
 }
