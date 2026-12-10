@@ -303,6 +303,66 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_failure_is_retried_at_exactly_thirty_seconds() {
+        let mut r = Resolver::new();
+        let start = Instant::now();
+        assert_eq!(r.resolve_with("gone", start, |_| None), "");
+        assert_eq!(
+            r.resolve_with("gone", start + FAILURE_RETRY, |_| Some(
+                "10.1.1.2".parse().unwrap()
+            )),
+            "10.1.1.2"
+        );
+    }
+
+    #[test]
+    fn resolve_answers_an_ip_as_given() {
+        let mut r = Resolver::new();
+        assert_eq!(r.resolve("10.9.8.7"), "10.9.8.7");
+        assert_eq!(r.resolve("localhost"), "127.0.0.1");
+    }
+
+    #[test]
+    fn a_fresh_resolver_keeps_the_lookup_but_not_the_answers() {
+        let calls = Arc::new(Mutex::new(Vec::<String>::new()));
+        let lookup: BlockingLookup = {
+            let calls = calls.clone();
+            Arc::new(move |name: &str| {
+                calls.lock().unwrap().push(name.to_string());
+                Some("10.20.30.40".parse().unwrap())
+            })
+        };
+        let first = SharedResolver::new(lookup, Duration::from_secs(5));
+        assert_eq!(first.resolve("caspar.invalid"), "10.20.30.40");
+        let second = first.fresh();
+        assert_eq!(second.resolve("caspar.invalid"), "10.20.30.40");
+        assert_eq!(calls.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_hanging_lookup_of_one_name_does_not_hold_up_another() {
+        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        let lookup: BlockingLookup = {
+            let gate = gate.clone();
+            Arc::new(move |name: &str| {
+                if name == "slow.invalid" {
+                    let (open, signal) = &*gate;
+                    let open = open.lock().unwrap();
+                    drop(signal.wait_while(open, |open| !*open).unwrap());
+                    return None;
+                }
+                Some("10.0.0.9".parse().unwrap())
+            })
+        };
+        let r = SharedResolver::new(lookup, Duration::from_millis(100));
+        assert_eq!(r.resolve("slow.invalid"), "");
+        assert_eq!(r.resolve("fast.invalid"), "10.0.0.9");
+        let (open, signal) = &*gate;
+        *open.lock().unwrap() = true;
+        signal.notify_all();
+    }
+
     // difference: amcp/resolveipaddress-waits-most-250-ms
     #[test]
     fn a_lookup_that_hangs_costs_the_caller_only_the_budget() {

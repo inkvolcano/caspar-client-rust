@@ -218,9 +218,11 @@ impl Parser<'_> {
             }
         }
         if self.at < end && self.json[self.at] == b'.' {
+            // Qt keeps "1.0" as an integer, but i64 parsing never takes a
+            // '.', so such text goes through to_double either way.
+            is_int = false;
             self.at += 1;
             while digit(self) {
-                is_int = is_int && self.json[self.at] == b'0';
                 self.at += 1;
             }
         }
@@ -385,6 +387,76 @@ mod tests {
     fn duplicate_keys_keep_the_last() {
         let doc = from_json(br#"{"a":1,"a":2}"#).unwrap();
         assert_eq!(doc.get("a"), Some(&JsonValue::Double(2.0)));
+    }
+
+    #[test]
+    fn object_nesting_stops_at_1024_too() {
+        let ok = format!("{}1{}", r#"{"a":"#.repeat(1024), "}".repeat(1024));
+        let deep = format!("{}1{}", r#"{"a":"#.repeat(1025), "}".repeat(1025));
+        assert!(from_json(ok.as_bytes()).is_some());
+        assert!(from_json(deep.as_bytes()).is_none());
+    }
+
+    #[test]
+    fn siblings_do_not_add_to_the_nesting() {
+        // Each closed object or array gives its level back.
+        let objects = format!("[{}{{}}]", "{},".repeat(2000));
+        let arrays = format!("[{}[]]", "[],".repeat(2000));
+        let mixed = format!("[{}1]", r#"{"a":[1]},"#.repeat(2000));
+        for doc in [objects, arrays, mixed] {
+            assert!(from_json(doc.as_bytes()).is_some(), "{}", &doc[..20]);
+        }
+    }
+
+    #[test]
+    fn literals_and_numbers_at_the_end_are_errors_not_panics() {
+        // Qt wants one byte more than the literal before it reads it.
+        assert_eq!(
+            from_json(b"[true]"),
+            Some(JsonValue::Array(vec![JsonValue::Bool(true)]))
+        );
+        assert_eq!(
+            from_json(b"[false,null]"),
+            Some(JsonValue::Array(vec![
+                JsonValue::Bool(false),
+                JsonValue::Null
+            ]))
+        );
+        for text in [
+            &b"[tru"[..],
+            b"[true",
+            b"[fals",
+            b"[nul",
+            b"[n",
+            b"[1",
+            b"[-",
+            b"[0",
+            b"[1.",
+            b"[1e",
+            b"[1e+",
+            b"[1.5",
+            b"[12",
+            b"[1e5",
+            b"[-0",
+            b"{\"a\":tru",
+            b"{\"a\":12",
+        ] {
+            assert_eq!(from_json(text), None, "{}", String::from_utf8_lossy(text));
+        }
+    }
+
+    #[test]
+    fn a_missing_value_is_an_error() {
+        for text in [
+            &b"[,1]"[..],
+            b"[1,]",
+            b"{\"a\":}",
+            b"{\"a\":]}",
+            b"[}]",
+            b"[]]",
+        ] {
+            assert_eq!(from_json(text), None, "{}", String::from_utf8_lossy(text));
+        }
     }
 
     #[test]
