@@ -14,7 +14,7 @@ use crate::sections::{
 use crate::template::TemplateSection;
 use crate::undo::{take_probed, FieldEvent};
 
-/// The colour of a section header: rgb(45, 45, 45) behind white.
+/// The colour of a section header in the Flat theme: rgb(45, 45, 45).
 pub const HEADER_FILL: egui::Color32 = egui::Color32::from_rgb(45, 45, 45);
 
 /// The colours the theme's stylesheet gives the Inspector's tree
@@ -28,6 +28,33 @@ pub struct InspectorColors {
     pub label: egui::Color32,
     /// A plain QWidget's fill: `QWidget` `background-color`.
     pub widget: egui::Color32,
+    /// A section header's bar: `QTreeView::item:has-children`
+    /// `background-color`. The style sheet's brush wins over the rgb(45, 45,
+    /// 45) the .ui file and the code give each header item.
+    pub header_fill: egui::Color32,
+    /// The title of a header the .ui file declares (Metadata, Output, Video
+    /// ...): its foreground brush is `NoBrush`, so the tree's `color`.
+    pub header_text: egui::Color32,
+    /// The title of a header the code adds (Simple Mode, Template Settings,
+    /// Embedded Transform, Shell Command, NDI Input): white, as
+    /// `setForeground` sets it, unless that cannot be read on the bar (see
+    /// [`InspectorColors::lifted_header_text`]).
+    pub lifted_header_text: egui::Color32,
+}
+
+impl InspectorColors {
+    /// The title colour the code-added headers get on `fill`: white as in
+    /// the C++, but on a light bar (Light's white) the tree's text colour,
+    /// since white on white cannot be read (see DIFFERENCES.md).
+    pub fn lifted_header_text(fill: egui::Color32, text: egui::Color32) -> egui::Color32 {
+        let luma =
+            0.299 * f32::from(fill.r()) + 0.587 * f32::from(fill.g()) + 0.114 * f32::from(fill.b());
+        if luma > 160.0 {
+            text
+        } else {
+            egui::Color32::WHITE
+        }
+    }
 }
 
 impl Default for InspectorColors {
@@ -36,6 +63,9 @@ impl Default for InspectorColors {
             background: egui::Color32::from_rgb(35, 35, 35),
             label: egui::Color32::from_rgb(190, 190, 190),
             widget: egui::Color32::from_rgb(45, 45, 45),
+            header_fill: HEADER_FILL,
+            header_text: egui::Color32::from_rgb(190, 190, 190),
+            lifted_header_text: egui::Color32::WHITE,
         }
     }
 }
@@ -54,21 +84,39 @@ pub fn section_margins(id: SectionId) -> (f32, f32) {
     }
 }
 
+/// Whether the C++ adds this section's header in code with a white
+/// foreground (`InspectorWidget.cpp`), rather than in the .ui file with none.
+pub fn header_added_in_code(id: SectionId) -> bool {
+    matches!(
+        id,
+        SectionId::SimpleMode
+            | SectionId::TemplateSettings
+            | SectionId::EmbeddedTransform
+            | SectionId::Kind(ItemKind::Shell)
+            | SectionId::Kind(ItemKind::NdiInput)
+    )
+}
+
 /// A section's header row, as the tree's top-level item draws it: a flat
-/// bar the width of the panel, its title on the left in white.
-fn section_header(ui: &mut egui::Ui, title: &str) -> egui::Response {
+/// bar the width of the panel, its title on the left.
+fn section_header(
+    ui: &mut egui::Ui,
+    title: &str,
+    fill: egui::Color32,
+    text: egui::Color32,
+) -> egui::Response {
     let size = egui::vec2(ui.available_width(), HEADER_HEIGHT);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        painter.rect_filled(rect, 0.0, HEADER_FILL);
+        painter.rect_filled(rect, 0.0, fill);
         painter.text(
             rect.left_center() + egui::vec2(4.0, 0.0),
             egui::Align2::LEFT_CENTER,
             title,
             egui::TextStyle::Body.resolve(ui.style()),
-            egui::Color32::WHITE,
+            text,
         );
     }
     response
@@ -626,6 +674,14 @@ impl InspectorPanel {
 
         let colors = self.colors;
         egui::Frame::new().fill(colors.background).show(ui, |ui| {
+            // Labels are `#treeWidgetInspector QLabel`; fields, check boxes
+            // and buttons keep the theme's text colour (egui's interactive
+            // one, which `caspar_widgets` draws with once no override is set).
+            ui.visuals_mut().override_text_color = None;
+            // Placeholder text: Qt 6's PlaceholderText is the text colour at
+            // half alpha (rgb(144, 144, 144) on Light's white fields).
+            let text = ui.visuals().widgets.inactive.text_color();
+            ui.visuals_mut().weak_text_color = Some(text.gamma_multiply(0.5));
             ui.visuals_mut().widgets.noninteractive.fg_stroke.color = colors.label;
             // The sections lay their fields out over this width: what the panel
             // has, less the scroll bar, whatever a row drew too wide last frame.
@@ -656,7 +712,12 @@ impl InspectorPanel {
                     };
                     let spacing = ui.spacing().item_spacing.y;
                     for entry in entries.iter_mut().filter(|e| !e.hidden) {
-                        if section_header(ui, entry.title).clicked() {
+                        let text = if header_added_in_code(entry.id) {
+                            colors.lifted_header_text
+                        } else {
+                            colors.header_text
+                        };
+                        if section_header(ui, entry.title, colors.header_fill, text).clicked() {
                             entry.expanded = !entry.expanded;
                         }
                         if !entry.expanded {
@@ -685,6 +746,34 @@ impl InspectorPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn code_added_headers_are_the_ones_inspector_widget_cpp_colours() {
+        let added: Vec<&str> = section_order()
+            .iter()
+            .filter(|(id, _)| header_added_in_code(*id))
+            .map(|(_, t)| *t)
+            .collect();
+        assert_eq!(
+            added,
+            [
+                "Simple Mode",
+                "Template Settings",
+                "Embedded Transform",
+                "Shell Command",
+                "NDI Input"
+            ]
+        );
+    }
+
+    #[test]
+    fn white_header_titles_give_way_on_a_light_bar() {
+        let grey = egui::Color32::from_rgb(100, 100, 100);
+        let dark = egui::Color32::from_rgb(45, 45, 45);
+        let white = egui::Color32::WHITE;
+        assert_eq!(InspectorColors::lifted_header_text(dark, grey), white);
+        assert_eq!(InspectorColors::lifted_header_text(white, grey), grey);
+    }
 
     #[test]
     fn simple_mode_comes_first_and_template_settings_follows_template() {

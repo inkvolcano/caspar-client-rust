@@ -66,13 +66,30 @@ QString readFile(const QString& path)
     return stream.readAll();
 }
 
+// One of the theme's style sheet files. The client's CMake build embeds the
+// Curve and Flat style sheets only (Widgets/CMakeLists.txt; the qmake .qrc
+// that Windows builds use has Light too), so without help Light comes up as
+// unstyled Fusion. build.sh sets STYLESHEETS=<client>/src/Widgets/Stylesheets
+// and the file is read from the source tree when the resource is missing, so
+// the Light pictures show what the Light style sheets ask for.
+QString readStyleSheet(const QString& theme, const QString& part)
+{
+    const QString resource = QString(":/Appearances/Stylesheets/%1/%2.css").arg(theme, part);
+    if (QFile::exists(resource))
+        return readFile(resource);
+    const QString sheets = qEnvironmentVariable("STYLESHEETS");
+    if (sheets.isEmpty())
+        return QString();
+    return readFile(QString("%1/%2/%3.css").arg(sheets, theme, part));
+}
+
 // Shell/Main.cpp loadStyleSheets, for one theme, on Linux.
 void loadStyleSheets(QApplication& application, const QString& theme)
 {
     QString stylesheet;
-    stylesheet += readFile(QString(":/Appearances/Stylesheets/%1/Default.css").arg(theme));
-    stylesheet += readFile(QString(":/Appearances/Stylesheets/%1/Extended.css").arg(theme));
-    stylesheet += readFile(QString(":/Appearances/Stylesheets/%1/Linux.css").arg(theme));
+    stylesheet += readStyleSheet(theme, "Default");
+    stylesheet += readStyleSheet(theme, "Extended");
+    stylesheet += readStyleSheet(theme, "Linux");
 
     QMap<QString, QString> cfg = DatabaseManager::getInstance().getAllConfigurations();
     auto cfgVal = [&cfg](const QString& key) -> QString { return cfg.value(key, QString()); };

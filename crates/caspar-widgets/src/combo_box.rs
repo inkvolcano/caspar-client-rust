@@ -170,7 +170,7 @@ impl ComboBox {
             painter.with_clip_rect(clip).galley(
                 crate::style::snap(ui.pixels_per_point(), pos),
                 galley,
-                ui.visuals().text_color(),
+                crate::style::control_text(ui),
             );
             if response.has_focus() {
                 painter.rect_stroke(

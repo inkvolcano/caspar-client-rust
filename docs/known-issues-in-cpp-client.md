@@ -811,8 +811,11 @@ Severity:
   resource list in `Widgets/CMakeLists.txt`.
 - **Rust:** the stylesheets are embedded for all three themes, so Light looks
   as its stylesheets say. Even with the files in, Light draws the Library's
-  Tools category labels white on white (`docs/visual/library.md`). Found by
-  the visual parity run (item 183).
+  Tools category labels white on white (`docs/visual/library.md`), and the
+  Inspector's five code-added section titles (Simple Mode, Template Settings,
+  Embedded Transform, Shell Command, NDI Input) white on Light's white header
+  bars (`docs/visual/inspector-states.md`, item 417). Found by the visual
+  parity run (item 183).
 
 ## 57. Library: a refresh holds back hotkeys and OSC triggers for up to half a second
 

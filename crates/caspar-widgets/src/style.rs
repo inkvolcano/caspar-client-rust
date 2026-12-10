@@ -298,3 +298,15 @@ pub(crate) fn border(painter: &Painter, rect: Rect, radius: f32, colour: Color32
 pub(crate) fn snap(ui_or_painter_ppp: f32, p: egui::Pos2) -> egui::Pos2 {
     egui::emath::GuiRounding::round_to_pixels(p, ui_or_painter_ppp)
 }
+
+/// The colour a control's own text (a button's, a combo box's, a check box's)
+/// is drawn in: the `QWidget` `color` of the theme, which is egui's
+/// interactive text colour. Where a panel lets labels take another colour
+/// than controls (the Inspector's `#treeWidgetInspector QLabel`, by
+/// clearing `override_text_color` and colouring non-interactive text), the
+/// controls keep the theme's text colour.
+pub fn control_text(ui: &egui::Ui) -> egui::Color32 {
+    ui.visuals()
+        .override_text_color
+        .unwrap_or_else(|| ui.visuals().widgets.inactive.text_color())
+}

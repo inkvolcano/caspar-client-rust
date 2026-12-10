@@ -238,6 +238,12 @@ pub fn inspector_colors(
             .map(crate::theme::color)
             .unwrap_or(fallback)
     };
+    let header_fill = color(
+        "QTreeView::item:has-children",
+        "background-color",
+        fallback.header_fill,
+    );
+    let header_text = color("#treeWidgetInspector", "color", fallback.header_text);
     caspar_panel_inspector::panel::InspectorColors {
         background: color(
             "#treeWidgetInspector",
@@ -246,6 +252,12 @@ pub fn inspector_colors(
         ),
         label: color("#treeWidgetInspector QLabel", "color", fallback.label),
         widget: color("QWidget", "background-color", fallback.widget),
+        header_fill,
+        header_text,
+        lifted_header_text: caspar_panel_inspector::panel::InspectorColors::lifted_header_text(
+            header_fill,
+            header_text,
+        ),
     }
 }
 
@@ -2874,6 +2886,37 @@ mod tests {
         let mut h = host(&mut shell, &mut timed);
         let bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
         assert_eq!((bridge.drop_channel(), bridge.drop_videolayer()), (3, 25));
+    }
+}
+
+#[cfg(test)]
+mod color_tests {
+    use super::inspector_colors;
+    use crate::theme::Theme;
+    use super::egui::Color32;
+
+    /// The header bars take `QTreeView::item:has-children` (the style
+    /// sheet's brush wins over the items' rgb(45, 45, 45)); .ui headers take
+    /// the tree's colour, code-added ones white unless the bar is light.
+    #[test]
+    fn headers_and_labels_follow_each_theme() {
+        let flat = inspector_colors(Theme::Flat);
+        assert_eq!(flat.header_fill, Color32::from_rgb(45, 45, 45));
+        assert_eq!(flat.header_text, Color32::from_rgb(190, 190, 190));
+        assert_eq!(flat.lifted_header_text, Color32::WHITE);
+        assert_eq!(flat.label, Color32::from_rgb(190, 190, 190));
+
+        let curve = inspector_colors(Theme::Curve);
+        assert_eq!(curve.header_fill, Color32::from_rgb(55, 55, 55));
+        assert_eq!(curve.lifted_header_text, Color32::WHITE);
+
+        let light = inspector_colors(Theme::Light);
+        assert_eq!(light.header_fill, Color32::from_rgb(255, 255, 255));
+        assert_eq!(light.header_text, Color32::from_rgb(100, 100, 100));
+        // difference: panel-inspector/light-code-added-headers-readable
+        assert_eq!(light.lifted_header_text, light.header_text);
+        assert_eq!(light.label, Color32::from_rgb(100, 100, 100));
+        assert_eq!(light.background, Color32::from_rgb(248, 248, 248));
     }
 }
 

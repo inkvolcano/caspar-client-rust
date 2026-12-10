@@ -470,6 +470,12 @@ pub fn leaving<R>(ui: &mut egui::Ui, room: f32, add: impl FnOnce(&mut egui::Ui) 
         .inner
 }
 
+/// The space between a line edit's box and its text, sideways (border
+/// included).
+const LINE_EDIT_MARGIN_X: f32 = 4.0;
+/// The same above and below: what is left of the 22 px box around one line.
+const LINE_EDIT_MARGIN_Y: f32 = 3.0;
+
 /// A line edit; `warn` draws the firebrick border.
 pub fn line_edit(
     ui: &mut egui::Ui,
@@ -478,14 +484,27 @@ pub fn line_edit(
     warn: Option<egui::Color32>,
     hint: &str,
 ) -> egui::Response {
-    // desired_width is inside the frame's 4 px margins.
-    let width = field_width(ui).map_or(f32::INFINITY, |w| w - 8.0);
-    let mut edit = egui::TextEdit::singleline(text).desired_width(width);
+    // A QLineEdit under the style sheets: `min-height: 20px` inside a 1 px
+    // border, 22 px in all, with the text 4 px in from the box's edge (the
+    // border, then QLineEdit's own 3 px). Without a margin egui would pad it
+    // as a button (10 x 3), 24 px high with the text 10 px in.
+    // `desired_width` is the whole box's width, margins included.
+    let width = field_width(ui).unwrap_or(f32::INFINITY);
+    let mut edit = egui::TextEdit::singleline(text)
+        .desired_width(width)
+        .margin(egui::Margin::symmetric(
+            LINE_EDIT_MARGIN_X as i8,
+            LINE_EDIT_MARGIN_Y as i8,
+        ))
+        .min_size(egui::vec2(0.0, caspar_widgets::FIELD_HEIGHT));
     if !hint.is_empty() {
         edit = edit.hint_text(hint);
     }
     let response = ui
         .scope(|ui| {
+            // egui keeps a single line edit at least `interact_size.y` high,
+            // which a form row sets to its own 24 px.
+            ui.spacing_mut().interact_size.y = caspar_widgets::FIELD_HEIGHT;
             if let Some(colour) = warn {
                 ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, colour);
                 ui.visuals_mut().widgets.hovered.bg_stroke = egui::Stroke::new(1.0, colour);
@@ -560,4 +579,36 @@ pub fn dark_image_button(ui: &mut egui::Ui, image: &str, hover_image: &str, tip:
 /// A right-aligned field label, as the .ui files lay them out.
 pub fn label(ui: &mut egui::Ui, text: &str, enabled: bool) {
     ui.add_enabled(enabled, egui::Label::new(text));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A line edit is a QLineEdit box: one line and 3 px above and below
+    /// (22 px with the client's 12 px Open Sans, as the combo and spin boxes
+    /// beside it), never under 22, and not egui's button padding.
+    #[test]
+    fn line_edits_are_as_high_as_the_style_sheets_say() {
+        for size in [8.0, 12.0, 20.0] {
+            let ctx = egui::Context::default();
+            ctx.global_style_mut(|style| {
+                for font in style.text_styles.values_mut() {
+                    font.size = size;
+                }
+            });
+            let mut rect = egui::Rect::NOTHING;
+            let mut row = 0.0;
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                row = ui.text_style_height(&egui::TextStyle::Body);
+                let mut text = String::from("AMB");
+                rect =
+                    field_of_width(ui, 300.0, |ui| line_edit(ui, &mut text, true, None, "")).rect;
+            });
+            output.textures_delta.clear();
+            let want = (row + 2.0 * LINE_EDIT_MARGIN_Y).max(caspar_widgets::FIELD_HEIGHT);
+            assert_eq!(rect.height(), want.round(), "{size} px text");
+            assert_eq!(rect.width(), 300.0);
+        }
+    }
 }

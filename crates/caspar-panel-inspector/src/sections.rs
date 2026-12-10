@@ -372,7 +372,7 @@ impl Section for MetadataSection {
                     egui::TextEdit::multiline(&mut self.note)
                         .hint_text("A note for the operator, e.g. wait for the applause")
                         .desired_rows(3)
-                        .desired_width(layout.field_w - 8.0),
+                        .desired_width(layout.field_w),
                 );
                 crate::undo::probe(ui, &response);
                 if response.changed() {
@@ -1429,7 +1429,7 @@ impl Section for GroupSection {
         );
         egui::Grid::new("inspector-group").num_columns(2).show(ui, |ui| {
             layout.label(ui, "Notes", true);
-            let r = ui.add(egui::TextEdit::multiline(&mut self.notes).desired_rows(3).desired_width(layout.field_w - 8.0));
+            let r = ui.add(egui::TextEdit::multiline(&mut self.notes).desired_rows(3).desired_width(layout.field_w));
             crate::undo::probe(ui, &r);
             if r.changed() {
                 cx.set(item, "notes", Value::Text(self.notes.clone()));

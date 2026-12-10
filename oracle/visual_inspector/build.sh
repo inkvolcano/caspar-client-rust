@@ -47,7 +47,7 @@ trap 'kill $XVFB 2> /dev/null || true' EXIT
 sleep 1
 
 rm -rf "$OUT"
-HOME="$(mktemp -d)" DISPLAY="$DISPLAY_NUMBER" QT_SCALE_FACTOR="$SCALE" "$BUILD/inspector_visual" \
+STYLESHEETS="${STYLESHEETS:-$CLIENT/src/Widgets/Stylesheets}" HOME="$(mktemp -d)" DISPLAY="$DISPLAY_NUMBER" QT_SCALE_FACTOR="$SCALE" "$BUILD/inspector_visual" \
     "$FIXTURE" "$OUT" "$WIDTH" "$THEME" ${SCENES:+"$SCENES"} 2> "$BUILD/run.log"
 git -C "$CLIENT" rev-parse HEAD > "$ROOT/tests/visual/inspector/ORIGINAL_COMMIT" 2> /dev/null \
     || echo unknown > "$ROOT/tests/visual/inspector/ORIGINAL_COMMIT"

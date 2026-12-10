@@ -20,6 +20,15 @@ they copy.
   the table twice, the later row answers), but `%N` in field names or values is
   not substituted again (the project-wide `QString::arg` rule). <!-- difference: panel-inspector/template-s-expected-result-box -->
 
+- **Light's code-added section headers can be read.** `InspectorWidget.cpp`
+  gives the Simple Mode, Template Settings, Embedded Transform, Shell Command
+  and NDI Input header items a white foreground, while Light's
+  `QTreeView::item:has-children` paints every header bar white, so those five
+  titles vanish in the C++ Light theme (once its style sheets are in the
+  build, known issue 54). The port draws them in the tree's text colour where
+  the bar is light; the .ui headers and the Flat and Curve themes look as in
+  the C++. <!-- difference: panel-inspector/light-code-added-headers-readable -->
+
 ## Different because of the toolkit
 
 - **Undo finds the field by probes, not an event filter.** Every input the
