@@ -255,12 +255,21 @@ impl TabsPlayout {
         mut outs: Vec<Out>,
     ) -> Vec<WindowEvent> {
         let mut events = Vec::new();
+        // The last gateway handed to the workspace, for the warning when a
+        // chain is cut.
+        let mut gateway = String::new();
         for round in 0.. {
             // What the tabs reported: the workspace's part to it, the rest
             // out.
             for (tab, event) in pending.drain(..) {
                 match event {
                     Event::Rundown(effect) if for_workspace(&effect) => {
+                        if let Effect::CrossTabGateway { gateway_id, .. }
+                        | Effect::CrossTabGatewayRelay { gateway_id, .. }
+                        | Effect::CrossTabFocusGateway { gateway_id, .. } = &effect
+                        {
+                            gateway.clone_from(gateway_id);
+                        }
                         workspace.rundown_effects(tab, vec![effect]);
                     }
                     event => events.push(WindowEvent::Tab { tab, event }),
@@ -290,7 +299,9 @@ impl TabsPlayout {
                 break;
             }
             if round == MAX_ROUNDS {
-                tracing::warn!("Gateways keep leading from tab to tab; chain cut");
+                tracing::warn!(
+                    "Gateways keep leading from tab to tab; chain cut at gateway \"{gateway}\""
+                );
                 break;
             }
 

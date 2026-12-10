@@ -493,8 +493,8 @@ impl HostedPanels {
                 continue;
             }
             let outside = outside.get_or_insert_with(|| outside_for(&hook, services, redirect));
-            if self.play_tab(tab, tab_effects, outside) {
-                self.follow_gateways(outside, &mut effects);
+            if let Some(gateway) = self.play_tab(tab, tab_effects, outside) {
+                self.follow_gateways(outside, &mut effects, gateway);
             }
         }
         // A rundown's Stop Auto-Loops reaches every tab and the Shotbox.
@@ -579,21 +579,21 @@ impl HostedPanels {
         let events = self.rundown.model.edit_tab(tab, |rundown| {
             onair.execute(rundown, &outside, playout, source, item, preview_active)
         });
-        if self.played(tab, events) {
-            self.follow_gateways(&outside, &mut BTreeMap::new());
+        if let Some(gateway) = self.played(tab, events) {
+            self.follow_gateways(&outside, &mut BTreeMap::new(), gateway);
         }
         self.stop_all_if_asked(services);
     }
 
     /// One tab's player over `effects` (the rundown's, as the model took
-    /// them), its due timers and its movies' OSC. Returns whether the tab
-    /// reached a gateway into another tab ([`played`](Self::played)).
+    /// them), its due timers and its movies' OSC. Returns the id of the last
+    /// gateway into another tab it reached ([`played`](Self::played)).
     fn play_tab(
         &mut self,
         tab: TabId,
         effects: Vec<caspar_rundown::Effect>,
         outside: &crate::onair_host::Outside,
-    ) -> bool {
+    ) -> Option<String> {
         // A row played again loses its STOPPED badge.
         for effect in &effects {
             if let caspar_rundown::Effect::Execute { item, .. } = effect {
@@ -601,9 +601,7 @@ impl HostedPanels {
             }
         }
         let onair = self.onair.entry(tab).or_default();
-        let Some(rundown) = self.rundown.model.rundown_of_mut(tab) else {
-            return false;
-        };
+        let rundown = self.rundown.model.rundown_of_mut(tab)?;
         let events = onair.frame(rundown, outside, effects);
         self.played(tab, events)
     }
@@ -624,6 +622,7 @@ impl HostedPanels {
         &mut self,
         outside: &crate::onair_host::Outside,
         waiting: &mut BTreeMap<TabId, Vec<caspar_rundown::Effect>>,
+        mut gateway: String,
     ) {
         for round in 0.. {
             let vm = &mut self.rundown.model;
@@ -640,14 +639,21 @@ impl HostedPanels {
                 return;
             }
             if round == caspar_onair::gateway::MAX_ROUNDS {
-                log::warn!("Gateways keep leading from tab to tab; chain cut");
+                // The original recursed until it crashed; say which gateway,
+                // so whoever built the loop can find it.
+                log::warn!(
+                    "Gateways keep leading from tab to tab; chain cut at gateway \"{gateway}\""
+                );
                 return;
             }
             let mut again = false;
             for (tab, effects) in by_tab {
                 let mut all = waiting.remove(&tab).unwrap_or_default();
                 all.extend(effects);
-                again |= self.play_tab(tab, all, outside);
+                if let Some(next) = self.play_tab(tab, all, outside) {
+                    gateway = next;
+                    again = true;
+                }
             }
             if !again {
                 return;
@@ -657,10 +663,10 @@ impl HostedPanels {
 
     /// What a tab's player reported: a gateway that leads into another tab
     /// (and the rundown's other words for the tabs) goes to the workspace.
-    /// Returns whether a gateway did; the caller then follows it with
+    /// Returns the id of the last gateway that did; the caller then follows it with
     /// [`follow_gateways`](Self::follow_gateways). The rest waits for the
     /// panels.
-    fn played(&mut self, tab: TabId, events: Vec<caspar_onair::Event>) -> bool {
+    fn played(&mut self, tab: TabId, events: Vec<caspar_onair::Event>) -> Option<String> {
         use caspar_rundown::Effect as E;
         let mut for_tabs = Vec::new();
         let before = self.onair_events.len();
@@ -679,13 +685,11 @@ impl HostedPanels {
         // A pass with nothing to report (the movie subscriptions being
         // checked) changed nothing: the view stays as it is.
         let quiet = for_tabs.is_empty() && self.onair_events.len() == before;
-        let crossing = for_tabs.iter().any(|effect| {
-            matches!(
-                effect,
-                E::CrossTabGateway { .. }
-                    | E::CrossTabGatewayRelay { .. }
-                    | E::CrossTabFocusGateway { .. }
-            )
+        let crossing = for_tabs.iter().rev().find_map(|effect| match effect {
+            E::CrossTabGateway { gateway_id, .. }
+            | E::CrossTabGatewayRelay { gateway_id, .. }
+            | E::CrossTabFocusGateway { gateway_id, .. } => Some(gateway_id.clone()),
+            _ => None,
         });
         let vm = &mut self.rundown.model;
         if !for_tabs.is_empty() {
