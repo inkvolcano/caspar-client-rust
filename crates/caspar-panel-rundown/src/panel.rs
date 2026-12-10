@@ -1082,6 +1082,20 @@ fn tree_ui(
                         tab: tab.id,
                         command,
                     });
+                    // Go to Top and Go to Bottom make the first or last
+                    // top-level row current (`select_edge_item`): a later
+                    // arrow key of this frame moves on from there.
+                    if matches!(command, KeyCommand::GoToTop | KeyCommand::GoToBottom) {
+                        let top = rows::visible_rows(tab).into_iter().filter(|r| r.depth == 0);
+                        let edge = if command == KeyCommand::GoToTop {
+                            top.map(|r| r.item.id).next()
+                        } else {
+                            top.map(|r| r.item.id).next_back()
+                        };
+                        if edge.is_some() {
+                            cursor = edge;
+                        }
+                    }
                     // Left and Right also move the selection, as the tree's
                     // own handling runs after.
                     if !matches!(command, KeyCommand::Collapse | KeyCommand::Expand) {
@@ -2926,7 +2940,7 @@ mod tests {
             RundownItem::new(12, "STILL", "c"),
         ];
         tab.current = Some(ItemId(10));
-        let view = RundownView {
+        let mut view = RundownView {
             panes: vec![Pane {
                 tabs: vec![tab],
                 current: 0,
@@ -2956,6 +2970,23 @@ mod tests {
         ];
         let home_down = pane_frame(&ctx, &view, &mut state, burst);
         assert_eq!(last(&home_down), Some(ItemId(11)), "{home_down:?}");
+        // Ctrl+Home (Go to Top) then Down with the last row current: Down
+        // moves on from the top row, not from the last.
+        view.panes[0].tabs[0].current = Some(ItemId(12));
+        let ctrl_home = egui::Event::Key {
+            key: egui::Key::Home,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::CTRL | egui::Modifiers::COMMAND,
+        };
+        let top_down = pane_frame(
+            &ctx,
+            &view,
+            &mut state,
+            vec![ctrl_home, key(egui::Key::ArrowDown)],
+        );
+        assert_eq!(last(&top_down), Some(ItemId(11)), "{top_down:?}");
     }
 
     fn tab() -> RundownTab {

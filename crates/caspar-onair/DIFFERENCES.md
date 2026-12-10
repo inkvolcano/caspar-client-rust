@@ -52,6 +52,12 @@ timers. See `src/lib.rs` for how the pieces map.
   engine counts a time only while the layer's last name message names the item's file
   (`osc::names_file`, the same rule the movie's progress and autoplay use), and another file taking
   the layer clears the row's FROZEN state. <!-- difference: onair/frozen-clips-follow-item-s-own -->
+- **A clip that ended on its last frame is not frozen.** `RundownMovieWidget::updateOscWidget`
+  clears the clip's total time after each OSC update, so the frozen check's "not at its end" rule
+  never applies and the original raises the FROZEN alarm three seconds after every clip that ends
+  holding its last frame (known issue 72). The engine keeps the last reported total
+  (`FrozenWatch::total`), as the rule intends. Found by the status bar show (item 412,
+  `docs/parity/status-show.md`). <!-- difference: onair/finished-clip-is-not-frozen -->
 - **The frame rate is the server's fraction.** `RundownMovieWidget::fpsSubscriptionReceived` reads
   only the first value of `/channel/N/framerate`, which a 2.x server sends as
   `[numerator * field_count, denominator]`. On a 59.94 channel that is 60000, so the end-of-clip

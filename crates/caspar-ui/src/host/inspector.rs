@@ -360,6 +360,21 @@ impl InspectorHosting {
         self.kept = kept;
     }
 
+    /// The selection sync of [`InspectorHosting::ui`] without drawing. The
+    /// window calls it once at start, right after opening the command line's
+    /// rundown: the original's Inspector hears that open's
+    /// `rundownItemSelected` at once, before `Main.cpp` initialises the
+    /// servers, so its lookups of the row's server find none and say so in
+    /// the log (`No DeviceModel found for name: ...`), as here.
+    pub fn follow_selection(&mut self, vm: &mut CoreRundownVm, shell: &mut ShellHost<'_>) {
+        let mut undo = std::mem::take(&mut self.undo);
+        let mut kept = std::mem::take(&mut self.kept);
+        let mut bridge = Bridge::new(vm, shell, &mut kept, None);
+        self.sync(&mut undo, &mut bridge);
+        self.undo = undo;
+        self.kept = kept;
+    }
+
     /// The Simple Mode inspector, for one frame.
     pub fn simple_ui(
         &mut self,
@@ -1350,9 +1365,15 @@ impl InspectorHost for Bridge<'_, '_> {
             return Pending::Ready(None);
         };
         let now = self.now_millis();
-        let port = self.scanner_port(device);
         let devices = ShellDevices(self.shell.services);
-        let lookup = lock(&client).request(&devices, port, device, name, still, now);
+        let lookup = lock(&client).request_with(
+            &devices,
+            || self.scanner_port(device),
+            device,
+            name,
+            still,
+            now,
+        );
         let request = match lookup {
             Lookup::Done { text, known } => return Pending::Ready(Some(MediaInfo { text, known })),
             Lookup::Fetch(request) => request,

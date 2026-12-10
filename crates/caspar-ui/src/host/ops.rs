@@ -1132,7 +1132,14 @@ impl OpsHost {
             vm,
             extras: &self.extras,
         });
+        // The title is the dock tab and the ≡ its corner widget
+        // (`tabWidgetBanks`), so no title row of the panel's own.
+        self.banks.set_own_header(false);
         self.banks.ui(ui, &mut config);
+        let banks = &mut self.banks;
+        crate::dock::tab_bar_corner(ui, ui.scope_id().with("banks-menu"), |ui| {
+            banks.menu_button(ui, &mut config);
+        });
     }
 
     /// Simple Mode's grid, over the shell's rundown.
