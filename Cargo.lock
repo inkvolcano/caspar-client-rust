@@ -516,9 +516,11 @@ dependencies = [
  "caspar-commands",
  "caspar-core",
  "caspar-db",
+ "caspar-gpi",
  "caspar-onair",
  "caspar-playout",
  "caspar-rundown",
+ "caspar-ui",
  "tempfile",
  "tokio",
 ]
