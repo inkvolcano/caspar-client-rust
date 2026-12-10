@@ -184,6 +184,19 @@ pub struct InspectorHosting {
 }
 
 impl InspectorHosting {
+    /// The rundown row (its raw id) the Inspector was last sent, and how
+    /// many commands came with it: what the original's
+    /// `RundownItemSelectedEvent` carried. `None` before any.
+    pub fn last_rundown_selection(&self) -> Option<(u64, usize)> {
+        self.sent.shown
+    }
+
+    /// Forgets what the rundown last sent the Inspector, as a new rundown
+    /// tab starts with its own `lastSelection` (tests that reuse a window).
+    pub fn forget_rundown_selection(&mut self) {
+        self.sent = Sent::default();
+    }
+
     /// Hosting with nothing selected yet.
     pub fn new() -> Self {
         InspectorHosting {
@@ -455,6 +468,20 @@ impl InspectorHosting {
         if !changed && !clicked {
             return;
         }
+        // `itemSelectionChanged` sends only a selection with rows in it, and
+        // `currentItemChanged` only a new current row: a selection emptied
+        // under the same current row (a click under the rows, Ctrl+click on
+        // the last selected row before its release) leaves the Inspector as
+        // it was.
+        let moved = self
+            .sent
+            .selection
+            .as_ref()
+            .map(|(tab, current, _)| (*tab, *current))
+            != Some((now.0, now.1));
+        if changed && !moved && !clicked && now.2.is_empty() {
+            return;
+        }
         let now_ms = bridge.now_millis();
         if !changed
             && now_ms - self.sent.at_ms < RESEND_MS
@@ -480,6 +507,7 @@ impl InspectorHosting {
             self.panel.empty_rundown(bridge);
         } else {
             let selection = bridge.selection();
+            self.sent.shown = selection.as_ref().map(|s| (s.item, s.all.len()));
             self.panel.rundown_item_selected(bridge, selection);
         }
         let selection = bridge.selection();
@@ -508,6 +536,9 @@ struct Sent {
     selection: Option<(Option<TabId>, Option<ItemId>, Vec<ItemId>)>,
     /// [`CoreRundownVm::select_count`] when last looked at.
     selects: u64,
+    /// The row the Inspector was last sent and how many commands came with
+    /// it (`RundownItemSelectedEvent::getCommand`, `getAllCommands`).
+    shown: Option<(u64, usize)>,
     at_ms: i64,
     generation: u64,
 }
@@ -678,6 +709,8 @@ fn spawn_fetch(
 struct Waits {
     /// Scanner fetches by `MediaInfoClient` key.
     media: HashMap<String, (FetchRequest, mpsc::Receiver<ScannerReply>)>,
+    /// `MediaInfoClient::forgotten` when `media` was last checked.
+    media_forgotten: u64,
     /// `ServerConfigFile::scannerPort`'s memory: device -> (when, port).
     scanner_ports: HashMap<String, (i64, u16)>,
     /// The reference capture running, for (server, item channel).
@@ -868,15 +901,16 @@ impl<'a, 'b> Bridge<'a, 'b> {
         let current = r.current().filter(|&id| r.tree().contains(id))?;
         let item = r.tree().item(current);
         let kind = ItemKind::from_type(&item.type_name)?;
-        let mut all: Vec<PanelId> = r
-            .selected()
+        // `getAllCommands()`: the selected rows as `selectedItems()` lists
+        // them, which need not hold the current row (Ctrl+click took it
+        // out, or a right-click with Ctrl or Shift moved only the current
+        // row).
+        let all: Vec<PanelId> = r
+            .selected_in_pick_order()
             .iter()
             .filter(|&&id| r.tree().contains(id))
             .map(|id| id.raw())
             .collect();
-        if !all.contains(&current.raw()) {
-            all.insert(0, current.raw());
-        }
         Some(Selection {
             item: current.raw(),
             kind,
@@ -1303,6 +1337,16 @@ impl InspectorHost for Bridge<'_, '_> {
         };
         let now = self.now_millis();
         let devices = ShellDevices(self.shell.services);
+        // A Library refresh since the last look: an answer that had already
+        // arrived would have been cached and cleared in the C++, so it is
+        // dropped and asked again. Fetches still running are kept.
+        let forgotten = lock(&client).forgotten();
+        if forgotten != self.kept.waits.media_forgotten {
+            self.kept.waits.media_forgotten = forgotten;
+            self.kept.waits.media.retain(|_, (_, answer)| {
+                matches!(answer.try_recv(), Err(mpsc::TryRecvError::Empty))
+            });
+        }
         let lookup = lock(&client).request_with(
             &devices,
             || self.scanner_port(device),
