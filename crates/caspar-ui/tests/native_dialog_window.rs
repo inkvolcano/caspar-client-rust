@@ -28,6 +28,9 @@ use eframe::winit::window::Window;
 /// When each phase starts, from the first pass.
 const OPEN: Duration = Duration::from_millis(300);
 const CHECK_OPEN: Duration = Duration::from_millis(800);
+const NESTED: Duration = Duration::from_millis(1000);
+const CHECK_NESTED: Duration = Duration::from_millis(1300);
+const NESTED_CLOSE: Duration = Duration::from_millis(1500);
 const CLOSE: Duration = Duration::from_millis(1800);
 const CHECK_CLOSED: Duration = Duration::from_millis(2100);
 const PANIC_OPEN: Duration = Duration::from_millis(2300);
@@ -36,12 +39,14 @@ const QUIT: Duration = Duration::from_millis(3000);
 
 const TITLE: &str = "Auto-Loop Delay";
 const PANIC_TITLE: &str = "Broken Dialog";
+const NESTED_TITLE: &str = "Remove Server";
 
 #[derive(Clone, Debug, Default)]
 struct Outcome {
     passes_while_open: u32,
     owner_checked: Option<Result<(), String>>,
     blocked_while_open: Option<Result<(), String>>,
+    nested: Option<Result<(), String>>,
     enabled_after_close: Option<Result<(), String>>,
     enabled_after_panic: Option<Result<(), String>>,
 }
@@ -91,6 +96,16 @@ impl eframe::App for Probe {
                 .default_size([260.0, 110.0])
                 .show(&ctx, |ui| {
                     ui.label("dialog");
+                    // A message box from inside the dialog (Remove server
+                    // from Settings): shown in the dialog's own viewport.
+                    if (NESTED..NESTED_CLOSE).contains(&at) {
+                        let r = OsWindow::new(NESTED_TITLE)
+                            .modal(true)
+                            .show(ui.ctx(), |ui| {
+                                ui.label("nested");
+                            });
+                        assert!(r.native, "the nested box has a window of its own");
+                    }
                 });
             assert!(r.native, "the dialog has a system window of its own");
         } else if at >= PANIC_OPEN && at < QUIT {
@@ -116,6 +131,26 @@ impl eframe::App for Probe {
                         Err("eframe has no owner for the dialog".into())
                     });
                 out.blocked_while_open = Some(check_blocked(true));
+            }
+        }
+        if at >= CHECK_NESTED && at < NESTED_CLOSE && out.nested.is_none() {
+            let outer = OsWindow::new(TITLE).viewport_id();
+            let inner = OsWindow::new(NESTED_TITLE).viewport_id();
+            if let (Some(o), Some(i)) =
+                (viewport_owner::window(outer), viewport_owner::window(inner))
+            {
+                let blocked = caspar_ui::native_dialogs::blocked();
+                out.nested = Some(if viewport_owner::owner(inner) != Some(outer) {
+                    Err("the nested box is not owned by the dialog that opened it".into())
+                } else if !blocked.contains(&ViewportId::ROOT) || !blocked.contains(&outer) {
+                    Err(format!(
+                        "main window and dialog should be blocked, blocked: {blocked:?}"
+                    ))
+                } else if blocked.contains(&inner) {
+                    Err("the nested box itself is blocked".into())
+                } else {
+                    os::check_owner(&i, &o)
+                });
             }
         }
         if at >= CHECK_CLOSED && at < PANIC_OPEN && out.enabled_after_close.is_none() {
@@ -183,6 +218,10 @@ fn main() {
     step(
         "the main window is blocked while the modal is open",
         out.blocked_while_open,
+    );
+    step(
+        "a box opened from the dialog is owned by it and blocks it",
+        out.nested,
     );
     step(
         "the main window takes input after the dialog closes",
