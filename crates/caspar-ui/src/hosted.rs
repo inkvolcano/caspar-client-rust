@@ -243,6 +243,14 @@ impl Library {
         }
     }
 
+    /// The current row of the page on show (`currentItem`).
+    pub fn current_row(&self) -> Option<usize> {
+        match self {
+            Library::Mock(panel) => panel.tree(panel.page()).current(),
+            Library::Db { panel, .. } => panel.tree(panel.page()).current(),
+        }
+    }
+
     /// The name the Export Preset dialog suggests, or `None` when no preset
     /// How many clips the media pages list (audio, stills, movies).
     pub fn listed_clips(&self) -> usize {
@@ -1113,11 +1121,8 @@ impl HostedPanels {
         for request in self.shots.take_shot_requests() {
             match request {
                 ControlEffect::ExecutePlayoutCommand(key) => {
-                    // DurationWidget::executePlayoutCommand hears it too.
-                    let qt_key = crate::shortcuts::keys::key::F1 + i32::from(key.key.0) - 1;
-                    if crate::shortcuts::contexts::duration_resets(qt_key) {
-                        self.duration.reset();
-                    }
+                    // No Duration reset: DurationWidget's executePlayoutCommand
+                    // slot is never connected in the C++.
                     if let Some(playout) =
                         caspar_rundown::PlayoutType::from_function_key(key.key.0, key.shift)
                     {
@@ -1584,19 +1589,15 @@ impl HostedPanels {
                         self.rundown.model.set_recording(tab, item, on);
                     }
                 }
-                // DurationWidget::executePlayoutCommand: a Playout Command
-                // item's F1, F10, F11 or F12 resets the bar. (The Playout
-                // menu's events carry no key and never reset it.) The other
-                // control effects are done by the on-air host.
+                // A Playout Command item's keys do not reset the Duration
+                // panel: DurationWidget's executePlayoutCommand slot is never
+                // connected in the C++ (its connect is commented out); only
+                // a group's DurationChangedEvent drives it. The control
+                // effect itself is done by the on-air host.
                 Event::Item(Output::Control {
-                    effect: caspar_playout::control::ControlEffect::ExecutePlayoutCommand(key),
+                    effect: caspar_playout::control::ControlEffect::ExecutePlayoutCommand(_),
                     ..
-                }) => {
-                    let qt_key = crate::shortcuts::keys::key::F1 + i32::from(key.key.0) - 1;
-                    if crate::shortcuts::contexts::duration_resets(qt_key) {
-                        self.duration.reset();
-                    }
-                }
+                }) => {}
                 // Ignored: the row's progress bar and used mark are the
                 // rundown panel's (the used mark is already on the row),
                 // the other control effects were done by the on-air host,
@@ -1610,8 +1611,10 @@ impl HostedPanels {
                     | Output::TimerFailed { .. },
                 ) => {}
                 // Ignored: the player passes a Clear Output's clear on as
-                // `Effect::ChannelCleared` (above).
+                // `Effect::ChannelCleared` (above), and a group's duration
+                // as `Effect::DurationChanged`.
                 Event::Item(Output::ChannelCleared { .. })
+                | Event::Item(Output::DurationChanged { .. })
                 | Event::Item(Output::Control {
                     effect: caspar_playout::control::ControlEffect::ChannelCleared { .. },
                     ..

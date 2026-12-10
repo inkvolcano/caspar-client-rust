@@ -10,13 +10,12 @@
 //! The IPv6 tests need `::1` on the loopback; where it is missing (some
 //! containers) they say so and pass.
 
-use std::net::{IpAddr, Ipv6Addr, SocketAddr};
-use std::sync::Arc;
+use std::net::{IpAddr, Ipv6Addr};
 use std::time::Duration;
 
-use caspar_amcp::connection::{ConnectOptions, Lookup};
+use caspar_amcp::connection::ConnectOptions;
 use caspar_amcp::{AmcpConnection, ConnectionEvent, DeviceEvent};
-use caspar_resilience::{Behaviour, Blackhole, FakeServer};
+use caspar_resilience::{Behaviour, FakeServer};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 const INTERVAL: Duration = Duration::from_millis(200);
@@ -58,6 +57,11 @@ async fn ipv6_server() -> Option<FakeServer> {
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_name_whose_first_address_is_dead_connects_to_the_next() {
+    use caspar_amcp::connection::Lookup;
+    use caspar_resilience::Blackhole;
+    use std::net::SocketAddr;
+    use std::sync::Arc;
+
     let server = FakeServer::start(Behaviour::Answer).await;
     let hole = Blackhole::new();
     let dead = SocketAddr::from(([127, 0, 0, 1], hole.port()));

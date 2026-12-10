@@ -17,11 +17,16 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use std::pin::Pin;
+use std::task::{Context, Poll};
+
 use futures_util::StreamExt;
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::sync::mpsc::UnboundedSender;
-use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
+use tokio_tungstenite::tungstenite::protocol::{Role, WebSocketConfig};
 use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::WebSocketStream;
 
 use crate::listener::{ListenerHandle, OscEvent};
 use crate::value::OscValue;
@@ -221,11 +226,158 @@ fn canonical(peer: IpAddr) -> IpAddr {
 
 /// The tungstenite settings for [`WebSocketLimits`].
 fn config(limits: &WebSocketLimits) -> WebSocketConfig {
-    WebSocketConfig {
-        max_message_size: Some(limits.max_message_size),
-        max_frame_size: Some(limits.max_message_size),
-        ..Default::default()
+    WebSocketConfig::default()
+        .max_message_size(Some(limits.max_message_size))
+        .max_frame_size(Some(limits.max_message_size))
+}
+
+/// The most of the HTTP upgrade request read before deciding how to answer
+/// it; a longer request goes to tungstenite as before, which refuses it.
+const MAX_REQUEST_HEAD: usize = 16 * 1024;
+
+/// Reads the upgrade request up to its blank line (or [`MAX_REQUEST_HEAD`],
+/// or the end of the stream). The bytes come back in full, including any the
+/// client sent after the request.
+async fn read_request_head<S: AsyncRead + Unpin>(stream: &mut S) -> io::Result<Vec<u8>> {
+    let mut head = Vec::with_capacity(1024);
+    let mut chunk = [0u8; 1024];
+    while head.len() < MAX_REQUEST_HEAD && !head.windows(4).any(|w| w == b"\r\n\r\n") {
+        let n = stream.read(&mut chunk).await?;
+        if n == 0 {
+            break;
+        }
+        head.extend_from_slice(&chunk[..n]);
     }
+    Ok(head)
+}
+
+/// The `Sec-WebSocket-Key` of an upgrade request that tungstenite 0.30 would
+/// refuse only for the key's form (not 24 base64 characters of 16 bytes),
+/// with the length of the request head. QWebSocketServer only needs the key
+/// to be there and non-empty (`QWebSocketHandshakeRequest`), and so did this
+/// listener before; every other check is tungstenite's own.
+fn key_only_qt_accepts(head: &[u8]) -> Option<(String, usize)> {
+    let end = head.windows(4).position(|w| w == b"\r\n\r\n")? + 4;
+    let text = std::str::from_utf8(&head[..end]).ok()?;
+    let mut lines = text.split("\r\n");
+    let mut request_line = lines.next()?.split(' ');
+    let (method, _target, version) = (
+        request_line.next()?,
+        request_line.next()?,
+        request_line.next()?,
+    );
+    if method != "GET"
+        || !(version == "HTTP/1.1"
+            || version.starts_with("HTTP/2")
+            || version.starts_with("HTTP/3"))
+    {
+        return None;
+    }
+    let header = |name: &str| {
+        text.split("\r\n").skip(1).find_map(|line| {
+            let (n, v) = line.split_once(':')?;
+            n.trim()
+                .eq_ignore_ascii_case(name)
+                .then(|| v.trim().to_string())
+        })
+    };
+    let connection = header("Connection")?;
+    if !connection
+        .split([' ', ','])
+        .any(|p| p.eq_ignore_ascii_case("Upgrade"))
+    {
+        return None;
+    }
+    if !header("Upgrade")?.eq_ignore_ascii_case("websocket")
+        || header("Sec-WebSocket-Version")? != "13"
+    {
+        return None;
+    }
+    let key = header("Sec-WebSocket-Key")?;
+    let well_formed = key.len() == 24
+        && base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &key)
+            .is_ok_and(|bytes| bytes.len() == 16);
+    (!key.is_empty() && !well_formed).then_some((key, end))
+}
+
+/// A stream that first gives back bytes already read from it.
+struct Replayed<S> {
+    read: Vec<u8>,
+    at: usize,
+    stream: S,
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for Replayed<S> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        if self.at < self.read.len() {
+            let n = buf.remaining().min(self.read.len() - self.at);
+            let at = self.at;
+            buf.put_slice(&self.read[at..at + n]);
+            self.at += n;
+            return Poll::Ready(Ok(()));
+        }
+        Pin::new(&mut self.stream).poll_read(cx, buf)
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for Replayed<S> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.stream).poll_write(cx, buf)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_shutdown(cx)
+    }
+}
+
+/// The upgrade, as QWebSocketServer does it: tungstenite's handshake for
+/// every request, except one it would refuse only for the form of its key,
+/// which is answered here with the `Sec-WebSocket-Accept` of that key.
+async fn handshake<S>(
+    mut stream: S,
+    limits: &WebSocketLimits,
+) -> Option<WebSocketStream<Replayed<S>>>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    let head = read_request_head(&mut stream).await.ok()?;
+    if let Some((key, end)) = key_only_qt_accepts(&head) {
+        let response = format!(
+            "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Accept: {}\r\n\r\n",
+            derive_accept_key(key.as_bytes())
+        );
+        stream.write_all(response.as_bytes()).await.ok()?;
+        let rest = head[end..].to_vec();
+        let stream = Replayed {
+            read: Vec::new(),
+            at: 0,
+            stream,
+        };
+        return Some(
+            WebSocketStream::from_partially_read(stream, rest, Role::Server, Some(config(limits)))
+                .await,
+        );
+    }
+    let stream = Replayed {
+        read: head,
+        at: 0,
+        stream,
+    };
+    tokio_tungstenite::accept_async_with_config(stream, Some(config(limits)))
+        .await
+        .ok()
 }
 
 /// One connection, from the upgrade to the close: the handshake within the
@@ -239,8 +391,9 @@ pub async fn serve<S>(
 ) where
     S: AsyncRead + AsyncWrite + Unpin,
 {
-    let handshake = tokio_tungstenite::accept_async_with_config(stream, Some(config(limits)));
-    let Ok(Ok(mut socket)) = tokio::time::timeout(limits.handshake_timeout, handshake).await else {
+    let Ok(Some(mut socket)) =
+        tokio::time::timeout(limits.handshake_timeout, handshake(stream, limits)).await
+    else {
         return;
     };
     log::debug!("Accepted connection from {}", peer_string(&peer));

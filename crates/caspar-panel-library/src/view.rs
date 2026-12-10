@@ -13,7 +13,6 @@ use caspar_common::text_fit;
 
 use crate::style::{MEDIA_ROW_HEIGHT, TOOLBOX_TAB_HEIGHT, TOOL_ROW_HEIGHT};
 
-use crate::drag::LibraryDrag;
 use crate::panel::{LibraryPanel, MenuAction, MenuEntry, Modifiers, ScrollHint};
 use crate::rows::{col, Page};
 use crate::view_model::LibraryViewModel;
@@ -147,7 +146,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         response.widget_info(|| {
             egui::WidgetInfo::labeled(egui::accesskit::Role::Tree, true, page.initial_title())
         });
-        if response.gained_focus() {
+        // egui's gained_focus misses focus given back between frames (the
+        // menu bar or a context menu closing), so compare with our own note.
+        if response.has_focus() && self.focus != Some(page) {
             self.focus = Some(page);
             // Tab (not a click) into a tree with no current row: its first
             // row becomes current, unselected (`focusInEvent`).
@@ -413,7 +414,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 if response.secondary_clicked() {
                     secondary = Some(row);
                 }
-                if response.drag_started() {
+                // Qt's 10 px, not egui's 6 px or a long press.
+                if caspar_common::drag_look::drag_started(&response) {
                     drag_started = Some(row);
                 }
                 if let Some(entries) = &menu {
@@ -476,24 +478,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             }
         }
 
-        // What is being dragged, beside the pointer.
-        if let Some(payload) = egui::DragAndDrop::payload::<LibraryDrag>(ui.ctx()) {
-            if let Some(pos) = ui.ctx().pointer_interact_pos() {
-                let count = payload.data.split(';').count();
-                let label = if count == 1 {
-                    "1 item".to_string()
-                } else {
-                    format!("{count} items")
-                };
-                egui::Area::new(ui.scope_id().with("caspar-library-drag"))
-                    .order(egui::Order::Tooltip)
-                    .fixed_pos(pos + Vec2::new(12.0, 8.0))
-                    .interactable(false)
-                    .show(ui.ctx(), |ui| {
-                        egui::Frame::popup(ui.style()).show(ui, |ui| ui.label(label));
-                    });
-            }
-        }
+        // Nothing travels with the cursor but the drag cursor: the Library
+        // trees' QDrag has no pixmap (see caspar_common::drag_look).
     }
 
     fn row_ui(&self, ui: &mut Ui, page: Page, row: usize, enabled: bool) -> egui::Response {
@@ -702,6 +688,11 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
 
     fn keyboard(&mut self, ui: &mut Ui) {
         let Some(page) = self.focus else { return };
+        // An open menu (the right-click one keeps the tree focused) has the
+        // keyboard, as a QMenu grabs it: the tree behind sees no keys.
+        if egui::Popup::is_any_open(ui.ctx()) {
+            return;
+        }
         let tree = tree_focus_id(page);
         if page != self.page
             || ui
@@ -1009,6 +1000,12 @@ mod tests {
         );
         let texts = painted_after(&ctx, &mut panel);
         assert!(!texts.iter().any(|t| t == "Add item"), "menu closed");
+        // The tree has the keyboard again (QApplication::closePopup gives
+        // the focus back): Down goes to the next tool.
+        let at = panel.tree(Page::Tools).current();
+        frame(&ctx, &mut panel, vec![key(egui::Key::ArrowDown)]);
+        frame(&ctx, &mut panel, Vec::new());
+        assert_ne!(panel.tree(Page::Tools).current(), at, "focus came back");
     }
 
     /// The texts one more frame of `panel` paints in `ctx`.

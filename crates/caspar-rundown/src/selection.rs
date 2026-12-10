@@ -18,6 +18,10 @@
 //! - The selection is a list of ranges and a "current selection" that the
 //!   next command without `Current` merges into them. `selectedItems()`
 //!   lists the ranges in that order, which is the order Copy writes rows in.
+//!   Rows put in or taken out also merge it (`finalize()` on
+//!   `rowsAboutToBeInserted`/`rowsAboutToBeRemoved`), so a Shift
+//!   `setCurrentItem` after an insert adds to what was selected instead of
+//!   replacing it.
 //!
 //! The rundown's rows are whole rows and every range here is one row (the
 //! client selects rows one at a time: `setSelected`, `setCurrentItem`), so a
@@ -151,8 +155,19 @@ impl QtSelection {
         self.command = Command::Select;
     }
 
-    /// `rowsAboutToBeRemoved`: rows leaving the tree leave the selection.
+    /// `QItemSelectionModelPrivate::finalize`: the current selection is
+    /// merged into the ranges, so the next `Current` command starts a new
+    /// one instead of replacing it. The model runs it first on
+    /// `rowsAboutToBeInserted` and `rowsAboutToBeRemoved`.
+    pub(crate) fn finalize(&mut self) {
+        let finished = std::mem::take(&mut self.current);
+        merge(&mut self.ranges, &finished, self.command);
+    }
+
+    /// `rowsAboutToBeRemoved`: the current selection is finalized, then rows
+    /// leaving the tree leave the selection.
     pub(crate) fn remove(&mut self, gone: &[ItemId]) {
+        self.finalize();
         self.ranges.retain(|id| !gone.contains(id));
         self.current.retain(|id| !gone.contains(id));
     }
@@ -219,6 +234,30 @@ mod tests {
             s.select(&[id], false, false, Some(Command::Select));
         }
         assert_eq!(s.selected(), [r[1], r[0]]);
+    }
+
+    #[test]
+    fn an_insert_or_removal_finalizes_the_current_selection() {
+        // Qt: rowsAboutToBeInserted/Removed finalize(), so SelectCurrent
+        // afterwards adds to the selection instead of replacing it.
+        let r = ids(4);
+        let mut s = QtSelection::default();
+        s.select_current(Some(r[0]), Held::NONE);
+        s.finalize();
+        s.select_current(Some(r[1]), Held::CTRL_SHIFT);
+        assert_eq!(s.selected(), [r[0], r[1]]);
+
+        let mut s = QtSelection::default();
+        s.select_current(Some(r[0]), Held::NONE);
+        s.remove(&[r[3]]);
+        s.select_current(Some(r[2]), Held::CTRL_SHIFT);
+        assert_eq!(s.selected(), [r[0], r[2]]);
+
+        // Without either, Shift replaces it, as before.
+        let mut s = QtSelection::default();
+        s.select_current(Some(r[0]), Held::NONE);
+        s.select_current(Some(r[2]), Held::CTRL_SHIFT);
+        assert_eq!(s.selected(), [r[2]]);
     }
 
     #[test]
