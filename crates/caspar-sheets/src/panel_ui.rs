@@ -55,6 +55,7 @@ impl SheetsPanel {
     }
 
     fn menu_entries(&mut self, ui: &mut egui::Ui) {
+        caspar_common::panel_layout_menu::ui::entries(ui, "Sheets");
         if ui.button("Refresh Projects").clicked() {
             self.model.discover_projects();
             ui.close();

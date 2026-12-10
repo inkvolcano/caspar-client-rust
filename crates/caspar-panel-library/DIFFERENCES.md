@@ -29,8 +29,6 @@ Kept on purpose, although odd:
 - A click on a Tools category selects it for the Inspector (an empty item)
   before the selection is cleared, and a double click on one adds an item with
   no type, as the original does; the rundown ignores it. <!-- difference: panel-library/click-tools-category-selects-inspector-empty -->
-- Panel move actions (`PanelHelper::addMoveActions`) are not in the panel menu:
-  docking is the shell's (egui_dock). <!-- difference: panel-library/panel-move-actions-panelhelper-addmoveactions-not -->
 - The OGraf walk's rules are `caspar_common::ograf_library` and
   `ograf_manifest` (no copy here). Their depth and count limits are `i32`, as
   in the original, and are compared against the walk's counters widened to

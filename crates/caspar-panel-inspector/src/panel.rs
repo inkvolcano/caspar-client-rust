@@ -232,6 +232,7 @@ const MAX_EVENT_ROUNDS: usize = 16;
 impl InspectorPanel {
     /// A panel with nothing selected.
     pub fn new() -> Self {
+        let clock = std::time::Instant::now();
         let mut forms: Vec<Option<FormSection>> = Vec::new();
         let mut form_kinds = Vec::new();
         for spec in specs() {
@@ -295,6 +296,11 @@ impl InspectorPanel {
             colors: InspectorColors::default(),
         };
         panel.show_only(&default_sections());
+        // `InspectorWidget`'s constructor: only a slow build is written.
+        let built = clock.elapsed().as_millis();
+        if built >= 100 {
+            log::debug!("Building the Inspector's sections took {built} ms");
+        }
         panel
     }
 
@@ -566,6 +572,7 @@ impl InspectorPanel {
         // Under a dock tab the tab is the title and the ≡ sits in its bar.
         let collapsed = self.collapsed;
         caspar_widgets::panel_header(ui, "Inspector", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "Inspector");
             if ui
                 .button(if collapsed { "Expand" } else { "Collapse" })
                 .clicked()

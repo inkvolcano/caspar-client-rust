@@ -151,6 +151,7 @@ impl Section for SimpleInspector {
         let mut toggle = false;
         let collapsed = self.collapsed;
         caspar_widgets::panel_header(ui, "Inspector", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "SimpleInspector");
             if ui
                 .button(if collapsed { "Expand" } else { "Collapse" })
                 .clicked()

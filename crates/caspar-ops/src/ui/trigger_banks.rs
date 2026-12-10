@@ -21,6 +21,7 @@ impl TriggerBanksPanel {
     /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut Ui, config: &mut dyn ConfigStore) {
         caspar_widgets::panel_header(ui, "Trigger Banks", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "TriggerBanks");
             ui.menu_button("Minimum Height", |ui| {
                 for h in MIN_HEIGHTS {
                     let text = if h == 0 {

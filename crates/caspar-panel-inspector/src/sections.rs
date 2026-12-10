@@ -1267,8 +1267,7 @@ impl GroupSection {
     }
 
     fn fill_folders(&mut self, cx: &Ctx) {
-        self.folders =
-            watch_folder_rules::folders_of(&cx.host.watch_library_names(&self.server_text()));
+        self.folders = cx.host.watch_folders(&self.server_text());
     }
 
     fn load_watch(&mut self, cx: &Ctx, item: ItemId) {

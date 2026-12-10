@@ -13,6 +13,7 @@ caspar-common = { path = "../caspar-common", features = ["egui"] }
 # Only for `drag::LibraryDrag`, the payload a Library drag carries.
 caspar-panel-library = { path = "../caspar-panel-library", default-features = false }
 caspar-web = { path = "../caspar-web" }
+log = { workspace = true }
 md-5 = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync"] }
 egui = { workspace = true }
@@ -20,6 +21,7 @@ image = { workspace = true }
 qtcompat = { path = "../qtcompat", features = ["url"] }
 
 [dev-dependencies]
+caspar-log = { path = "../caspar-log" }
 tokio = { workspace = true, features = [
     "rt",
     "rt-multi-thread",

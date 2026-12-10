@@ -431,9 +431,11 @@ fn every_window_shortcut_from_every_panel() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// With a dialog up, only the application shortcuts (the two toggles, the
-/// rundown tab keys and the panic clear) still work, as Qt's
-/// `Qt::ApplicationShortcut` context does; the window's own stop.
+/// With a dialog up, no shortcut of the main window runs, not even the
+/// application shortcuts (the two toggles, the rundown tab keys and the
+/// panic clear): the original `exec()`s its dialogs, and Qt's
+/// `tryModalHelper` refuses every shortcut of a window a modal dialog
+/// shadows.
 #[test]
 fn a_dialog_stops_the_window_shortcuts() {
     let mut w = Window::open(RUNDOWN, &[]);
@@ -447,14 +449,7 @@ fn a_dialog_stops_the_window_shortcuts() {
     w.press("Ctrl+N");
     w.press("Ctrl+P");
     w.press("Ctrl+]");
-    assert_eq!(
-        w.ran(),
-        [
-            Action::Command(Command::TogglePreviewMode),
-            Action::NextRundownTab
-        ],
-        "with Settings open"
-    );
+    assert_eq!(w.ran(), [], "with Settings open");
 }
 
 // ---------------------------------------------------------------------------
@@ -743,8 +738,11 @@ fn playout_keys_reach_the_server() {
     }
 }
 
-/// Esc twice clears every output when Settings > Hotkeys switches it on;
-/// once is not enough, and off (the default) Esc does nothing.
+/// The panic double-Esc, off by default, and with it on: the original's
+/// search bar is never hidden and its Esc is a window shortcut, so in the
+/// main window Esc is both the search's and the panic's, which Qt calls
+/// ambiguous: neither fires, wherever the focus is
+/// (difference ui/panic-double-esc-esc-does-nothing).
 #[test]
 fn panic_clear_needs_two_escapes() {
     let (port, heard) = fake_server();
@@ -755,7 +753,12 @@ fn panic_clear_needs_two_escapes() {
     w.press("Esc");
     w.press("Esc");
     w.frames(10);
-    assert_eq!(w.ran(), [], "off by default");
+    assert!(
+        w.ran()
+            .iter()
+            .all(|a| *a != Action::Command(Command::PanicClearAll)),
+        "off by default"
+    );
     assert!(
         !heard.lock().unwrap().iter().any(|l| l.starts_with("CLEAR")),
         "off by default: {:?}",
@@ -768,24 +771,21 @@ fn panic_clear_needs_two_escapes() {
     w.wait_connected(&heard);
     w.app.record_keys(KeyRecording::Record);
     heard.lock().unwrap().clear();
+    w.click_text("One", |r| r.min.x < 1100.0);
+    w.press("Esc");
     w.press("Esc");
     w.frames(10);
-    assert!(
-        !heard.lock().unwrap().iter().any(|l| l.starts_with("CLEAR")),
-        "one Esc cleared: {:?}",
-        heard.lock().unwrap()
-    );
-    w.press("Esc");
-    let line = w.wait_for(&heard, |l| l.starts_with("CLEAR"));
-    assert_eq!(line, "CLEAR 1", "two Escs cleared the channel");
-    // From a text field too, once the double-press time has passed.
-    std::thread::sleep(std::time::Duration::from_millis(1100));
     w.click_text("Filter the Library", |_| true);
     assert!(w.ctx().text_edit_focused());
-    heard.lock().unwrap().clear();
     w.press("Esc");
     w.press("Esc");
-    w.wait_for(&heard, |l| l.starts_with("CLEAR"));
+    w.frames(10);
+    assert_eq!(w.ran(), [], "Esc is ambiguous in the main window");
+    assert!(
+        !heard.lock().unwrap().iter().any(|l| l.starts_with("CLEAR")),
+        "Esc cleared: {:?}",
+        heard.lock().unwrap()
+    );
 }
 
 /// Ctrl+Z in an Inspector field first records the edit in progress as an
