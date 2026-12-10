@@ -200,6 +200,37 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   time it opens and **Clear Menu** deletes it there (`openRecentMenuHovered`,
   `clearOpenRecent`); opening an entry opens the rundown (`host/rundown_file.rs`). <!-- difference: ui/settings-start-fullscreen -->
 
+## Window chrome, icons and cursors (`src/window_chrome.rs`, item 383)
+
+Compared with `tests/visual/window-chrome/chrome_probe.py` and
+`docs/parity/window-chrome.md`.
+
+- **X11 `WM_CLASS` is ("", "casparcg-client")**, the C++ ("casparcg-client",
+  "CasparCG Client"). egui gives winit one id, which becomes the class with an
+  empty instance; the executable's name goes there so the desktop entry
+  (`casparcg-client.desktop`) still matches the window, as Qt's instance
+  does. On Wayland the app id is the same as Qt's. Closing it needs
+  egui-winit to pass an instance (item 384). <!-- difference: ui/x11-wm-class -->
+- **The window can be made a little shorter than the C++ one.** The minimum
+  width matches the C++ for every layout measured; the minimum height adds up
+  Qt's measured panel `minimumSizeHint`s, which come out lower than what the
+  C++ window's layouts ask for with a server configured (598 against 762 px
+  for the default columns). Simple Mode's wider minimum (876 px) is not
+  modelled. <!-- difference: ui/min-window-height-lower -->
+- **Windows draws system cursors where Qt draws its own pictures.** Qt on
+  Windows ships bitmaps for the open and closed hand, the splitter cursors and
+  the drag cursors; winit has only system cursors, so the hands show the
+  four-way move arrow (`IDC_SIZEALL`), the splitters `IDC_SIZEWE`/`IDC_SIZENS`,
+  and drags the plain arrow. X11 (cursor theme names) and macOS (`NSCursor`)
+  match. Closing it needs custom cursors on the window (item 384). <!-- difference: ui/windows-qt-cursor-pictures (no test: needs the Windows desktop) -->
+- **A move drag shows the arrow.** Qt shows `Qt::DragMoveCursor` (an arrow
+  with a small box on X11 and Windows); egui's `Move` is the four-way arrow on
+  Windows and macOS, so the plain arrow is used. A copy drag shows `Copy` and
+  a drag over a place that does not take it shows the forbidden cursor, as in
+  Qt. <!-- difference: ui/move-drag-arrow -->
+- **The Shotbox row's hand shows over its buttons too.** The C++ sets the
+  arrow back on the row's buttons. <!-- difference: ui/shotbox-hand-over-buttons (no test: egui hit-testing of nested buttons) -->
+
 ## Menu bar chrome (`src/theme/menu_chrome.rs`)
 
 Measured from the C++ window (`tests/visual/window-chrome`, item 188); see

@@ -795,6 +795,8 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         .into();
         style.spacing.item_spacing = egui::vec2(4.0, 4.0);
         style.spacing.button_padding = egui::vec2(10.0, 3.0);
+        // QLabel text is not selectable, so no I-beam over it.
+        crate::window_chrome::apply_style(style);
     });
     caspar_common::panel_tabs::set_colors(ctx, tab_bar_colors(theme));
 }

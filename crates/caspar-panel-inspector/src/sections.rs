@@ -263,7 +263,8 @@ impl Section for MetadataSection {
             if let Some((text, known)) = &self.media_text {
                 layout.label(ui, "Media", true);
                 let colour = if *known { ui.visuals().text_color() } else { DIM };
-                ui.colored_label(colour, text).on_hover_text("What the server's media scanner found for this file.");
+                // labelMedia: Qt::TextSelectableByMouse.
+                ui.add(egui::Label::new(egui::RichText::new(text).color(colour)).selectable(true)).on_hover_text("What the server's media scanner found for this file.");
                 ui.end_row();
             }
 
@@ -1626,6 +1627,7 @@ fn library_data_drop(ui: &egui::Ui, response: &egui::Response) -> Option<String>
         return None;
     }
     if !ui.input(|i| i.pointer.any_released()) {
+        caspar_common::cursor::drop_here(ui.ctx(), caspar_common::cursor::QtCursor::DragCopy);
         ui.painter().rect_stroke(
             response.rect,
             0.0,
@@ -1718,6 +1720,12 @@ pub fn key_value_table(
                                     // its drop handler does not accept: only the HTTP tables reorder.
                                     if !stepper {
                                         r.dnd_set_drag_payload(i);
+                                        if r.dnd_hover_payload::<usize>().is_some() {
+                                            caspar_common::cursor::drop_here(
+                                                ui.ctx(),
+                                                caspar_common::cursor::QtCursor::DragMove,
+                                            );
+                                        }
                                         if let Some(from) = r.dnd_release_payload::<usize>() {
                                             if *from != i {
                                                 table.drop_row(*from, Some(i));

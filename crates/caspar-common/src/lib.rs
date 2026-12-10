@@ -19,6 +19,8 @@ pub mod client_release;
 pub mod clip_window;
 pub mod contrast;
 #[cfg(feature = "egui")]
+pub mod cursor;
+#[cfg(feature = "egui")]
 pub mod dialog;
 pub mod drop_rules;
 pub mod find_replace_rules;

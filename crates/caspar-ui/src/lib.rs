@@ -51,6 +51,7 @@ pub mod smoke;
 pub mod startup;
 pub mod theme;
 pub mod window;
+pub mod window_chrome;
 
 pub use app::{run, CasparApp, KeyRecording, Options};
 

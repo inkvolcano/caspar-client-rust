@@ -312,7 +312,9 @@ impl Help {
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
                 .open(&mut open)
-                .show(ctx, |ui| ok = info_dialogs::about_ui(ui, &info));
+                .show(ctx, |ui| {
+                    ok = info_dialogs::about_ui_with_logo(ui, &info, crate::window_chrome::logo())
+                });
             self.about = open && !ok;
         }
         if let Some(dialog) = self.whats_new.as_mut() {

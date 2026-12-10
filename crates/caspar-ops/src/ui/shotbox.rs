@@ -217,7 +217,18 @@ impl ShotboxPanel {
                     Sense::click_and_drag(),
                 )
                 .on_hover_text("Drag to reorder. Right-click to remove.");
+            // ShotboxPanelWidget: row.frame->setCursor(Qt::OpenHandCursor).
+            if response.hovered() {
+                caspar_common::cursor::QtCursor::OpenHand.set(ui.ctx());
+            }
             response.dnd_set_drag_payload(RowDrag(i));
+            if response.dnd_hover_payload::<RowDrag>().is_some() {
+                // dragMoveEvent: setDropAction(Qt::MoveAction).
+                caspar_common::cursor::drop_here(
+                    ui.ctx(),
+                    caspar_common::cursor::QtCursor::DragMove,
+                );
+            }
             if let Some(from) = response.dnd_release_payload::<RowDrag>() {
                 moved = Some((from.0, i));
             }
@@ -231,6 +242,9 @@ impl ShotboxPanel {
         // Below the last row means the end.
         let (_, below) =
             ui.allocate_exact_size(Vec2::new(ui.available_width(), 20.0), Sense::hover());
+        if below.dnd_hover_payload::<RowDrag>().is_some() {
+            caspar_common::cursor::drop_here(ui.ctx(), caspar_common::cursor::QtCursor::DragMove);
+        }
         if let Some(from) = below.dnd_release_payload::<RowDrag>() {
             moved = Some((from.0, self.shotbox.rows.len()));
         }
