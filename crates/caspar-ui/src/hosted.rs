@@ -116,9 +116,9 @@ impl Library {
         let mut panel = LibraryPanel::new(
             DbViewModel::new(core.database.clone()).with_devices(move || devices.device_models()),
         );
-        for device in core.devices.device_models() {
-            panel.on_device_added(&device.address);
-        }
+        // The Device table as DeviceManager::initialize read it, so the
+        // server filter lists what the original's deviceAdded calls did.
+        panel.on_devices_at_start(&core.database.get_devices());
         panel.load_library();
         Library::Db {
             panel,
