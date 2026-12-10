@@ -89,8 +89,15 @@ the client it belongs to, for anyone who needs the detail.
 - **Ctrl+F6 / Ctrl+Shift+F6** move the keyboard from panel to panel (new). If
   you bound a hotkey to Ctrl+F6, the hotkey wins and the panel key does
   nothing.
-- **Safe start:** holding Shift at start asks for a safe start on Windows only.
-  On macOS and Linux the "did not finish starting" question still offers one.
+- **Safe start:** holding Shift at start asks for a safe start on Windows,
+  macOS and Linux on X11, as before. Under Wayland the key cannot be read (Qt
+  could not read it there either); the "did not finish starting" question
+  still offers one.
+- **Command line:** the client's own options (`-f`, `-m`, `-r`, `-t`, their
+  long forms, `--help`, `--version`) work as before, with the same help text
+  and exit codes. Qt's own options (`-style`, `-platform`, `-reverse`,
+  `-stylesheet`, ...) are still accepted, so start scripts keep working, but
+  do nothing.
 
 ### Panels and dialogs
 
