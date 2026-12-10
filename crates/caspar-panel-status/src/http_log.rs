@@ -1,6 +1,7 @@
 //! `src/Widgets/HttpResponsePanelWidget`: the responses of HTTP GET/POST items
 //! and, optionally, a line per playout action.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
 use std::collections::VecDeque;
 
 use egui::RichText;
@@ -54,7 +55,7 @@ fn text_area(
 ) -> egui::scroll_area::ScrollAreaOutput<()> {
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
-        .show(ui, |ui| {
+        .show_qt(ui, |ui| {
             ui.add(egui::Label::new(RichText::new(text)).selectable(true));
             if follow {
                 // Acted on at the end of this pass, so drawn from the next
