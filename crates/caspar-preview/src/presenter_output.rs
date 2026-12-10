@@ -9,12 +9,15 @@
 
 use crate::services::presenter_output_rules as rules;
 use crate::services::{Services, Settings};
+use caspar_common::os_window::OsWindow;
 use egui::Ui;
 
 /// The dialog's title.
 pub const TITLE: &str = "Presenter View On A Channel";
 /// The dialog's width.
 pub const WIDTH: f32 = 560.0;
+/// The height Qt's `resize(560, 0)` settles at (the layout's size hint).
+pub const HEIGHT: f32 = 330.0;
 /// Qt's dialog margins and the spacing between its rows.
 const MARGIN: f32 = 11.0;
 const SPACING: f32 = 6.0;
@@ -384,16 +387,18 @@ impl PresenterOutputDialog {
     /// Show the dialog as a window. False once it has been closed.
     pub fn show(&mut self, ctx: &egui::Context) -> bool {
         let mut open = self.open;
-        egui::Window::new(TITLE)
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .frame(Self::frame(&ctx.global_style()))
-            .default_width(WIDTH)
+        let window = OsWindow::new(TITLE)
+            .behaviour(&caspar_common::dialog_behaviour::PRESENTER_OUTPUT)
+            .grow_to_content(true)
+            .esc_rejects(true)
+            .margin(0)
             .show(ctx, |ui| {
-                ui.set_width(WIDTH - 2.0 * MARGIN);
-                self.ui(ui);
+                Self::frame(&ctx.global_style()).show(ui, |ui| {
+                    ui.set_width(WIDTH - 2.0 * MARGIN);
+                    self.ui(ui);
+                });
             });
+        open &= !window.close_requested;
         self.open &= open;
         self.open
     }
@@ -406,11 +411,17 @@ impl PresenterOutputDialog {
         if self.serve_visible {
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .button("Serve The Live Run Sheet")
-                        .on_hover_text(SERVE_TOOLTIP)
-                        .clicked()
-                    {
+                    // The first button of the focus chain: Qt gives it the
+                    // focus and makes it the default, so Enter serves.
+                    let enter = !ui.ctx().any_popup_open()
+                        && ui.ctx().memory(|m| m.focused()).is_none()
+                        && caspar_common::dialog::window_is_active(ui, egui::Id::unique(TITLE))
+                        && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    let serve = caspar_common::os_window::focus_on_open(
+                        ui.button("Serve The Live Run Sheet")
+                            .on_hover_text(SERVE_TOOLTIP),
+                    );
+                    if serve.clicked() || enter {
                         self.serve();
                     }
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -493,7 +504,10 @@ impl PresenterOutputDialog {
         let mut spec = ButtonBoxSpec::new(&[StandardButton::Close]);
         let on = spec.add_button("Put On", ButtonRole::Action);
         let off = spec.add_button(self.off_text.clone(), ButtonRole::Action);
+        // While Serve is shown it is the default, not this box's first
+        // button: the box leaves Enter to it (and Esc to the window).
         let r = caspar_common::dialog::ButtonBox::new(&spec)
+            .keys(!self.serve_visible)
             .enabled(on, self.on_enabled)
             .enabled(off, self.off_enabled)
             .min_size(egui::vec2(BUTTON_WIDTH, BUTTON_HEIGHT))
@@ -703,5 +717,29 @@ mod tests {
         );
         assert!(mocks.devices.take_sent().is_empty());
         assert_eq!(mocks.settings.get("PresenterOutputOn"), "");
+    }
+}
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::*;
+    use crate::services::mock::Mocks;
+
+    #[test]
+    fn presenter_output_tab_order_is_qts() {
+        // Serve, server, channel, layer, Close (dialog_behaviour.golden).
+        let mocks = Mocks::default();
+        mocks.devices.add("Main", 2, true);
+        let mut dialog = PresenterOutputDialog::new(mocks.services());
+        let ctx = egui::Context::default();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                dialog.show(ui.ctx());
+            },
+            20,
+        );
+        assert_eq!(chain.len(), 5, "{chain:?}");
+        assert_eq!(chain[4], "Close");
     }
 }

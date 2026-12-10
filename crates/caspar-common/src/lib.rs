@@ -34,9 +34,12 @@ pub mod contrast;
 pub mod cursor;
 #[cfg(feature = "egui")]
 pub mod dialog;
+pub mod dialog_behaviour;
 pub mod drag_look;
 pub mod drop_rules;
 pub mod find_replace_rules;
+#[cfg(feature = "egui")]
+pub mod focus;
 pub mod frozen_rules;
 pub mod git_blob_sha;
 pub mod global;
@@ -64,6 +67,8 @@ pub mod mnemonic;
 pub mod ndi_input_rules;
 pub mod ograf_library;
 pub mod ograf_manifest;
+#[cfg(feature = "egui")]
+pub mod os_window;
 pub mod page_keys;
 pub mod panel_fit;
 pub mod panel_layout_menu;

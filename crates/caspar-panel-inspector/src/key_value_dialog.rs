@@ -156,23 +156,25 @@ impl KeyValueDialog {
         caspar_common::dialog::mark_exec(ctx);
         let mut outcome = DialogOutcome::Open;
         let mut open = true;
-        let mut window = egui::Window::new(self.title.clone())
+        // KeyValueDialog.ui: 400x400, `exec()`ed.
+        let window = caspar_common::os_window::OsWindow::new(self.title.clone())
             .id(egui::Id::unique(("key-value-dialog", self.title.as_str())))
-            .collapsible(false)
-            .resizable(true)
-            .open(&mut open);
-        if let Some(pos) = self.position.take() {
-            window = window.current_pos(pos);
-        }
-        window.show(ctx, |ui| {
+            .behaviour(&caspar_common::dialog_behaviour::KEY_VALUE)
+            .at(self.position.take());
+        let window = window.show(ctx, |ui| {
             let mut value_focused = false;
             egui::Grid::new("key-value-grid")
                 .num_columns(2)
                 .show(ui, |ui| {
                     ui.label("Key");
-                    ui.add(caspar_common::text_field::TextField::singleline(
+                    // The key has the focus when the dialog opens (the first
+                    // field); setKey() gives it to the value instead.
+                    let key = ui.add(caspar_common::text_field::TextField::singleline(
                         &mut self.key,
                     ));
+                    if !self.focus_value {
+                        caspar_common::os_window::focus_on_open(key);
+                    }
                     ui.end_row();
 
                     ui.label("Value");
@@ -231,6 +233,7 @@ impl KeyValueDialog {
                 outcome = DialogOutcome::Rejected;
             }
         });
+        open &= !window.close_requested;
         if !open {
             outcome = DialogOutcome::Rejected;
         }
@@ -320,5 +323,25 @@ mod tests {
         // `setValue` selected all of it (setPlainText, selectAll), so the
         // new line replaced it, as in the C++.
         assert_eq!(dialog.value(), "\n");
+    }
+}
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::*;
+
+    #[test]
+    fn key_value_tab_order_is_qts() {
+        // Key, value, mode, OK; Cancel is Qt::NoFocus (dialog_behaviour.golden).
+        let mut dialog = KeyValueDialog::new("New Template Data");
+        let ctx = egui::Context::default();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                dialog.show(ui.ctx());
+            },
+            20,
+        );
+        assert_eq!(chain, ["?", "?", "?", "OK"]);
     }
 }

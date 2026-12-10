@@ -1649,27 +1649,22 @@ impl ServerStatusPanel {
                 channel,
                 mut minutes,
             } => {
-                let modal = egui::Modal::new(ui.scope_id().with("timed-lock")).show(&ctx, |ui| {
-                    ui.heading("Timed Channel Lock");
-                    ui.label(format!("Lock Ch{channel} for how many minutes?"));
-                    let response = ui.add(egui::DragValue::new(&mut minutes).range(1..=120));
-                    caspar_common::text_menu::stepped(response, &mut minutes, 1..=120, 1.0);
-                    // QInputDialog::getInt: OK | Cancel in the platform's
-                    // order, the spin box has focus, Enter is OK, Esc Cancel.
-                    use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
-                    let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
-                    let r = caspar_common::dialog::ButtonBox::new(&spec)
-                        .field_first(true)
-                        .show(ui);
-                    if r.accepted {
-                        Some(true)
-                    } else if r.rejected {
-                        Some(false)
-                    } else {
-                        None
-                    }
-                });
-                match modal.inner {
+                // QInputDialog::getInt: the spin box has focus, Enter is OK,
+                // Esc cancels.
+                let answer = caspar_common::dialog::input_box(
+                    &ctx,
+                    ui.scope_id().with("timed-lock"),
+                    "Timed Channel Lock",
+                    &format!("Lock Ch{channel} for how many minutes?"),
+                    |ui| {
+                        let response = ui.add_sized(
+                            [ui.available_width(), 22.0],
+                            egui::DragValue::new(&mut minutes).range(1..=120),
+                        );
+                        caspar_common::text_menu::stepped(response, &mut minutes, 1..=120, 1.0)
+                    },
+                );
+                match answer {
                     Some(true) => {
                         self.dialog = None;
                         host.set_timed_channel_lock(&server, channel, minutes * 60);

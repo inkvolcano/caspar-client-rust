@@ -65,6 +65,15 @@ pub trait Servers: Env {
     fn address_of(&self, _name: &str) -> Option<String> {
         None
     }
+
+    /// `CasparDevice::resolveIpAddress()` on the server of that name: the
+    /// address its OSC comes from. `None` when there is no such server, or
+    /// while its name is still being looked up: this is asked on the
+    /// window's thread every pass, so it must never wait for DNS.
+    fn osc_address_of(&self, name: &str) -> Option<String> {
+        self.address_of(name)
+            .map(|address| caspar_repository::resolve::resolve_ip_address(&address))
+    }
 }
 
 impl Servers for CoreEnv {
@@ -76,6 +85,14 @@ impl Servers for CoreEnv {
         self.devices
             .device_by_name(name)
             .map(|device| device.address())
+    }
+
+    /// The device's own cached resolver (`caspar_amcp::resolve`), asked
+    /// without waiting.
+    fn osc_address_of(&self, name: &str) -> Option<String> {
+        self.devices
+            .device_by_name(name)
+            .and_then(|device| device.try_resolve_ip_address())
     }
 }
 
@@ -748,6 +765,43 @@ impl OnAirHost {
         self.finish(rundown, outside, events)
     }
 
+    /// Keeps a report for the window. The reports wait until the window
+    /// next draws, and the on-air work also runs while it is minimized, so
+    /// a movie, audio or recorder progress report, or a countdown, replaces
+    /// the waiting one of its kind for the same layer (a recorder's: the
+    /// same channel): the Activity panel shows only the latest state of each, and
+    /// the queue stays one report per layer however long the window is
+    /// away. (The C++ widgets fire straight into the panel; nothing waits.)
+    fn push_shot_report(&mut self, report: ShotReport) {
+        let layer = |r: &ShotReport| match r {
+            ShotReport::Progress {
+                channel,
+                videolayer,
+                ..
+            } => Some((0, *channel, *videolayer)),
+            ShotReport::AudioProgress {
+                channel,
+                videolayer,
+                ..
+            } => Some((1, *channel, *videolayer)),
+            // A recorder reports for its whole channel (layer 0).
+            ShotReport::RecorderProgress { channel, .. } => Some((2, *channel, 0)),
+            ShotReport::AutoLoopCountdown(c) => Some((3, c.channel, c.videolayer)),
+            ShotReport::Frozen { .. } => None,
+        };
+        if let Some(key) = layer(&report) {
+            if let Some(waiting) = self
+                .shot_reports
+                .iter_mut()
+                .find(|waiting| layer(waiting) == Some(key))
+            {
+                *waiting = report;
+                return;
+            }
+        }
+        self.shot_reports.push(report);
+    }
+
     /// Writes a Shotbox item's commands, does what its control effects ask
     /// and keeps a movie's progress and freeze for the window
     /// ([`take_shot_reports`](Self::take_shot_reports)). The rest of the
@@ -787,12 +841,11 @@ impl OnAirHost {
                     });
                 }
                 Output::AutoLoopCountdown(countdown) => {
-                    self.shot_reports
-                        .push(ShotReport::AutoLoopCountdown(countdown));
+                    self.push_shot_report(ShotReport::AutoLoopCountdown(countdown));
                 }
                 Output::MovieProgress { item, update } => {
                     if let Some(info) = self.shot_info.get(&item) {
-                        self.shot_reports.push(ShotReport::Progress {
+                        self.push_shot_report(ShotReport::Progress {
                             channel: info.channel,
                             videolayer: info.videolayer,
                             shown: info.shown.clone(),
@@ -818,7 +871,7 @@ impl OnAirHost {
                 }
                 Output::AudioProgress { item, update, .. } => {
                     if let Some(info) = self.shot_info.get(&item) {
-                        self.shot_reports.push(ShotReport::AudioProgress {
+                        self.push_shot_report(ShotReport::AudioProgress {
                             channel: info.channel,
                             videolayer: info.videolayer,
                             shown: info.shown.clone(),
@@ -828,7 +881,7 @@ impl OnAirHost {
                 }
                 Output::RecorderProgress { item, update } => {
                     if let Some(info) = self.shot_info.get(&item) {
-                        self.shot_reports.push(ShotReport::RecorderProgress {
+                        self.push_shot_report(ShotReport::RecorderProgress {
                             channel: info.channel,
                             shown: info.shown.clone(),
                             update,
@@ -1538,14 +1591,13 @@ impl MovieOsc {
                     }
                     return;
                 }
-                // Each server is resolved once a sync (the address may be a
-                // name to look up), and many rows share a server.
-                let ip = ips.entry(device.to_string()).or_insert_with(|| {
-                    outside
-                        .servers
-                        .address_of(device)
-                        .map(|address| caspar_repository::resolve::resolve_ip_address(&address))
-                });
+                // Each server is asked once a sync, and many rows share a
+                // server. A name still being looked up subscribes once it
+                // resolved (a later sync); the lookup never holds up the
+                // window.
+                let ip = ips
+                    .entry(device.to_string())
+                    .or_insert_with(|| outside.servers.osc_address_of(device));
                 let Some(ip) = ip.clone() else {
                     return;
                 };

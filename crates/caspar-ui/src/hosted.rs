@@ -2230,8 +2230,6 @@ impl PerformanceHost for PerformanceHostOf<'_, '_> {
     }
 }
 
-/// A Shotbox copy's key in `FrozenOutputs`: the top bit set, so it never
-/// meets a rundown row's.
 /// `RundownAudioWidget::fireProgressEvent`'s `PlaybackProgressEvent`:
 /// the time from the in point (`oscTime - oscClip`), and the server's
 /// paused and loop flags.
@@ -2294,6 +2292,8 @@ fn auto_loop_countdown_event(
     }
 }
 
+/// A Shotbox copy's key in `FrozenOutputs`: the top bit set, so it never
+/// meets a rundown row's.
 fn shot_frozen_source(key: u64) -> u64 {
     (1 << 63) | key
 }
