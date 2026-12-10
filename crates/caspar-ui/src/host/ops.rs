@@ -82,7 +82,10 @@ pub enum OpsPlayout {
     /// An invoke button: `setPendingInvokeOverride(function)`, then Invoke.
     Invoke { item: ItemId, function: String },
     /// A Shotbox row's copy of an item.
-    Shot { data: Box<ItemData>, kind: PlayoutType },
+    Shot {
+        data: Box<ItemData>,
+        kind: PlayoutType,
+    },
 }
 
 // ---------------------------------------------------------------------------
