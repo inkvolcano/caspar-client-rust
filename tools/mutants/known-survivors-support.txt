@@ -142,5 +142,3 @@ crates/caspar-common/src/xml_stream.rs: replace || with && in is_name_start
 crates/caspar-common/src/xml_stream.rs: replace && with || in is_valid_qualified_name
 # U+0020 is a blank, which never reaches the "what did we get" description.
 crates/caspar-common/src/xml_stream.rs: replace < with <= in describe_char
-# Callers only call read_name after seeing a name start.
-crates/caspar-common/src/xml_stream.rs: replace match guard is_name_start(c) with true in Reader::read_name

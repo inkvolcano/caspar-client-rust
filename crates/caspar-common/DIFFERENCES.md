@@ -43,7 +43,7 @@ and every output matches.
   port of its generated parser** (`xml_stream.rs`, used by
   `server_config_xml::parse`). Well-formed files read the same, and every
   damaged file in the oracle (each cut of the shipped config and a large one,
-  plus 600 with a character dropped, and 68 hand-picked edge cases in
+  plus 600 with a character dropped, and 84 hand-picked edge cases in
   tests/golden/xml_edge) gives Qt's error text and line number. Not matched:
   a document under 4 bytes cut off after a line break (`<a\n`), where Qt
   reports line 1. Element names are checked with Unicode's letters, digits

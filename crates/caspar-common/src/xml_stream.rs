@@ -294,12 +294,14 @@ impl Reader {
         }
     }
 
-    fn read_name(&mut self) -> Result<String, XmlError> {
+    /// A name; anything else is Qt's "Expected `wanted`, but got ..." (the
+    /// tokens its grammar allowed there).
+    fn read_name(&mut self, wanted: &str) -> Result<String, XmlError> {
         match self.peek() {
             Some(c) if is_name_start(c) => {}
             None => return self.premature(),
-            other => {
-                return self.error(format!("Unexpected '{}'.", describe_char(other)));
+            Some(_) => {
+                return self.unexpected(|got| format!("Expected {wanted}, but got '{got}'."));
             }
         }
         let mut name = String::new();
@@ -370,7 +372,7 @@ impl Reader {
                 _ => self.error("Invalid character reference."),
             };
         }
-        let name = self.read_name()?;
+        let name = self.read_name("'#' or '[a-zA-Z]'")?;
         self.expect(';')?;
         match name.as_str() {
             "amp" => Ok("&".into()),
@@ -487,7 +489,11 @@ impl Reader {
                                 self.bump();
                                 self.skip_space();
                             }
-                            let name = self.read_name()?;
+                            let name = self.read_name(if parameter {
+                                "'[a-zA-Z]'"
+                            } else {
+                                "'%' or '[a-zA-Z]'"
+                            })?;
                             self.skip_space();
                             if matches!(self.peek(), Some('"' | '\'')) {
                                 let value = self.read_quoted()?;
@@ -799,7 +805,7 @@ impl Reader {
                     break;
                 }
                 Some(c) if is_name_start(c) && had_space => {
-                    let name = self.read_name()?;
+                    let name = self.read_name("'[a-zA-Z]'")?;
                     self.skip_space();
                     self.expect('=')?;
                     self.skip_space();

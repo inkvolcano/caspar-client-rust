@@ -70,7 +70,9 @@ Real differences from the C++ client, fixed:
 - **caspar-common** (`xml_stream.rs`, the server config reader): a stray
   colon in a name (`<a:/>`, `<x:y:z/>`, `<a p:/>`, `</p:>`), `<!DOCTYPE`
   not followed by a blank, and text running into the end of the input are now
-  read as `QXmlStreamReader` reads them.
+  read as `QXmlStreamReader` reads them; a name part must be an XML name
+  (`<a×:b/>` is "Invalid XML name."), and a bad entity or reference name
+  gets Qt's "Expected '#' or '[a-zA-Z]', but got ..." wording.
 
 ## Oracle cases added
 
@@ -87,7 +89,7 @@ Every expectation in the new tests is what the original (Qt 6.4) does:
   (`variant_conversions.txt`, `oracle/settings/variant_oracle.cpp`).
 - `caspar-common`: more release-file, asset, label and download-record cases
   in the batch C golden; Qt JSON nesting limit, end-of-input errors and
-  indented output (`oracle/common_mutants/probe.cpp`); 68 XML edge cases
+  indented output (`oracle/common_mutants/probe.cpp`); 84 XML edge cases
   (`tests/golden/xml_edge`, `oracle/common_mutants/xml_edge_*`).
 - `caspar-sheets`: JSON number formatting (`tests/golden/json_numbers.golden`,
   `oracle/sheets/json_numbers_oracle.cpp`).
