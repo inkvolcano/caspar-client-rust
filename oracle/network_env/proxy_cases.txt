@@ -1,0 +1,68 @@
+# env (space separated NAME=value, or -) | URL
+- | http://example.com/x
+http_proxy=http://p.test:3128 | http://example.com/x
+http_proxy=http://p.test:3128 | https://example.com/x
+http_proxy=http://p.test:3128 | http://localhost:8080/
+http_proxy=http://p.test:3128 | http://127.0.0.1/
+http_proxy=http://p.test:3128 | http://127.9.9.9/
+http_proxy=http://p.test:3128 | http://[::1]:80/
+http_proxy=http://p.test:3128 | http://localhost.localdomain/
+http_proxy=http://p.test:3128 | http://192.168.1.20:8000/
+http_proxy=p.test:3128 | http://example.com/x
+http_proxy=http://p.test | http://example.com/x
+http_proxy=http://user:pw@p.test:3128 | http://example.com/x
+http_proxy=socks5://s.test | http://example.com/x
+http_proxy=socks5h://s.test:9050 | http://example.com/x
+http_proxy=https://p.test:443 | http://example.com/x
+HTTP_PROXY=http://P.test:3128 | http://example.com/x
+https_proxy=http://s.test:3129 | http://example.com/x
+https_proxy=http://s.test:3129 | https://example.com/x
+HTTPS_PROXY=http://s.test:3129 | https://example.com/x
+http_proxy=http://p.test:3128 https_proxy=http://s.test:3129 | https://example.com/x
+http_proxy=http://p.test:3128 https_proxy=http://s.test:3129 | http://example.com/x
+all_proxy=http://a.test:1 | http://example.com/x
+all_proxy=http://a.test:1 | https://example.com/x
+all_proxy=socks5://a.test:1 | ftp://example.com/x
+ALL_PROXY=socks5://a.test:1 | http://example.com/x
+ftp_proxy=http://f.test:21 | ftp://example.com/x
+http_proxy=http://p.test:3128 no_proxy=example.com | http://example.com/x
+http_proxy=http://p.test:3128 no_proxy=example.com | http://www.example.com/x
+http_proxy=http://p.test:3128 no_proxy=example.com | http://notexample.com/x
+http_proxy=http://p.test:3128 no_proxy=.example.com | http://example.com/x
+http_proxy=http://p.test:3128 no_proxy=*.example.com | http://www.example.com/x
+http_proxy=http://p.test:3128 no_proxy=* | http://example.com/x
+http_proxy=http://p.test:3128 no_proxy=example.com. | http://example.com/x
+http_proxy=http://p.test:3128 no_proxy=EXAMPLE.com | http://example.com/x
+http_proxy=http://p.test:3128 no_proxy=a.test,\ example.com\  | http://example.com/x
+http_proxy=http://p.test:3128 no_proxy=192.168.1.20 | http://192.168.1.20:8000/
+http_proxy=http://p.test:3128 no_proxy=192.168.0.0/16 | http://192.168.1.20:8000/
+http_proxy=http://p.test:3128 no_proxy=.1.20 | http://192.168.1.20:8000/
+http_proxy=http://p.test:3128 no_proxy=example.com:80 | http://example.com/x
+http_proxy=http://p.test:3128 NO_PROXY=example.com | http://example.com/x
+http_proxy=http://p.test:3128 no_proxy= | http://example.com/x
+http_proxy=http://p.test:3128 | http://caspar-server:5250/
+http_proxy=http://p.test:3128 | http://10.0.0.5:5250/
+http_proxy=http://p.test:3128 HTTP_PROXY=http://q.test:3128 | http://example.com/x
+https_proxy=http://s.test:3129 HTTPS_PROXY=http://t.test:3129 | https://example.com/x
+http_proxy=http://p.test:3128 no_proxy=example.com NO_PROXY=other.com | http://example.com/x
+http_proxy=http://p.test:3128 no_proxy=other.com NO_PROXY=example.com | http://example.com/x
+http_proxy=http://p.test:3128 no_proxy=a.test,\ example.com | http://example.com/x
+http_proxy=http://p.test:3128 no_proxy=example.com\ ,a.test | http://example.com/x
+http_proxy=http://p.test:3128 no_proxy=a.test,example.com | http://example.com/x
+http_proxy=http://p.test:3128 no_proxy=example.com:8080 | http://example.com:8080/x
+http_proxy=http://p.test:3128 no_proxy=ample.com | http://example.com/x
+http_proxy=http://p.test:3128 no_proxy=192.168.1.0/24 | http://192.168.2.20/
+http_proxy=http://p.test:3128 no_proxy=192.168.1.0/24 | http://hostname.lan/
+http_proxy=http://p.test:3128 no_proxy=10.0.0.5 | http://10.0.0.50/
+http_proxy=http://p.test:3128 no_proxy=fe80::/10 | http://[fe80::1]/
+http_proxy=http://p.test:3128 no_proxy=2001:db8::/32 | http://[2001:db8::5]/
+http_proxy=http://p.test:3128 | http://[2001:db8::5]/
+http_proxy=http://p.test:3128 no_proxy=<local> | http://caspar-server/
+http_proxy=http://p.test:3128 no_proxy=example.* | http://example.com/
+http_proxy=http://p.test:3128 no_proxy=*example.com | http://notexample.com/
+http_proxy=http://P.TEST:3128/ | http://example.com/x
+http_proxy=http://p.test:99999 | http://example.com/x
+http_proxy=http://p.test:3128 | HTTP://EXAMPLE.com/x
+http_proxy=http://p.test:3128 | http://Example.COM/x
+http_proxy=http://p.test:3128 no_proxy=example.com | http://EXAMPLE.COM/x
+socks_proxy=socks5://s.test:1080 | http://example.com/x

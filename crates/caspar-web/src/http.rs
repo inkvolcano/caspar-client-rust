@@ -84,9 +84,28 @@ pub fn encode_request(
     accept_language: &str,
     authorization: Option<&str>,
 ) -> Vec<u8> {
+    encode_request_to(method, url, body, accept_language, authorization, false)
+}
+
+/// [`encode_request`], with the whole URL as the request target when
+/// `absolute` (plain HTTP through an HTTP proxy, as Qt sends it:
+/// `GET http://host:port/path HTTP/1.1`, the other headers unchanged).
+pub fn encode_request_to(
+    method: Method,
+    url: &QUrl,
+    body: Option<&[u8]>,
+    accept_language: &str,
+    authorization: Option<&str>,
+    absolute: bool,
+) -> Vec<u8> {
     let mut head = String::new();
     head.push_str(method.as_str());
     head.push(' ');
+    if absolute {
+        head.push_str(url.scheme());
+        head.push_str("://");
+        head.push_str(&host_header(url));
+    }
     head.push_str(&url.request_uri());
     head.push_str(" HTTP/1.1\r\n");
     head.push_str(&format!("Host: {}\r\n", host_header(url)));

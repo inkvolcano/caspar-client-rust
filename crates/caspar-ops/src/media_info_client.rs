@@ -189,17 +189,33 @@ impl MediaInfoClient {
 
 /// A plain HTTP/1.1 GET with the scanner's 3 s timeout. `None` when nothing
 /// answered; any HTTP status is an answer.
+///
+/// Through the system's HTTP proxy when it names one for the scanner's URL
+/// (the original's `QNetworkAccessManager` asked; `qtcompat::proxy`), with
+/// the whole URL as the request target.
 pub fn fetch(request: &FetchRequest) -> Option<(u16, Vec<u8>)> {
-    let addr = (request.host.as_str(), request.port)
-        .to_socket_addrs()
-        .ok()?
-        .next()?;
+    use qtcompat::proxy::{system_proxy, ProxyKind, Query};
+    let proxy = system_proxy(Query::Url {
+        scheme: "http",
+        host: &request.host.to_lowercase(),
+        port: Some(request.port),
+    })
+    .filter(|p| p.kind == ProxyKind::Http);
+    let (host, port, target) = match &proxy {
+        Some(p) => (
+            p.host.as_str(),
+            p.port,
+            format!("http://{}:{}{}", request.host, request.port, request.path),
+        ),
+        None => (request.host.as_str(), request.port, request.path.clone()),
+    };
+    let addr = (host, port).to_socket_addrs().ok()?.next()?;
     let mut stream = TcpStream::connect_timeout(&addr, TIMEOUT).ok()?;
     stream.set_read_timeout(Some(TIMEOUT)).ok()?;
     stream.set_write_timeout(Some(TIMEOUT)).ok()?;
     let head = format!(
         "GET {} HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\nAccept-Encoding: identity\r\n\r\n",
-        request.path, request.host, request.port
+        target, request.host, request.port
     );
     stream.write_all(head.as_bytes()).ok()?;
     let mut raw = Vec::new();

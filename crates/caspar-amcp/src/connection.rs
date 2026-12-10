@@ -110,7 +110,8 @@ impl Default for Keepalive {
 pub struct ConnectOptions {
     /// Between attempts, and after a drop ([`RECONNECT_INTERVAL`]).
     pub interval: Duration,
-    /// The longest one attempt may take ([`CONNECT_TIMEOUT`]).
+    /// The longest the lookup, and each address it gave, may take
+    /// ([`CONNECT_TIMEOUT`]).
     pub connect_timeout: Duration,
     /// Keepalive for each connection; `None` leaves it off, as the original.
     pub keepalive: Option<Keepalive>,
@@ -301,24 +302,25 @@ fn log_received(shared: &Shared, first_line: &str) {
 }
 
 /// One attempt: look the address up and try each answer in turn, as
-/// `QTcpSocket::connectToHost` does, all within `options.connect_timeout`.
+/// `QTcpSocket::connectToHost` does. The lookup, and each address, may take
+/// up to `options.connect_timeout`: an address whose packets vanish is given
+/// up and the next one tried, as Qt gives one up after `QT_CONNECT_TIMEOUT`
+/// (30 s) and moves on. A host name with a dead first address (an AAAA record
+/// for a server that only answers on IPv4, a second NIC that is unplugged)
+/// is still reached.
 async fn attempt(shared: &Shared, options: &ConnectOptions) -> Option<TcpStream> {
-    let lookup = options.lookup.clone();
-    let host = shared.address.clone();
-    let port = shared.port;
-    let attempt = async move {
-        let addresses = lookup(host, port).await.ok()?;
-        for address in addresses {
-            if let Ok(stream) = TcpStream::connect(address).await {
-                return Some(stream);
-            }
+    let limit = options.connect_timeout;
+    let addresses =
+        tokio::time::timeout(limit, (options.lookup)(shared.address.clone(), shared.port))
+            .await
+            .ok()?
+            .ok()?;
+    for address in addresses {
+        if let Ok(Ok(stream)) = tokio::time::timeout(limit, TcpStream::connect(address)).await {
+            return Some(stream);
         }
-        None
-    };
-    tokio::time::timeout(options.connect_timeout, attempt)
-        .await
-        .ok()
-        .flatten()
+    }
+    None
 }
 
 fn set_keepalive(stream: &TcpStream, keepalive: &Keepalive) {

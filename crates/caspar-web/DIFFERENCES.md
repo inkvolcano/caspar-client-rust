@@ -82,6 +82,15 @@ Qt gave (`variants.txt.gz`).
   request still sends the credentials. `tests/http_oracle.rs` applies the
   same masking to the original's logged URL and compares everything else
   byte for byte. See docs/security.md. <!-- difference: web/password-item-s-url-not-logged -->
+- **System proxy: environment, registry and scutil settings only.** Qt's
+  system proxy (on by default) comes from libproxy on Linux distro builds,
+  WinHTTP on Windows and CFNetwork on macOS, which can also run a WPAD or PAC
+  script. The port (`qtcompat::proxy`) reads the same settings those use
+  without a script (`http_proxy`/`https_proxy`/`all_proxy`/`no_proxy` on
+  Linux, pinned by 67 oracle cases; Internet Settings on Windows; `scutil
+  --proxy` on macOS) and goes direct when only a script is configured.
+  HTTP proxies use absolute-form GETs and CONNECT for https, as Qt does;
+  SOCKS5 proxies are supported. See docs/network-environment.md. <!-- difference: web/system-proxy-without-pac (no test: needs a WPAD/PAC host) -->
 
 ## Not ported (yet)
 

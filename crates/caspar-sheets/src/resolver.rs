@@ -628,6 +628,7 @@ impl SheetDataResolver {
             settings,
             registry,
             http: reqwest::Client::builder()
+                .proxy(crate::qt_system_proxy())
                 .user_agent("CasparCG-Client")
                 .build()
                 .expect("an HTTP client"),
@@ -672,6 +673,8 @@ impl SheetDataResolver {
         let tick = self.clone();
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(10));
+            // One catch-up tick after a sleep, as the original's QTimer.
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             interval.tick().await;
             loop {
                 interval.tick().await;

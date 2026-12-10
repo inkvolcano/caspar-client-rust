@@ -420,6 +420,7 @@ impl RelayClient {
             settings,
             packs,
             http: reqwest::Client::builder()
+                .proxy(crate::qt_system_proxy())
                 .read_timeout(Duration::from_millis(TIMEOUT_MS))
                 .build()
                 .expect("an HTTP client"),

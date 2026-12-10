@@ -71,6 +71,10 @@ different, and why.
 - Close in Check for Updates stops a download in progress and throws away the
   `.part` file, nothing recorded, as closing the original's dialog destroys
   its `QNetworkAccessManager` and aborts the reply. <!-- difference: updater/close-cancels-download -->
+- Downloads use the system HTTP proxy like the original's
+  `QNetworkAccessManager` (`http::qt_system_proxy`), read by
+  `qtcompat::proxy`. A SOCKS proxy is not used for update checks or downloads
+  (the original would use one); they go direct instead. <!-- difference: updater/socks-proxy-not-used (no test: needs a SOCKS server on the build machine) -->
 
 ## Found in the original
 

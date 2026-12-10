@@ -1140,6 +1140,7 @@ dependencies = [
  "caspar-playout",
  "caspar-rundown",
  "rusqlite",
+ "socket2",
  "tempfile",
  "tokio",
 ]
@@ -4814,6 +4815,7 @@ dependencies = [
  "libc",
  "socket2",
  "tokio",
+ "winreg 0.55.0",
 ]
 
 [[package]]

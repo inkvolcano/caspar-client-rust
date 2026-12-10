@@ -3,7 +3,9 @@
 //! channel count), TLS with the system's root certificates, redirects under
 //! Qt 6's default `NoLessSafeRedirectPolicy` (at most 50), Basic
 //! authentication as Qt's channels and credential cache do it (see
-//! DIFFERENCES.md), and gzip/deflate decoding.
+//! DIFFERENCES.md), gzip/deflate decoding, and the system proxy Qt 6 uses
+//! by default (`qtcompat::proxy`: plain HTTP with the full URL as target,
+//! HTTPS through `CONNECT`, or SOCKS 5).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -15,6 +17,7 @@ use tokio::net::TcpStream;
 use tokio::sync::Notify;
 
 use crate::http::{self, Method, ResponseParser};
+use qtcompat::proxy::{Proxy, ProxyKind, Query};
 use qtcompat::url::{qurl, recode, QUrl};
 
 /// `QHttpNetworkConnectionPrivate::defaultHttpChannelCount`.
@@ -47,6 +50,57 @@ struct PoolKey {
     tls: bool,
     host: String,
     port: u16,
+    /// The proxy the connection goes through (`QHttpNetworkConnection` is
+    /// cached per host and proxy).
+    proxy: Option<Proxy>,
+}
+
+impl PoolKey {
+    /// Plain HTTP to an HTTP proxy: the request names the whole URL.
+    fn absolute_target(&self) -> bool {
+        !self.tls
+            && self
+                .proxy
+                .as_ref()
+                .is_some_and(|p| p.kind == ProxyKind::Http)
+    }
+}
+
+/// Picks the proxy for a request; [`qtcompat::proxy::system_proxy`] unless a
+/// test sets another.
+pub type ProxyPicker = Arc<dyn Fn(Query<'_>) -> Option<Proxy> + Send + Sync>;
+
+/// `QAbstractSocket`'s `QT_CONNECT_TIMEOUT`: an address that has not
+/// answered after 30 s is given up for the next one the name resolved to.
+/// The last address waits for the system's own timeout, as in Qt.
+pub const QT_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Connects to `host:port` as `QTcpSocket::connectToHost` does: every
+/// address the name resolves to, in order, each given up after `per_address`
+/// while another remains.
+pub async fn connect_in_order(
+    host: &str,
+    port: u16,
+    per_address: Duration,
+) -> std::io::Result<TcpStream> {
+    let addresses: Vec<_> = tokio::net::lookup_host((host, port)).await?.collect();
+    let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, "host not found");
+    for (i, address) in addresses.iter().enumerate() {
+        let attempt = TcpStream::connect(address);
+        let result = if i + 1 < addresses.len() {
+            match tokio::time::timeout(per_address, attempt).await {
+                Ok(result) => result,
+                Err(_) => Err(std::io::ErrorKind::TimedOut.into()),
+            }
+        } else {
+            attempt.await
+        };
+        match result {
+            Ok(stream) => return Ok(stream),
+            Err(error) => last = error,
+        }
+    }
+    Err(last)
 }
 
 /// `QAuthenticatorPrivate::Phase`, as far as Basic authentication uses it.
@@ -312,6 +366,7 @@ pub struct Client {
     /// domain "/" (Qt's only domain).
     credentials: Mutex<HashMap<CredentialKey, (String, String)>>,
     accept_language: String,
+    proxies: ProxyPicker,
 }
 
 impl Default for Client {
@@ -361,7 +416,14 @@ impl Client {
             channel_freed: Notify::new(),
             credentials: Mutex::new(HashMap::new()),
             accept_language,
+            proxies: Arc::new(qtcompat::proxy::system_proxy),
         }
+    }
+
+    /// Returns it picking proxies with `proxies` instead of the system's.
+    pub fn with_proxies(mut self, proxies: ProxyPicker) -> Self {
+        self.proxies = proxies;
+        self
     }
 
     /// Wait for a free channel of `key`'s connection, as
@@ -547,7 +609,20 @@ impl Client {
     }
 
     async fn connect(key: &PoolKey) -> std::io::Result<Connection> {
-        let tcp = TcpStream::connect((key.host.as_str(), key.port)).await?;
+        let tcp = match &key.proxy {
+            None => connect_in_order(&key.host, key.port, QT_CONNECT_TIMEOUT).await?,
+            Some(proxy) => {
+                let mut tcp = connect_in_order(&proxy.host, proxy.port, QT_CONNECT_TIMEOUT).await?;
+                match proxy.kind {
+                    ProxyKind::Http if key.tls => {
+                        http_connect(&mut tcp, &key.host, key.port).await?
+                    }
+                    ProxyKind::Http => {}
+                    ProxyKind::Socks5 => socks5_connect(&mut tcp, &key.host, key.port).await?,
+                }
+                tcp
+            }
+        };
         tcp.set_nodelay(true).ok();
         if !key.tls {
             return Ok(Connection {
@@ -671,12 +746,13 @@ impl Client {
                 });
             }
             let authorization = self.authorization(key, channel, url);
-            let request = http::encode_request(
+            let request = http::encode_request_to(
                 method,
                 url,
                 body,
                 &self.accept_language,
                 authorization.as_deref(),
+                key.absolute_target(),
             );
             match Self::exchange(conn.as_mut().unwrap(), &request).await {
                 Ok((head, body_bytes, reusable)) => {
@@ -736,10 +812,16 @@ impl Client {
             if host.is_empty() {
                 return failed(status);
             }
+            let proxy = (self.proxies)(Query::Url {
+                scheme: &scheme,
+                host: &host,
+                port: u16::try_from(url.port()).ok(),
+            });
             let key = PoolKey {
                 tls,
                 host,
                 port: url.port_or(if tls { 443 } else { 80 }),
+                proxy,
             };
             let (head, raw_body) = match self
                 .send_once(
@@ -796,6 +878,87 @@ impl Client {
             };
         }
     }
+}
+
+/// `QHttpSocketEngine`'s tunnel: `CONNECT host:port`, with the headers Qt
+/// writes (the Host header carries no port), and a 200 to go on.
+async fn http_connect(tcp: &mut TcpStream, host: &str, port: u16) -> std::io::Result<()> {
+    let target = if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.to_string()
+    };
+    let request = format!(
+        "CONNECT {target}:{port} HTTP/1.1\r\nProxy-Connection: keep-alive\r\nHost: {target}\r\nUser-Agent: {}\r\n\r\n",
+        http::USER_AGENT
+    );
+    tcp.write_all(request.as_bytes()).await?;
+    let mut head = Vec::new();
+    let mut byte = [0u8; 1];
+    while !head.ends_with(b"\r\n\r\n") {
+        if tcp.read(&mut byte).await? == 0 || head.len() > 16 * 1024 {
+            return Err(std::io::ErrorKind::ConnectionAborted.into());
+        }
+        head.push(byte[0]);
+    }
+    let status = String::from_utf8_lossy(&head)
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse::<u16>().ok());
+    match status {
+        Some(200) => Ok(()),
+        _ => Err(std::io::Error::other("proxy refused the tunnel")),
+    }
+}
+
+/// SOCKS 5 without authentication, the host name sent for the proxy to
+/// resolve (Qt's `HostNameLookupCapability`).
+async fn socks5_connect(tcp: &mut TcpStream, host: &str, port: u16) -> std::io::Result<()> {
+    let refused = || std::io::Error::other("SOCKS 5 proxy refused");
+    tcp.write_all(&[5, 1, 0]).await?;
+    let mut reply = [0u8; 2];
+    tcp.read_exact(&mut reply).await?;
+    if reply != [5, 0] {
+        return Err(refused());
+    }
+    let mut request = vec![5, 1, 0];
+    match host.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(ip)) => {
+            request.push(1);
+            request.extend(ip.octets());
+        }
+        Ok(std::net::IpAddr::V6(ip)) => {
+            request.push(4);
+            request.extend(ip.octets());
+        }
+        Err(_) => {
+            let name = host.as_bytes();
+            let len = u8::try_from(name.len()).map_err(|_| refused())?;
+            request.push(3);
+            request.push(len);
+            request.extend(name);
+        }
+    }
+    request.extend(port.to_be_bytes());
+    tcp.write_all(&request).await?;
+    let mut head = [0u8; 4];
+    tcp.read_exact(&mut head).await?;
+    if head[0] != 5 || head[1] != 0 {
+        return Err(refused());
+    }
+    let rest = match head[3] {
+        1 => 4,
+        4 => 16,
+        3 => {
+            let mut len = [0u8; 1];
+            tcp.read_exact(&mut len).await?;
+            usize::from(len[0])
+        }
+        _ => return Err(refused()),
+    };
+    let mut bound = vec![0u8; rest + 2];
+    tcp.read_exact(&mut bound).await?;
+    Ok(())
 }
 
 #[cfg(test)]

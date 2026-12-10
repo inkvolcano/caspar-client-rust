@@ -800,3 +800,38 @@ fn closing_the_update_dialog_cancels_its_download() {
     assert!(left.is_empty(), "kept after close: {left:?}");
     assert!(!http.requests().iter().any(|r| r.url.ends_with("/zip")));
 }
+
+/// Work item 299: installed where the user may not write (Program Files for
+/// a user who is not an administrator). The staging folder beside the
+/// application cannot be made, so the package cannot be kept: the dialog
+/// says "Could not write to <folder>", as the original's did, and offers no
+/// install. Unix only (file modes); skipped where they are not enforced.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_install_folder_the_user_may_not_write_says_so() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let http = downloadable(PACKAGE);
+    let install = dir.path().join("install");
+    std::fs::create_dir_all(&install).unwrap();
+    let mode = |m| std::fs::set_permissions(&install, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0o555);
+    if std::fs::create_dir(install.join("probe")).is_ok() {
+        eprintln!("file modes are not enforced for this user (root?); skipped");
+        mode(0o755);
+        return;
+    }
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    u.check().await;
+    let staging = u.env.staging_folder();
+    let job = u.begin_download().expect("a download is offered");
+    let outcome = job.run(|_| {}).await;
+    mode(0o755);
+    assert_eq!(
+        outcome,
+        client_update::DownloadOutcome::Problem(format!("Could not write to {staging}"))
+    );
+    u.finish_download(outcome);
+    assert!(u.said.problem);
+    assert!(!u.buttons().install);
+}
