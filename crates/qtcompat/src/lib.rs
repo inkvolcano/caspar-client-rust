@@ -12,6 +12,19 @@
 
 use std::cmp::Ordering;
 
+pub mod color;
+pub mod file_info;
+pub mod percent;
+pub mod qchar;
+mod qchar_tables;
+pub mod string;
+#[cfg(feature = "url")]
+pub mod url;
+pub mod utf8;
+
+pub use string::Utf16Key;
+pub use utf8::{from_utf8, Utf8Decoder};
+
 /// `QString::arg(double)` with its defaults: `%g` with six significant digits.
 ///
 /// Qt 6 hands this to its own double-to-string conversion, which follows printf
@@ -97,25 +110,9 @@ pub fn compare_utf16(left: &str, right: &str) -> Ordering {
 }
 
 /// `QString::compare(a, b, Qt::CaseInsensitive)`: code units compared after
-/// folding each one's case.
+/// case folding with Qt's own tables (see [`string::compare_case_insensitive`]).
 pub fn compare_case_insensitive(left: &str, right: &str) -> Ordering {
-    let fold = |unit: u16| -> u32 {
-        // Qt folds per UTF-16 unit with its own tables; for every character it
-        // can fold that is the simple lowercase mapping.
-        match char::from_u32(unit as u32) {
-            Some(c) => {
-                let mut lower = c.to_lowercase();
-                match (lower.next(), lower.next()) {
-                    (Some(l), None) => l as u32,
-                    _ => c as u32,
-                }
-            }
-            None => unit as u32,
-        }
-    };
-    left.encode_utf16()
-        .map(fold)
-        .cmp(right.encode_utf16().map(fold))
+    string::compare_case_insensitive(left, right)
 }
 
 /// `QString::toLongLong(&ok)` in base 10: surrounding whitespace allowed, a

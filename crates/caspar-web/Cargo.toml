@@ -8,7 +8,7 @@ description = "Port of src/Web: HTTP GET/POST rundown actions and the HTTP respo
 [dependencies]
 base64 = "0.22"
 flate2 = "1"
-idna = "1.1"
+qtcompat = { path = "../qtcompat", features = ["url"] }
 log = "0.4"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 rustls-native-certs = "0.8"

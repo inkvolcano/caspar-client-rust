@@ -1,0 +1,182 @@
+//! `QString` operations whose answer depends on Qt working in UTF-16 code
+//! units and folding case with its own tables.
+//!
+//! Qt measures, cuts, searches and orders strings by UTF-16 code unit, and its
+//! `Qt::CaseInsensitive` comparisons fold each character with
+//! `QChar::toCaseFolded` (simple case folding), not lower-casing: `ς` matches
+//! `Σ`, `ſ` matches `s`, and `ß` does not match `ss`. Each function here does
+//! the same, and `oracle/qtcompat` checks them against Qt.
+
+use std::cmp::Ordering;
+
+use crate::qchar::{folded, is_space};
+
+/// `QString::size()` / `length()`: the length in UTF-16 code units.
+pub fn len_utf16(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+/// `QString::left(n)`: the first `n` UTF-16 code units.
+///
+/// Where `n` falls between the halves of a surrogate pair Qt keeps the lone
+/// high surrogate; a Rust `String` cannot hold one, so the pair is left out.
+pub fn left_utf16(text: &str, n: usize) -> &str {
+    let mut units = 0;
+    for (index, ch) in text.char_indices() {
+        let width = ch.len_utf16();
+        if units + width > n {
+            return &text[..index];
+        }
+        units += width;
+    }
+    text
+}
+
+/// `QString::trimmed()`: `QChar::isSpace` characters off both ends.
+pub fn trimmed(text: &str) -> &str {
+    text.trim_matches(is_space)
+}
+
+/// `QString::indexOf(needle, from, Qt::CaseSensitive)` over UTF-16 code
+/// units. Fold both sides with [`crate::qchar::folded_utf16`] first for
+/// `Qt::CaseInsensitive`.
+pub fn index_of_utf16(haystack: &[u16], needle: &[u16], from: usize) -> Option<usize> {
+    if from > haystack.len() || needle.len() > haystack.len() - from {
+        return None;
+    }
+    if needle.is_empty() {
+        return Some(from);
+    }
+    haystack[from..]
+        .windows(needle.len())
+        .position(|window| window == needle)
+        .map(|at| at + from)
+}
+
+/// `QString::indexOf(needle, 0, Qt::CaseInsensitive)`, in UTF-16 code units.
+pub fn index_of_case_insensitive(haystack: &str, needle: &str) -> Option<usize> {
+    index_of_utf16(&folded(haystack), &folded(needle), 0)
+}
+
+/// `QString::contains(needle, Qt::CaseInsensitive)`.
+pub fn contains_case_insensitive(haystack: &str, needle: &str) -> bool {
+    index_of_case_insensitive(haystack, needle).is_some()
+}
+
+/// `QString::startsWith(prefix, Qt::CaseInsensitive)`.
+pub fn starts_with_case_insensitive(text: &str, prefix: &str) -> bool {
+    let text = folded(text);
+    let prefix = folded(prefix);
+    text.starts_with(&prefix)
+}
+
+/// `QString::endsWith(suffix, Qt::CaseInsensitive)`.
+pub fn ends_with_case_insensitive(text: &str, suffix: &str) -> bool {
+    let text = folded(text);
+    let suffix = folded(suffix);
+    text.ends_with(&suffix)
+}
+
+/// `QString::compare(a, b, Qt::CaseInsensitive)`: folded code units in order,
+/// then the shorter first.
+pub fn compare_case_insensitive(left: &str, right: &str) -> Ordering {
+    folded(left).cmp(&folded(right))
+}
+
+/// `QString::section(sep, 0, 0)`: everything before the first `sep`.
+pub fn section_first(text: &str, sep: char) -> &str {
+    text.split(sep).next().unwrap_or("")
+}
+
+/// `QString::section(sep, -1)`: everything after the last `sep`.
+pub fn section_last(text: &str, sep: char) -> &str {
+    text.rsplit(sep).next().unwrap_or("")
+}
+
+/// `QString::split(sep, Qt::SkipEmptyParts)`.
+pub fn split_skip_empty<'a>(text: &'a str, sep: &str) -> Vec<&'a str> {
+    text.split(sep).filter(|part| !part.is_empty()).collect()
+}
+
+/// A string that orders as `QString::operator<` does, by UTF-16 code unit: a
+/// `QMap<QString, _>` key. A plain `String` orders by code point, which puts a
+/// character above the Basic Multilingual Plane after U+E000..U+FFFF where Qt
+/// puts it before.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+pub struct Utf16Key(pub String);
+
+impl Ord for Utf16Key {
+    fn cmp(&self, other: &Self) -> Ordering {
+        crate::compare_utf16(&self.0, &other.0)
+    }
+}
+
+impl PartialOrd for Utf16Key {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl From<String> for Utf16Key {
+    fn from(text: String) -> Self {
+        Self(text)
+    }
+}
+
+impl From<&str> for Utf16Key {
+    fn from(text: &str) -> Self {
+        Self(text.to_string())
+    }
+}
+
+impl std::borrow::Borrow<str> for Utf16Key {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn left_counts_utf16_units() {
+        assert_eq!(left_utf16("abcdef", 3), "abc");
+        assert_eq!(left_utf16("ab", 5), "ab");
+        assert_eq!(left_utf16("a\u{1F600}b", 2), "a");
+        assert_eq!(left_utf16("a\u{1F600}b", 3), "a\u{1F600}");
+        assert_eq!(len_utf16("a\u{1F600}b"), 4);
+    }
+
+    #[test]
+    fn case_insensitive_folds_rather_than_lowercases() {
+        assert!(contains_case_insensitive("SEVILLE/l3rd", "seville"));
+        assert!(contains_case_insensitive("Ångström", "åNG"));
+        assert!(contains_case_insensitive("anything", ""));
+        assert!(!contains_case_insensitive("abc", "abcd"));
+        assert!(contains_case_insensitive("ΣΟΦΟΣ", "σοφος"));
+        assert!(!contains_case_insensitive("STRASSE", "straße"));
+        assert!(starts_with_case_insensitive("DCI-4K", "dci"));
+        assert!(ends_with_case_insensitive("Show.XML", ".xml"));
+        assert_eq!(compare_case_insensitive("Mike", "mike"), Ordering::Equal);
+        assert_eq!(compare_case_insensitive("alpha", "Mike"), Ordering::Less);
+        assert_eq!(index_of_case_insensitive("a\u{1F600}Bc", "bC"), Some(3));
+    }
+
+    #[test]
+    fn sections_and_trimming() {
+        assert_eq!(section_first("owner/repo@main", '@'), "owner/repo");
+        assert_eq!(section_first("", '@'), "");
+        assert_eq!(section_last("a/b/c.zip", '/'), "c.zip");
+        assert_eq!(trimmed("\u{3000} x \u{85}"), "x");
+        assert_eq!(trimmed("\u{200B}x"), "\u{200B}x");
+        assert_eq!(split_skip_empty(",a,,b,", ","), ["a", "b"]);
+    }
+
+    #[test]
+    fn keys_order_by_utf16_code_unit() {
+        let mut keys = [Utf16Key::from("\u{FF5E}"), Utf16Key::from("\u{1F600}")];
+        keys.sort();
+        assert_eq!(keys[0].0, "\u{1F600}");
+    }
+}

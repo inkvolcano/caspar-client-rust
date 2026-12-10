@@ -1,0 +1,197 @@
+// Prints what Qt itself does for every helper in crates/qtcompat that is not a
+// number format, over a fixed corpus plus seeded random cases. Each line is
+// self-contained: an operation, its inputs in hex, and Qt's answer, so
+// crates/qtcompat/tests/oracle.rs can replay it without Qt.
+//
+// Run by oracle/qtcompat/build.sh.
+
+#include <QtCore/QByteArray>
+#include <QtCore/QDir>
+#include <QtCore/QFileInfo>
+#include <QtCore/QString>
+#include <QtCore/QStringDecoder>
+#include <QtCore/QStringList>
+#include <QtGui/QColor>
+
+#include <cstdint>
+#include <cstdio>
+#include <vector>
+
+static std::uint32_t seed = 12345;
+static std::uint32_t next()
+{
+    seed = seed * 1103515245u + 12345u;
+    return seed >> 8;
+}
+
+static QByteArray hex(const QByteArray &bytes) { return bytes.isEmpty() ? QByteArray("-") : bytes.toHex(); }
+static QByteArray hex(const QString &text) { return hex(text.toUtf8()); }
+
+static void line(const char *op, const QByteArray &a, const QByteArray &b, const QByteArray &result)
+{
+    std::printf("%s\t%s\t%s\t%s\n", op, a.constData(), b.constData(), result.constData());
+}
+
+static int sign(int v) { return v < 0 ? -1 : v > 0 ? 1 : 0; }
+
+int main()
+{
+    // Strings for the QString operations. Only valid UTF-16 here: a Rust
+    // String cannot hold a lone surrogate.
+    QStringList texts = {
+        "", "a", "A", "abc", "ABC", "Mike", "mike", "alpha", "SEVILLE/l3rd", "seville",
+        QString::fromUtf8("Ångström"), QString::fromUtf8("åNG"), QString::fromUtf8("ΣΟΦΟΣ"),
+        QString::fromUtf8("σοφος"), QString::fromUtf8("ς"), QString::fromUtf8("STRASSE"),
+        QString::fromUtf8("straße"), QString::fromUtf8("ß"), QString::fromUtf8("ſ"), "s", "S",
+        QString::fromUtf8("\u212A"), "k", QString::fromUtf8("İstanbul"), "istanbul",
+        QString::fromUtf8("ﬁle"), "file", QString::fromUtf8("a\U0001F600b"),
+        QString::fromUtf8("\U00010400x"), QString::fromUtf8("\U00010428X"),
+        QString::fromUtf8("\u13A0\uAB70"), QString::fromUtf8("\uAB70"), QString::fromUtf8("\u13A0"),
+        QString::fromUtf8("\uFF5E"), QString::fromUtf8("\U0001F600"), QString::fromUtf8("\uFF21"),
+        QString::fromUtf8("\u3000 x \u0085"), QString::fromUtf8("\u200Bx\u200B"), "\t\n x\r\v\f",
+        QString::fromUtf8("\u00A0nbsp\u00A0"), QString::fromUtf8("\u1680\u2000\u2028y\u2029\u202F\u205F"),
+        "DCI-4K", "dci", "Show.XML", ".xml", "xml", "Dark Blue",
+    };
+    const char16_t alphabet[] = u"aAbBsSkK \t.\u00DF\u017F\u212A\u03A3\u03C2\u03C3\u0130\u0131\u00C5\u00E5\u3000\u0085\uFF5E";
+    const int alphabetSize = sizeof(alphabet) / sizeof(alphabet[0]) - 1;
+    for (int i = 0; i < 200; i++)
+    {
+        QString s;
+        const int len = next() % 7;
+        for (int j = 0; j < len; j++)
+        {
+            if (next() % 10 == 0)
+                s += QString::fromUtf8("\U00010400\U0001F600").mid((next() % 2) * 2, 2);
+            else
+                s += QChar(alphabet[next() % alphabetSize]);
+        }
+        texts << s;
+    }
+
+    for (const QString &a : texts)
+    {
+        line("size", hex(a), "-", QByteArray::number(a.size()));
+        line("trimmed", hex(a), "-", hex(a.trimmed()));
+        for (int n : {0, 1, 2, 3, 5})
+            if (!(n > 0 && n <= a.size() && a.at(n - 1).isHighSurrogate()))
+                line("left", hex(a), QByteArray::number(n), hex(a.left(n)));
+    }
+    for (int i = 0; i < texts.size(); i++)
+    {
+        for (int j = 0; j < texts.size(); j++)
+        {
+            // Every pair of the fixed texts, a sample of the random ones.
+            if ((i >= 48 || j >= 48) && next() % 25 != 0)
+                continue;
+            const QString &a = texts[i];
+            const QString &b = texts[j];
+            line("contains_ci", hex(a), hex(b), a.contains(b, Qt::CaseInsensitive) ? "1" : "0");
+            line("index_of_ci", hex(a), hex(b), QByteArray::number(a.indexOf(b, 0, Qt::CaseInsensitive)));
+            line("starts_with_ci", hex(a), hex(b), a.startsWith(b, Qt::CaseInsensitive) ? "1" : "0");
+            line("ends_with_ci", hex(a), hex(b), a.endsWith(b, Qt::CaseInsensitive) ? "1" : "0");
+            line("compare_ci", hex(a), hex(b), QByteArray::number(sign(a.compare(b, Qt::CaseInsensitive))));
+            line("compare", hex(a), hex(b), QByteArray::number(sign(a.compare(b, Qt::CaseSensitive))));
+        }
+    }
+
+    // Byte strings for fromUtf8, the stream decoder and percent encoding.
+    std::vector<QByteArray> bytes = {
+        "", "abc", "\xE2\x82", "a\xE2\x82", "\xED\xA0\x80", "\xF0\x9F\x8Ex\xC3\xA9", "\xEF\xBB\xBF" "bom",
+        "a\xEF\xBB\xBF", "\xC0\x80" "A", "\xE2" "A", "\xF0\x9F\x98", "\xF4\x90\x80\x80", "\xFF\xFE",
+        "C%3A%2Fx%4", "%41%zz%", "%%%", "%4", "a b/\xC3\xA9", "A-z_0.9~", "abc 1&2",
+    };
+    const unsigned char pieces[] = {'a', '%', '4', 'F', 'z', 0x80, 0xBF, 0xC2, 0xC3, 0xA9, 0xE2, 0x82, 0xAC,
+                                    0xED, 0xA0, 0xEF, 0xBB, 0xF0, 0x9F, 0x98, 0x80, 0xF4, 0x90, 0xFF};
+    for (int i = 0; i < 300; i++)
+    {
+        QByteArray b;
+        const int len = next() % 9;
+        for (int j = 0; j < len; j++)
+            b += char(pieces[next() % sizeof(pieces)]);
+        bytes.push_back(b);
+    }
+    for (const QByteArray &b : bytes)
+    {
+        line("from_utf8", hex(b), "-", hex(QString::fromUtf8(b)));
+        line("from_percent", hex(b), "-", hex(QByteArray::fromPercentEncoding(b)));
+        line("to_percent", hex(b), "-", hex(b.toPercentEncoding()));
+        // The same bytes fed to one decoder in two or three reads.
+        for (int cut = 0; cut <= b.size(); cut++)
+        {
+            QStringDecoder decoder(QStringDecoder::Utf8);
+            QString out = decoder.decode(b.left(cut));
+            out += decoder.decode(b.mid(cut));
+            line("decoder", hex(b.left(cut)) + "|" + hex(b.mid(cut)), "-", hex(out));
+        }
+        if (b.size() >= 3)
+        {
+            const int c1 = 1 + next() % (b.size() - 1);
+            const int c2 = c1 + next() % (b.size() - c1 + 1);
+            QStringDecoder decoder(QStringDecoder::Utf8);
+            QString out = decoder.decode(b.left(c1));
+            out += decoder.decode(b.mid(c1, c2 - c1));
+            out += decoder.decode(b.mid(c2));
+            line("decoder", hex(b.left(c1)) + "|" + hex(b.mid(c1, c2 - c1)) + "|" + hex(b.mid(c2)), "-", hex(out));
+        }
+    }
+
+    // Paths.
+    const QStringList paths = {
+        "", ".", "..", "/", "/tmp/", "/tmp/../tmp/./x", "//tmp", "/tmp//a/", "C:/x/../y", "/a/b/..",
+        "a/../../b", "../a", "./a/./b/", "a//b", "/..", "/../a", "a/..", "//server/share/../x",
+        "c:/../x", "a\\b", "C:/shows/Tonight.xml", "archive.tar.gz", "C:/shows/", "/tmp/Opening.v2.xml",
+        "Preset.xml", "/tmp/.xml", "noext", ".hidden", "dir.d/file", "dir.d/", "a.b.c.", "x/.",
+        QString::fromUtf8("/médias/clip ✓.mov"),
+    };
+    for (const QString &p : paths)
+    {
+        const QFileInfo info(p);
+        line("file_name", hex(p), "-", hex(info.fileName()));
+        line("base_name", hex(p), "-", hex(info.baseName()));
+        line("complete_base_name", hex(p), "-", hex(info.completeBaseName()));
+        line("suffix", hex(p), "-", hex(info.suffix()));
+        line("complete_suffix", hex(p), "-", hex(info.completeSuffix()));
+        line("clean_path", hex(p), "-", hex(QDir::cleanPath(p)));
+    }
+
+    // Colours from text.
+    QStringList colors = {
+        "", "#", "#f", "#fff", "#FfF", "#12", "#1234", "#102030", "#80ff0000", "#dce6c828", "#fff000000",
+        "#123456789", "#abcdefabcdef", "#123412341234", "#00ff00ff00ff", "#zzzzzz", "#12345g",
+        "transparent", "Transparent", "TRANSPARENT", "Dark Blue", "dark blue", "darkblue", "dark\tblue",
+        " red", "red ", "red", "Red", "grey", "gray", "firebrick", "rebeccapurple", "not a colour",
+        "rgb(1,2,3)", "rgba(1,2,3,4)", "#-12", "#+1234567",
+    };
+    for (const QString &name : QColor::colorNames())
+        colors << name.toUpper();
+    for (const QString &c : colors)
+    {
+        const QColor color = QColor::fromString(c);
+        line("color", hex(c), "-", color.isValid() ? color.name(QColor::HexArgb).toUtf8() : QByteArray("invalid"));
+    }
+
+    // QColor::fromHslF over a grid, as the channel badges use it.
+    for (int h = 0; h <= 72; h++)
+        for (int s : {0, 25, 50, 75, 80, 100})
+            for (int l : {0, 10, 25, 40, 50, 55, 60, 75, 90, 100})
+            {
+                const double hf = h == 72 ? -1.0 : h / 72.0;
+                const QColor c = QColor::fromHslF(hf, s / 100.0, l / 100.0).toRgb();
+                line("hsl", QByteArray::number(hf, 'g', 17), QByteArray::number(s) + "," + QByteArray::number(l),
+                     c.name(QColor::HexArgb).toUtf8());
+            }
+    for (int i = 0; i < 400; i++)
+    {
+        const double hf = (next() % 100000) / 100000.0;
+        const double sf = (next() % 1001) / 1000.0;
+        const double lf = (next() % 1001) / 1000.0;
+        const QColor c = QColor::fromHslF(hf, sf, lf).toRgb();
+        line("hslf", QByteArray::number(hf, 'g', 17), QByteArray::number(sf, 'g', 17) + "," + QByteArray::number(lf, 'g', 17),
+             c.name(QColor::HexArgb).toUtf8());
+    }
+
+    // qRound.
+    for (double d : {0.0, 0.5, 1.5, 2.5, -0.5, -1.5, -2.5, 2.49999, 3599.5, -3599.5, 0.49999999999999994, 1e9 + 0.5})
+        line("q_round", QByteArray::number(d, 'g', 17), "-", QByteArray::number(qRound(d)) + "," + QByteArray::number(qRound64(d)));
+    return 0;
+}
