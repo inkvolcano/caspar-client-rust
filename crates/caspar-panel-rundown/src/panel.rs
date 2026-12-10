@@ -28,6 +28,7 @@ use crate::search::SearchState;
 use crate::tabs::{self, CloseEffect};
 use crate::timing::{self, Timing};
 use caspar_common::drop_rules::{self, Place};
+use caspar_common::page_keys;
 
 /// The badge's old width in the forms; everything right of it moved by the
 /// difference when the badge grew.
@@ -55,6 +56,8 @@ struct ViewState {
     shown: HashMap<usize, TabId>,
     /// The open tabs, to forget the rows of a closed one.
     open_tabs: Vec<TabId>,
+    /// How high each tab's tree showed last frame: what Page Up/Down move by.
+    viewports: HashMap<TabId, f32>,
     /// See [`RundownPanel::set_release_outline`].
     release_outline: Option<Color32>,
     double_tap: keys::DoubleTap,
@@ -821,6 +824,38 @@ fn tree_ui(
                 ..
             } = event
             {
+                // `QTreeView::moveCursor(MovePageUp/MovePageDown)`: the row a
+                // viewport height away becomes current, the only one
+                // selected, or with Shift the selection reaches it.
+                if matches!(key, egui::Key::PageUp | egui::Key::PageDown)
+                    && !(modifiers.ctrl || modifiers.command || modifiers.alt)
+                {
+                    let rows = rows::visible_rows(tab);
+                    let heights: Vec<f32> = rows
+                        .iter()
+                        .map(|r| rows::row_height(r.item, tab.compact_view))
+                        .collect();
+                    let at = cursor.and_then(|c| rows.iter().position(|r| r.item.id == c));
+                    let viewport = state
+                        .viewports
+                        .get(&tab.id)
+                        .copied()
+                        .unwrap_or_else(|| ui.available_height());
+                    let down = key == egui::Key::PageDown;
+                    if let Some(to) =
+                        page_keys::target(page_keys::View::Tree, &heights, at, viewport, down)
+                    {
+                        let item = rows[to].item.id;
+                        cursor = Some(item);
+                        actions.push(RundownAction::Select {
+                            tab: tab.id,
+                            item,
+                            toggle: false,
+                            extend: modifiers.shift,
+                        });
+                    }
+                    continue;
+                }
                 let Some(key) = tree_key(key) else { continue };
                 let m = Modifiers {
                     ctrl: modifiers.command || modifiers.ctrl,
@@ -892,7 +927,7 @@ fn tree_ui(
     let mut drop_line: Option<f32> = None;
     let mut last_row_bottom: Option<f32> = None;
 
-    egui::ScrollArea::vertical()
+    let scrolled = egui::ScrollArea::vertical()
         .id_salt(("rundown-scroll", tab.id.0))
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -980,6 +1015,8 @@ fn tree_ui(
             }
         });
 
+    state.viewports.insert(tab.id, scrolled.inner_rect.height());
+
     if pane_index == view.focused_pane && state.flashes.keys().any(|k| k.tab == tab.id) {
         ui.ctx().request_repaint();
     }
@@ -1015,6 +1052,7 @@ fn forget_closed_tabs(view: &RundownView, state: &mut ViewState) {
     let tabs = &state.open_tabs;
     state.flashes.retain(|key, _| tabs.contains(&key.tab));
     state.play_counts.retain(|key, _| tabs.contains(&key.tab));
+    state.viewports.retain(|tab, _| tabs.contains(tab));
     state
         .shown
         .retain(|pane, tab| *pane < view.panes.len() && tabs.contains(tab));
@@ -2662,6 +2700,136 @@ mod tree_keys {
                 _ => None,
             })
             .collect()
+    }
+
+    /// [`frame`] in a window `height` pixels high.
+    fn frame_at(
+        ctx: &egui::Context,
+        tab: &RundownTab,
+        state: &mut ViewState,
+        events: Vec<egui::Event>,
+        height: f32,
+    ) -> Vec<RundownAction> {
+        let view = RundownView {
+            panes: Vec::new(),
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, height))),
+            events,
+            ..Default::default()
+        };
+        let mut actions = Vec::new();
+        let mut output = ctx.run_ui(input, |ui| {
+            tree_ui(
+                ui,
+                &view,
+                tab,
+                &Timing::default(),
+                state,
+                &mut actions,
+                true,
+                0,
+            );
+        });
+        output.textures_delta.clear();
+        actions
+    }
+
+    fn with_shift(key: egui::Key) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::SHIFT,
+        }
+    }
+
+    /// Page Up/Down move by the tree's visible height, as
+    /// `QTreeView::moveCursor` does, in a short and in a tall window; Shift
+    /// extends the selection (the rundown has extended selection).
+    #[test]
+    fn page_keys_move_by_the_visible_height() {
+        let row = crate::palette::DEFAULT_ITEM_HEIGHT;
+        for height in [300.0, 700.0] {
+            let mut tab = RundownTab::new(1, "");
+            tab.items = (1..=60)
+                .map(|n| RundownItem::new(n, "MOVIE", &format!("row {n}")))
+                .collect();
+            tab.current = Some(ItemId(1));
+            let ctx = egui::Context::default();
+            let mut state = ViewState::default();
+            frame_at(&ctx, &tab, &mut state, Vec::new(), height);
+            let viewport = state.viewports[&TabId(1)];
+            assert!(viewport > height - 20.0 && viewport <= height, "{viewport}");
+            // Give the tree the keyboard.
+            ctx.memory_mut(|m| m.request_focus(stable_id(("rundown-tree", 1u64))));
+            frame_at(&ctx, &tab, &mut state, Vec::new(), height);
+            // The row under the point one viewport below row 1's top.
+            let rows_per_page = (viewport.round() / row.round()).floor() as u64;
+            let down = frame_at(
+                &ctx,
+                &tab,
+                &mut state,
+                vec![key(egui::Key::PageDown)],
+                height,
+            );
+            assert_eq!(selected(&down), [ItemId(1 + rows_per_page)], "{height}");
+            assert!(rows_per_page >= 3, "{rows_per_page}");
+            tab.current = Some(ItemId(1 + rows_per_page));
+            // Two pages in one frame move on from each other.
+            let two = frame_at(
+                &ctx,
+                &tab,
+                &mut state,
+                vec![key(egui::Key::PageDown), key(egui::Key::PageDown)],
+                height,
+            );
+            assert_eq!(
+                selected(&two),
+                [ItemId(1 + 2 * rows_per_page), ItemId(1 + 3 * rows_per_page)]
+            );
+            // Page Up from the last row goes back by the same; at the top it
+            // stops on the first row.
+            tab.current = Some(ItemId(60));
+            let up = frame_at(
+                &ctx,
+                &tab,
+                &mut state,
+                vec![with_shift(egui::Key::PageUp)],
+                height,
+            );
+            let expected = 60 - (viewport.round() / row.round()).ceil() as u64;
+            assert_eq!(up.len(), 1);
+            assert!(matches!(
+                up[0],
+                RundownAction::Select { item, extend: true, toggle: false, .. } if item == ItemId(expected)
+            ));
+            tab.current = Some(ItemId(2));
+            let top = frame_at(&ctx, &tab, &mut state, vec![key(egui::Key::PageUp)], height);
+            assert!(matches!(
+                top[..],
+                [RundownAction::Select {
+                    item: ItemId(1),
+                    extend: false,
+                    ..
+                }]
+            ));
+            tab.current = Some(ItemId(58));
+            let bottom = frame_at(
+                &ctx,
+                &tab,
+                &mut state,
+                vec![key(egui::Key::PageDown)],
+                height,
+            );
+            assert_eq!(selected(&bottom), [ItemId(60)]);
+        }
     }
 
     // difference: panel-rundown/tree-one-tab-stop-rows-not

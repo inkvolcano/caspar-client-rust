@@ -144,6 +144,8 @@ pub struct OpenRundownFromUrlDialog {
     pending: Option<oneshot::Receiver<Reply>>,
     /// Set by keyboard moves so the list scrolls to the new selection.
     scroll_to_selected: bool,
+    /// The list's visible height when last drawn: what Page Up/Down move by.
+    viewport: f32,
 }
 
 impl OpenRundownFromUrlDialog {
@@ -157,6 +159,7 @@ impl OpenRundownFromUrlDialog {
             current: None,
             pending: None,
             scroll_to_selected: false,
+            viewport: LIST_VIEWPORT,
         }
     }
 
@@ -273,8 +276,18 @@ impl OpenRundownFromUrlDialog {
             (Some(c), Key::ArrowDown) => (c + 1).min(last),
             (Some(_), Key::Home) => 0,
             (Some(_), Key::End) => last,
-            (Some(c), Key::PageUp) => c.saturating_sub(PAGE_ROWS),
-            (Some(c), Key::PageDown) => (c + PAGE_ROWS).min(last),
+            // `QTreeViewPrivate::pageUp`/`pageDown`: a visible height away.
+            (Some(_), Key::PageUp | Key::PageDown) => {
+                let heights = vec![ROW_HEIGHT; self.rows.len()];
+                caspar_common::page_keys::target(
+                    caspar_common::page_keys::View::Tree,
+                    &heights,
+                    self.current,
+                    self.viewport,
+                    key == Key::PageDown,
+                )
+                .unwrap_or(0)
+            }
             _ => return None,
         };
         self.select(Some(target));
@@ -346,7 +359,7 @@ impl OpenRundownFromUrlDialog {
                     ui.visuals().strong_text_color(),
                 );
                 ui.separator();
-                egui::ScrollArea::vertical()
+                let scrolled = egui::ScrollArea::vertical()
                     .max_height(list_height - 30.0)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
@@ -394,6 +407,7 @@ impl OpenRundownFromUrlDialog {
                         }
                         self.scroll_to_selected = false;
                     });
+                self.viewport = scrolled.inner_rect.height();
             });
             ui.add_space(6.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -430,8 +444,9 @@ fn paint_rundown_icon(painter: &egui::Painter, row: egui::Rect, color: egui::Col
         );
     }
 }
-/// Rows moved by Page Up/Down (Qt moves by the visible height).
-const PAGE_ROWS: usize = 20;
+/// The list's visible height before it is first drawn (the scroll area's
+/// height in the dialog's default size).
+const LIST_VIEWPORT: f32 = DEFAULT_SIZE[1] - 140.0;
 
 #[cfg(test)]
 mod tests {
@@ -501,21 +516,31 @@ mod tests {
         assert_eq!(d.key(egui::Key::Escape, none), Some(DialogResult::Rejected));
     }
 
-    // difference: panel-rundown/page-up-down-move-20-rows
+    /// Page Up/Down move by the list's visible height, as a QTreeWidget
+    /// does, here at two heights (the dialog's own, and a taller one).
     #[test]
-    fn page_up_and_down_move_twenty_rows() {
-        let mut d = OpenRundownFromUrlDialog::new("");
-        let listing: String = (0..30).map(|i| format!("http://h/p/r{i}.xml\n")).collect();
-        d.finished(&listing);
-        let none = egui::Modifiers::NONE;
-        d.key(egui::Key::Home, none);
-        assert_eq!(d.path(), "http://h/p/r0.xml");
-        d.key(egui::Key::PageDown, none);
-        assert_eq!(d.path(), "http://h/p/r20.xml");
-        d.key(egui::Key::PageDown, none);
-        assert_eq!(d.path(), "http://h/p/r29.xml");
-        d.key(egui::Key::PageUp, none);
-        assert_eq!(d.path(), "http://h/p/r9.xml");
+    fn page_up_and_down_move_by_the_visible_height() {
+        for (viewport, page) in [(LIST_VIEWPORT, 19), (500.0, 25)] {
+            let mut d = OpenRundownFromUrlDialog::new("");
+            let listing: String = (0..60).map(|i| format!("http://h/p/r{i}.xml\n")).collect();
+            d.finished(&listing);
+            d.viewport = viewport;
+            let none = egui::Modifiers::NONE;
+            // From no current row: the first.
+            d.key(egui::Key::PageDown, none);
+            assert_eq!(d.path(), "http://h/p/r0.xml");
+            d.key(egui::Key::PageDown, none);
+            assert_eq!(d.path(), format!("http://h/p/r{page}.xml"));
+            d.key(egui::Key::PageDown, egui::Modifiers::SHIFT);
+            assert_eq!(d.path(), format!("http://h/p/r{}.xml", 2 * page));
+            d.key(egui::Key::PageDown, none);
+            d.key(egui::Key::PageDown, none);
+            assert_eq!(d.path(), "http://h/p/r59.xml");
+            d.key(egui::Key::PageUp, none);
+            // ceil: a partly shown row counts on the way up.
+            let up = 59 - (viewport / ROW_HEIGHT).ceil() as usize;
+            assert_eq!(d.path(), format!("http://h/p/r{up}.xml"));
+        }
     }
 
     // difference: panel-rundown/dialog-egui-modal
