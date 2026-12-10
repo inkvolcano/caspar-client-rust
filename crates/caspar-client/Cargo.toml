@@ -11,6 +11,9 @@ path = "src/main.rs"
 
 [features]
 default = []
+# See caspar-ui: template previews in the system web view, and sound.
+webview = ["caspar-ui/webview"]
+audio-out = ["caspar-ui/audio-out"]
 # Everything the C++ client's releases ship: NDI and preview sound, and the
 # HTML template preview. The release workflows build with it; plain builds
 # and CI leave it off so they need no audio or WebKit libraries. NDI itself

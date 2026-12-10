@@ -7,10 +7,11 @@ description = "Google Sheets data for templates: the resolver, the client-hosted
 
 [dependencies]
 caspar-common = { path = "../caspar-common" }
+caspar-db = { path = "../caspar-db" }
+caspar-ops = { path = "../caspar-ops", default-features = false }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 egui = "0.38.0"
 flate2 = "1.1.11"
-gethostname = "1.1.0"
 hex = "0.4.3"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "bmp"] }
 md-5 = "0.11.0"

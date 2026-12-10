@@ -274,7 +274,7 @@ impl RundownItemSelectedEvent {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct AutoLoopCountdownEvent {
     pub channel: i32,
     pub videolayer: i32,
@@ -447,7 +447,7 @@ impl ExecuteRundownItemEvent {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct PlaybackProgressEvent {
     pub channel: i32,
     pub videolayer: i32,

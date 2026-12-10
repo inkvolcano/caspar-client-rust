@@ -1,0 +1,26 @@
+[package]
+name = "caspar-rundown-tabs"
+description = "All open rundowns of the CasparCG client: tabs, split panes, the system clipboard, presets and cross-tab gateways, ported from src/Widgets/Rundown/RundownWidget"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["open-from-url"]
+# Downloads a repository rundown into its tab (pulls in the HTTP client).
+open-from-url = ["dep:caspar-panel-rundown", "dep:caspar-web", "dep:tokio"]
+
+[dependencies]
+caspar-common = { path = "../caspar-common" }
+caspar-core = { path = "../caspar-core" }
+caspar-db = { path = "../caspar-db" }
+caspar-rundown = { path = "../caspar-rundown" }
+qtcompat = { path = "../qtcompat" }
+tracing = "0.1.44"
+caspar-panel-rundown = { path = "../caspar-panel-rundown", optional = true }
+caspar-web = { path = "../caspar-web", optional = true }
+tokio = { version = "1.54.1", features = ["rt", "sync"], optional = true }
+
+[dev-dependencies]
+tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread", "sync", "net", "io-util", "macros", "time"] }
+tempfile = "3"
