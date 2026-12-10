@@ -455,6 +455,10 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     pub fn apply_settings(&mut self, store: &dyn Store, now: Instant) {
         // Turned off, the timer clears the copies: not while one is written.
         if let Some(AutoSaveJob::Writing { thread, .. }) = self.auto_save_job.take() {
+            #[allow(
+                clippy::disallowed_methods,
+                reason = "after Settings closes, the auto-save write in flight (one rundown file) ends first"
+            )]
             let _ = thread.join();
         }
         if self.real {
@@ -1136,6 +1140,10 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
                     self.auto_save_job = Some(AutoSaveJob::Writing { keys, thread });
                     return;
                 }
+                #[allow(
+                    clippy::disallowed_methods,
+                    reason = "the thread has finished, or the caller asked to wait (quit)"
+                )]
                 let Ok(outcome) = thread.join() else {
                     return;
                 };
@@ -1234,6 +1242,10 @@ fn warning_ui(ctx: &egui::Context, title: &str, text: &str) -> bool {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for the auto-save thread"
+)]
 mod tests {
     use super::*;
     use std::collections::HashMap;

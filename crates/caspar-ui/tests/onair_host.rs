@@ -5,6 +5,11 @@
 //! and File Recorder rows hear their server's OSC. Shotbox copies:
 //! tests/shotbox_types.rs.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples may wait for threads, servers and clocks"
+)]
+
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};

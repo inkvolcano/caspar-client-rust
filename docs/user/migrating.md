@@ -92,6 +92,11 @@ the client it belongs to, for anyone who needs the detail.
   shown as written.
 - Release notes in Check for Updates are plain text rather than formatted
   Markdown. What's New shows headings, paragraphs and lists only.
+- **Changing the channel colours** in Settings recolours every row at once.
+  The C++ client recoloured only new rows; rows already in a rundown kept
+  their colour until it was opened again. A changed **theme** still shows
+  after a restart, as before; font size and header colours change at once,
+  as before.
 
 ### Keyboard
 
@@ -144,6 +149,13 @@ the client it belongs to, for anyone who needs the detail.
 - **Unknown clock time zones** show UTC instead of nothing.
 - **Open Rundown from URL:** Page Up and Page Down move 20 rows.
 - **NDI** works on macOS and Linux when the NDI Runtime is installed.
+- **Help > Show Log** shows accented and non-Latin names whole while it
+  follows today's log; the C++ viewer could show them as `�` marks.
+- **Library thumbnails** are fetched once per server even when its connection
+  drops and comes back during a refresh; the C++ client could ask twice and
+  store one picture under two clip names. Comparing a server's thumbnail list
+  no longer reads every stored picture, which with tens of thousands of clips
+  took gigabytes of memory at each refresh.
 
 ### Rundown editing
 

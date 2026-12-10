@@ -312,7 +312,8 @@ impl ServerConfigWindow {
         self.poll(devices);
         let id = egui::Id::unique("server-config-window");
         if std::mem::take(&mut self.raise) {
-            ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, id));
+            // `raise()` + `activateWindow()`.
+            caspar_common::attention::raise_window(ctx, id);
         }
         let mut open = true;
         let mut request = Request::None;
@@ -338,6 +339,10 @@ impl ServerConfigWindow {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for threads, servers and clocks"
+)]
 mod tests {
     use super::*;
     use caspar_updater::host::DeviceModel;

@@ -85,6 +85,13 @@ impl<C> Tree<C> {
         self.nodes.is_empty()
     }
 
+    /// The row whose [`ItemId::raw`] is `raw`, if this tree has it: for
+    /// views that name rows by number (the Inspector does, every frame).
+    pub fn id_from_raw(&self, raw: u64) -> Option<ItemId> {
+        let id = ItemId(raw);
+        self.nodes.contains_key(&id).then_some(id)
+    }
+
     /// Whether the key is present.
     pub fn contains(&self, id: ItemId) -> bool {
         self.nodes.contains_key(&id)

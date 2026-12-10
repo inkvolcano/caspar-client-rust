@@ -16,10 +16,11 @@ keeps (`caspar_ui::theme::FONT_HINTING` and the comment above it in
 | Sub-pixel binning | on (egui's default) | Qt positions unhinted and `hintslight` glyphs at fractional x too; off is worse in every case. |
 | Glyph colour transfer | `Off` (linear coverage) | Already so since the theme port; gamma 0.8, 1.25 and egui's dark default (2c - c²) all measure worse. |
 | Font sizes | whole pixels, as the style sheets give them | Every `font-size` in the original's style sheets is whole `px` (8 to 14) and Qt asks FreeType for that size: there is nothing to round. |
+| Advances and kerning (`epaint::text::whole_pixel`, a patch) | on Windows while no screen is scaled: every advance rounded to whole pixels, no kerning (`theme::whole_pixel_advances`); elsewhere fractional and kerned | Qt 6.5 draws with GDI there, which lays text out so; with DirectWrite (scaled screens), on Linux and on macOS Qt keeps fractions and kerns. See [On Windows](#on-windows). |
 
-On Linux and Windows at 100 % this is egui's default, so pictures made on
-Linux do not change; the changes are unhinted text on macOS and on scaled
-Linux screens.
+On Linux this is egui's default, so pictures made on Linux do not change;
+the changes are unhinted text on macOS and on scaled Linux screens, and GDI
+layout on Windows at 100 %.
 
 ## Glyph by glyph
 
@@ -198,10 +199,10 @@ options (its pictures do not depend on the OS).
 
 | Qt | Scale | Theme | egui hinting | Differing pixels | Mean grey difference | Luminance difference | Ink top / bottom / right (px) | Mean width error (px) | Same elision |
 |---|---|---|---|---|---|---|---|---|---|
-| windows | 100 % | Flat | hinted | 26605 | 8.644 | 8.490 | -0.69 / -0.69 / -1.44 | 2.38 | 13/16 |
-| windows | 100 % | Flat | unhinted | 27607 | 8.698 | 8.536 | -0.75 / -0.62 / -1.44 | 2.38 | 13/16 |
-| windows | 100 % | Light | hinted | 25626 | 8.307 | 8.159 | -0.69 / -0.69 / -1.38 | 2.38 | 13/16 |
-| windows | 100 % | Light | unhinted | 26645 | 8.359 | 8.204 | -0.75 / -0.62 / -1.38 | 2.38 | 13/16 |
+| windows | 100 % | Flat | hinted | 23973 | 5.790 | 5.151 | -0.69 / -0.69 / -0.44 | 0.12 | 16/16 |
+| windows | 100 % | Flat | unhinted | 24997 | 5.921 | 5.287 | -0.75 / -0.62 / -0.50 | 0.12 | 16/16 |
+| windows | 100 % | Light | hinted | 22450 | 5.602 | 4.979 | -0.69 / -0.69 / -0.38 | 0.12 | 16/16 |
+| windows | 100 % | Light | unhinted | 23504 | 5.727 | 5.116 | -0.75 / -0.62 / -0.44 | 0.12 | 16/16 |
 | windows | 150 % | Flat | hinted | 41508 | 5.233 | 4.722 | +0.69 / +0.69 / +0.31 | 0.42 | 15/16 |
 | windows | 150 % | Flat | unhinted | 42657 | 5.496 | 5.003 | +0.69 / +1.25 / +0.25 | 0.42 | 15/16 |
 | windows | 150 % | Light | hinted | 39727 | 5.112 | 4.601 | +0.69 / +0.69 / +0.38 | 0.42 | 15/16 |
@@ -222,15 +223,30 @@ What this shows:
   does). `theme::font_hinting` keeps it on there.
 - **At 150 % and 250 %, Windows is as close as Linux**: grey difference 2.4
   at 250 %, widths within 0.42 px per line, 15 of 16 elisions the same.
-- **At 100 % the gap is the advances, not ClearType.** GDI gives every glyph
+- **At 100 % the client lays text out as GDI does.** GDI gives every glyph
   a whole-pixel advance (`round(advance × px / 2048)`) and applies no
   kerning: Qt's widths are exactly the sum of the rounded advances for every
-  sample (checked with the font's `hmtx`). egui keeps fractional advances and
-  kerns, so lines differ by up to 10 px (14 px text: Qt 300, egui 290; 10 px:
-  237 against 231) and 3 of 16 elisions cut elsewhere. Everything after the
-  first few characters is shifted, which is most of the 8.3 grey difference.
-  ClearType's colour fringes are a small part: the luminance-only difference
-  (8.16) is almost the whole difference (8.31).
+  sample (checked with the font's `hmtx`). Before EL-12a, egui kept
+  fractional advances and kerned, so lines differed by up to 10 px (14 px
+  text: Qt 300, egui 290; 10 px: 237 against 231), 3 of 16 elisions cut
+  elsewhere and the grey difference was 8.3 to 8.6. The patched epaint
+  (`epaint::text::whole_pixel`, on through `theme::whole_pixel_advances` on
+  Windows while no screen is scaled) now gives 15 of 16 widths to the pixel
+  and 16/16 elisions, and the grey difference drops to 5.6 to 5.9 (table
+  above). The one width left is the line with "→", 2 px narrower: Open Sans
+  has no arrow, and Qt on Windows draws it from a system fallback font the
+  client does not ship. `crates/caspar-ui/tests/gdi_text_widths.rs` pins
+  this against the capture.
+- **Qt's elision tie rule.** `QFontMetrics::elidedText` keeps a start of the
+  text only while it is *narrower* than the width less "…"; a start that ends
+  exactly there is cut too. With whole-pixel widths that tie is common (all
+  three elisions above were ties), so epaint's `…` truncation (what
+  `Label::truncate` and the ops dialogs use) takes the same rule, and drops
+  the half pixel of slack it allows for rounded fractional widths while
+  whole-pixel advances are on.
+- **ClearType's colour is a small part of what is left**: before the advances
+  were fixed the luminance-only difference (8.16) was almost the whole
+  difference (8.31).
 - **Baseline at 100 %:** egui's 12 px text sits one device pixel higher than
   GDI's (ink top -1); 10, 11, 13, 14 and 16 px are level. Same as on Linux:
   fix per panel with Qt's line metrics.
@@ -240,7 +256,7 @@ What this shows:
   ClearType blending gamma (contrast / 1000) is EL-12b's (PR #363).
 
 What is left is in [egui-limits.md](../egui-limits.md) section 7 (EL-12a:
-GDI advances; EL-12b: ClearType).
+line height; EL-12b: ClearType).
 
 
 ## Japanese, Chinese and Korean (item 274)

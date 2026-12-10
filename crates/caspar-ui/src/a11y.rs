@@ -223,6 +223,10 @@ fn splitter_name(rect: egui::Rect, panes: &[(egui::Rect, String)]) -> String {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for the fake server"
+)]
 mod tests {
     use super::*;
     use crate::hosted::{HostedPanels, ShellHost};
@@ -628,7 +632,8 @@ mod tests {
         let mut text = String::new();
         let tree = frame(&ctx, |ui| {
             let label = ui.label("Filter");
-            ui.text_edit_singleline(&mut text).labelled_by(label.id);
+            ui.add(caspar_common::text_field::TextField::singleline(&mut text))
+                .labelled_by(label.id);
         });
         assert_eq!(audit(&tree), vec![]);
     }

@@ -308,14 +308,14 @@ impl Section for InvokeSection {
                 let mut row_rect = handle.rect;
                 ui.horizontal(|ui| {
                     let row = &mut self.rows.rows[i];
-                    let edit = ui.add(egui::TextEdit::singleline(&mut row.function).desired_width(110.0));
+                    let edit = ui.add(caspar_common::text_field::TextField::singleline(&mut row.function).desired_width(110.0));
                     crate::undo::probe(ui, &edit);
                     changed |= edit.changed();
                     if !self.discovered.is_empty() {
                         let popup_id = ui.make_persistent_id(("invoke-functions", i));
                         let arrow = ui.small_button("\u{25be}").accessible_name("Functions the template offers");
                         crate::undo::probe(ui, &arrow);
-                        egui::Popup::menu(&arrow).id(popup_id).show(|ui| {
+                        let list = egui::Popup::menu(&arrow).id(popup_id).show(|ui| {
                             for function in &self.discovered {
                                 if ui.selectable_label(*function == row.function, function).clicked() {
                                     row.function = function.clone();
@@ -323,11 +323,15 @@ impl Section for InvokeSection {
                                 }
                             }
                         });
+                        // A QComboBox per invoke row in the C++ (item 428).
+                        if list.is_some() {
+                            caspar_common::attention::combo_list(ui.ctx(), popup_id);
+                        }
                     }
                     row_rect = row_rect.union(ui.min_rect());
                 });
                 let label = ui
-                    .add(egui::TextEdit::singleline(&mut self.rows.rows[i].label).hint_text("Label").desired_width(110.0))
+                    .add(caspar_common::text_field::TextField::singleline(&mut self.rows.rows[i].label).hint_text("Label").desired_width(110.0))
                     .on_hover_text("Operator label shown on Simple Mode buttons (invokes without a label are hidden there)");
                 crate::undo::probe(ui, &label);
                 changed |= label.changed();

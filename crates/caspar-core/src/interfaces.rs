@@ -92,6 +92,12 @@ pub trait Store: Send + Sync {
 
     /// `DatabaseManager::getThumbnailByDeviceAddress`.
     fn get_thumbnail_by_device_address(&self, address: &str) -> Vec<ThumbnailModel>;
+    /// The same rows without their pictures (`data` empty): what the library
+    /// compares a `THUMBNAIL LIST` with. A store that cannot leave the
+    /// pictures out returns them all.
+    fn get_thumbnail_keys_by_device_address(&self, address: &str) -> Vec<ThumbnailModel> {
+        self.get_thumbnail_by_device_address(address)
+    }
     /// `DatabaseManager::updateThumbnail`.
     fn update_thumbnail(&self, model: &ThumbnailModel);
 }
@@ -178,6 +184,10 @@ impl Store for caspar_db::Database {
 
     fn get_thumbnail_by_device_address(&self, address: &str) -> Vec<ThumbnailModel> {
         caspar_db::Database::get_thumbnail_by_device_address(self, address)
+    }
+
+    fn get_thumbnail_keys_by_device_address(&self, address: &str) -> Vec<ThumbnailModel> {
+        caspar_db::Database::get_thumbnail_keys_by_device_address(self, address)
     }
 
     fn update_thumbnail(&self, model: &ThumbnailModel) {

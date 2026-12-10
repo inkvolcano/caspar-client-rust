@@ -1,5 +1,10 @@
 //! The Library over a real caspar-db database and caspar-core's event bus.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for threads, servers and clocks"
+)]
+
 use std::sync::Arc;
 
 use caspar_core::events::{MediaChangedEvent, RepositoryRundownEvent};

@@ -222,6 +222,10 @@ impl Picker {
 /// the window's thread (macOS wants its panels started on the main thread),
 /// and waited for on a thread of its own, which wakes the window when the
 /// answer is in.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "block_on runs on the dialog's own thread, never the window's"
+)]
 fn launch_native(request: &Request) -> Receiver<Option<PathBuf>> {
     let (send, receive) = mpsc::channel();
     let dialog = request.native();
