@@ -80,6 +80,12 @@ Each step is one or more reviewable pull requests.
 - Where the original would index past the end of a malformed server reply
   (for example a `THUMBNAIL LIST` line with no size), the port skips the line
   instead of crashing.
+- Check Before Going Live: the locked-channel finding is built with chained
+  `QString::arg`, so an item labelled `100% %1` came out as garbage with the
+  channel and server in the wrong places. The port writes the label as typed.
+- Undo steps are packed in `qCompress` format and unpack the original's steps,
+  but the compressed bytes are miniz_oxide's, not Qt's zlib's. They never leave
+  memory.
 
 ## Working in parallel
 
