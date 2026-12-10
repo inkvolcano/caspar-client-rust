@@ -697,7 +697,24 @@ fn tree_ui(
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let rows = rows::visible_rows(tab);
+            // Only the rows in view are drawn: the others take their height,
+            // as a QTreeWidget paints only what is on screen. With a
+            // 2,000-item rundown drawing every row cost most of the frame
+            // and with it the time from F2 to the server (work item 190).
+            let view = ui.clip_rect().expand(rows::OFFSCREEN_MARGIN);
             for (index, row) in rows.iter().enumerate() {
+                let top = ui.cursor().top();
+                let height = rows::row_height(row.item, tab.compact_view);
+                if top > view.bottom() || top + height < view.top() {
+                    let (rect, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+                    // What drawing the row keeps up to date: a play seen
+                    // off screen does not flash later.
+                    state.play_counts.insert(row.item.id, row.item.play_count);
+                    state.flashes.remove(&row.item.id);
+                    last_row_bottom = Some(rect.bottom());
+                    continue;
+                }
                 let rect = row_ui(
                     ui,
                     RowContext {

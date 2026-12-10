@@ -1,0 +1,98 @@
+# On-air latency budget (work item 190, docs/performance.md#on-air-latency).
+#
+# The real Rust client window under Xvfb, a 2,000-item rundown, the Library
+# refreshing every second from a 10,000-clip fake server: F2 and an OSC remote
+# trigger to the first AMCP byte on the server socket. Every PR and push to
+# main is gated on tools/latency/budget.json (at most the C++ client's own
+# figure, measured with the same harness).
+#
+# Every night, and by hand, the C++ client is built from the original and
+# measured in the same run on the same runner, and Rust must not be slower
+# than it by more than the budget's same-run margin.
+
+name: Latency
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "53 3 * * *"
+  workflow_dispatch:
+    inputs:
+      with_cpp:
+        description: "Also build and measure the C++ client in the same run"
+        type: boolean
+        default: true
+      original_ref:
+        description: "Branch, tag or commit of inkvolcano/casparcg-client"
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: latency-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  WITH_CPP: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.with_cpp) }}
+  ORIGINAL_REF: ${{ inputs.original_ref || 'main' }}
+
+jobs:
+  latency:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: latency
+
+      - name: Harness packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb openbox xdotool python3-xlib imagemagick sqlite3 libxkbcommon-x11-0
+
+      - name: Build the Rust client
+        run: cargo build --release --locked -p caspar-client
+
+      - name: Build the C++ client
+        if: env.WITH_CPP == 'true'
+        run: |
+          sudo apt-get install -y -q cmake g++ qt6-base-dev qt6-5compat-dev qt6-multimedia-dev qt6-websockets-dev \
+            libqt6sql6-sqlite libboost-dev libboost-thread-dev libboost-chrono-dev libvlc-dev libvlccore-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+          git clone --recurse-submodules https://github.com/inkvolcano/casparcg-client "$RUNNER_TEMP/original"
+          git -C "$RUNNER_TEMP/original" checkout "$ORIGINAL_REF"
+          git -C "$RUNNER_TEMP/original" submodule update --init --recursive
+          mkdir "$RUNNER_TEMP/original/build"
+          cd "$RUNNER_TEMP/original/build"
+          cmake ../src -DCMAKE_BUILD_TYPE=Release \
+            -DLIBVLCCORE_LIBRARY="$(ls /usr/lib/x86_64-linux-gnu/libvlccore.so.* | head -1)"
+          make -j"$(nproc)" shell
+          echo "CPP_CLIENT=$RUNNER_TEMP/original/build/Shell/casparcg-client" >> "$GITHUB_ENV"
+
+      - name: Measure
+        run: |
+          clients=(--client rust=target/release/caspar-client)
+          if [ -n "${CPP_CLIENT:-}" ]; then clients=(--client cpp="$CPP_CLIENT" "${clients[@]}"); fi
+          python3 tools/latency/run.py "${clients[@]}" --out "$RUNNER_TEMP/latency" --check tools/latency/budget.json
+
+      - name: Job summary
+        if: always()
+        run: cat "$RUNNER_TEMP/latency/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: latency-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/latency/*.json
+            ${{ runner.temp }}/latency/*.md
+            ${{ runner.temp }}/latency/*.log
+            ${{ runner.temp }}/latency/*.png
+          if-no-files-found: ignore

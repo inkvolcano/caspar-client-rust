@@ -406,6 +406,10 @@ pub fn neighbour(tab: &RundownTab, below: bool) -> Option<ItemId> {
     rows.get(target).map(|r| r.item.id)
 }
 
+/// How far outside the rundown's visible area rows are still drawn, so a
+/// row scrolled into view is complete on its first frame.
+pub const OFFSCREEN_MARGIN: f32 = 200.0;
+
 /// The row's height, from the compact setting and, for a group, its type list.
 pub fn row_height(item: &RundownItem, compact_view: bool) -> f32 {
     use crate::palette::{COMPACT_ITEM_HEIGHT, DEFAULT_ITEM_HEIGHT};

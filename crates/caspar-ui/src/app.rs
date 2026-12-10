@@ -185,6 +185,13 @@ impl CasparApp {
         let fitted_to = screen_height(&mut screen);
         let dock = build_dock(&shell.config, 900.0, fitted_to);
         let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
+        if let Some(services) = opened.as_mut() {
+            // An OSC trigger takes the next frame now, not the next timed one.
+            let ctx = cc.egui_ctx.clone();
+            services
+                .remote_triggers()
+                .set_waker(move || ctx.request_repaint());
+        }
         let help = crate::host::help::Help::new(opened.as_ref());
         if options.demo {
             hosted.rundown.model = crate::rundown_vm::CoreRundownVm::demo();
@@ -669,6 +676,9 @@ impl CasparApp {
                 vm.settle();
             }
         }
+        // OSC triggers before the frame's drawing, so what they play goes out
+        // first (work item 190), and also while the window is hidden.
+        self.remote_triggers();
         self.hosted.play(self.services.as_ref());
         if let Some(due) = self.hosted.next_due() {
             ctx.request_repaint_after(due);
@@ -1533,6 +1543,16 @@ impl eframe::App for CasparApp {
             self.guard.record(crate::panel_guard::FRAME, caught);
             ctx.request_repaint();
         }
+        // What this frame's keys, clicks, menus and OSC triggers played goes
+        // to the servers now, as the original sends from inside the key or
+        // signal handler, not at the start of the next frame, which may be
+        // up to 50 ms away (work item 190, docs/performance.md#on-air-latency).
+        if !self.shut_down {
+            self.hosted.play(self.services.as_ref());
+            if self.hosted.has_onair_events() {
+                ctx.request_repaint();
+            }
+        }
         self.guard.window_banner(&ctx);
     }
 
@@ -1709,7 +1729,6 @@ impl CasparApp {
             let height = ctx.content_rect().height();
             self.rebuild_dock(height);
         }
-        self.remote_triggers();
         self.rundown_tabs();
         let produced = self.hosted.pump(local_now, self.services.as_ref());
         self.shell.status.extend(produced);

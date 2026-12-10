@@ -742,6 +742,12 @@ impl OpsHost {
         services: Option<&Services>,
         now: DateTime<Local>,
     ) {
+        // No window open: nothing to read the rundown for. Loading it walks
+        // every row, which a 2,000-item rundown felt on every frame (work
+        // item 190).
+        if self.find.is_none() && self.readiness.is_none() && self.versions.is_none() {
+            return;
+        }
         let mut config = config;
         let mut rundown = ShellRundown::new(vm, &mut self.extras, &mut self.playout);
         if let Some(window) = self.find.as_mut() {

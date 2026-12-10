@@ -134,7 +134,17 @@ pub struct CoreRundownVm {
     /// badge's hover text, until they are played again.
     stopped: HashMap<TabId, HashMap<ItemId, String>>,
     settings: DisplaySettings,
-    view: RundownView,
+    /// The panel's view, built from the workspace when the panel first asks
+    /// after a change ([`rebuild`](Self::rebuild) only empties it). Building
+    /// it walks every row, and the window settles the rundowns several times
+    /// a frame: with 2,000 rows that cost a frame's worth of time on F2's
+    /// way to the server (work item 190).
+    view: std::cell::OnceCell<RundownView>,
+    /// The Open Recent list the view carries.
+    recent: Vec<String>,
+    /// The wall-clock second the view was last rebuilt for by
+    /// [`pump`](Self::pump): a gateway entrance's exit can follow the time.
+    view_second: Option<i64>,
     /// Status bar messages for the shell to show, oldest first.
     messages: Vec<String>,
     /// Commands the rundown hands to the shell, oldest first.
@@ -176,13 +186,9 @@ impl CoreRundownVm {
             workspace,
             stopped: HashMap::new(),
             settings: DisplaySettings::default(),
-            view: RundownView {
-                panes: Vec::new(),
-                split: None,
-                focused_pane: 0,
-                settings: DisplaySettings::default(),
-                recent: Vec::new(),
-            },
+            view: std::cell::OnceCell::new(),
+            recent: Vec::new(),
+            view_second: None,
             messages: Vec::new(),
             shell_commands: Vec::new(),
             fired: Vec::new(),
@@ -259,6 +265,7 @@ impl CoreRundownVm {
     /// The workspace itself. Call [`CoreRundownVm::settle`] afterwards so
     /// the view and the queues follow.
     pub fn workspace_mut(&mut self) -> &mut Workspace<Cmd> {
+        self.rebuild();
         &mut self.workspace
     }
 
@@ -279,12 +286,14 @@ impl CoreRundownVm {
 
     /// One tab's rundown. Call [`CoreRundownVm::settle`] after changing it.
     pub fn rundown_of_mut(&mut self, tab: TabId) -> Option<&mut Rundown<Cmd>> {
+        self.rebuild();
         self.workspace.tab_mut(tab).map(|t| &mut t.rundown)
     }
 
     /// Every open rundown at once, in tab order (remote triggers, clone
     /// groups). Call [`CoreRundownVm::settle`] after changing them.
     pub fn with_rundowns<R>(&mut self, f: impl FnOnce(&mut [&mut Rundown<Cmd>]) -> R) -> R {
+        self.rebuild();
         let order = self.workspace.tab_order();
         let mut tabs: Vec<(usize, &mut Rundown<Cmd>)> = self
             .workspace
@@ -467,7 +476,8 @@ impl CoreRundownVm {
 
     /// Sets the Open Recent list.
     pub fn set_recent(&mut self, recent: Vec<String>) {
-        self.view.recent = recent;
+        self.recent = recent;
+        self.view.take();
     }
 
     // ----- what the shell does for the workspace -----
@@ -531,15 +541,34 @@ impl CoreRundownVm {
     /// Once a frame, and after anything that executed rows: gateways that
     /// lead to another tab are followed, and what the workspace asks of the
     /// window is sorted into the queues.
+    ///
+    /// The view is built again only when the rundowns produced something
+    /// or the clock moved to the next second: with nothing happening a
+    /// frame does not walk every row (work item 190). Changes made through
+    /// [`rundown_of_mut`](Self::rundown_of_mut) and the other `&mut`
+    /// accessors are followed: handing one out drops the view.
     pub fn pump(&mut self, host: &dyn Host) {
         self.workspace.pump(host);
-        self.settle();
+        let produced = self.collect();
+        let second = chrono::Local::now().timestamp();
+        if produced || self.view_second != Some(second) {
+            self.view_second = Some(second);
+            self.rebuild();
+        }
     }
 
     /// Takes what the rundowns and the workspace produced into the queues
     /// and rebuilds the view. Does not follow cross-tab gateways
     /// ([`CoreRundownVm::pump`]).
     pub fn settle(&mut self) {
+        self.collect();
+        self.rebuild();
+    }
+
+    /// The queues half of [`settle`](Self::settle): whether the workspace
+    /// produced anything.
+    fn collect(&mut self) -> bool {
+        let mut produced = false;
         // A new tab's history takes the limit as its `RundownTreeBaseWidget`
         // constructor reads it.
         if let Some(limit) = self.undo_limit {
@@ -558,6 +587,7 @@ impl CoreRundownVm {
         }
         self.workspace.collect_effects();
         for out in self.workspace.take_out() {
+            produced = true;
             match out {
                 Out::Fire(event) => self.fired.push(event),
                 Out::ItemSelected { .. } => {}
@@ -581,7 +611,7 @@ impl CoreRundownVm {
                 Out::Rundown { tab, effect } => self.effects.push((tab, effect)),
             }
         }
-        self.rebuild();
+        produced
     }
 
     /// Events the workspace fired, for the bus. It has acted on them
@@ -792,7 +822,12 @@ impl CoreRundownVm {
         }
     }
 
+    /// The view is out of date: it is built again when next asked for.
     fn rebuild(&mut self) {
+        self.view.take();
+    }
+
+    fn build_view(&self) -> RundownView {
         let mut panes = vec![self.view_pane(PaneId::Primary)];
         let split = self.workspace.split().map(|o| match o {
             Orientation::Horizontal => SplitOrientation::Horizontal,
@@ -801,14 +836,13 @@ impl CoreRundownVm {
         if split.is_some() {
             panes.push(self.view_pane(PaneId::Secondary));
         }
-        let recent = std::mem::take(&mut self.view.recent);
-        self.view = RundownView {
+        RundownView {
             panes,
             split,
             focused_pane: pane_index(self.workspace.focused_pane()),
             settings: self.settings.clone(),
-            recent,
-        };
+            recent: self.recent.clone(),
+        }
     }
 
     // ----- the panel's actions -----
@@ -993,12 +1027,10 @@ impl CoreRundownVm {
             // file host runs them, with its prompts and dialogs.
             MenuCommand::New => self.shell_commands.push(Shell::NewRundown),
             MenuCommand::Open => self.shell_commands.push(Shell::OpenRundown),
-            MenuCommand::OpenRecent(path) => {
-                match self.view.recent.iter().position(|p| *p == path) {
-                    Some(index) => self.shell_commands.push(Shell::OpenRecent(index)),
-                    None => w.open_rundown(&path),
-                }
-            }
+            MenuCommand::OpenRecent(path) => match self.recent.iter().position(|p| *p == path) {
+                Some(index) => self.shell_commands.push(Shell::OpenRecent(index)),
+                None => w.open_rundown(&path),
+            },
             MenuCommand::ClearRecent => self.shell_commands.push(Shell::ClearOpenRecent),
             MenuCommand::Save => self.shell_commands.push(Shell::Save),
             MenuCommand::SaveAs => self.shell_commands.push(Shell::SaveAs),
@@ -1126,7 +1158,7 @@ fn pane_of(index: usize) -> PaneId {
 
 impl RundownViewModel for CoreRundownVm {
     fn view(&self) -> &RundownView {
-        &self.view
+        self.view.get_or_init(|| self.build_view())
     }
 
     fn now_seconds(&self) -> i32 {

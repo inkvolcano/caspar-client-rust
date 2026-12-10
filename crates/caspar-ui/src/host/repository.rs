@@ -202,8 +202,22 @@ impl RepositorySource {
     /// Every change the repository pushed since the last call
     /// (`repositoryChanged`), and whether the connection came or went.
     pub fn pump_changes<C: StoryItems>(&mut self, rundown: &mut Rundown<C>) -> Vec<Notice> {
-        let mut notices = Vec::new();
         let update = self.link.pump();
+        self.apply_update(rundown, &update)
+    }
+
+    /// [`pump_changes`](Self::pump_changes) in two steps, so the caller
+    /// touches the rundown only when there is something for it.
+    fn take_update(&mut self) -> caspar_core::repository::LinkUpdate {
+        self.link.pump()
+    }
+
+    fn apply_update<C: StoryItems>(
+        &self,
+        rundown: &mut Rundown<C>,
+        update: &caspar_core::repository::LinkUpdate,
+    ) -> Vec<Notice> {
+        let mut notices = Vec::new();
         if update.connection_changed {
             notices.push(Notice::Connection {
                 connected: self.link.is_connected(),
@@ -471,12 +485,23 @@ impl RepositoryHost {
                 );
             }
         }
+        // Only a rundown that has changes is touched, and the view built
+        // again: doing it every frame walked every row of a 2,000-item
+        // rundown each time (work item 190).
+        let mut changed = false;
         for (&tab, source) in self.sources.iter_mut() {
+            let update = source.take_update();
+            if update.changes.is_empty() {
+                continue;
+            }
             if let Some(rundown) = vm.rundown_of_mut(tab) {
-                source.pump_changes(rundown);
+                source.apply_update(rundown, &update);
+                changed = true;
             }
         }
-        vm.settle();
+        if changed {
+            vm.settle();
+        }
         messages
     }
 
