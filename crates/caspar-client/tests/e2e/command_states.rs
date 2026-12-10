@@ -367,10 +367,12 @@ fn focus(op: &Operator) -> String {
     let Some(node) = focused else {
         return "none".into();
     };
-    // Inside a window: the window's title.
+    // Inside a window: the window's title (not the main window's own).
+    let main = op.harness.state().window_title().unwrap_or_default();
     let mut parent = node.accesskit_node().parent();
     while let Some(p) = parent {
-        if p.role() == Role::Window && !p.label().unwrap_or_default().is_empty() {
+        let label = p.label().unwrap_or_default();
+        if p.role() == Role::Window && !label.is_empty() && label != main {
             return format!("window {}", p.label().unwrap_or_default());
         }
         parent = p.parent();
@@ -726,9 +728,15 @@ fn close_menus(op: &mut Operator) {
 
 /// Opens the menus along `path` up to its last entry, which it returns.
 fn open_path(op: &mut Operator, path: &[&str]) -> Option<(Pos2, bool, Option<bool>)> {
+    // The menu bar's titles: QMenuBar items (a11y::menu_role) or buttons.
     let top = op
         .harness
-        .get_by_role_and_label(Role::Button, path[0])
+        .query_all(egui_kittest::kittest::By::new().predicate(|n| {
+            matches!(n.role(), Role::MenuItem | Role::Button)
+                && n.label().as_deref() == Some(path[0])
+        }))
+        .next()
+        .unwrap_or_else(|| panic!("no menu {}", path[0]))
         .rect()
         .center();
     op.click_at(top, Modifiers::NONE);

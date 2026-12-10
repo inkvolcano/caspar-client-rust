@@ -140,6 +140,10 @@ void makeTimersPrecise()
         if (t->timerType != Qt::PreciseTimer)
         {
             list.removeAt(i);
+            // Qt keeps a very coarse timer's interval in whole seconds
+            // (QTimerInfoList::registerTimer); a precise one's is in ms.
+            if (t->timerType == Qt::VeryCoarseTimer)
+                t->interval *= 1000;
             t->timerType = Qt::PreciseTimer;
             const int64_t due = now + t->interval * MS;
             t->timeout.tv_sec = due / (1000 * MS);
@@ -231,7 +235,15 @@ namespace vclock {
 template <typename F>
 F realQt(const char* symbol)
 {
-    return reinterpret_cast<F>(dlvsym(RTLD_NEXT, symbol, "Qt_6"));
+    void* real = dlvsym(RTLD_NEXT, symbol, "Qt_6");
+    if (real == nullptr)
+        real = dlsym(RTLD_NEXT, symbol); // a Qt built without symbol versions
+    if (real == nullptr)
+    {
+        fprintf(stderr, "autoplay_oracle: Qt's %s not found: %s\n", symbol, dlerror());
+        abort();
+    }
+    return reinterpret_cast<F>(real);
 }
 
 void precise(QTimer* timer)

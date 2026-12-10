@@ -460,11 +460,11 @@ impl Operator {
         self.click(menu);
         let wanted = format!(" {entry} ");
         let find = |op: &Operator| {
+            // Menu entries carry QMenu's roles (a11y::menu_role).
             op.harness
-                .query_all(egui_kittest::kittest::By::new().predicate(|n| {
-                    // Ticked entries (Compact View...) are check menu items.
-                    matches!(n.role(), Role::Button | Role::MenuItemCheckBox)
-                }))
+                .query_all_by_role(Role::MenuItem)
+                .chain(op.harness.query_all_by_role(Role::MenuItemCheckBox))
+                .chain(op.harness.query_all_by_role(Role::Button))
                 .find(|n| {
                     let label = n.accesskit_node().label().unwrap_or_default();
                     format!(" {} ", label.trim()).contains(&wanted)

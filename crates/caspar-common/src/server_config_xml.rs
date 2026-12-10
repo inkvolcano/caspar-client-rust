@@ -545,6 +545,147 @@ mod tests {
         assert_eq!(write(&again), written);
     }
 
+    /// Fuzz finding (server_config_xml, CI 2026-12-10): `<:1nxml xmlns:="..."/>`
+    /// parsed, and was written back as `<1nxml xmlns:="..." />`, which does
+    /// not. Qt 6.4 refuses it, and every other name with an empty prefix or
+    /// local part, with these messages (checked against QXmlStreamReader).
+    #[test]
+    fn names_with_an_empty_part_are_refused_as_qt_does() {
+        let fuzz =
+            String::from_utf8_lossy(b"<:1nxml\xef\xbf xmlns:=\"\xf6\x00\xf6\xeeio\xee\"\r/>");
+        let cases: &[(&str, &str)] = &[
+            (&fuzz, "Expected '?', '!', or '[a-zA-Z]', but got ':'."),
+            ("<a><:b/></a>", "Unexpected ':'."),
+            ("<a:/>", "Expected '>' or '/', but got ':'."),
+            ("<a: />", "Expected '>' or '/', but got ':'."),
+            (
+                "<a:b:c xmlns:a=\"u\"/>",
+                "Expected '>' or '/', but got ':'.",
+            ),
+            ("<a::b/>", "Invalid XML name."),
+            ("<a xmlns:=\"u\"/>", "Expected '=', but got ':'."),
+            ("<a x:=\"1\"/>", "Expected '=', but got ':'."),
+            (
+                "<a xmlns:b=\"u\" b::d=\"1\"/>",
+                "Expected '=', but got ':'.",
+            ),
+            (
+                "<a xmlns:b=\"u\"><b:c></b:c:></a>",
+                "Expected '>', but got ':'.",
+            ),
+            ("<?a:b ?><r/>", "Expected ' ' or '?', but got ':'."),
+            ("<r a=\"&ab:c;\"/>", "Expected ';', but got ':'."),
+            ("<r>&-;</r>", "Expected '#' or '[a-zA-Z]', but got '-'."),
+            (
+                "<!DOCTYPE r [<!ENTITY a:b \"x\">]><r/>",
+                "Expected ' ', but got ':'.",
+            ),
+            (
+                "<!DOCTYPE r [<!ENTITY :b \"x\">]><r/>",
+                "Expected '%' or '[a-zA-Z]', but got ':'.",
+            ),
+        ];
+        for (xml, error) in cases {
+            let document = parse(xml);
+            assert!(!document.ok, "{xml}");
+            assert_eq!(document.error, *error, "{xml}");
+        }
+        // Still read: one colon, and the attribute names Qt does not check.
+        for xml in [
+            "<a:é xmlns:a=\"u\"/>",
+            "<a xmlns:b=\"u\" b:1=\"2\"/>",
+            "<a xmlns:1=\"u\"/>",
+            "<a xml:lang=\"en\"/>",
+            "<xml:a/>",
+        ] {
+            let document = parse(xml);
+            assert!(document.ok, "{xml}: {}", document.error);
+            assert_eq!(write(&parse(&write(&document))), write(&document));
+        }
+    }
+
+    /// Qt refuses a name past 4,096 UTF-16 units (Qt 6.4.2 as Debian and
+    /// Ubuntu ship it), wherever it scans one.
+    #[test]
+    fn names_past_4096_units_are_refused() {
+        let error = "Length of XML attribute name exceeds implemnetation limits (4KiB characters).";
+        let long = |n| "a".repeat(n);
+        assert!(parse(&format!("<{}/>", long(4096))).ok);
+        assert_eq!(parse(&format!("<{}/>", long(4097))).error, error);
+        assert!(parse(&format!("<a:{} xmlns:a=\"u\"/>", long(4094))).ok);
+        assert_eq!(
+            parse(&format!("<a:{} xmlns:a=\"u\"/>", long(4095))).error,
+            error
+        );
+        assert_eq!(parse(&format!("<r {}=\"1\"/>", long(5000))).error, error);
+        assert_eq!(parse(&format!("<?{} ?><r/>", long(5000))).error, error);
+    }
+
+    /// Namespace declarations as Qt's `QXmlStreamReader` takes them: not
+    /// attributes (so repeating one is fine), some illegal, and attributes
+    /// clash by local name and namespace URI. Found while checking the fuzz
+    /// finding above; these used to differ from Qt.
+    #[test]
+    fn namespaces_are_resolved_as_qt_does() {
+        let cases: &[(&str, &str)] = &[
+            ("<a xmlns:a=\"u\" xmlns:a=\"v\"/>", ""),
+            ("<a xmlns=\"u\" xmlns=\"v\"/>", ""),
+            ("<a xmlns=\"\"/>", ""),
+            ("<a xmlns:p=\"u\" p:x=\"1\" x=\"2\"/>", ""),
+            ("<a p:x=\"1\" xmlns:p=\"u\"/>", ""),
+            (
+                "<a xmlns:xml=\"http://www.w3.org/XML/1998/namespace\"/>",
+                "",
+            ),
+            (
+                "<a xmlns:a=\"\" b:c=\"1\"/>",
+                "Illegal namespace declaration.",
+            ),
+            ("<a xmlns:xml=\"u\"/>", "Illegal namespace declaration."),
+            ("<a xmlns:xmlns=\"u\"/>", "Illegal namespace declaration."),
+            (
+                "<a xmlns=\"http://www.w3.org/2000/xmlns/\"/>",
+                "Illegal namespace declaration.",
+            ),
+            (
+                "<a xmlns:p=\"http://www.w3.org/XML/1998/namespace\"/>",
+                "Illegal namespace declaration.",
+            ),
+            (
+                "<a xmlns:p=\"u\" xmlns:q=\"u\" p:x=\"1\" q:x=\"2\" r:z=\"3\"/>",
+                "Attribute 'q:x' redefined.",
+            ),
+            ("<a p:x=\"1\" x=\"2\"/>", "Attribute 'x' redefined."),
+            (
+                "<a xml:lang=\"en\" xml:lang=\"fr\"/>",
+                "Attribute 'xml:lang' redefined.",
+            ),
+            // The last error found wins: attributes after the element.
+            ("<b:a a:b=\"2\"/>", "Namespace prefix 'a' not declared"),
+            (
+                "<a p:x=\"1\" q:y=\"2\"/>",
+                "Namespace prefix 'q' not declared",
+            ),
+            ("<xmlns:a/>", "Namespace prefix 'xmlns' not declared"),
+            (
+                "<a><b xmlns:p=\"u\"/><p:c/></a>",
+                "Namespace prefix 'p' not declared",
+            ),
+        ];
+        for (xml, error) in cases {
+            let document = parse(xml);
+            assert_eq!(document.error, *error, "{xml}");
+            if document.ok {
+                assert_eq!(write(&parse(&write(&document))), write(&document), "{xml}");
+            }
+        }
+        // An illegal declaration stops the reader where it is.
+        let document = parse("<a xmlns:p=\"\"\n\n  b=\"1\"/>");
+        assert_eq!(document.error_line, 1);
+        let document = parse("<a x=\"1\"\n\n x=\"2\"\n/>");
+        assert_eq!(document.error_line, 4);
+    }
+
     /// Fuzz finding (server_config_xml, crash-745f8944): `<:: xmlns:="…">`
     /// once parsed to an element with an empty name, written as `< xmlns:=…`
     /// and read back as `<:`, so every save changed the file. Qt's reader
@@ -593,6 +734,63 @@ mod tests {
             assert!(document.ok, "{xml}: {}", document.error);
             let written = write(&document);
             assert_eq!(write(&parse(&written)), written, "{xml}");
+        }
+    }
+
+    /// Deep review (PR #357): Qt checks element names against XML 1.0's
+    /// tables per UTF-16 unit, and takes the XML declaration only at the very
+    /// first character. Both used to read in the port and not in the C++
+    /// config editor. Messages and lines are Qt 6.4.2's.
+    #[test]
+    fn names_and_declarations_are_checked_as_qt_does() {
+        for (xml, error, line) in [
+            ("<channel\u{85}s/>", "Invalid XML name.", 1),
+            ("<a\u{a0}b/>", "Invalid XML name.", 1),
+            ("<a\u{d7}b/>", "Invalid XML name.", 1),
+            ("<a\u{1f600}/>", "Invalid XML name.", 1),
+            (
+                "\n<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<configuration/>",
+                "XML declaration not at start of document.",
+                2,
+            ),
+            (
+                " <?xml version=\"1.0\"?><r/>",
+                "XML declaration not at start of document.",
+                1,
+            ),
+            (
+                "<?xml version=\"1.0\"?>\n<?xml version=\"1.0\"?><r/>",
+                "XML declaration not at start of document.",
+                2,
+            ),
+            (
+                "<r/><?XmL x?>",
+                "XML declaration not at start of document.",
+                1,
+            ),
+            ("<r><?xml?></r>", "Invalid processing instruction name.", 1),
+            (
+                "<r><?a\u{d7}b x\n\n?></r>",
+                "a\u{d7}b is an invalid processing instruction name.",
+                3,
+            ),
+        ] {
+            let document = parse(xml);
+            assert!(!document.ok, "{xml:?}");
+            assert_eq!(
+                (document.error.as_str(), document.error_line),
+                (error, line),
+                "{xml:?}"
+            );
+        }
+        for xml in [
+            "<?xml version=\"1.0\"?><a\u{e9}\u{b7}\u{300}/>",
+            "<r><?xml-stylesheet href=\"a\"?></r>",
+            "<r><?a\u{a0}b?></r>",
+            "<\u{4e00}\u{3005}/>",
+        ] {
+            let document = parse(xml);
+            assert!(document.ok, "{xml:?}: {}", document.error);
         }
     }
 }

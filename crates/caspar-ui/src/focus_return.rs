@@ -171,9 +171,21 @@ impl FocusReturn {
                     continue;
                 }
                 windows.push(*layer);
-                let focusable = widgets
+                // Not egui's own window furniture: the area's move handle,
+                // the title bar (its click area, collapse and close
+                // buttons) and the thin resize strips along the edges.
+                let title = widgets
                     .iter()
-                    .find(|w| w.enabled && w.visible && w.sense.is_focusable());
+                    .find(|w| w.id == layer.id.with("__title_click"))
+                    .map(|w| w.rect);
+                let focusable = widgets.iter().find(|w| {
+                    w.enabled
+                        && w.visible
+                        && w.sense.is_focusable()
+                        && w.id != layer.id
+                        && !title.is_some_and(|t| t.y_range().contains(w.rect.center().y))
+                        && w.rect.width().min(w.rect.height()) >= 6.0
+                });
                 if let Some(w) = focusable {
                     first.push((*layer, w.id));
                 }
@@ -183,8 +195,7 @@ impl FocusReturn {
         if !menu {
             let opened = first
                 .iter()
-                .filter(|(layer, _)| !self.windows.contains(layer))
-                .last();
+                .rfind(|(layer, _)| !self.windows.contains(layer));
             let focused = ctx.memory(|m| m.focused());
             let in_window = focused
                 .and_then(|id| layer_order(ctx, id))

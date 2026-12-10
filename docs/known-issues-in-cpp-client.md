@@ -68,7 +68,7 @@ Severity:
 | 52 | Duration | Degraded | The Duration (iNews) counter never counts down; its total reads `:00` | any item with a duration |
 | 53 | OSC | Degraded | On 59.94/29.97 channels the frame rate is read as 60000/30000, so end-of-clip AutoPlay waits for the clip's last report | any AutoPlay chain after a clip on a 59.94 or 29.97 channel |
 | 59 | DB | Degraded | A new database has no `DurationUnit` row: rows show a Duration in frames that plays in milliseconds | every new install, until the unit is chosen once |
-| 103 | Clock | Cosmetic | The clocks change up to a second after the real second, and now and then skip or repeat a second | always |
+| 103 | Clock | Minor | The clocks change up to a second after the real second, and now and then skip or repeat a second | always |
 | 65 | Rundown | Degraded | A 2,000-item rundown takes 1.27 GB and 17-41 s to open; under full OSC an arrow key takes 216 ms to show, one in four over a second | large shows (many rows, many servers sending OSC) |
 | 66 | Recovery | Degraded | After a crash with ten rundowns open, the tenth recovered rundown is read over the ninth and the copies are deleted | ten tabs open at a crash |
 | 67 | Auto-save | Degraded | Every auto-save holds the window 430-500 ms with nine 2,000-item rundowns, even when nothing changed | large shows with auto-save on |
@@ -1377,8 +1377,16 @@ Severity:
   row from the second onto the first.
 - **Fix in C++:** when `dragSourceWidget` is null, paste and stop (a copy
   from another program), as the cross-tree branch does for a locked source.
+- **Under Wayland nothing lands at all** (item 419, `tools/wayland/dnd.py`
+  with sway 1.9 and Qt 6.4.2, from the Rust client and from a second C++
+  client alike): Wayland tells a program what is on the clipboard only while
+  it has the keyboard, and the window a drag is dropped on does not, so the
+  paste finds no rows and the drop stops before the delete. The rows were in
+  the drag's own `application/rundown-item` data all along; reading those
+  instead of the clipboard fixes this too.
 - **Rust:** rows from another program land as a copy and nothing of the
-  target's is removed (`ui/rows-from-another-program-land-copy`).
+  target's is removed (`ui/rows-from-another-program-land-copy`), under
+  Wayland too: it reads the drag's data.
 
 ## 101. Ctrl-drop from another program clones the target's own selection
 

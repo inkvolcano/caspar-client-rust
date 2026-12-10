@@ -46,22 +46,24 @@ says how the two are compared, what was fixed and what is left.
 | 7 | The two clocks always kept 130 px each, so in a column under 263 px the second clock was pushed out of the panel. | `ClockWidget::rebuildLayout`'s layout (`clock::card_layout`): the halves share the width, the first takes the odd pixel, and a card narrower than its 130 px frame shows the frame cut to its half, as Qt does. Stacked cards share the height and overlap by 2 px as in C++ (`expandedHeight` counts 14 px for a 17 px label). |
 | 8 | A grey 1 px line was drawn between side-by-side clocks. The C++ divider (`QFrame::VLine` with only `color` in its style sheet) is not painted in any theme. | The divider keeps its pixel and draws nothing. |
 | 9 | The clocks turned over on the second, but the wait was counted in whole milliseconds. | Counted in nanoseconds (`clock::until_next_second`), so a wake-up a hair early asks again for the rest. The C++ clocks tick from whenever the panel was made (known issue 103). |
+| 10 | Side-by-side clocks were inset twice (the dock's page frame and again in the card layout), so each half was 2 px narrower and the cards 1 to 2 px off. | The card layout takes the page as the dock gives it; side-by-side Clock pictures went from 6-17 % to 1-10 % different, the rest text. |
+| 11 | Squeezed under its minimum, the Duration row gave the odd pixels to its first item; `qGeomCalc` spreads them over all five (labels, the two 20 px spacers and the bar), so at 201 px the bar, not the total, is a pixel short. | Qt's loop ported (`duration::row_layout`), checked at 200 and 201 px. |
 
 ## Accepted
 
-- **The dock's chrome.** The Rust tab bar and the page's 4 px margins are
-  the dock's (`dock::FrameStyle`); the C++ Clock tab page has no margins.
-  The margins make each half of a side-by-side pair 4 px narrower, which
-  puts each card 2 px nearer the middle, and everything sits 1 px lower.
-  Stacked and single clocks, centred, match to 0.3 % of their pixels with
-  the 1 px allowed for. Per-panel page margins belong with the dock
-  (items 418 and 188).
+- **The tab bar and text.** The cards and digits sit where the C++ ones
+  do (the dock's `qt_page("Clock")` gives the page its 1 px pane and
+  margins, and `clock::card_layout` adds nothing on top). What is left in
+  the Clock pictures, 1 to 10 % of their pixels, is the tab bar's and the
+  zone labels' text anti-aliasing and the Light tab bar's shading (dock
+  chrome, items 418 and 188).
 - **The Duration counter without drop-frame notation (C++ bug).** The C++
   counter never counts and its total reads `:00` (known issue 52); the port
-  counts down, so the `duration` fixture differs by 9 % in every theme. With
+  counts down, so the `duration` fixture differs by 8 % in every theme. With
   drop-frame notation (`duration-counting`, `-wide`, `-narrow`, `-idle`) the
-  two differ in under 1 % of their pixels, all of it text anti-aliasing and
-  the hundredths, which the C++ counter reads from a real timer.
+  two differ in under 2 % of their pixels, all of it text anti-aliasing and
+  the last digits, which both counters read from a real timer at the
+  moment of the grab.
 - **The colons on the clock** are a bold 14 px ":" text label in both; egui
   and Qt anti-alias the dots a little differently (see
   [text.md](text.md)).

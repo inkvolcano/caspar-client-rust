@@ -34,6 +34,7 @@ drift shows too.
 | `frame_allocs_idle` | Heap allocations per frame: the real window (headless) with the 2,000-item rundown and three servers, left alone | 6,000 | about 1.2x the port's 5,000; see "Allocations per frame" below |
 | `frame_allocs_scroll` | The same while the mouse wheel scrolls the rundown | 6,500 | about 1.2x the port's 5,500 |
 | `frame_allocs_osc` | The same with 36 clips playing and their OSC at 50 Hz | 9,000 | about 1.3x the port's 7,000 |
+| `client_binary_mib` | The client binary, stripped as the packages strip it (`size` workload) | 50 MiB | no C++ figure for the binary alone; the shipped Linux build is 39 MiB, see [binary-size.md](binary-size.md) |
 
 The workloads are `caspar_perf`'s, the ones the Criterion benches and the C++
 timing oracle use. The window figures come from the built `caspar-client`,
@@ -86,7 +87,7 @@ target/release/perf-gates run --out quick.json --only rundown,library,osc   # no
 target/release/perf-gates compare --head mine.json [--base main.json]
 ```
 
-`--only` takes `rundown`, `library`, `osc`, `startup`, `idle` and `alloc`;
+`--only` takes `rundown`, `library`, `osc`, `startup`, `idle`, `coldstart`, `alloc` and `size`;
 `--rounds`, `--quick-rounds`, `--osc-seconds` and `--idle-seconds` change
 how long each runs; `--alloc-rounds` (2) how many times the allocation
 workload runs. A whole PR run, both sides:
