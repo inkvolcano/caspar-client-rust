@@ -30,6 +30,8 @@ use caspar_panel_settings::deps::{
 };
 use caspar_panel_settings::mock::RecordingServices;
 
+use crate::settings_services::appearance::AppearanceService;
+
 /// The original's lookups return an empty model when nothing matches.
 fn found<T>(model: T, name: &str) -> Option<T> {
     (!name.is_empty()).then_some(model)
@@ -185,6 +187,9 @@ pub struct CoreServices {
     /// Check for Updates... was pressed and the window has not opened the
     /// update dialog yet.
     update_requested: bool,
+    /// Appearance, font size, meter clip level and the rundown's cached
+    /// settings ([`crate::settings_services::appearance`]).
+    pub appearance: AppearanceService,
     /// The services not ported yet.
     pub pending: RecordingServices,
 }
@@ -199,6 +204,7 @@ impl CoreServices {
             gpi_bindings: Vec::new(),
             hotkeys_changed: false,
             update_requested: false,
+            appearance: AppearanceService::default(),
             pending: RecordingServices::default(),
         }
     }
@@ -290,19 +296,19 @@ impl SettingsServices for CoreServices {
     }
 
     fn appearance_changed(&mut self) {
-        self.pending.appearance_changed();
+        self.appearance.appearance_changed();
     }
 
     fn invalidate_rundown_config(&mut self) {
-        self.pending.invalidate_rundown_config();
+        self.appearance.invalidate_rundown_config();
     }
 
     fn apply_font_size(&mut self, pixels: i32) {
-        self.pending.apply_font_size(pixels);
+        self.appearance.apply_font_size(pixels);
     }
 
     fn set_meter_clip_db(&mut self, db: f64) {
-        self.pending.set_meter_clip_db(db);
+        self.appearance.set_meter_clip_db(db);
     }
 
     fn setup_gpi_port(&mut self, gpi: i32, rising_edge: bool) {

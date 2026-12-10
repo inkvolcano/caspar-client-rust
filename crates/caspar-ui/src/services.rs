@@ -19,6 +19,7 @@ use crate::gpi::ShellGpi;
 use crate::remote::RemoteTriggers;
 use crate::server_status_feed::ServerStatusFeed;
 use crate::settings_host::{CoreServices, DbBackend};
+use crate::settings_services::appearance::AppearanceChanges;
 use caspar_core::GpiUpdate;
 
 /// What the window has to act on, from the core's event bus.
@@ -28,6 +29,10 @@ pub enum WindowEvent {
     Status(String, i32, bool),
     /// `RebuildLayoutEvent`.
     RebuildLayout,
+    /// `unitSettingsChanged`: the rundown's delay and duration labels again.
+    UnitSettingsChanged,
+    /// `undoLimitChanged(limit)`.
+    UndoLimitChanged(i32),
 }
 
 pub struct Services {
@@ -61,9 +66,15 @@ impl Services {
         let log_days = database.get_configuration_by_name("LogDays").value;
         caspar_log::set_keep_days(log_days.trim().parse().unwrap_or(0));
         let mut core = ClientCore::open(database).map_err(|e| e.to_string())?;
-        let window_events = core
-            .events
-            .subscribe_where(|e| matches!(e, Event::Statusbar(_) | Event::RebuildLayout));
+        let window_events = core.events.subscribe_where(|e| {
+            matches!(
+                e,
+                Event::Statusbar(_)
+                    | Event::RebuildLayout
+                    | Event::UnitSettingsChanged
+                    | Event::UndoLimitChanged { .. }
+            )
+        });
         let backend = DbBackend::new(core.database.clone());
         let mut settings_services = CoreServices::new(core.events.clone(), core.handle());
         // The panel is built before any server connects, so it hears every
@@ -143,6 +154,8 @@ impl Services {
             .filter_map(|event| match event {
                 Event::Statusbar(s) => Some(WindowEvent::Status(s.message, s.timeout, s.is_error)),
                 Event::RebuildLayout => Some(WindowEvent::RebuildLayout),
+                Event::UnitSettingsChanged => Some(WindowEvent::UnitSettingsChanged),
+                Event::UndoLimitChanged { limit } => Some(WindowEvent::UndoLimitChanged(limit)),
                 _ => None,
             })
             .collect()
@@ -167,6 +180,12 @@ impl Services {
     /// Settings > Check for Updates... was pressed since the last call.
     pub fn take_update_requested(&mut self) -> bool {
         self.settings_services.take_update_requested()
+    }
+
+    /// What Settings changed in the window's appearance since the last call
+    /// ([`crate::settings_services::appearance::apply`] puts it in place).
+    pub fn take_appearance_changes(&mut self) -> AppearanceChanges {
+        self.settings_services.appearance.take()
     }
 
     pub fn settings_open(&self) -> bool {
