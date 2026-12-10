@@ -26,6 +26,7 @@ pub mod rundown_vm;
 pub mod server_status_feed;
 pub mod services;
 pub mod settings_host;
+pub mod settings_services;
 pub mod shell;
 pub mod shortcuts;
 pub mod startup;

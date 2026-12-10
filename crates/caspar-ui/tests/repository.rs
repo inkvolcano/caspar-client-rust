@@ -133,7 +133,7 @@ fn open_from_repository_then_apply_and_insert_changes() {
     let mut host = RepositoryHost::on_runtime(rt.handle().clone());
     let mut vm = CoreRundownVm::demo();
     host.set_rrup_port(rrup_port);
-    assert_eq!(host.take_menu_state(), Some(menu_state(false)));
+    assert_eq!(host.take_menu_state(), Some(menu_state(false).to_vec()));
 
     // File > Open Rundown from repository...: the listing comes from the
     // RundownRepository setting.
@@ -161,7 +161,10 @@ fn open_from_repository_then_apply_and_insert_changes() {
     let opening = host.accept_dialog(&mut vm);
     assert_eq!(opening[0].text, "Opening rundown...");
     assert!(!host.dialog_open());
-    assert_eq!(host.take_menu_state(), Some(menu_state(true)));
+    // Reload Rundown is off while the rundown downloads.
+    let mut opened = menu_state(true).to_vec();
+    opened.push((Command::ReloadRundown, false));
+    assert_eq!(host.take_menu_state(), Some(opened));
 
     // The rundown downloads into the tab, which was emptied and now carries
     // the URL; the first row is current.
@@ -169,6 +172,11 @@ fn open_from_repository_then_apply_and_insert_changes() {
         !h.source().unwrap().is_loading()
     });
     assert_eq!(stories(&vm), ["s1", "s2"]);
+    // doOpenRundownFromUrl: ReloadRundownMenuEvent(true).
+    assert_eq!(
+        host.take_menu_state(),
+        Some(vec![(Command::ReloadRundown, true)])
+    );
     let source = host.source().unwrap();
     assert_eq!(source.url(), rundown_url);
     assert_eq!(source.hex_hash().map(str::len), Some(32));
@@ -228,6 +236,6 @@ fn open_from_repository_then_apply_and_insert_changes() {
 
     // Another rundown takes the tab: the menus go back.
     host.forget();
-    assert_eq!(host.take_menu_state(), Some(menu_state(false)));
+    assert_eq!(host.take_menu_state(), Some(menu_state(false).to_vec()));
     rt.shutdown_background();
 }

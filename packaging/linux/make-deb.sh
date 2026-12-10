@@ -7,17 +7,22 @@
 #   /usr/share/applications/casparcg-client.desktop
 #   /usr/share/icons/casparcg-client/CasparCG.png
 #   /usr/bin/casparcg-template-push        with PUSH_BINARY set (packaging/push/)
+#   /usr/share/doc/casparcg-client/THIRD-PARTY-NOTICES.txt
 #
 #   packaging/linux/make-deb.sh <version> <binary> [out-dir]
 #
 # Writes <out-dir>/casparcg-client-v<version>-linux-amd64.deb (out-dir defaults
 # to target/package). DEB_MAINTAINER overrides the Maintainer field.
+# THIRD_PARTY_NOTICES names the notices file (packaging/notices); without it the
+# script generates one, which needs cargo-about.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 # shellcheck source=../version.sh
 . "$HERE/../version.sh"
+# shellcheck source=../notices/resolve.sh
+. "$HERE/../notices/resolve.sh"
 
 parse_version "${1:?usage: make-deb.sh <version> <binary> [out-dir]}"
 BINARY="${2:?binary missing}"
@@ -28,11 +33,13 @@ ARCH="$(dpkg --print-architecture)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 PKG="$WORK/pkg"
+resolve_notices "$WORK"
 
 install -D -m 755 "$BINARY" "$PKG/usr/bin/casparcg-client"
 strip --strip-unneeded "$PKG/usr/bin/casparcg-client"
 install -D -m 644 "$HERE/casparcg-client.desktop" "$PKG/usr/share/applications/casparcg-client.desktop"
 install -D -m 644 "$HERE/CasparCG.png" "$PKG/usr/share/icons/casparcg-client/CasparCG.png"
+install -D -m 644 "$NOTICES" "$PKG/usr/share/doc/casparcg-client/THIRD-PARTY-NOTICES.txt"
 install -D -m 644 /dev/stdin "$PKG/usr/share/doc/casparcg-client/copyright" <<COPYRIGHT
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: caspar-client-rust
@@ -42,6 +49,10 @@ Files: *
 License: GPL-3
  On Debian systems the full text of the GNU General Public License version 3
  is in /usr/share/common-licenses/GPL-3.
+ .
+ The executable is built from Rust crates under their own GPLv3-compatible
+ licences, and embeds fonts under theirs. Every one, with its full text, is in
+ /usr/share/doc/casparcg-client/THIRD-PARTY-NOTICES.txt.
 COPYRIGHT
 
 # CasparCG Template Push, beside the client, when PUSH_BINARY names a build of

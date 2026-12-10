@@ -23,6 +23,9 @@ use crate::theme;
 use caspar_common::panel_registry;
 use caspar_panel_rundown::RundownViewModel;
 
+/// How long after start What's New is offered (`MainWindow`'s 10 s timer).
+pub const WHATS_NEW_AFTER: Duration = Duration::from_secs(10);
+
 /// What the binary hands the window (`CommandLineArgs` and the safe start).
 #[derive(Clone, Debug, Default)]
 pub struct Options {
@@ -56,8 +59,12 @@ pub struct CasparApp {
     hosted: HostedPanels,
     /// `constrainToScreen` (#50).
     screen: crate::window::ScreenClamp,
+    /// The screen height the dock's panel heights were fitted to.
+    fitted_to: i32,
     timed_locks: TimedLocks,
     help: crate::host::help::Help,
+    /// What's New has still to be offered, [`WHATS_NEW_AFTER`] after start.
+    whats_new_pending: bool,
     show_settings: bool,
     styled: Option<(theme::Theme, f32)>,
     fullscreen: bool,
@@ -74,18 +81,42 @@ pub struct CasparApp {
     /// Panels that panicked, shown as errors while playout carries on
     /// ([`crate::panel_guard`]).
     guard: crate::panel_guard::PanelGuard,
+    /// Save as Preset from the hosted rundown's selection, until the tabs
+    /// workspace fires it ([`crate::host::main_menu::SelectionFollower`]).
+    selection_menu: crate::host::main_menu::SelectionFollower,
+    /// File > Export As-Run Log... while its boxes are up.
+    as_run_export: crate::host::as_run_export::AsRunExport,
 }
 
-/// The screen height the layout fits panels to before the window knows its
-/// own; the C++ asks the screen, egui only knows the window once it is up.
+/// The screen height the layout fits panels to when the OS does not say
+/// (Wayland before the first frame).
 const ASSUMED_SCREEN_HEIGHT: i32 = 1080;
 
-fn build_dock(config: &Config, height: f32) -> DockState<Tab> {
-    let layout = layout::build(config, &Panels, ASSUMED_SCREEN_HEIGHT);
+/// `availableScreenHeight` as an int, as `rebuildLayout` passes it on.
+fn screen_height(screen: &mut crate::window::ScreenClamp) -> i32 {
+    screen
+        .available_height()
+        .map_or(ASSUMED_SCREEN_HEIGHT, |h| h.round() as i32)
+}
+
+fn build_dock(config: &Config, height: f32, available_height: i32) -> DockState<Tab> {
+    let layout = layout::build(config, &Panels, available_height);
     dock::to_dock_state(&dock::plan(&layout, height))
 }
 
+/// How long after start a different screen height still re-fits the layout
+/// on its own; later, only a layout rebuild does, as in the original.
+const STARTUP_REFIT: Duration = Duration::from_secs(2);
+
 impl CasparApp {
+    /// `rebuildLayout`: the dock from the configuration, fitted to the
+    /// window's screen, then `constrainToScreen`.
+    fn rebuild_dock(&mut self, height: f32) {
+        self.fitted_to = screen_height(&mut self.screen);
+        self.dock = build_dock(&self.shell.config, height, self.fitted_to);
+        self.screen.request();
+    }
+
     pub fn new(cc: &eframe::CreationContext<'_>, options: Options) -> Self {
         cc.egui_ctx.set_fonts(theme::fonts());
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
@@ -104,10 +135,18 @@ impl CasparApp {
                 .map(settings_from)
                 .unwrap_or_else(Config::schema_defaults)
         });
+        // Main.cpp loadConfiguration: `-f`, or Settings > Start in fullscreen.
+        let fullscreen = options.fullscreen || config.get("StartFullscreen") == "true";
+        if fullscreen && !options.fullscreen {
+            cc.egui_ctx
+                .send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
+        }
         let mut shell = Shell::new(config, options.safe_start);
         let menus = menu::menu_bar();
         let keyboard = Keyboard::new(&shell.config, &menus);
-        let dock = build_dock(&shell.config, 900.0);
+        let mut screen = crate::window::ScreenClamp::default();
+        let fitted_to = screen_height(&mut screen);
+        let dock = build_dock(&shell.config, 900.0, fitted_to);
         let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
         let help = crate::host::help::Help::new(opened.as_ref());
         if options.demo {
@@ -148,12 +187,14 @@ impl CasparApp {
             started: Instant::now(),
             selected: None,
             hosted,
-            screen: crate::window::ScreenClamp::default(),
+            screen,
+            fitted_to,
             timed_locks: TimedLocks::new(),
             help,
+            whats_new_pending: true,
             show_settings: false,
             styled: None,
-            fullscreen: options.fullscreen,
+            fullscreen,
             repository: match opened.as_ref().and_then(|s| s.core.handle()) {
                 Some(handle) => RepositoryHost::on_runtime(handle),
                 None => RepositoryHost::new(),
@@ -163,6 +204,8 @@ impl CasparApp {
             notices,
             menu_enabled: BTreeMap::new(),
             guard: crate::panel_guard::PanelGuard::new(),
+            selection_menu: Default::default(),
+            as_run_export: Default::default(),
         }
     }
 
@@ -204,6 +247,15 @@ impl CasparApp {
     /// bar after a second and a half.
     fn startup_timers(&mut self, ctx: &egui::Context) {
         let up = self.started.elapsed();
+        // MainWindow: `QTimer::singleShot(10000, ... showOnStartupIfEnabled)`.
+        if self.whats_new_pending {
+            if up >= WHATS_NEW_AFTER {
+                self.whats_new_pending = false;
+                self.help.whats_new_on_startup();
+            } else {
+                ctx.request_repaint_after(WHATS_NEW_AFTER - up);
+            }
+        }
         if self.startup.is_some() {
             if up >= crate::startup::STARTED_AFTER {
                 if let Some(guard) = self.startup.take() {
@@ -256,10 +308,42 @@ impl CasparApp {
                 }
                 WindowEvent::RebuildLayout => {
                     let height = ctx.content_rect().height();
-                    self.dock = build_dock(&self.shell.config, height);
+                    self.rebuild_dock(height);
+                }
+                WindowEvent::MenuEnabled(command, enabled) => {
+                    self.set_menu_enabled(command, enabled);
                 }
             }
         }
+    }
+
+    /// `QAction::setEnabled`: the entry greys and its shortcut stops.
+    fn set_menu_enabled(&mut self, command: Command, enabled: bool) {
+        if self.menu_enabled.get(&command) != Some(&enabled) {
+            self.menu_enabled.insert(command, enabled);
+            self.keyboard.set_enabled(Action::Command(command), enabled);
+        }
+    }
+
+    /// The menu entries the window works out for itself rather than hears
+    /// on the bus: Save as Preset from the hosted rundown (until the tabs
+    /// workspace fires it) and Sheet Cache Bypass from the setting
+    /// (`otherMenu` `aboutToShow`; egui draws the menu every frame it is
+    /// open, so it is read every frame).
+    fn follow_menus(&mut self) {
+        let rundown = self.hosted.rundown.model.rundown();
+        let events = self.selection_menu.follow(
+            rundown.current().is_some(),
+            rundown.selected().len(),
+            rundown.tree().len(),
+        );
+        for event in &events {
+            for (command, enabled) in crate::host::main_menu::changes_for(event) {
+                self.set_menu_enabled(command, enabled);
+            }
+        }
+        let bypass = self.hosted.sheets.bypass_menu_enabled();
+        self.set_menu_enabled(Command::SheetCacheBypass, bypass);
     }
 
     /// The repository rundowns' downloads and changes, and the menu entries
@@ -269,8 +353,7 @@ impl CasparApp {
         self.shell.status.extend(messages);
         if let Some(states) = self.repository.take_menu_state() {
             for (command, enabled) in states {
-                self.menu_enabled.insert(command, enabled);
-                self.keyboard.set_enabled(Action::Command(command), enabled);
+                self.set_menu_enabled(command, enabled);
             }
         }
     }
@@ -294,7 +377,17 @@ impl CasparApp {
                 }
                 return;
             }
+            Command::ExportAsRunLog => {
+                // `exportAsRunLog`: the folder as the writer uses it.
+                let folder = caspar_ops::as_run_writer::folder(&self.shell.config);
+                self.as_run_export.start(&folder);
+                return;
+            }
             Command::ClearOpenRecent => {
+                // `clearOpenRecent`: the list lives in the database.
+                if let Some(services) = &self.services {
+                    services.core.database.delete_open_recent();
+                }
                 self.data.recent.clear();
                 return;
             }
@@ -352,7 +445,7 @@ impl CasparApp {
             }
             Effect::RebuildLayout => {
                 let height = ctx.content_rect().height();
-                self.dock = build_dock(&self.shell.config, height);
+                self.rebuild_dock(height);
             }
             Effect::Restyle => self.shell.reload_appearance(),
             Effect::ShowSettings => match self.services.as_mut() {
@@ -380,6 +473,7 @@ impl CasparApp {
                     && !self.show_settings
                     && !self.help.any_open()
                     && !self.repository.dialog_open()
+                    && !self.as_run_export.is_open()
                     && !egui::Popup::is_any_open(ctx),
                 application_active: focused,
                 search_visible: false,
@@ -496,6 +590,11 @@ impl CasparApp {
                 }
                 Entry::OpenRecent => {
                     ui.menu_button("Open Recent Rundown", |ui| {
+                        // `openRecentMenuHovered`: the list is read again each
+                        // time the submenu shows.
+                        if let Some(services) = &self.services {
+                            self.data.recent = services.core.database.get_open_recent();
+                        }
                         for (i, path) in self.data.recent.iter().enumerate() {
                             if ui.button(path).clicked() {
                                 fired.push(Command::OpenRecent(i));
@@ -692,11 +791,30 @@ impl CasparApp {
                 // The cache, template push or live run sheet may have been
                 // switched on.
                 self.hosted.sheets.start_cache_server();
+                // A new address or interval only counts once the relay's
+                // timer is rebuilt on it (`RelayClient::start`).
+                self.hosted.sheets.start_relay();
                 let height = ctx.content_rect().height();
-                self.dock = build_dock(&self.shell.config, height);
+                self.rebuild_dock(height);
             }
         }
         self.hosted.sheets.dialogs(ctx);
+        if let Some(day) = self.as_run_export.ui(ctx) {
+            let home = std::env::home_dir().unwrap_or_default();
+            let saved = self.as_run_export.save(&day, &home, |suggested| {
+                let mut dialog = rfd::FileDialog::new()
+                    .set_title(crate::host::as_run_export::TITLE)
+                    .add_filter("CSV files", &["csv"]);
+                if let Some(name) = suggested.file_name() {
+                    dialog = dialog.set_file_name(name.to_string_lossy());
+                }
+                if let Some(dir) = suggested.parent() {
+                    dialog = dialog.set_directory(dir);
+                }
+                dialog.save_file()
+            });
+            self.shell.status.extend(saved);
+        }
         // Settings > Check for Updates... (`SettingsDialog::openUpdateDialog`).
         if let Some(services) = self.services.as_mut() {
             if services.take_update_requested() {
@@ -882,6 +1000,10 @@ impl TabViewer for Viewer<'_> {
 }
 
 impl eframe::App for CasparApp {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.screen.apply(ctx);
+    }
+
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         #[cfg(feature = "webview")]
@@ -907,11 +1029,19 @@ impl CasparApp {
             &active_rundown_path(&mut self.hosted),
         );
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
-        self.screen.apply(&ctx);
+        // The window opened on another screen than the one the layout was
+        // first fitted to: fit it again, once, as the C++ (which knows its
+        // screen before the layout is built) would have.
+        if self.started.elapsed() < STARTUP_REFIT
+            && screen_height(&mut self.screen) != self.fitted_to
+        {
+            self.rebuild_dock(ctx.content_rect().height());
+        }
         self.handle_keys(&ctx);
         self.startup_timers(&ctx);
         self.window_events(&ctx);
         self.repository_host();
+        self.follow_menus();
 
         let fired = egui::Panel::top("menu-bar")
             .show(ui, |ui| self.menu_bar(ui))
@@ -930,6 +1060,7 @@ impl CasparApp {
         let servers = self.server_infos();
 
         let release_outline = self.release_hint(&ctx).map(|h| h.outline());
+        let sheet_status = self.hosted.sheets.status();
         let central = egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -947,6 +1078,7 @@ impl CasparApp {
                     help: Some(&self.help),
                     server_downloads: Vec::new(),
                     server_configs: Vec::new(),
+                    sheets: Some(sheet_status),
                 };
                 host.expire_timed_locks();
                 let mut viewer = Viewer {
@@ -1009,7 +1141,7 @@ impl CasparApp {
         }
         if rebuild_layout {
             let height = ctx.content_rect().height();
-            self.dock = build_dock(&self.shell.config, height);
+            self.rebuild_dock(height);
         }
         self.remote_triggers();
         let produced = self.hosted.pump(local_now, self.services.as_ref());

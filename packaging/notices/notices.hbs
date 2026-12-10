@@ -1,0 +1,36 @@
+THIRD-PARTY NOTICES
+
+CasparCG Client @VERSION@
+is free software under the GNU General Public License version 3 (LICENSE).
+It is built from the Rust crates listed below, which are distributed under
+their own licences. All of them are compatible with the GPL version 3. The
+full text of each licence follows, with the crates it covers.
+
+Other parts of this package have notices of their own:
+
+  FFmpeg       ffmpeg and ffprobe (for previews and live video) are GPL
+               software built from source. FFMPEG-NOTICE.txt says which
+               version, how it was built and where the source is, and
+               FFMPEG-LICENSE.txt has the GPL text they ship under.
+@EXTRA_SUMMARY@
+
+================================================================================
+Overview
+================================================================================
+
+{{#each overview}}
+{{{name}}} ({{id}}): {{count}} crate(s)
+{{/each}}
+{{#each licenses}}
+
+================================================================================
+{{{name}}} ({{id}})
+================================================================================
+
+Used by:
+{{#each used_by}}
+  {{crate.name}} {{crate.version}}{{#if crate.repository}}  {{crate.repository}}{{/if}}
+{{/each}}
+
+{{{text}}}
+{{/each}}

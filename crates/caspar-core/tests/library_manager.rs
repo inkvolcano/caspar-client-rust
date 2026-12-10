@@ -39,9 +39,9 @@ fn one_server() -> (Rig, LibraryManager, Arc<FakeDevice>, Subscription<Event>) {
     rig.devices.initialize();
     library.pump();
     let device = rig.device(0);
-    device
-        .connected
-        .store(true, std::sync::atomic::Ordering::SeqCst);
+    // Up, and the library has heard so (and asked it for everything).
+    device.come_up();
+    library.pump();
     device.take_calls();
     let spy = rig.events.subscribe();
     (rig, library, device, spy)
@@ -179,10 +179,9 @@ async fn a_refresh_skips_servers_that_are_down_and_shadow_servers() {
     let mut library = LibraryManager::new(rig.services());
     rig.devices.initialize();
     for index in [1, 2] {
-        rig.device(index)
-            .connected
-            .store(true, std::sync::atomic::Ordering::SeqCst);
+        rig.device(index).come_up();
     }
+    library.pump();
     for index in 0..3 {
         rig.device(index).take_calls();
     }
@@ -987,4 +986,59 @@ async fn run_drives_the_manager_without_being_pumped() {
     assert_eq!(device.take_calls(), EVERYTHING);
 
     task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_server_that_came_up_before_the_first_refresh_is_asked_once() {
+    // Venue acceptance run (item 108): the server's "up" signal was still
+    // waiting when the startup refresh ran. The refresh asked for everything
+    // and so did the signal. In the original both happen on the GUI thread,
+    // so the refresh never sees a server up whose signal is still to come.
+    let rig = Rig::new();
+    rig.database.set_devices(vec![server("A", "10.0.0.1")]);
+    let mut library = LibraryManager::new(rig.services());
+    library.initialize();
+    rig.devices.initialize();
+    let device = rig.device(0);
+    device.take_calls();
+    device.come_up();
+
+    library.pump();
+    wait(&mut library, 0).await;
+
+    assert_eq!(device.take_calls(), EVERYTHING);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refresh_leaves_a_server_whose_up_signal_is_still_waiting_to_that_signal() {
+    // The server is up but the library has not heard it yet. In the original
+    // the two cannot differ; here the signal is behind, and it asks.
+    let rig = Rig::new();
+    rig.database.set_devices(vec![server("A", "10.0.0.1")]);
+    let mut library = LibraryManager::new(rig.services());
+    rig.devices.initialize();
+    library.pump();
+    let device = rig.device(0);
+    device.take_calls();
+    device
+        .connected
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+
+    library.refresh();
+    assert!(device.take_calls().is_empty());
+
+    device.say(DeviceEvent::ConnectionStateChanged { connected: true });
+    library.pump();
+    assert_eq!(device.take_calls(), EVERYTHING);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_down_signal_behind_which_the_server_is_up_again_asks_nothing() {
+    // Down and straight back up before the library heard either: only the
+    // "up" signal asks, so the server is asked once.
+    let (_rig, mut library, device, _spy) = one_server();
+    device.say(DeviceEvent::ConnectionStateChanged { connected: false });
+    device.come_up();
+    library.pump();
+    assert_eq!(device.take_calls(), EVERYTHING);
 }

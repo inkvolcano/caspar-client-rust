@@ -23,6 +23,8 @@ on:
   pull_request:
     paths:
       - packaging/windows/**
+      - packaging/notices/**
+      - about.toml
       - .github/workflows/release-windows.yml
       - crates/caspar-client/**
       - crates/caspar-updater/**
@@ -73,7 +75,13 @@ jobs:
         env:
           RUSTFLAGS: -C target-feature=+crt-static
           CARGO_PROFILE_RELEASE_DEBUG: full
-        run: cargo build --release --locked -p caspar-client -p caspar-push
+        run: cargo build --release --locked -p caspar-client --features release
+
+      # CasparCG Template Push, packaged beside the client (packaging/push/).
+      - name: Build Template Push
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo build --release --locked -p caspar-push
 
       # The NDI runtime DLL ships beside the exe, as the C++ build copied it from
       # NDI_RUNTIME_DIR_V6, so NDI works where the NDI Runtime is not installed.
@@ -116,6 +124,16 @@ jobs:
           path: original
           sparse-checkout: tools/php
 
+      # THIRD-PARTY-NOTICES.txt for every package this job makes (packaging/notices).
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - name: Third-party notices
+        shell: bash
+        run: |
+          packaging/notices/generate.sh "${{ steps.version.outputs.version }}" "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
+          echo "THIRD_PARTY_NOTICES=$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt" >> "$GITHUB_ENV"
+
       - name: Package
         shell: pwsh
         env:
@@ -127,6 +145,7 @@ jobs:
           packaging/windows/package.ps1
           -Version "${{ steps.version.outputs.version }}"
           -Exe target/release/caspar-client.exe
+          -Notices "$env:THIRD_PARTY_NOTICES"
           -Pdb target/release/caspar_client.pdb
           -NdiDll "${{ steps.ndi.outputs.dll }}"
           -PushExe target/release/caspar-push.exe
