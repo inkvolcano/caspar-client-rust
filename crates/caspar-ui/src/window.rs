@@ -346,11 +346,11 @@ impl ScreenClamp {
         }
         self.bring_back_other_windows(ctx);
 
-        let per_point = self
+        let mut per_point = self
             .screens
             .as_ref()
             .map_or(1.0, |s| s.units_per_point(ppp));
-        let frame = outer.map(|r| to_desktop(r, per_point));
+        let mut frame = outer.map(|r| to_desktop(r, per_point));
         if frame.is_some_and(|f| f.x <= MINIMIZED_AT && f.y <= MINIMIZED_AT) {
             return;
         }
@@ -359,11 +359,33 @@ impl ScreenClamp {
                 return;
             }
         }
+        let off_screen = |frame: Option<_>, screens: Option<&Screens>| {
+            frame
+                .zip(screens)
+                .and_then(|(frame, screens)| caspar_screens::bring_back(frame, screens))
+        };
+        let mut rescue = off_screen(frame, self.screens.as_ref());
+        if rescue.is_some() {
+            // The list may be up to REREAD_EVERY old, and a move onto a
+            // monitor of the same size and scale does not make it read
+            // again: after a display sleep the OS puts the window back on a
+            // monitor that has just woken up, which a stale list does not
+            // show. Ask again and bring the window back only if the fresh
+            // list still shows it nowhere (as for the other windows).
+            self.read_screens();
+            if self.lost {
+                ctx.request_repaint_after(HIDDEN_TICK);
+                return;
+            }
+            per_point = self
+                .screens
+                .as_ref()
+                .map_or(1.0, |s| s.units_per_point(ppp));
+            frame = outer.map(|r| to_desktop(r, per_point));
+            rescue = off_screen(frame, self.screens.as_ref());
+        }
         // Off every screen (its monitor went away): bring the window back.
-        if let Some(to) = frame
-            .zip(self.screens.as_ref())
-            .and_then(|(frame, screens)| caspar_screens::bring_back(frame, screens))
-        {
+        if let Some(to) = rescue {
             if self.stranded.is_none() {
                 self.stranded = self
                     .screen
@@ -1418,6 +1440,35 @@ mod tests {
         let stranded = clamp.stranded.as_ref().unwrap();
         assert_eq!(stranded.to, caspar_screens::Point::new(300, 0));
         assert!(!stranded.seen);
+    }
+
+    // Deep review of #387, finding 1.
+    #[test]
+    fn after_a_display_sleep_the_window_stays_on_the_monitor_the_os_put_it_back_on() {
+        // Two monitors of the same size and scale: moving between them
+        // changes nothing egui reports, so the clamp does not read again.
+        let screens = Rc::new(RefCell::new(desk(1.0, false)));
+        let mut clamp = clamp_on(screens.clone());
+        clamp.reread_every = Duration::from_secs(3600);
+        let size = Vec2::new(1200.0, 800.0);
+        let monitor = Vec2::new(1920.0, 1080.0);
+        // Asleep: the monitor is gone, and Windows has put the client on
+        // the laptop.
+        let on_laptop = Rect::from_min_size(Pos2::new(100.0, 100.0), size);
+        frame(&mut clamp, on_laptop, size, monitor, 1.0);
+        // Awake: Windows puts it back on the monitor before the clamp's
+        // next read of the screens.
+        *screens.borrow_mut() = desk(1.0, true);
+        let on_monitor = Rect::from_min_size(Pos2::new(2200.0, 100.0), size);
+        for _ in 0..3 {
+            let commands = frame(&mut clamp, on_monitor, size, monitor, 1.0);
+            assert!(positions(&commands).is_empty(), "{commands:?}");
+        }
+        assert!(clamp.stranded.is_none());
+        // Really off every screen: still brought back.
+        let nowhere = Rect::from_min_size(Pos2::new(5000.0, 100.0), size);
+        let commands = frame(&mut clamp, nowhere, size, monitor, 1.0);
+        assert_eq!(positions(&commands).len(), 1, "{commands:?}");
     }
 
     #[test]
