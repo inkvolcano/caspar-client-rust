@@ -717,16 +717,29 @@ pub const SYMBOL_FONTS: [(&str, &[u8]); 2] = [
 /// over every panel's strings is `tests/glyphs.rs`).
 pub const SYMBOLS: &str = "→↺⇄⇅⇥≡⎙⏭⏱⏳⏸⏺■▣▤▲▶▸▼▾☐☑♪⚙⚠⚡✎✔✕✖➜⟳⤒⤓⧉📷🔁🔊🔌🔒🔓🔗🖼🟢🟥🧤";
 
-/// [`fonts`] with the system colour emoji font in front of the bundled
-/// monochrome emoji in every family, so emoji draw in colour as Qt's font
-/// fallback draws them (`crate::emoji_font`).
+/// [`fonts`] with the system colour emoji font in every family, so emoji
+/// draw in colour as Qt's font fallback draws them (`crate::emoji_font`).
+/// On Linux it goes in front of the bundled symbols, which then draw only
+/// what it skips (the characters fontconfig has a text font for first,
+/// `FontTweak::skip_in_fallback`); elsewhere in front of the bundled
+/// monochrome emoji.
 pub fn fonts_with_colour_emoji(font: FontData) -> FontDefinitions {
+    fonts_with_colour_emoji_at(font, crate::emoji_font::FOLLOWS_FONTCONFIG)
+}
+
+/// [`fonts_with_colour_emoji`] with the colour font in front of the bundled
+/// symbols (`before_symbols`, Linux) or of the monochrome emoji.
+pub fn fonts_with_colour_emoji_at(font: FontData, before_symbols: bool) -> FontDefinitions {
     let mut fonts = fonts();
     let name = crate::emoji_font::COLOUR_EMOJI;
     fonts.font_data.insert(name.into(), Arc::new(font));
-    let mono_emoji = SYMBOL_FONTS[SYMBOL_FONTS.len() - 1].0;
+    let before = if before_symbols {
+        SYMBOL_FONTS[0].0
+    } else {
+        SYMBOL_FONTS[SYMBOL_FONTS.len() - 1].0
+    };
     for chain in fonts.families.values_mut() {
-        if let Some(at) = chain.iter().position(|font| font == mono_emoji) {
+        if let Some(at) = chain.iter().position(|font| font == before) {
             chain.insert(at, name.into());
         }
     }

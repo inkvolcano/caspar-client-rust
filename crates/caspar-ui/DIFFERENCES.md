@@ -122,6 +122,12 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   shell bundles a FreeSerif symbol subset and Noto Emoji (see
   `assets/fonts/README`); `tests/glyphs.rs` fails if a panel draws a
   character no font has. <!-- difference: ui/symbols-emoji-come-from-bundled-fonts -->
+- **An emoji sequence is drawn whole.** Qt 6.4 takes each character from the
+  first font that has it, so on Linux `🏳️‍🌈`, `❤️‍🔥` and keycaps such as
+  `1️⃣`, whose first character DejaVu Sans or Open Sans has, are drawn as their
+  parts (a white flag and a rainbow). The window draws them as the one colour
+  picture the emoji font has, as browsers and Qt 6.9 do. Which single emoji
+  are colour or black and white is Qt's (`docs/emoji.md`). <!-- difference: ui/emoji-sequence-drawn-whole -->
 - **Server Status without a database.** With one, its process control,
   sheet cache, relay, release checks and per-server listing refresh are the
   running client's (`hosted.rs`), and Connect, Disconnect and the channel

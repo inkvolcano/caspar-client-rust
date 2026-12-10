@@ -58,6 +58,10 @@ pub struct Options {
     /// When `main` began its clock (`startClock`, after the startup guard):
     /// the start time is logged once the window is built.
     pub started_at: Option<Instant>,
+    /// Only the bundled fonts, never the system's colour emoji
+    /// (`crate::emoji_font`): for tests whose pictures must not depend on
+    /// the machine's fonts, or on when the font search ends.
+    pub no_system_emoji: bool,
 }
 
 /// The client's window: the shell, its panels and the running client, as an eframe app.
@@ -241,7 +245,9 @@ impl CasparApp {
         cc.egui_ctx.set_fonts(theme::fonts());
         // ClearType like Qt on Windows, where the OpenGL context can blend it.
         theme::cleartype::allow(cc.gl.as_deref());
-        crate::emoji_font::install(&cc.egui_ctx);
+        if !options.no_system_emoji {
+            crate::emoji_font::install(&cc.egui_ctx);
+        }
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
         egui_extras::install_image_loaders(&cc.egui_ctx);
         let mut opened = None;
