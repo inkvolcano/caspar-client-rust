@@ -1,0 +1,10 @@
+config|OgrafEnabled|false
+config|UseDropFrameNotation|false
+config|LibrarySortBy|name
+item|2220|éClip١٢|43|4|4294967297|23:55:07:13|837341995291|22222222222222
+item|2295|a b/CLIP1b|42|1|1|63:25:57:28|\z|
+item|615| 1'|42|4|35|17:50:18:24|4000|20250717042943
+item|4871|NEWS/2025/é|42|4|\z|\z|418725667206|20251210120000 
+preset|19|a b/B|
+step|filter|1'
+step|sort|newest

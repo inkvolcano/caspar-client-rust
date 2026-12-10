@@ -833,6 +833,27 @@ Severity:
   play: 95th percentile 39 ms (F2) and 22 ms (OSC) on the same machine.
   Found by item 190.
 
+## 57. Library: two servers with one name share one server-filter entry's meaning
+
+- **Where:** `DeviceManager::initialize` keeps servers in a `QMap` keyed by
+  name and emits `deviceAdded` for every Device row while filling it;
+  `DeviceFilterWidget::deviceAdded` names the first server (in the map's
+  UTF-16 order) with that row's address, and `getDeviceFilter` turns a
+  checked entry back into an address with `getDeviceModelByName`.
+- **Effect:** with two servers called the same (Settings allows it), the
+  server filter shows the name twice, but both entries mean the server added
+  last, so the first one's media cannot be picked on its own; it also stops
+  being a server for everything else keyed by name. Two servers at one
+  address show the first one's name twice. A row whose name sorts before
+  another's in the table but after it in UTF-16 (a name starting above
+  U+FFFF against one starting at U+E000-U+FFFF) is named after the other.
+- **Fix in C++:** key the servers by address (or refuse duplicate names in
+  Settings).
+- **Rust:** the server filter is built the same way
+  (`LibraryPanel::on_devices_at_start`), so a show file and an operator's
+  habits carry over; the duplicate-name refusal belongs with the Settings
+  decision. Found by the Library differential test (item 366).
+
 ## Kept up to date
 
 Add a note here whenever a crate's deliberate differences (in its

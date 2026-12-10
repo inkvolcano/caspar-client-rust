@@ -120,6 +120,10 @@ jobs:
           # for oracle and port together, so some 10 minutes.
           GPI_ORACLE: ${{ github.workspace }}/oracle/build/gpi/differential_oracle
           GPI_CASES: "400"
+          # Fresh random Library contents and searches against the original
+          # LibraryWidget (item 366): some 0.05 s a case on 4 cores.
+          LIBRARY_ORACLE: ${{ github.workspace }}/oracle/build/library_differential/harness
+          LIBRARY_DIFF_CASES: "2000"
         run: xvfb-run -a cargo test --workspace --all-features --no-fail-fast
 
       # One open issue labelled golden-drift tracks what the original changed:
