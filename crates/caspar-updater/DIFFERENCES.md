@@ -56,10 +56,9 @@ different, and why.
 - **The update sources are set when the client is compiled**
   (`CASPAR_UPDATE_SOURCE`, comma-separated, the first is preferred). The
   original has `inkvolcano/casparcg-builds` written into
-  `ClientRelease::allowedSources()`. Unset, the port has both places releases
-  are published, `inkvolcano/casparcg-builds` then
-  `inkvolcano/caspar-client-rust`; the release workflows put the repository
-  they publish to first. It is still never a setting.
+  `ClientRelease::allowedSources()`. Unset, and in release builds, the port
+  has the same one repository, where both clients' releases are published.
+  It is still never a setting.
 - **Every compiled-in source is asked at each check**, the stored
   `UpdateSource` (when allowed) first, and their releases are merged: a tag
   published in two places is offered once, from the preferred source. A source

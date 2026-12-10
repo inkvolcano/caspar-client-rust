@@ -34,9 +34,10 @@ on:
 env:
   CARGO_TERM_COLOR: always
   # Where the build's Check for Updates looks (ClientRelease::allowedSources,
-  # fixed at compile time): the repository the release is published to first,
-  # then both places releases go, so a build keeps updating if they move.
-  CASPAR_UPDATE_SOURCE: ${{ vars.RELEASE_REPO || github.repository }},inkvolcano/casparcg-builds,inkvolcano/caspar-client-rust
+  # fixed at compile time): where release.yml publishes, as the C++ client
+  # does, and nowhere else. Not this repository: a tag pushed here must not
+  # reach venues without going through publish (docs/security.md).
+  CASPAR_UPDATE_SOURCE: inkvolcano/casparcg-builds
   # The C++ client commit whose tools/php (the relay and sheet cache) ships as
   # server-php.zip. Move it when the relay changes in the original.
   PHP_FROM: 073ece65c43ec839684cb21506ea091b814a373a
