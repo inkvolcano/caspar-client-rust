@@ -473,6 +473,7 @@ impl HostedPanels {
             let events = self.shots.frame(&mut self.no_rundown, outside, Vec::new());
             self.onair_events
                 .extend(events.into_iter().map(|e| (None, e)));
+            self.shot_requests(services);
         }
     }
 
@@ -550,11 +551,9 @@ impl HostedPanels {
     /// since the last call ([`crate::host::ops::OpsHost::take_playout`],
     /// [`crate::host::inspector::InspectorHosting::take_playout_requests`]),
     /// executed.
-    /// Returns status bar lines for what cannot be played yet.
-    pub fn ops_playout(&mut self, services: Option<&Services>) -> Vec<StatusMessage> {
+    pub fn ops_playout(&mut self, services: Option<&Services>) {
         use crate::host::ops::OpsPlayout;
         use caspar_rundown::ActionSource;
-        let mut status = Vec::new();
         // The Inspector's Invoke and Update: ExecutePlayoutCommandEvent(type),
         // which the active tab runs as executeCommand(type, KeyPress,
         // nullptr, true) on its current row.
@@ -598,22 +597,77 @@ impl HostedPanels {
                         false,
                     );
                 }
-                OpsPlayout::Shot { data, kind } => {
+                OpsPlayout::Shot { data, row, kind } => {
+                    let Some(row) = row else {
+                        // Only a copy built without the client's factory
+                        // has no row; the window always builds one.
+                        log::debug!("Shotbox {}: the copy has no command", data.item_type);
+                        continue;
+                    };
                     let outside =
                         outside_for(&self.outside_override, services, self.preview_redirect);
-                    if !self.shots.execute_shot(&data, kind, &outside) {
-                        status.push(StatusMessage::timed(
-                            format!(
-                                "Shotbox {}: playing this item type waits for the part of the client that does it",
-                                data.item_type
-                            ),
-                            3000,
-                        ));
-                    }
+                    let events = self.shots.execute_shot(&row, kind, &outside);
+                    self.onair_events
+                        .extend(events.into_iter().map(|e| (None, e)));
+                    self.shot_requests(services);
                 }
             }
         }
-        status
+    }
+
+    /// What the Shotbox's items asked of the rundowns, as the
+    /// `EventManager` signals reach them in the original: a Playout
+    /// Command's key and Go to top/bottom go to the rundown in front
+    /// (`RundownTreeWidget` acts only while `active`), Stop all auto-loops
+    /// to every rundown and to the Shotbox's own items.
+    fn shot_requests(&mut self, services: Option<&Services>) {
+        use caspar_playout::control::ControlEffect;
+        use caspar_rundown::PlayoutTypeExt;
+        for request in self.shots.take_shot_requests() {
+            match request {
+                ControlEffect::ExecutePlayoutCommand(key) => {
+                    // DurationWidget::executePlayoutCommand hears it too.
+                    let qt_key = crate::shortcuts::keys::key::F1 + i32::from(key.key.0) - 1;
+                    if crate::shortcuts::contexts::duration_resets(qt_key) {
+                        self.duration.reset();
+                    }
+                    if let Some(playout) =
+                        caspar_rundown::PlayoutType::from_function_key(key.key.0, key.shift)
+                    {
+                        let preview = self.preview_redirect;
+                        self.execute_playout(
+                            services,
+                            playout,
+                            caspar_rundown::ActionSource::KeyPress,
+                            None,
+                            preview,
+                        );
+                    }
+                }
+                ControlEffect::RundownGoTo { bottom } => {
+                    if self.rundown.model.active_tab().is_some() {
+                        self.rundown.model.edit(|r| r.select_edge_item(bottom));
+                    }
+                }
+                ControlEffect::StopAllAutoLoops => {
+                    let mut outside = crate::onair_host::Outside::of(services);
+                    outside.preview_redirect = self.preview_redirect;
+                    for tab in self.rundown.model.tab_ids() {
+                        let onair = self.onair.entry(tab).or_default();
+                        let Some(rundown) = self.rundown.model.rundown_of_mut(tab) else {
+                            continue;
+                        };
+                        let events = onair.stop_all_auto_loops(rundown, &outside);
+                        self.onair_events
+                            .extend(events.into_iter().map(|e| (Some(tab), e)));
+                    }
+                    let events = self.shots.stop_shot_auto_loops(&outside);
+                    self.onair_events
+                        .extend(events.into_iter().map(|e| (None, e)));
+                }
+                _ => {}
+            }
+        }
     }
 
     /// `RundownMovieWidget::setFrozen`: the row's badge, the channel in
