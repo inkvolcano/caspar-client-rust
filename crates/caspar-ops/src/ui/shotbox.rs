@@ -5,7 +5,7 @@
 
 use egui::{Align, Button, Frame, Layout, RichText, Sense, Stroke, Ui, Vec2};
 
-use super::{badge_text, bold_family, channel_color, rgba};
+use super::{badge_text, channel_color, chip, rgba};
 use crate::deps::{ConfigStore, Devices, OpsEvent, PlayoutType};
 use crate::shotbox::{label_of, ItemFactory, ShotPlayout, Shotbox};
 
@@ -142,7 +142,6 @@ impl ShotboxPanel {
         // The page's rows: 2 px apart (`rowsLayout->setSpacing(2)`).
         ui.spacing_mut().item_spacing.y = 2.0;
         let button = self.button_size;
-        let bold = bold_family(ui.ctx());
         let mut fire: Option<(usize, PlayoutType)> = None;
         let mut remove: Option<usize> = None;
         let mut moved: Option<(usize, usize)> = None;
@@ -168,15 +167,7 @@ impl ShotboxPanel {
                         let badge = badge_text(row.data.base_channel, row.data.videolayer);
                         // A 55 px label: 10 px bold white on the channel
                         // colour, 3 px corners, no border.
-                        let (rect, _) = ui.allocate_exact_size(Vec2::new(55.0, ROW_HEIGHT - 6.0), Sense::hover());
-                        ui.painter().rect_filled(rect, 3.0, channel_color(row.data.base_channel));
-                        ui.painter().text(
-                            rect.center(),
-                            egui::Align2::CENTER_CENTER,
-                            badge,
-                            egui::FontId::new(10.0, bold.clone()),
-                            egui::Color32::WHITE,
-                        );
+                        chip(ui, Vec2::new(55.0, ROW_HEIGHT - 6.0), channel_color(row.data.base_channel), &badge, 10.0, egui::Color32::WHITE);
                         let shown = if row.data.note.is_empty() { label.clone() } else { format!("\u{1F4DD} {label}") };
                         // The label takes what the buttons leave and is cut
                         // there (`QSizePolicy::Ignored`).

@@ -926,6 +926,20 @@ mod tests {
         (shell, hosted)
     }
 
+    /// Item 187: the Flat theme's `QPushButton { min-width: 55px;
+    /// max-height: 14px }` makes the C++ Shotbox's buttons 57 x 16 (measured
+    /// in docs/visual/shotbox); Curve sets neither and keeps 30 x 24.
+    #[test]
+    fn shotbox_buttons_take_the_theme_sizes() {
+        let size = |theme: &str| {
+            let mut config = Config::schema_defaults();
+            config.set("Theme", theme);
+            shotbox_panel(&config, Shotbox::default(), false).button_size
+        };
+        assert_eq!(size("Flat"), egui::vec2(57.0, 16.0));
+        assert_eq!(size("Curve"), egui::vec2(30.0, 24.0));
+    }
+
     fn now() -> DateTime<Local> {
         use chrono::TimeZone;
         Local

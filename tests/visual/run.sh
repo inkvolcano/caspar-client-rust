@@ -45,8 +45,8 @@ for panel in "${panels[@]}"; do
   [[ -n $rundown ]] && args=(-r "$rundown")
   HOME=$home CASPAR_VISUAL_SQL=$work/fixture.sql CASPAR_VISUAL_TARGET=$panel \
     CASPAR_VISUAL_SIZE=${size/x0/x400} CASPAR_VISUAL_FIND=${FIND[$panel]:-} \
-    CASPAR_VISUAL_OUT=$out/cpp.png timeout 60 "$cpp_bin" "${args[@]}" >"$out/cpp.log" 2>&1 \
-    || { echo "$panel: the C++ client failed, see $out/cpp.log"; continue; }
+    CASPAR_VISUAL_OUT=$out/cpp.png timeout 60 "$cpp_bin" "${args[@]}" >"$work/cpp.log" 2>&1 \
+    || { echo "$panel: the C++ client failed, see $work/cpp.log"; continue; }
   rm -rf "$home"
 
   # The Rust panel at the C++ grab's size, so the two line up; dialogs are
@@ -58,8 +58,8 @@ for panel in "${panels[@]}"; do
   fi
   home=$(mktemp -d)
   HOME=$home timeout 60 "$rust_bin" "$panel" "$work/fixture.sql" "$rundown" "$out/rust.png" "$rsize" \
-    "${FIND[$panel]:-}" >"$out/rust.log" 2>&1 \
-    || { echo "$panel: the Rust harness failed, see $out/rust.log"; continue; }
+    "${FIND[$panel]:-}" >"$work/rust.log" 2>&1 \
+    || { echo "$panel: the Rust harness failed, see $work/rust.log"; continue; }
   rm -rf "$home"
   if [[ $size == 0x0 ]]; then
     convert "$out/rust.png" -bordercolor '#ff00ff' -border 1 -fuzz 2% -trim +repage "$out/rust.png"
@@ -77,6 +77,6 @@ for panel in "${panels[@]}"; do
   compare -metric AE -fuzz 8% \
     <(convert "$out/cpp.png" -background black -extent ${w}x$h png:-) \
     <(convert "$out/rust.png" -background black -extent ${w}x$h png:-) \
-    "$out/diff.png" 2>"$out/diff.txt" || true
-  echo "$panel: $(identify -format '%wx%h' "$out/cpp.png") vs $(identify -format '%wx%h' "$out/rust.png"), $(cat "$out/diff.txt") pixels differ"
+    "$out/diff.png" 2>"$work/diff.txt" || true
+  echo "$panel: $(identify -format '%wx%h' "$out/cpp.png") vs $(identify -format '%wx%h' "$out/rust.png"), $(cat "$work/diff.txt") pixels differ"
 done

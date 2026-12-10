@@ -105,8 +105,11 @@ impl SheetsPanel {
             let projects: Vec<String> =
                 self.model.projects.iter().map(|p| p.name.clone()).collect();
             let mut picked = None;
+            // The combo boxes at their Qt size: as wide as their empty text
+            // and arrow, the poll box as wide as "30s".
             egui::ComboBox::from_id_salt("sheets-project")
                 .selected_text(self.model.project_name())
+                .width(56.0)
                 .show_ui(ui, |ui| {
                     for (i, name) in projects.iter().enumerate() {
                         if ui
@@ -125,6 +128,7 @@ impl SheetsPanel {
             let mut picked = None;
             egui::ComboBox::from_id_salt("sheets-tab")
                 .selected_text(self.model.current_tab())
+                .width(56.0)
                 .show_ui(ui, |ui| {
                     for (i, name) in tabs.iter().enumerate() {
                         if ui
@@ -139,7 +143,12 @@ impl SheetsPanel {
                 self.model.select_tab(i);
             }
 
-            if ui.button("Refresh").clicked() {
+            // pushButtonRefresh: the ↻ glyph, its words in the tooltip.
+            if ui
+                .button("\u{21BB}")
+                .on_hover_text("Refresh sheet data")
+                .clicked()
+            {
                 self.model.refresh();
             }
 
@@ -200,39 +209,48 @@ impl SheetsPanel {
         let has_row_buttons = !actions.row_buttons.is_empty();
         let mut pressed = None;
 
-        egui::ScrollArea::both()
-            .id_salt(("sheets-table", self.model.render_key()))
-            .auto_shrink([false, false])
+        // treeWidgetData: a framed list on the input background, there even
+        // before a sheet has loaded.
+        let visuals = ui.visuals().clone();
+        egui::Frame::new()
+            .fill(visuals.extreme_bg_color)
+            .stroke(visuals.widgets.noninteractive.bg_stroke)
+            .inner_margin(2)
             .show(ui, |ui| {
-                egui::Grid::new(("sheets-grid", self.model.render_key()))
-                    .striped(true)
-                    .num_columns(shown.len() + usize::from(has_row_buttons))
+                egui::ScrollArea::both()
+                    .id_salt(("sheets-table", self.model.render_key()))
+                    .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        for &c in &shown {
-                            ui.strong(&headers[c]);
-                        }
-                        if has_row_buttons {
-                            ui.label("");
-                        }
-                        ui.end_row();
+                        egui::Grid::new(("sheets-grid", self.model.render_key()))
+                            .striped(true)
+                            .num_columns(shown.len() + usize::from(has_row_buttons))
+                            .show(ui, |ui| {
+                                for &c in &shown {
+                                    ui.strong(&headers[c]);
+                                }
+                                if has_row_buttons {
+                                    ui.label("");
+                                }
+                                ui.end_row();
 
-                        for (r, row) in self.model.rows.iter().enumerate() {
-                            for &c in &shown {
-                                ui.label(row.get(c).map(String::as_str).unwrap_or(""));
-                            }
-                            if has_row_buttons {
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 3.0;
-                                    for (i, label, key, lit) in self.model.row_buttons(r) {
-                                        let def = &actions.row_buttons[i];
-                                        if action_button(ui, &label, def, lit).clicked() {
-                                            pressed = Some((def.clone(), r, key));
-                                        }
+                                for (r, row) in self.model.rows.iter().enumerate() {
+                                    for &c in &shown {
+                                        ui.label(row.get(c).map(String::as_str).unwrap_or(""));
                                     }
-                                });
-                            }
-                            ui.end_row();
-                        }
+                                    if has_row_buttons {
+                                        ui.horizontal(|ui| {
+                                            ui.spacing_mut().item_spacing.x = 3.0;
+                                            for (i, label, key, lit) in self.model.row_buttons(r) {
+                                                let def = &actions.row_buttons[i];
+                                                if action_button(ui, &label, def, lit).clicked() {
+                                                    pressed = Some((def.clone(), r, key));
+                                                }
+                                            }
+                                        });
+                                    }
+                                    ui.end_row();
+                                }
+                            });
                     });
             });
 

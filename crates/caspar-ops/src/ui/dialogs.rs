@@ -16,7 +16,7 @@ enum Col {
     Fixed(f32),
     /// `QHeaderView::ResizeToContents`.
     Contents,
-    /// The stretched (last, or `QHeaderView::Stretch`) section.
+    /// A stretched (last, or `QHeaderView::Stretch`) section.
     Stretch,
 }
 
@@ -90,9 +90,16 @@ fn list_view(
             Col::Stretch => 0.0,
         })
         .collect();
+    // Stretched sections share what is left equally.
     let used: f32 = widths.iter().sum();
-    if let Some(i) = columns.iter().position(|c| matches!(c.1, Col::Stretch)) {
-        widths[i] = (inner - used).max(40.0);
+    let stretched = columns
+        .iter()
+        .filter(|c| matches!(c.1, Col::Stretch))
+        .count();
+    for (i, c) in columns.iter().enumerate() {
+        if matches!(c.1, Col::Stretch) {
+            widths[i] = ((inner - used) / stretched as f32).max(40.0);
+        }
     }
 
     let text = visuals.text_color();
@@ -539,10 +546,12 @@ impl RundownVersionsWindow {
                     .iter()
                     .map(|v| vec![v.saved.as_str(), v.size.as_str()])
                     .collect();
-                // Saved stretches; Size fits its text and is right-aligned.
+                // Saved is set to stretch and Size, the last section,
+                // stretches too (QTreeWidget's stretchLastSection), so Qt
+                // splits the width between them. Sizes are right-aligned.
                 let columns = [
                     Column("Saved", Col::Stretch, false),
-                    Column("Size", Col::Contents, true),
+                    Column("Size", Col::Stretch, true),
                 ];
                 if let Some(c) = list_view(ui, "versions-list", &columns, &rows, &[], self.model.chosen, height) {
                     self.model.chosen = Some(c.row);
