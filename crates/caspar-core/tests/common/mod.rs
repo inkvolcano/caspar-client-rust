@@ -258,6 +258,10 @@ impl CasparDevice for FakeDevice {
         self.called("DATA LIST");
     }
 
+    fn write(&self, command: String) {
+        self.called(&command);
+    }
+
     fn refresh_thumbnail(&self) {
         self.called("THUMBNAIL LIST");
     }

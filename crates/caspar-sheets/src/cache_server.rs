@@ -20,10 +20,11 @@
 //! close. [`parse_request`], [`handle`] and [`Response::to_bytes`] are pure, so
 //! the bytes are compared against the original (`server.golden`).
 
-use crate::deps::{Settings, TemplatePacks};
 use crate::project::file_path;
 use crate::qjson;
 use crate::resolver::SheetDataResolver;
+use crate::settings::Settings;
+use crate::template_packs::TemplatePacks;
 use chrono::{DateTime, Utc};
 use regex::Regex;
 use serde_json::{json, Value};

@@ -168,12 +168,14 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
             let now = cx.now_ms();
             cx.hosted.status_bar.ui(ui, now);
         }
-        PanelKind::Performance => cx
-            .hosted
-            .performance
-            .ui(ui, &mut PerformanceHostOf(&mut cx.host)),
+        PanelKind::Performance => {
+            let usage = cx.hosted.sheets.usage();
+            cx.hosted
+                .performance
+                .ui(ui, &mut PerformanceHostOf(&mut cx.host, usage))
+        }
         PanelKind::HttpLog => cx.hosted.http_log.ui(ui, &mut HttpLogHostOf(&mut cx.host)),
-        PanelKind::Sheets => placeholder_note(ui, "Google Sheets is not connected."),
+        PanelKind::Sheets => cx.hosted.sheets.ui(ui),
         PanelKind::Duration => {
             let now = cx.now_ms();
             let (colour, shadow) = duration_colours(&cx.host.shell.config);
@@ -287,7 +289,8 @@ pub fn rundown(ui: &mut Ui, cx: &mut PanelContext<'_>, compact: bool) {
         cx.hosted.shell_compact = compact;
         cx.hosted.rundown_vm_mut().set_compact_view(compact);
     }
-    cx.hosted.rundown.ui(ui);
+    let hosted = &mut *cx.hosted;
+    hosted.action.below(ui, |ui| hosted.rundown.ui(ui));
 }
 
 /// Simple Mode's button grid (`SimpleModeWidget`), from the rundown items.

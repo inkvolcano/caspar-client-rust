@@ -191,6 +191,9 @@ impl CasparApp {
                 ) {
                     return;
                 }
+                if crate::host::sheets::run(command, &mut self.shell, &mut self.hosted) {
+                    return;
+                }
                 if let Some(&queued) = self.shell.queued.last() {
                     if queued == command {
                         self.shell.status.push(StatusMessage::timed(
@@ -546,10 +549,15 @@ impl CasparApp {
             if let Some(services) = &self.services {
                 self.shell.config = settings_from(services);
                 self.shell.reload_appearance();
+                self.hosted.action.set_theme(self.shell.theme);
+                // The cache, template push or live run sheet may have been
+                // switched on.
+                self.hosted.sheets.start_cache_server();
                 let height = ctx.content_rect().height();
                 self.dock = build_dock(&self.shell.config, height);
             }
         }
+        self.hosted.sheets.dialogs(ctx);
         if self.show_about {
             egui::Window::new("About CasparCG Client")
                 .collapsible(false)
@@ -797,6 +805,7 @@ impl eframe::App for CasparApp {
         let produced = self.hosted.pump(local_now, self.services.as_ref());
         self.shell.status.extend(produced);
         crate::host::commands::sync_checks(&mut self.shell, &self.hosted);
+        crate::host::sheets::sync_checks(&mut self.shell, &self.hosted);
         self.overlays(&ctx, central.response.rect);
         self.dialogs(&ctx);
         // The meters and the clock move.

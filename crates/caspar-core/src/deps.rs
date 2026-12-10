@@ -204,6 +204,12 @@ pub trait CasparDevice: Send + Sync {
     /// (Other > Disable Commands).
     fn set_disable_commands(&self, disable: bool);
 
+    /// Writes one AMCP command, as the original's many `CasparDevice`
+    /// senders (`addTemplate`, `stopTemplate`, ...) do; the text comes from
+    /// [`caspar_amcp::commands`]. Nothing is written while commands are
+    /// disabled or the device is not connected.
+    fn write(&self, command: String);
+
     /// The device's signals from now on.
     fn subscribe(&self) -> Subscription<DeviceEvent>;
 }
