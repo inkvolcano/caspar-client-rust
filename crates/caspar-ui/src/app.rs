@@ -2816,3 +2816,220 @@ mod command_line_rundown_tests {
         assert_eq!(workspace.tab(active).unwrap().text(), "smoke");
     }
 }
+
+#[cfg(test)]
+mod rundown_menu_open_recent_tests {
+    //! Item 273: Open Recent in the rundown panel's own ≡ menu, clicked in
+    //! the window, opens the file as File > Open Recent does: the tab is
+    //! named after the file, its path is the file, nothing is unsaved, and
+    //! the recent list is left as that leaves it.
+
+    use super::*;
+    use crate::config::Config;
+    use egui::accesskit::{Role, TreeUpdate};
+    use egui::{Event, PointerButton, Pos2, Rect};
+
+    const SIZE: egui::Vec2 = egui::vec2(1400.0, 900.0);
+
+    struct Win {
+        ctx: egui::Context,
+        app: CasparApp,
+        seen: Vec<(Role, String, Rect)>,
+    }
+
+    fn seen(update: &TreeUpdate) -> Vec<(Role, String, Rect)> {
+        update
+            .nodes
+            .iter()
+            .filter_map(|(_, node)| {
+                let b = node.bounds()?;
+                let text = node
+                    .label()
+                    .map(str::to_string)
+                    .or_else(|| node.value().map(str::to_string))
+                    .unwrap_or_default();
+                Some((
+                    node.role(),
+                    text.trim().to_string(),
+                    Rect::from_min_max(
+                        Pos2::new(b.x0 as f32, b.y0 as f32),
+                        Pos2::new(b.x1 as f32, b.y1 as f32),
+                    ),
+                ))
+            })
+            .collect()
+    }
+
+    impl Win {
+        fn new() -> Self {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+            let app = CasparApp::new(
+                &cc,
+                Options {
+                    config: Some(Config::schema_defaults()),
+                    database: Some(caspar_core::client::DatabaseSource::Memory),
+                    ..Default::default()
+                },
+            );
+            Win {
+                ctx,
+                app,
+                seen: Vec::new(),
+            }
+        }
+
+        fn frame(&mut self, events: Vec<Event>) {
+            let raw = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SIZE)),
+                events,
+                ..Default::default()
+            };
+            let mut frame = eframe::Frame::_new_kittest();
+            let app = &mut self.app;
+            let mut out = self.ctx.run_ui(raw, |ui| {
+                eframe::App::logic(app, ui.ctx(), &mut frame);
+                eframe::App::ui(app, ui, &mut frame)
+            });
+            out.textures_delta.clear();
+            if let Some(update) = out.platform_output.accesskit_update.take() {
+                self.seen = seen(&update);
+            }
+        }
+
+        fn idle(&mut self, frames: usize) {
+            for _ in 0..frames {
+                self.frame(Vec::new());
+            }
+        }
+
+        fn click(&mut self, at: Pos2) {
+            self.frame(vec![Event::PointerMoved(at)]);
+            for pressed in [true, false] {
+                self.frame(vec![Event::PointerButton {
+                    pos: at,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                }]);
+            }
+            self.idle(2);
+        }
+
+        fn find(&self, text: &str) -> Option<Rect> {
+            self.seen
+                .iter()
+                .find(|(role, t, _)| *role != Role::Window && t == text)
+                .map(|(_, _, rect)| *rect)
+        }
+
+        /// Opens the rundown panel's ≡ menu: the one whose menu has the
+        /// rundown's entries.
+        fn open_rundown_menu(&mut self) {
+            let menus: Vec<Rect> = self
+                .seen
+                .iter()
+                .filter(|(role, t, _)| *role == Role::Button && (t == "Menu" || t == "\u{2261}"))
+                .map(|(_, _, rect)| *rect)
+                .collect();
+            for menu in menus {
+                self.click(menu.center());
+                if self.find("Open Recent Rundown").is_some() {
+                    return;
+                }
+                self.frame(vec![Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }]);
+                self.idle(1);
+            }
+            panic!(
+                "no ≡ menu with Open Recent Rundown: {:?}",
+                self.seen
+                    .iter()
+                    .filter(|(r, _, _)| *r == Role::Button || *r == Role::MenuItem)
+                    .map(|(r, t, _)| format!("{r:?} {t}"))
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+
+    #[test]
+    fn open_recent_in_the_rundown_menu_names_the_tab_after_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let late = dir.path().join("Late show.xml");
+        let early = dir.path().join("Early show.xml");
+        let rundown = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<items>\n    \
+            <item>\n        <type>SEPARATOR</type>\n        <label>Opening</label>\n    \
+            </item>\n</items>\n";
+        // Written as the client writes it, so an open file has nothing unsaved.
+        let mut canonical = crate::rundown_vm::CoreRundownVm::in_memory();
+        canonical.edit(|r| {
+            r.open_xml(rundown).expect("opens");
+        });
+        let rundown = canonical.rundown().save_xml(false, "");
+        std::fs::write(&late, &rundown).unwrap();
+        std::fs::write(&early, &rundown).unwrap();
+        let late = late.to_string_lossy().to_string();
+        let early = early.to_string_lossy().to_string();
+
+        let mut win = Win::new();
+        let db = win
+            .app
+            .services
+            .as_ref()
+            .expect("database")
+            .core
+            .database
+            .clone();
+        // Early show is the most recent; Late show the one below it.
+        db.insert_open_recent(&late);
+        db.insert_open_recent(&early);
+        // As the window reads the list at start (`refreshOpenRecent`).
+        win.app
+            .with_files(|files, tabs, store, _| files.refresh_recent(tabs, store));
+        win.idle(3);
+        let tabs_before = win.app.hosted.rundown_vm_mut().tab_ids().len();
+
+        win.open_rundown_menu();
+        let entry = win.find("Open Recent Rundown").expect("submenu");
+        win.click(entry.center());
+        let file = win.find(&late).unwrap_or_else(|| {
+            panic!(
+                "Late show not in {:?}",
+                win.seen
+                    .iter()
+                    .map(|(r, t, _)| format!("{r:?} {t}"))
+                    .collect::<Vec<_>>()
+            )
+        });
+        win.click(file.center());
+        win.idle(3);
+
+        let vm = win.app.hosted.rundown_vm_mut();
+        assert_eq!(vm.tab_ids().len(), tabs_before + 1, "a new tab");
+        assert_eq!(vm.path(), late);
+        assert_eq!(vm.title(), "Late show");
+        let labels: Vec<String> = vm
+            .rundown()
+            .tree()
+            .top_level()
+            .iter()
+            .map(|&id| vm.rundown().tree().item(id).label.clone())
+            .collect();
+        assert_eq!(labels, ["Opening"]);
+        // The recent list is as File > Open Recent leaves it: a path already
+        // in it keeps its place (`insertOpenRecent` and the table's UNIQUE).
+        assert_eq!(db.get_open_recent(), [early.clone(), late.clone()]);
+        assert_eq!(win.app.files.recent(), [early, late]);
+        // Nothing unsaved: closing it asks nothing.
+        win.app.file_command(Command::CloseRundown);
+        win.idle(2);
+        assert!(!win.app.files.dialog_open(), "no save prompt");
+        assert_eq!(win.app.hosted.rundown_vm_mut().tab_ids().len(), tabs_before);
+    }
+}

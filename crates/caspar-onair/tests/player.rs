@@ -7,7 +7,8 @@ use caspar_onair::{Event, Output, Player};
 use caspar_playout::control::stop_auto_loops::StopAutoLoopsItem;
 use caspar_playout::control::ItemBase;
 use caspar_rundown::{
-    ActionSource, Effect, Item, ItemId, PasteOptions, Place, PlayoutType, Rundown, TriggerBanks,
+    ActionSource, Effect, Item, ItemId, PasteOptions, Place, PlayoutType, Rundown, RundownCommand,
+    TriggerBanks,
 };
 use common::*;
 
@@ -628,6 +629,43 @@ fn the_context_menus_auto_loop_entries_reach_the_rows_loop() {
     stage.run_until(30_000);
     assert_eq!(stage.take_sent(), []);
     assert_eq!(stage.countdowns().last(), Some(&(9500, 0, false)));
+}
+
+/// Enable Auto-Loop again over a row whose loop is running, and an
+/// `AutoLoopChanged` that repeats the switch as it is (a rundown that did not
+/// see the old value): neither pushes the running countdown back.
+// difference: rundown/auto-loop-unchanged-not-reported
+#[test]
+fn a_repeated_auto_loop_switch_does_not_restart_a_running_loop() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(None, movie("a", |c| c.auto_loop_delay = 2));
+    stage.player.rundown_mut().select(Some(a), &[a]);
+    stage.player.rundown_mut().set_selected_auto_loop(true);
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    stage.run_until(1500);
+
+    // The menu entry again: the row is already on, nothing is reported.
+    stage.player.rundown_mut().set_selected_auto_loop(true);
+    assert!(stage.player.rundown_mut().take_effects().is_empty());
+
+    // The effect itself, repeated: the switch is cleared behind the
+    // rundown's back so the rundown reports it once more.
+    let rundown = stage.player.rundown_mut();
+    RundownCommand::set_auto_loop(rundown.tree_mut().command_mut(a), false);
+    rundown.set_item_auto_loop(a, true);
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    assert!(stage.player.engine().auto_loop_active(a));
+
+    stage.run_until(4500);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[
+            (2000, &format!("main: {PLAY_A}")),
+            (4000, &format!("main: {PLAY_A}")),
+        ])
+    );
 }
 
 // difference: onair/stop-from-duration-timer-does-not

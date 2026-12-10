@@ -44,6 +44,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use caspar_commands::Command;
 use caspar_common::{
     ndi_input_rules, ograf_manifest, reference_image, template_scan, time_trigger_rules,
+    watch_folder_rules,
 };
 use caspar_core::{Event, Subscription};
 use caspar_ops::media_info_client::{self, FetchRequest, Lookup, MediaInfoClient};
@@ -604,6 +605,71 @@ pub struct Kept {
     drop_target: Option<(i32, i32)>,
     /// A group's watch was switched on: poll the watch folders now.
     watch_poll: bool,
+    /// The media names of each server, for the group's watch folders.
+    library_names: std::cell::RefCell<LibraryNames>,
+}
+
+/// `WatchFolders::libraryNames`, kept: the C++ reads every media row of the
+/// server from the database each time a group is selected, which with tens
+/// of thousands of clips is most of the time a selection takes. The names
+/// are kept per server address until the Library changes
+/// (`MediaChangedEvent`, which `LibraryManager` fires whenever it writes the
+/// media rows), so the list is what the database holds, as in the original.
+#[derive(Default)]
+pub(crate) struct LibraryNames {
+    bus: Option<Subscription<Event>>,
+    /// Address -> (names, the folders made of them once asked for).
+    by_address: HashMap<String, (Vec<String>, Option<Vec<String>>)>,
+    /// How many times the database was read, for tests.
+    reads: usize,
+}
+
+impl LibraryNames {
+    fn entry(
+        &mut self,
+        core: &caspar_core::client::ClientCore,
+        address: &str,
+    ) -> &mut (Vec<String>, Option<Vec<String>>) {
+        let bus = self.bus.get_or_insert_with(|| {
+            core.events
+                .subscribe_where(|e| matches!(e, Event::MediaChanged(_)))
+        });
+        if !bus.drain().is_empty() {
+            self.by_address.clear();
+        }
+        if !self.by_address.contains_key(address) {
+            self.reads += 1;
+            let names: Vec<String> = core
+                .database
+                .get_library_media_by_device_address(address)
+                .into_iter()
+                .map(|m| m.name)
+                .collect();
+            self.by_address.insert(address.to_string(), (names, None));
+        }
+        self.by_address.get_mut(address).expect("just inserted")
+    }
+
+    /// The media names of the server at `address`, oldest row first.
+    pub(crate) fn names(
+        &mut self,
+        core: &caspar_core::client::ClientCore,
+        address: &str,
+    ) -> Vec<String> {
+        self.entry(core, address).0.clone()
+    }
+
+    /// `WatchFolderRules::foldersOf` the names, worked out once per read.
+    pub(crate) fn folders(
+        &mut self,
+        core: &caspar_core::client::ClientCore,
+        address: &str,
+    ) -> Vec<String> {
+        let (names, folders) = self.entry(core, address);
+        folders
+            .get_or_insert_with(|| watch_folder_rules::folders_of(names))
+            .clone()
+    }
 }
 
 /// A Library event the Inspector answers.
@@ -1158,13 +1224,25 @@ impl InspectorHost for Bridge<'_, '_> {
         let Some(device) = services.core.devices.device_model_by_name(server) else {
             return Vec::new();
         };
-        services
-            .core
-            .database
-            .get_library_by_device_id(device.id)
-            .into_iter()
-            .map(|m| m.name)
-            .collect()
+        // `getLibraryMediaByDeviceAddress`: clips, stills and audio only, in
+        // the order they were added.
+        self.kept
+            .library_names
+            .borrow_mut()
+            .names(&services.core, &device.address)
+    }
+
+    fn watch_folders(&self, server: &str) -> Vec<String> {
+        let Some(services) = self.services() else {
+            return Vec::new();
+        };
+        let Some(device) = services.core.devices.device_model_by_name(server) else {
+            return Vec::new();
+        };
+        self.kept
+            .library_names
+            .borrow_mut()
+            .folders(&services.core, &device.address)
     }
 
     fn read_template_scannable(&mut self, path: &str, force: bool) -> TemplateScanRead {
