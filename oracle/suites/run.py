@@ -543,6 +543,20 @@ def main():
     tp = sum(r.get('passed', 0) for r in results)
     tf = sum(r.get('failed', 0) for r in results)
     bad = [r['suite'] for r in results if r['status'] not in OK]
+    for r in results:
+        if r['status'] in OK:
+            continue
+        print('\n%s (%s)' % (r['suite'], r['status']))
+        for l in r.get('fail_lines', []):
+            print('    ' + l)
+        for l in r.get('no_longer_failing', []):
+            print('    now passes (was a known failure): ' + l)
+        if r['status'] in ('build-failed', 'no-count', 'timeout'):
+            log = os.path.join(out, 'logs', r['suite'].replace('/', '-') + '.log')
+            if os.path.exists(log):
+                with open(log, errors='replace') as f:
+                    tail = f.read().splitlines()[-40:]
+                print('    ' + '\n    '.join(tail))
     print('\n%d assertions passed, %d failed; %d suites not passing%s' % (
         tp, tf, len(bad), (': ' + ', '.join(bad)) if bad else ''))
     print('results: %s' % os.path.join(out, 'summary.md'))
