@@ -47,7 +47,7 @@ caspar-rundown-io = { path = "../caspar-rundown-io" }
 caspar-settings = { path = "../caspar-settings" }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 tempfile = "3"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [[test]]
 name = "windows_paths"

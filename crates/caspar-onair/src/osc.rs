@@ -71,6 +71,9 @@ const RUN_SLACK_RATE: f64 = 0.01;
 /// The file name filter ([`names_file`]) cannot tell the two runs apart.
 /// `RundownMovieWidget` acts on such a report as if it were the new run's,
 /// so an earlier run near its end hands the AutoPlay chain over at once.
+///
+/// `elapsed` is counted from the clip's in point, not from the start of
+/// the file as `file/time` is.
 pub fn from_this_run(elapsed: f64, since_run_ms: u64) -> bool {
     let since = since_run_ms as f64;
     elapsed * 1000.0 <= since * (1.0 + RUN_SLACK_RATE) + RUN_SLACK_MS

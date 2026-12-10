@@ -290,6 +290,32 @@ async fn a_server_that_stops_reading_blocks_nothing_and_can_be_disconnected() {
     assert_eq!(line.connection, 2);
 }
 
+/// A write made just before Disconnect reaches the server, as
+/// `disconnectFromHost` writes what is buffered before it closes. The Live
+/// panel's REMOVE on quit is followed at once by the server connections
+/// closing; the connection task used to take the Disconnect first and drop
+/// the REMOVE about one time in twenty.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_write_just_before_disconnect_is_still_sent() {
+    let mut server = FakeServer::start(Behaviour::Answer).await;
+    let (connection, mut events) =
+        AmcpConnection::spawn_with("127.0.0.1", server.port(), options());
+    for round in 1..=100 {
+        connection.connect();
+        assert_eq!(next_change(&mut events, SLACK).await, Some(true));
+        server.served(round, SLACK).await;
+        connection.write("REMOVE 1 STREAM udp://127.0.0.1:9250");
+        connection.disconnect();
+        assert_eq!(next_change(&mut events, SLACK).await, Some(false));
+        let line = server
+            .wait_for("REMOVE 1 STREAM udp://127.0.0.1:9250", SLACK)
+            .await
+            .unwrap_or_else(|| panic!("round {round}: the REMOVE was dropped"));
+        assert_eq!(line.connection, round);
+        server.drain();
+    }
+}
+
 /// A name lookup the test controls: `names` maps a host to an IP, and
 /// `stalled` makes every lookup hang.
 #[derive(Clone, Default)]
