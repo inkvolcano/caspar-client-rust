@@ -360,6 +360,46 @@ mod tests {
     }
 
     #[test]
+    fn every_play_or_next_is_a_new_run() {
+        let t = targets();
+        let mut m = amb();
+        m.command.auto_play = true;
+        assert_eq!(m.runs, 0);
+        m.execute_play(&ctx(&t));
+        assert_eq!(m.runs, 1);
+        m.execute_next(&ctx(&t));
+        assert_eq!(m.runs, 2);
+        m.execute_play(&ctx(&t));
+        assert_eq!(m.runs, 3);
+    }
+
+    #[test]
+    fn pause_resumes_with_resume() {
+        let t = targets();
+        let mut m = amb();
+        m.execute(PlayoutType::PlayNow, &ctx(&t));
+        assert_eq!(lines(&m.execute_pause(&ctx(&t)))[0], "main: PAUSE 1-10");
+        assert!(m.state.paused);
+        assert_eq!(lines(&m.execute_pause(&ctx(&t)))[0], "main: RESUME 1-10");
+        assert!(!m.state.paused);
+    }
+
+    #[test]
+    fn auto_loop_switch_restarts_or_stops_the_loop_and_end_of_clip_is_armed() {
+        let mut m = amb();
+        let on = m.set_auto_loop(true);
+        assert!(m.command.auto_loop);
+        assert_eq!(on.len(), 1);
+        assert_ne!(on[0], Effect::AutoLoopStop);
+        assert_eq!(m.set_auto_loop(false), [Effect::AutoLoopStop]);
+        assert!(!m.command.auto_loop);
+
+        assert!(!m.fire_at_end_of_clip);
+        m.request_end_of_clip_auto_play();
+        assert!(m.fire_at_end_of_clip);
+    }
+
+    #[test]
     fn play_now_goes_to_the_device_and_connected_shadows() {
         let t = targets();
         let mut m = amb();
