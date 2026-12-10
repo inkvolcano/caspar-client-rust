@@ -104,6 +104,7 @@ fn from_env(value: Option<&str>) -> Option<Option<SystemColors>> {
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code)] // user32 FFI; the only unsafe code in caspar-ui
 mod os {
     use super::SystemColors;
     use crate::color::Rgba;
