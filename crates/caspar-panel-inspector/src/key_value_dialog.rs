@@ -109,7 +109,11 @@ impl KeyValueDialog {
             width: screen.width() as i32,
             height: screen.height() as i32,
         };
-        let (x, y) = crate::dialog_position::move_near_cursor((cursor.x as i32, cursor.y as i32), size, Some(rect));
+        let (x, y) = crate::dialog_position::move_near_cursor(
+            (cursor.x as i32, cursor.y as i32),
+            size,
+            Some(rect),
+        );
         self.position = Some(egui::pos2(x as f32, y as f32));
         self
     }
@@ -139,36 +143,45 @@ impl KeyValueDialog {
             window = window.current_pos(pos);
         }
         window.show(ctx, |ui| {
-            egui::Grid::new("key-value-grid").num_columns(2).show(ui, |ui| {
-                ui.label("Key");
-                ui.text_edit_singleline(&mut self.key);
-                ui.end_row();
-
-                ui.label("Value");
-                // The .ui sets tabChangesFocus on this field.
-                let value = ui.add(egui::TextEdit::multiline(&mut self.value).lock_focus(false).desired_rows(3));
-                if self.focus_value {
-                    value.request_focus();
-                    self.focus_value = false;
-                }
-                ui.end_row();
-
-                ui.label("Mode");
-                egui::ComboBox::from_id_salt("key-value-mode")
-                    .selected_text(MODES[self.mode_index].0)
-                    .show_ui(ui, |ui| {
-                        for (index, (text, _)) in MODES.iter().enumerate() {
-                            ui.selectable_value(&mut self.mode_index, index, *text);
-                        }
-                    });
-                ui.end_row();
-
-                if self.cycle_values_visible() {
-                    ui.label("Values");
-                    ui.add(egui::TextEdit::singleline(&mut self.cycle_values).hint_text("option1|option2|option3"));
+            egui::Grid::new("key-value-grid")
+                .num_columns(2)
+                .show(ui, |ui| {
+                    ui.label("Key");
+                    ui.text_edit_singleline(&mut self.key);
                     ui.end_row();
-                }
-            });
+
+                    ui.label("Value");
+                    // The .ui sets tabChangesFocus on this field.
+                    let value = ui.add(
+                        egui::TextEdit::multiline(&mut self.value)
+                            .lock_focus(false)
+                            .desired_rows(3),
+                    );
+                    if self.focus_value {
+                        value.request_focus();
+                        self.focus_value = false;
+                    }
+                    ui.end_row();
+
+                    ui.label("Mode");
+                    egui::ComboBox::from_id_salt("key-value-mode")
+                        .selected_text(MODES[self.mode_index].0)
+                        .show_ui(ui, |ui| {
+                            for (index, (text, _)) in MODES.iter().enumerate() {
+                                ui.selectable_value(&mut self.mode_index, index, *text);
+                            }
+                        });
+                    ui.end_row();
+
+                    if self.cycle_values_visible() {
+                        ui.label("Values");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.cycle_values)
+                                .hint_text("option1|option2|option3"),
+                        );
+                        ui.end_row();
+                    }
+                });
             ui.horizontal(|ui| {
                 let alt_o = ui.input(|i| i.modifiers.alt && i.key_pressed(egui::Key::O));
                 if ui.button("OK").clicked() || alt_o {
@@ -195,7 +208,10 @@ mod tests {
     #[test]
     fn modes_are_listed_in_order() {
         let names: Vec<&str> = MODES.iter().map(|(n, _)| *n).collect();
-        assert_eq!(names, ["Text", "Integer", "Decimal", "Boolean", "Color", "Cycle"]);
+        assert_eq!(
+            names,
+            ["Text", "Integer", "Decimal", "Boolean", "Color", "Cycle"]
+        );
     }
 
     #[test]
@@ -206,7 +222,12 @@ mod tests {
         dialog.set_key("f0");
         assert_eq!(
             dialog.accept(),
-            Some(KeyValueResult { key: "f0".into(), value: "x".into(), mode: 0, cycle_values: String::new() })
+            Some(KeyValueResult {
+                key: "f0".into(),
+                value: "x".into(),
+                mode: 0,
+                cycle_values: String::new()
+            })
         );
     }
 

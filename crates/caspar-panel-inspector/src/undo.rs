@@ -132,7 +132,9 @@ impl InspectorUndo {
     /// The press and key branches of the event filter.
     pub fn field_event(&mut self, event: FieldEvent, target: &mut dyn UndoTarget) {
         let field = match event {
-            FieldEvent::Press { popup_open: true, .. } => return,
+            FieldEvent::Press {
+                popup_open: true, ..
+            } => return,
             FieldEvent::Press { field, .. } => field,
             FieldEvent::Key { key, .. } if !key_can_edit(key) => return,
             FieldEvent::Key { field, .. } => field,
@@ -153,15 +155,30 @@ pub fn probe(ui: &egui::Ui, response: &egui::Response) {
     let popup_open = egui::Popup::is_any_open(ui.ctx());
     let mut events = Vec::new();
     if pressed && response.is_pointer_button_down_on() {
-        events.push(FieldEvent::Press { field: response.id, popup_open });
+        events.push(FieldEvent::Press {
+            field: response.id,
+            popup_open,
+        });
     }
     if response.has_focus() {
         ui.input(|i| {
             for event in &i.events {
-                if let egui::Event::Key { key, pressed: true, modifiers, .. } = event {
-                    events.push(FieldEvent::Key { field: response.id, key: Key::from_egui(*key, modifiers.shift) });
+                if let egui::Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } = event
+                {
+                    events.push(FieldEvent::Key {
+                        field: response.id,
+                        key: Key::from_egui(*key, modifiers.shift),
+                    });
                 } else if let egui::Event::Text(_) = event {
-                    events.push(FieldEvent::Key { field: response.id, key: Key::Other });
+                    events.push(FieldEvent::Key {
+                        field: response.id,
+                        key: Key::OTHER,
+                    });
                 }
             }
         });
@@ -177,7 +194,10 @@ pub fn probe(ui: &egui::Ui, response: &egui::Response) {
 
 /// Takes what [`probe`] collected this frame.
 pub fn take_probed(ctx: &egui::Context) -> Vec<FieldEvent> {
-    ctx.data_mut(|d| d.remove_temp::<Vec<FieldEvent>>(probe_id()).unwrap_or_default())
+    ctx.data_mut(|d| {
+        d.remove_temp::<Vec<FieldEvent>>(probe_id())
+            .unwrap_or_default()
+    })
 }
 
 fn probe_id() -> egui::Id {
@@ -188,13 +208,15 @@ fn probe_id() -> egui::Id {
 pub fn is_undo_or_redo(ctx: &egui::Context) -> bool {
     ctx.input(|i| {
         let command = i.modifiers.command;
-        command && (i.key_pressed(egui::Key::Z) || (i.key_pressed(egui::Key::Y) && !i.modifiers.shift))
+        command
+            && (i.key_pressed(egui::Key::Z) || (i.key_pressed(egui::Key::Y) && !i.modifiers.shift))
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::deps::inspector_undo_rules::key;
 
     #[derive(Default)]
     struct Rundown {
@@ -224,7 +246,12 @@ mod tests {
     }
 
     fn rundown() -> Rundown {
-        Rundown { tree: Some(1), text: "v1".into(), label: Some(("Lower third".into(), "LT".into())), ..Default::default() }
+        Rundown {
+            tree: Some(1),
+            text: "v1".into(),
+            label: Some(("Lower third".into(), "LT".into())),
+            ..Default::default()
+        }
     }
 
     fn id(n: u64) -> egui::Id {
@@ -232,7 +259,10 @@ mod tests {
     }
 
     fn press(n: u64) -> FieldEvent {
-        FieldEvent::Press { field: id(n), popup_open: false }
+        FieldEvent::Press {
+            field: id(n),
+            popup_open: false,
+        }
     }
 
     #[test]
@@ -241,10 +271,22 @@ mod tests {
         let mut undo = InspectorUndo::new();
         undo.field_event(press(1), &mut target);
         target.text = "v2".into();
-        undo.field_event(FieldEvent::Key { field: id(1), key: Key::Other }, &mut target);
-        assert!(target.steps.is_empty(), "more work on the same field is the same step");
+        undo.field_event(
+            FieldEvent::Key {
+                field: id(1),
+                key: Key::OTHER,
+            },
+            &mut target,
+        );
+        assert!(
+            target.steps.is_empty(),
+            "more work on the same field is the same step"
+        );
         undo.field_event(press(2), &mut target);
-        assert_eq!(target.steps, vec![(1, "Edit Lower third".to_string(), "v1".to_string())]);
+        assert_eq!(
+            target.steps,
+            vec![(1, "Edit Lower third".to_string(), "v1".to_string())]
+        );
         assert!(undo.is_pending(), "work on the second field has started");
     }
 
@@ -252,7 +294,13 @@ mod tests {
     fn keys_that_cannot_edit_start_nothing() {
         let mut target = rundown();
         let mut undo = InspectorUndo::new();
-        for key in [Key::Function(1), Key::Function(12), Key::Escape, Key::Tab, Key::Backtab] {
+        for key in [
+            Key::function(1),
+            Key::function(12),
+            Key(key::ESCAPE),
+            Key(key::TAB),
+            Key(key::BACKTAB),
+        ] {
             undo.field_event(FieldEvent::Key { field: id(1), key }, &mut target);
         }
         assert!(!undo.is_pending());
@@ -263,7 +311,13 @@ mod tests {
         let mut target = rundown();
         let mut undo = InspectorUndo::new();
         undo.field_event(press(1), &mut target);
-        undo.field_event(FieldEvent::Press { field: id(9), popup_open: true }, &mut target);
+        undo.field_event(
+            FieldEvent::Press {
+                field: id(9),
+                popup_open: true,
+            },
+            &mut target,
+        );
         assert_eq!(undo.field(), Some(id(1)));
         assert!(target.steps.is_empty());
     }

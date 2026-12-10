@@ -2,8 +2,8 @@
 //! transform, gateway, group, HTTP GET/POST and NDI input.
 
 use crate::deps::{
-    rundown_type, watch_folder_rules, InspectorEvent, ItemId, ItemKind, KeyValue, LibraryItem, ListKind, MediaInfo, Pending, TransformData,
-    TransformEntrance, TransformFill, Value,
+    rundown_type, watch_folder_rules, InspectorEvent, ItemId, ItemKind, KeyValue, LibraryItem,
+    ListKind, MediaInfo, Pending, TransformData, TransformEntrance, TransformFill, Value,
 };
 use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
 use crate::qt::bound;
@@ -39,7 +39,8 @@ struct MediaRequest {
     still: bool,
 }
 
-pub const FIRE_AT_TOOLTIP: &str = "A time of day this item plays at, every day - only while Rundown > Arm Time Triggers is on.";
+pub const FIRE_AT_TOOLTIP: &str =
+    "A time of day this item plays at, every day - only while Rundown > Arm Time Triggers is on.";
 
 impl MetadataSection {
     fn show_media(&mut self, device: &str, name: &str, kind: &str) {
@@ -48,7 +49,11 @@ impl MetadataSection {
             return;
         }
         // Answers can arrive after another item is selected; only the last asked is shown.
-        self.media = Some(MediaRequest { device: device.into(), name: name.into(), still: kind == rundown_type::STILL });
+        self.media = Some(MediaRequest {
+            device: device.into(),
+            name: name.into(),
+            still: kind == rundown_type::STILL,
+        });
         self.media_text = Some(("Asking the server's scanner...".into(), false));
     }
 
@@ -99,8 +104,18 @@ impl Section for MetadataSection {
         };
         self.model = Some(sel.library.clone());
         self.label_enabled = true;
-        self.label = sel.library.label.rsplit('/').next().unwrap_or("").to_string();
-        self.show_media(&sel.library.device_name, &sel.library.name, &sel.library.kind);
+        self.label = sel
+            .library
+            .label
+            .rsplit('/')
+            .next()
+            .unwrap_or("")
+            .to_string();
+        self.show_media(
+            &sel.library.device_name,
+            &sel.library.name,
+            &sel.library.kind,
+        );
         self.item = Some(sel.item);
         self.reference = None;
         self.note.clear();
@@ -147,10 +162,15 @@ impl Section for MetadataSection {
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
         if let Some(request) = self.media.clone() {
-            if let Pending::Ready(answer) = cx.host.media_info(&request.device, &request.name, request.still) {
+            if let Pending::Ready(answer) =
+                cx.host
+                    .media_info(&request.device, &request.name, request.still)
+            {
                 self.media = None;
                 match answer {
-                    Some(MediaInfo { text, known }) if !text.is_empty() => self.media_text = Some((text, known)),
+                    Some(MediaInfo { text, known }) if !text.is_empty() => {
+                        self.media_text = Some((text, known))
+                    }
                     _ => self.hide_media(),
                 }
             }
@@ -248,9 +268,12 @@ impl Section for MetadataSection {
         });
         if let Some(warning) = self.warning.clone() {
             let mut open = true;
-            egui::Window::new("Reference Picture").collapsible(false).open(&mut open).show(ui.ctx(), |ui| {
-                ui.label(&warning);
-            });
+            egui::Window::new("Reference Picture")
+                .collapsible(false)
+                .open(&mut open)
+                .show(ui.ctx(), |ui| {
+                    ui.label(&warning);
+                });
             if !open {
                 self.warning = None;
             }
@@ -412,7 +435,14 @@ pub const ENTRANCE_TWEENS: [&str; 42] = [
     "EaseOutInBounce",
 ];
 
-pub const ENTRANCE_PROPERTIES: [&str; 6] = ["opacity", "rotation", "brightness", "contrast", "saturation", "volume"];
+pub const ENTRANCE_PROPERTIES: [&str; 6] = [
+    "opacity",
+    "rotation",
+    "brightness",
+    "contrast",
+    "saturation",
+    "volume",
+];
 
 /// A slider-and-spin pair of the transform section: (initial, min, max).
 #[derive(Clone, Copy, Debug)]
@@ -441,7 +471,10 @@ pub struct TransformSection {
     entrance_tween: usize,
 }
 
-const CHECK_NAMES: [&str; 11] = ["Fill", "Opacity", "Rotation", "Anchor", "Crop", "Clip", "Bright", "Contrast", "Saturat.", "Volume", "Entrance"];
+const CHECK_NAMES: [&str; 11] = [
+    "Fill", "Opacity", "Rotation", "Anchor", "Crop", "Clip", "Bright", "Contrast", "Saturat.",
+    "Volume", "Entrance",
+];
 
 impl Default for TransformSection {
     fn default() -> Self {
@@ -481,7 +514,15 @@ impl Default for TransformSection {
 
 /// The content items that carry an embedded transform.
 pub fn has_transform(kind: ItemKind) -> bool {
-    matches!(kind, ItemKind::Template | ItemKind::Movie | ItemKind::Still | ItemKind::Audio | ItemKind::Html | ItemKind::ImageScroller)
+    matches!(
+        kind,
+        ItemKind::Template
+            | ItemKind::Movie
+            | ItemKind::Still
+            | ItemKind::Audio
+            | ItemKind::Html
+            | ItemKind::ImageScroller
+    )
 }
 
 impl TransformSection {
@@ -529,7 +570,10 @@ impl TransformSection {
                 self.set(12 + i, v as f64);
             }
         }
-        for (i, v) in [data.brightness, data.contrast, data.saturation, data.volume].into_iter().enumerate() {
+        for (i, v) in [data.brightness, data.contrast, data.saturation, data.volume]
+            .into_iter()
+            .enumerate()
+        {
             if let Some(v) = v {
                 self.set(16 + i, v as f64);
             }
@@ -552,7 +596,13 @@ impl TransformSection {
         let v = |i: usize| self.values[i].value as f32;
         let on = |i: usize| self.checks[i];
         TransformData {
-            fill: on(0).then(|| TransformFill { x: v(0), y: v(1), scale_x: v(2), scale_y: v(3), flag: false }),
+            fill: on(0).then(|| TransformFill {
+                x: v(0),
+                y: v(1),
+                scale_x: v(2),
+                scale_y: v(3),
+                flag: false,
+            }),
             opacity: on(1).then(|| v(4)),
             rotation: on(2).then(|| v(5)),
             anchor: on(3).then(|| (v(6), v(7))),
@@ -611,71 +661,93 @@ impl Section for TransformSection {
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
         let mut changed = false;
-        egui::Grid::new("inspector-transform").num_columns(3).show(ui, |ui| {
-            let rows: [(usize, &[(usize, &str)]); 10] = [
-                (0, &[(0, "X"), (1, "Y"), (2, "W"), (3, "H")]),
-                (1, &[(4, "")]),
-                (2, &[(5, "")]),
-                (3, &[(6, "X"), (7, "Y")]),
-                (4, &[(8, "L"), (9, "T"), (10, "R"), (11, "B")]),
-                (5, &[(12, "X"), (13, "Y"), (14, "W"), (15, "H")]),
-                (6, &[(16, "")]),
-                (7, &[(17, "")]),
-                (8, &[(18, "")]),
-                (9, &[(19, "")]),
-            ];
-            for (check, pairs) in rows {
-                let mut on = self.checks[check];
-                if section::check(ui, &mut on, CHECK_NAMES[check], true) {
-                    self.checks[check] = on;
-                    // Rotation needs a pivot: ticking it ticks Anchor too.
-                    if check == 2 && on && !self.checks[3] {
-                        self.checks[3] = true;
+        egui::Grid::new("inspector-transform")
+            .num_columns(3)
+            .show(ui, |ui| {
+                let rows: [(usize, &[(usize, &str)]); 10] = [
+                    (0, &[(0, "X"), (1, "Y"), (2, "W"), (3, "H")]),
+                    (1, &[(4, "")]),
+                    (2, &[(5, "")]),
+                    (3, &[(6, "X"), (7, "Y")]),
+                    (4, &[(8, "L"), (9, "T"), (10, "R"), (11, "B")]),
+                    (5, &[(12, "X"), (13, "Y"), (14, "W"), (15, "H")]),
+                    (6, &[(16, "")]),
+                    (7, &[(17, "")]),
+                    (8, &[(18, "")]),
+                    (9, &[(19, "")]),
+                ];
+                for (check, pairs) in rows {
+                    let mut on = self.checks[check];
+                    if section::check(ui, &mut on, CHECK_NAMES[check], true) {
+                        self.checks[check] = on;
+                        // Rotation needs a pivot: ticking it ticks Anchor too.
+                        if check == 2 && on && !self.checks[3] {
+                            self.checks[3] = true;
+                        }
+                        changed = true;
                     }
+                    ui.vertical(|ui| {
+                        for (i, name) in pairs.iter() {
+                            ui.horizontal(|ui| {
+                                ui.label(*name);
+                                let suffix = if *i == 5 { "\u{b0}" } else { "" };
+                                changed |= self.pair(ui, *i, suffix);
+                            });
+                        }
+                    });
+                    ui.end_row();
+                }
+                let mut on = self.checks[10];
+                if section::check(ui, &mut on, CHECK_NAMES[10], true) {
+                    self.checks[10] = on;
                     changed = true;
                 }
                 ui.vertical(|ui| {
-                    for (i, name) in pairs.iter() {
-                        ui.horizontal(|ui| {
-                            ui.label(*name);
-                            let suffix = if *i == 5 { "\u{b0}" } else { "" };
-                            changed |= self.pair(ui, *i, suffix);
-                        });
-                    }
-                });
-                ui.end_row();
-            }
-            let mut on = self.checks[10];
-            if section::check(ui, &mut on, CHECK_NAMES[10], true) {
-                self.checks[10] = on;
-                changed = true;
-            }
-            ui.vertical(|ui| {
-                let props: Vec<String> = ENTRANCE_PROPERTIES.iter().map(|s| s.to_string()).collect();
-                let mut index = self.entrance_property as i32;
-                if section::combo(ui, "entrance-property", &props, &mut index, true).is_some() {
-                    self.entrance_property = index as usize;
-                    changed = true;
-                }
-                ui.horizontal(|ui| {
-                    ui.label("From");
-                    changed |= section::double_spin(ui, &mut self.entrance_from, -360.0, 360.0, 3, 0.01, "");
-                    ui.label("To");
-                    changed |= section::double_spin(ui, &mut self.entrance_to, -360.0, 360.0, 3, 0.01, "");
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Dur");
-                    changed |= section::spin(ui, &mut self.entrance_duration, 0, 9999, " fr", true);
-                    let tweens: Vec<String> = ENTRANCE_TWEENS.iter().map(|s| s.to_string()).collect();
-                    let mut index = self.entrance_tween as i32;
-                    if section::combo(ui, "entrance-tween", &tweens, &mut index, true).is_some() {
-                        self.entrance_tween = index as usize;
+                    let props: Vec<String> =
+                        ENTRANCE_PROPERTIES.iter().map(|s| s.to_string()).collect();
+                    let mut index = self.entrance_property as i32;
+                    if section::combo(ui, "entrance-property", &props, &mut index, true).is_some() {
+                        self.entrance_property = index as usize;
                         changed = true;
                     }
+                    ui.horizontal(|ui| {
+                        ui.label("From");
+                        changed |= section::double_spin(
+                            ui,
+                            &mut self.entrance_from,
+                            -360.0,
+                            360.0,
+                            3,
+                            0.01,
+                            "",
+                        );
+                        ui.label("To");
+                        changed |= section::double_spin(
+                            ui,
+                            &mut self.entrance_to,
+                            -360.0,
+                            360.0,
+                            3,
+                            0.01,
+                            "",
+                        );
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Dur");
+                        changed |=
+                            section::spin(ui, &mut self.entrance_duration, 0, 9999, " fr", true);
+                        let tweens: Vec<String> =
+                            ENTRANCE_TWEENS.iter().map(|s| s.to_string()).collect();
+                        let mut index = self.entrance_tween as i32;
+                        if section::combo(ui, "entrance-tween", &tweens, &mut index, true).is_some()
+                        {
+                            self.entrance_tween = index as usize;
+                            changed = true;
+                        }
+                    });
                 });
+                ui.end_row();
             });
-            ui.end_row();
-        });
         if changed {
             if let Some(item) = cx.alive(self.item) {
                 cx.set(item, "transform", Value::Transform(Box::new(self.data())));
@@ -688,7 +760,13 @@ impl Section for TransformSection {
 // Gateway
 // ---------------------------------------------------------------------------
 
-pub const CONDITION_OPERATORS: [&str; 5] = ["is after", "is before", "is at or after", "is at or before", "equals"];
+pub const CONDITION_OPERATORS: [&str; 5] = [
+    "is after",
+    "is before",
+    "is at or after",
+    "is at or before",
+    "equals",
+];
 
 /// `InspectorGatewayWidget`: an exit's label and link, or an entrance's exit and time condition.
 #[derive(Default)]
@@ -714,7 +792,12 @@ impl GatewaySection {
     fn is_gateway_entrance(&self) -> bool {
         self.item.is_some()
             && !self.is_exit
-            && [rundown_type::AUTOPLAYGATEWAY, rundown_type::COMMANDGATEWAY, rundown_type::FOCUSGATEWAY].contains(&self.item_type.as_str())
+            && [
+                rundown_type::AUTOPLAYGATEWAY,
+                rundown_type::COMMANDGATEWAY,
+                rundown_type::FOCUSGATEWAY,
+            ]
+            .contains(&self.item_type.as_str())
     }
 }
 
@@ -731,11 +814,13 @@ impl Section for GatewaySection {
         self.item = Some(item);
         self.item_type = sel.library.kind.clone();
         self.is_exit = cx.get(item, "isExit").as_bool();
-        let find = |list: &[String], text: &str| list.iter().position(|t| t == text).map(|i| i as i32);
+        let find =
+            |list: &[String], text: &str| list.iter().position(|t| t == text).map(|i| i as i32);
         if self.is_exit {
             self.exit_label = cx.get(item, "exitLabel").as_text();
             self.links = vec![(String::new(), "(Unlinked)".to_string())];
-            self.links.extend(cx.host.gateway_entrances(&self.item_type));
+            self.links
+                .extend(cx.host.gateway_entrances(&self.item_type));
             self.link_index = 0;
             let current = cx.get(item, "gatewayId").as_text();
             if !current.is_empty() {
@@ -744,19 +829,23 @@ impl Section for GatewaySection {
                 }
             }
         } else {
-            let mut exits = cx.host.gateway_exit_labels(&cx.get(item, "gatewayId").as_text());
+            let mut exits = cx
+                .host
+                .gateway_exit_labels(&cx.get(item, "gatewayId").as_text());
             let selected = cx.get(item, "selectedExitLabel").as_text();
             if exits.is_empty() {
                 exits.push(selected.clone());
             }
             self.exits = exits;
-            self.selected_exit = find(&self.exits, &selected).unwrap_or(if self.exits.is_empty() { -1 } else { 0 });
+            self.selected_exit =
+                find(&self.exits, &selected).unwrap_or(if self.exits.is_empty() { -1 } else { 0 });
             self.condition_enabled = cx.get(item, "conditionEnabled").as_bool();
             self.operator = bound(0, cx.get(item, "conditionOperator").as_int(), 4);
             self.hour = bound(0, cx.get(item, "conditionHour").as_int(), 23);
             self.minute = bound(0, cx.get(item, "conditionMinute").as_int(), 59);
             self.second = bound(0, cx.get(item, "conditionSecond").as_int(), 59);
-            self.condition_exit = find(&self.exits, &cx.get(item, "conditionExitLabel").as_text()).unwrap_or(0);
+            self.condition_exit =
+                find(&self.exits, &cx.get(item, "conditionExitLabel").as_text()).unwrap_or(0);
             self.condition_else = find(&self.exits, &selected).unwrap_or(0);
         }
     }
@@ -766,92 +855,138 @@ impl Section for GatewaySection {
             return;
         };
         let exits = self.exits.clone();
-        let text_at = |list: &[String], i: i32| usize::try_from(i).ok().and_then(|i| list.get(i)).cloned().unwrap_or_default();
-        egui::Grid::new("inspector-gateway").num_columns(2).show(ui, |ui| {
-            if self.is_exit {
-                ui.label("Link to Gateway:");
-                let labels: Vec<String> = self.links.iter().map(|(_, l)| l.clone()).collect();
-                if let Some(i) = section::combo(ui, "gateway-link", &labels, &mut self.link_index, true) {
-                    cx.set(item, "gatewayId", Value::Text(self.links[i as usize].0.clone()));
-                }
-                ui.end_row();
-                ui.label("Exit Label:");
-                let r = section::line_edit(ui, &mut self.exit_label, true, None, "");
-                if r.lost_focus() {
-                    cx.set(item, "exitLabel", Value::Text(self.exit_label.clone()));
-                }
-                ui.end_row();
-                return;
-            }
-            let gateway_entrance = self.is_gateway_entrance();
-            let condition_on = gateway_entrance && cx.get(item, "conditionEnabled").as_bool();
-            if !condition_on {
-                ui.label("Selected Exit:");
-                if section::combo(ui, "gateway-selected", &exits, &mut self.selected_exit, true).is_some() {
-                    let text = text_at(&exits, self.selected_exit);
-                    if !text.is_empty() {
-                        cx.set(item, "selectedExitLabel", Value::Text(text));
+        let text_at = |list: &[String], i: i32| {
+            usize::try_from(i)
+                .ok()
+                .and_then(|i| list.get(i))
+                .cloned()
+                .unwrap_or_default()
+        };
+        egui::Grid::new("inspector-gateway")
+            .num_columns(2)
+            .show(ui, |ui| {
+                if self.is_exit {
+                    ui.label("Link to Gateway:");
+                    let labels: Vec<String> = self.links.iter().map(|(_, l)| l.clone()).collect();
+                    if let Some(i) =
+                        section::combo(ui, "gateway-link", &labels, &mut self.link_index, true)
+                    {
+                        cx.set(
+                            item,
+                            "gatewayId",
+                            Value::Text(self.links[i as usize].0.clone()),
+                        );
                     }
-                }
-                ui.end_row();
-            }
-            if gateway_entrance {
-                ui.separator();
-                ui.end_row();
-                if section::check(ui, &mut self.condition_enabled, "Enable time condition", true) {
-                    cx.set(item, "conditionEnabled", Value::Bool(self.condition_enabled));
-                }
-                ui.end_row();
-            }
-            if condition_on {
-                ui.label("If time at gateway");
-                ui.end_row();
-                let operators: Vec<String> = CONDITION_OPERATORS.iter().map(|s| s.to_string()).collect();
-                if section::combo(ui, "gateway-operator", &operators, &mut self.operator, true).is_some() {
-                    cx.set(item, "conditionOperator", Value::Int(self.operator));
-                }
-                ui.end_row();
-                ui.label("this time");
-                ui.horizontal(|ui| {
-                    if section::spin(ui, &mut self.hour, 0, 23, "", true) {
-                        cx.set(item, "conditionHour", Value::Int(self.hour));
+                    ui.end_row();
+                    ui.label("Exit Label:");
+                    let r = section::line_edit(ui, &mut self.exit_label, true, None, "");
+                    if r.lost_focus() {
+                        cx.set(item, "exitLabel", Value::Text(self.exit_label.clone()));
                     }
-                    ui.label(":");
-                    if section::spin(ui, &mut self.minute, 0, 59, "", true) {
-                        cx.set(item, "conditionMinute", Value::Int(self.minute));
-                    }
-                    ui.label(":");
-                    if section::spin(ui, &mut self.second, 0, 59, "", true) {
-                        cx.set(item, "conditionSecond", Value::Int(self.second));
-                    }
-                });
-                ui.end_row();
-                // The exit in effect is in bold; the other is greyed.
-                let effective = cx.get(item, "effectiveExitLabel").as_text();
-                let condition_exit = cx.get(item, "conditionExitLabel").as_text();
-                let met = !condition_exit.is_empty() && effective == condition_exit;
-                let grey = egui::Color32::from_rgba_unmultiplied(150, 150, 150, 200);
-                let then_label = egui::RichText::new("Then use:");
-                let else_label = egui::RichText::new("Else use:");
-                ui.label(if met { then_label.strong() } else { then_label.color(grey) });
-                if section::combo(ui, "gateway-then", &exits, &mut self.condition_exit, true).is_some() {
-                    let text = text_at(&exits, self.condition_exit);
-                    if !text.is_empty() {
-                        cx.set(item, "conditionExitLabel", Value::Text(text));
-                    }
+                    ui.end_row();
+                    return;
                 }
-                ui.end_row();
-                ui.label(if met { else_label.color(grey) } else { else_label.strong() });
-                if section::combo(ui, "gateway-else", &exits, &mut self.condition_else, true).is_some() {
-                    let text = text_at(&exits, self.condition_else);
-                    if !text.is_empty() {
-                        // "Else use:" is the default exit when the condition is false.
-                        cx.set(item, "selectedExitLabel", Value::Text(text));
+                let gateway_entrance = self.is_gateway_entrance();
+                let condition_on = gateway_entrance && cx.get(item, "conditionEnabled").as_bool();
+                if !condition_on {
+                    ui.label("Selected Exit:");
+                    if section::combo(
+                        ui,
+                        "gateway-selected",
+                        &exits,
+                        &mut self.selected_exit,
+                        true,
+                    )
+                    .is_some()
+                    {
+                        let text = text_at(&exits, self.selected_exit);
+                        if !text.is_empty() {
+                            cx.set(item, "selectedExitLabel", Value::Text(text));
+                        }
                     }
+                    ui.end_row();
                 }
-                ui.end_row();
-            }
-        });
+                if gateway_entrance {
+                    ui.separator();
+                    ui.end_row();
+                    if section::check(
+                        ui,
+                        &mut self.condition_enabled,
+                        "Enable time condition",
+                        true,
+                    ) {
+                        cx.set(
+                            item,
+                            "conditionEnabled",
+                            Value::Bool(self.condition_enabled),
+                        );
+                    }
+                    ui.end_row();
+                }
+                if condition_on {
+                    ui.label("If time at gateway");
+                    ui.end_row();
+                    let operators: Vec<String> =
+                        CONDITION_OPERATORS.iter().map(|s| s.to_string()).collect();
+                    if section::combo(ui, "gateway-operator", &operators, &mut self.operator, true)
+                        .is_some()
+                    {
+                        cx.set(item, "conditionOperator", Value::Int(self.operator));
+                    }
+                    ui.end_row();
+                    ui.label("this time");
+                    ui.horizontal(|ui| {
+                        if section::spin(ui, &mut self.hour, 0, 23, "", true) {
+                            cx.set(item, "conditionHour", Value::Int(self.hour));
+                        }
+                        ui.label(":");
+                        if section::spin(ui, &mut self.minute, 0, 59, "", true) {
+                            cx.set(item, "conditionMinute", Value::Int(self.minute));
+                        }
+                        ui.label(":");
+                        if section::spin(ui, &mut self.second, 0, 59, "", true) {
+                            cx.set(item, "conditionSecond", Value::Int(self.second));
+                        }
+                    });
+                    ui.end_row();
+                    // The exit in effect is in bold; the other is greyed.
+                    let effective = cx.get(item, "effectiveExitLabel").as_text();
+                    let condition_exit = cx.get(item, "conditionExitLabel").as_text();
+                    let met = !condition_exit.is_empty() && effective == condition_exit;
+                    let grey = egui::Color32::from_rgba_unmultiplied(150, 150, 150, 200);
+                    let then_label = egui::RichText::new("Then use:");
+                    let else_label = egui::RichText::new("Else use:");
+                    ui.label(if met {
+                        then_label.strong()
+                    } else {
+                        then_label.color(grey)
+                    });
+                    if section::combo(ui, "gateway-then", &exits, &mut self.condition_exit, true)
+                        .is_some()
+                    {
+                        let text = text_at(&exits, self.condition_exit);
+                        if !text.is_empty() {
+                            cx.set(item, "conditionExitLabel", Value::Text(text));
+                        }
+                    }
+                    ui.end_row();
+                    ui.label(if met {
+                        else_label.color(grey)
+                    } else {
+                        else_label.strong()
+                    });
+                    if section::combo(ui, "gateway-else", &exits, &mut self.condition_else, true)
+                        .is_some()
+                    {
+                        let text = text_at(&exits, self.condition_else);
+                        if !text.is_empty() {
+                            // "Else use:" is the default exit when the condition is false.
+                            cx.set(item, "selectedExitLabel", Value::Text(text));
+                        }
+                    }
+                    ui.end_row();
+                }
+            });
     }
 }
 
@@ -904,11 +1039,16 @@ impl Default for GroupSection {
 
 impl GroupSection {
     fn server_text(&self) -> String {
-        usize::try_from(self.server).ok().and_then(|i| self.servers.get(i)).cloned().unwrap_or_default()
+        usize::try_from(self.server)
+            .ok()
+            .and_then(|i| self.servers.get(i))
+            .cloned()
+            .unwrap_or_default()
     }
 
     fn fill_folders(&mut self, cx: &Ctx) {
-        self.folders = watch_folder_rules::folders_of(&cx.host.watch_library_names(&self.server_text()));
+        self.folders =
+            watch_folder_rules::folders_of(&cx.host.watch_library_names(&self.server_text()));
     }
 
     fn load_watch(&mut self, cx: &Ctx, item: ItemId) {
@@ -918,15 +1058,36 @@ impl GroupSection {
             if !self.servers.contains(&server) {
                 self.servers.push(server.clone());
             }
-            self.server = self.servers.iter().position(|s| *s == server).map(|i| i as i32).unwrap_or(-1);
+            self.server = self
+                .servers
+                .iter()
+                .position(|s| *s == server)
+                .map(|i| i as i32)
+                .unwrap_or(-1);
         } else {
             self.server = if self.servers.is_empty() { -1 } else { 0 };
         }
         self.folder = cx.get(item, "watchFolder").as_text();
         self.fill_folders(cx);
         self.watch = cx.get(item, "watchEnabled").as_bool();
-        self.channel = bound(1, if self.watch { cx.get(item, "watchChannel").as_int() } else { cx.host.drop_channel() }, 99);
-        self.layer = bound(0, if self.watch { cx.get(item, "watchLayer").as_int() } else { cx.host.drop_videolayer() }, 9999);
+        self.channel = bound(
+            1,
+            if self.watch {
+                cx.get(item, "watchChannel").as_int()
+            } else {
+                cx.host.drop_channel()
+            },
+            99,
+        );
+        self.layer = bound(
+            0,
+            if self.watch {
+                cx.get(item, "watchLayer").as_int()
+            } else {
+                cx.host.drop_videolayer()
+            },
+            9999,
+        );
         self.existing = false;
     }
 
@@ -940,7 +1101,9 @@ impl GroupSection {
         let folder = watch_folder_rules::normalise_folder(&self.folder);
         let on = self.watch;
         let starting = on
-            && (!cx.get(item, "watchEnabled").as_bool() || server != cx.get(item, "watchServer").as_text() || folder != cx.get(item, "watchFolder").as_text());
+            && (!cx.get(item, "watchEnabled").as_bool()
+                || server != cx.get(item, "watchServer").as_text()
+                || folder != cx.get(item, "watchFolder").as_text());
         if starting && !self.existing {
             let mut seen = cx.get(item, "watchSeen").as_text_list();
             for name in cx.host.watch_library_names(&server) {
@@ -1110,7 +1273,11 @@ pub struct KeyValueTable {
 impl KeyValueTable {
     /// Inserts after the current row, or at the top with none.
     pub fn insert_after_current(&mut self, row: KeyValue) -> usize {
-        let at = self.current.map(|c| c + 1).unwrap_or(0).min(self.rows.len());
+        let at = self
+            .current
+            .map(|c| c + 1)
+            .unwrap_or(0)
+            .min(self.rows.len());
         self.rows.insert(at, row);
         at
     }
@@ -1119,7 +1286,11 @@ impl KeyValueTable {
         match self.current {
             Some(i) if i < self.rows.len() => {
                 self.rows.remove(i);
-                self.current = if self.rows.is_empty() { None } else { Some(i.min(self.rows.len() - 1)) };
+                self.current = if self.rows.is_empty() {
+                    None
+                } else {
+                    Some(i.min(self.rows.len() - 1))
+                };
                 true
             }
             _ => false,
@@ -1130,7 +1301,10 @@ impl KeyValueTable {
     pub fn copy_text(&self, with_mode: bool) -> Option<String> {
         let row = self.rows.get(self.current?)?;
         Some(if with_mode {
-            format!("{}#{}#{}#{}", row.key, row.value, row.mode, row.cycle_values)
+            format!(
+                "{}#{}#{}#{}",
+                row.key, row.value, row.mode, row.cycle_values
+            )
         } else {
             format!("{}#{}", row.key, row.value)
         })
@@ -1196,7 +1370,13 @@ pub struct TableActions {
 }
 
 /// Draws a key/value table. `stepper`: the third column of the template table.
-pub fn key_value_table(ui: &mut egui::Ui, id: &str, table: &mut KeyValueTable, stepper: bool, max_rows: usize) -> TableActions {
+pub fn key_value_table(
+    ui: &mut egui::Ui,
+    id: &str,
+    table: &mut KeyValueTable,
+    stepper: bool,
+    max_rows: usize,
+) -> TableActions {
     let mut actions = TableActions::default();
     let row_height = 20.0;
     let visible = (table.rows.len() + 1).min(max_rows);
@@ -1204,44 +1384,56 @@ pub fn key_value_table(ui: &mut egui::Ui, id: &str, table: &mut KeyValueTable, s
     let response = frame
         .show(ui, |ui| {
             ui.set_min_height(row_height * visible as f32);
-            egui::ScrollArea::vertical().id_salt(id).max_height(row_height * max_rows as f32).show(ui, |ui| {
-                egui::Grid::new(id).num_columns(if stepper { 3 } else { 2 }).striped(true).show(ui, |ui| {
-                    for i in 0..table.rows.len() {
-                        let selected = table.current == Some(i);
-                        let key = ui.add(egui::Button::selectable(selected, table.rows[i].key.clone()).sense(egui::Sense::click_and_drag()));
-                        let value = ui.add(egui::Button::selectable(selected, table.rows[i].value.clone()).sense(egui::Sense::click_and_drag()));
-                        for r in [&key, &value] {
-                            crate::undo::probe(ui, r);
-                            if r.clicked() || r.drag_started() {
-                                if table.current != Some(i) {
-                                    table.current = Some(i);
-                                    actions.current_changed = true;
-                                }
-                                r.request_focus();
-                            }
-                            if r.double_clicked() {
-                                actions.edit = true;
-                            }
-                            // The template table drags rows out under its own name, which
-                            // its drop handler does not accept: only the HTTP tables reorder.
-                            if !stepper {
-                                r.dnd_set_drag_payload(i);
-                                if let Some(from) = r.dnd_release_payload::<usize>() {
-                                    if *from != i {
-                                        table.drop_row(*from, Some(i));
-                                        actions.moved = true;
-                                        actions.current_changed = true;
+            egui::ScrollArea::vertical()
+                .id_salt(id)
+                .max_height(row_height * max_rows as f32)
+                .show(ui, |ui| {
+                    egui::Grid::new(id)
+                        .num_columns(if stepper { 3 } else { 2 })
+                        .striped(true)
+                        .show(ui, |ui| {
+                            for i in 0..table.rows.len() {
+                                let selected = table.current == Some(i);
+                                let key = ui.add(
+                                    egui::Button::selectable(selected, table.rows[i].key.clone())
+                                        .sense(egui::Sense::click_and_drag()),
+                                );
+                                let value = ui.add(
+                                    egui::Button::selectable(selected, table.rows[i].value.clone())
+                                        .sense(egui::Sense::click_and_drag()),
+                                );
+                                for r in [&key, &value] {
+                                    crate::undo::probe(ui, r);
+                                    if r.clicked() || r.drag_started() {
+                                        if table.current != Some(i) {
+                                            table.current = Some(i);
+                                            actions.current_changed = true;
+                                        }
+                                        r.request_focus();
+                                    }
+                                    if r.double_clicked() {
+                                        actions.edit = true;
+                                    }
+                                    // The template table drags rows out under its own name, which
+                                    // its drop handler does not accept: only the HTTP tables reorder.
+                                    if !stepper {
+                                        r.dnd_set_drag_payload(i);
+                                        if let Some(from) = r.dnd_release_payload::<usize>() {
+                                            if *from != i {
+                                                table.drop_row(*from, Some(i));
+                                                actions.moved = true;
+                                                actions.current_changed = true;
+                                            }
+                                        }
                                     }
                                 }
+                                if stepper {
+                                    stepper_cell(ui, i, &table.rows[i], &mut actions);
+                                }
+                                ui.end_row();
                             }
-                        }
-                        if stepper {
-                            stepper_cell(ui, i, &table.rows[i], &mut actions);
-                        }
-                        ui.end_row();
-                    }
+                        });
                 });
-            });
         })
         .response;
     if let Some(from) = response.dnd_release_payload::<usize>().filter(|_| !stepper) {
@@ -1251,7 +1443,11 @@ pub fn key_value_table(ui: &mut egui::Ui, id: &str, table: &mut KeyValueTable, s
             actions.current_changed = true;
         }
     }
-    let focused = ui.memory(|m| m.focused()).map(|f| f.with(()) != f).is_some() && response.contains_pointer();
+    let focused = ui
+        .memory(|m| m.focused())
+        .map(|f| f.with(()) != f)
+        .is_some()
+        && response.contains_pointer();
     if focused || response.hovered() {
         ui.input(|i| {
             let ctrl = i.modifiers.command;
@@ -1288,8 +1484,16 @@ fn stepper_cell(ui: &mut egui::Ui, i: usize, row: &KeyValue, actions: &mut Table
         mode::BOOLEAN => {
             painter.rect_filled(rect, 2.0, background);
             let on = is_true(&row.value);
-            let colour = if on { egui::Color32::from_rgb(80, 200, 120) } else { egui::Color32::from_rgb(90, 90, 90) };
-            painter.rect_filled(egui::Rect::from_center_size(rect.center(), egui::vec2(12.0, 12.0)), 2.0, colour);
+            let colour = if on {
+                egui::Color32::from_rgb(80, 200, 120)
+            } else {
+                egui::Color32::from_rgb(90, 90, 90)
+            };
+            painter.rect_filled(
+                egui::Rect::from_center_size(rect.center(), egui::vec2(12.0, 12.0)),
+                2.0,
+                colour,
+            );
             if response.clicked() {
                 actions.step = Some((i, true));
             }
@@ -1299,19 +1503,31 @@ fn stepper_cell(ui: &mut egui::Ui, i: usize, row: &KeyValue, actions: &mut Table
             let swatch = egui::Rect::from_center_size(rect.center(), egui::vec2(14.0, 14.0));
             match crate::qt::parse_qcolor(&row.value) {
                 Some((r, g, b, a)) => {
-                    painter.rect_filled(swatch, 1.0, egui::Color32::from_rgba_unmultiplied(r, g, b, a));
+                    painter.rect_filled(
+                        swatch,
+                        1.0,
+                        egui::Color32::from_rgba_unmultiplied(r, g, b, a),
+                    );
                 }
                 None => {
                     painter.rect_filled(swatch, 1.0, egui::Color32::from_rgb(90, 90, 90));
-                    painter.line_segment([swatch.left_bottom(), swatch.right_top()], egui::Stroke::new(1.0, egui::Color32::from_rgb(140, 140, 140)));
+                    painter.line_segment(
+                        [swatch.left_bottom(), swatch.right_top()],
+                        egui::Stroke::new(1.0, egui::Color32::from_rgb(140, 140, 140)),
+                    );
                 }
             }
             let (r, g, b, _) = crate::qt::parse_qcolor(&row.value).unwrap_or((255, 255, 255, 255));
             let mut colour = egui::Color32::from_rgb(r, g, b);
             let popup = egui::Popup::from_toggle_button_response(&response);
             popup.show(|ui| {
-                if egui::color_picker::color_picker_color32(ui, &mut colour, egui::color_picker::Alpha::Opaque) {
-                    actions.colour = Some((i, crate::qt::color_name(colour.r(), colour.g(), colour.b())));
+                if egui::color_picker::color_picker_color32(
+                    ui,
+                    &mut colour,
+                    egui::color_picker::Alpha::Opaque,
+                ) {
+                    actions.colour =
+                        Some((i, crate::qt::color_name(colour.r(), colour.g(), colour.b())));
                 }
             });
         }
@@ -1323,10 +1539,29 @@ fn stepper_cell(ui: &mut egui::Ui, i: usize, row: &KeyValue, actions: &mut Table
             let grey = egui::Color32::from_rgb(180, 180, 180);
             let up = rect.center() - egui::vec2(0.0, rect.height() / 4.0);
             let down = rect.center() + egui::vec2(0.0, rect.height() / 4.0);
-            painter.add(egui::Shape::convex_polygon(vec![up + egui::vec2(0.0, -3.0), up + egui::vec2(-4.0, 2.0), up + egui::vec2(4.0, 2.0)], grey, egui::Stroke::NONE));
-            painter.add(egui::Shape::convex_polygon(vec![down + egui::vec2(0.0, 3.0), down + egui::vec2(4.0, -2.0), down + egui::vec2(-4.0, -2.0)], grey, egui::Stroke::NONE));
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    up + egui::vec2(0.0, -3.0),
+                    up + egui::vec2(-4.0, 2.0),
+                    up + egui::vec2(4.0, 2.0),
+                ],
+                grey,
+                egui::Stroke::NONE,
+            ));
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    down + egui::vec2(0.0, 3.0),
+                    down + egui::vec2(4.0, -2.0),
+                    down + egui::vec2(-4.0, -2.0),
+                ],
+                grey,
+                egui::Stroke::NONE,
+            ));
             if response.clicked() {
-                let y = response.interact_pointer_pos().map(|p| p.y).unwrap_or(rect.center().y);
+                let y = response
+                    .interact_pointer_pos()
+                    .map(|p| p.y)
+                    .unwrap_or(rect.center().y);
                 // The upper half is up: height / 2 rows, the rest down.
                 let up = y < rect.top() + (rect.height() / 2.0).floor();
                 actions.step = Some((i, up));
@@ -1348,7 +1583,14 @@ pub struct HttpSection {
 
 impl HttpSection {
     pub fn new(kind: ItemKind) -> Self {
-        Self { kind, item: None, url: String::new(), trigger_on_next: false, table: KeyValueTable::default(), dialog: None }
+        Self {
+            kind,
+            item: None,
+            url: String::new(),
+            trigger_on_next: false,
+            table: KeyValueTable::default(),
+            dialog: None,
+        }
     }
 
     fn method(&self) -> &'static str {
@@ -1362,7 +1604,12 @@ impl HttpSection {
     fn update_models(&self, cx: &mut Ctx) {
         // The table can outlive the selected item; never touch a gone one.
         if let Some(item) = cx.alive(self.item) {
-            let rows = self.table.rows.iter().map(|r| KeyValue::new(&r.key, &r.value)).collect();
+            let rows = self
+                .table
+                .rows
+                .iter()
+                .map(|r| KeyValue::new(&r.key, &r.value))
+                .collect();
             cx.set(item, "httpDataModels", Value::KeyValues(rows));
         }
     }
@@ -1370,7 +1617,10 @@ impl HttpSection {
     /// `showAddHttp...DataDialog`: the rundown's request to add a row, from its menu.
     pub fn show_add_dialog(&mut self) {
         self.table.current = self.table.rows.len().checked_sub(1);
-        self.dialog = Some((KeyValueDialog::new(&format!("New HTTP {} Data", self.method())), false));
+        self.dialog = Some((
+            KeyValueDialog::new(&format!("New HTTP {} Data", self.method())),
+            false,
+        ));
     }
 }
 
@@ -1386,50 +1636,75 @@ impl Section for HttpSection {
         self.item = Some(sel.item);
         self.url = cx.get(sel.item, "url").as_text();
         self.trigger_on_next = cx.get(sel.item, "triggerOnNext").as_bool();
-        self.table = KeyValueTable { rows: cx.get(sel.item, "httpDataModels").as_key_values(), current: None };
+        self.table = KeyValueTable {
+            rows: cx.get(sel.item, "httpDataModels").as_key_values(),
+            current: None,
+        };
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
         let item = cx.alive(self.item);
         let mut actions = TableActions::default();
-        egui::Grid::new(("inspector-http", self.kind)).num_columns(2).show(ui, |ui| {
-            ui.label("URL");
-            let warn = self.url.is_empty().then_some(FIREBRICK);
-            if section::line_edit(ui, &mut self.url, true, warn, "").changed() {
-                if let Some(item) = item {
-                    cx.set(item, "url", Value::Text(self.url.clone()));
+        egui::Grid::new(("inspector-http", self.kind))
+            .num_columns(2)
+            .show(ui, |ui| {
+                ui.label("URL");
+                let warn = self.url.is_empty().then_some(FIREBRICK);
+                if section::line_edit(ui, &mut self.url, true, warn, "").changed() {
+                    if let Some(item) = item {
+                        cx.set(item, "url", Value::Text(self.url.clone()));
+                    }
                 }
-            }
-            ui.end_row();
-            ui.vertical(|ui| {
-                if section::button(ui, "+", true).then_some(()).is_some() {
-                    actions.add = true;
+                ui.end_row();
+                ui.vertical(|ui| {
+                    if section::button(ui, "+", true).then_some(()).is_some() {
+                        actions.add = true;
+                    }
+                    if section::button(ui, "-", true) {
+                        actions.remove = true;
+                    }
+                });
+                let table = key_value_table(
+                    ui,
+                    &format!("http-data-{:?}", self.kind),
+                    &mut self.table,
+                    false,
+                    8,
+                );
+                actions = TableActions {
+                    add: actions.add || table.add,
+                    remove: actions.remove || table.remove,
+                    ..table
+                };
+                ui.end_row();
+                ui.label("Trigger on next");
+                if section::check(ui, &mut self.trigger_on_next, "", true) {
+                    if let Some(item) = item {
+                        cx.set(item, "triggerOnNext", Value::Bool(self.trigger_on_next));
+                    }
                 }
-                if section::button(ui, "-", true) {
-                    actions.remove = true;
-                }
+                ui.end_row();
             });
-            let table = key_value_table(ui, &format!("http-data-{:?}", self.kind), &mut self.table, false, 8);
-            actions = TableActions { add: actions.add || table.add, remove: actions.remove || table.remove, ..table };
-            ui.end_row();
-            ui.label("Trigger on next");
-            if section::check(ui, &mut self.trigger_on_next, "", true) {
-                if let Some(item) = item {
-                    cx.set(item, "triggerOnNext", Value::Bool(self.trigger_on_next));
-                }
-            }
-            ui.end_row();
-        });
 
         if actions.current_changed && self.table.current.is_some() {
             self.update_models(cx);
         }
         if actions.add {
-            self.dialog = Some((KeyValueDialog::new(&format!("New HTTP {} Data", self.method())).near_cursor(ui.ctx()), false));
+            self.dialog = Some((
+                KeyValueDialog::new(&format!("New HTTP {} Data", self.method()))
+                    .near_cursor(ui.ctx()),
+                false,
+            ));
         }
         if actions.edit {
-            if let Some(row) = self.table.current.and_then(|i| self.table.rows.get(i)).cloned() {
-                let mut dialog = KeyValueDialog::new(&format!("Edit HTTP {} Data", self.method())).near_cursor(ui.ctx());
+            if let Some(row) = self
+                .table
+                .current
+                .and_then(|i| self.table.rows.get(i))
+                .cloned()
+            {
+                let mut dialog = KeyValueDialog::new(&format!("Edit HTTP {} Data", self.method()))
+                    .near_cursor(ui.ctx());
                 dialog.set_key(&row.key);
                 dialog.set_value(&row.value);
                 self.dialog = Some((dialog, true));
@@ -1454,12 +1729,16 @@ impl Section for HttpSection {
                 DialogOutcome::Rejected => self.dialog = None,
                 DialogOutcome::Accepted(result) => {
                     if *editing {
-                        if let Some(row) = self.table.current.and_then(|i| self.table.rows.get_mut(i)) {
+                        if let Some(row) =
+                            self.table.current.and_then(|i| self.table.rows.get_mut(i))
+                        {
                             row.key = result.key;
                             row.value = result.value;
                         }
                     } else {
-                        let at = self.table.insert_after_current(KeyValue::new(&result.key, &result.value));
+                        let at = self
+                            .table
+                            .insert_after_current(KeyValue::new(&result.key, &result.value));
                         self.table.current = Some(at);
                     }
                     self.dialog = None;
@@ -1480,7 +1759,10 @@ pub const NDI_DEFAULT_LABEL: &str = "NDI Input";
 /// Whether choosing `source` should rename the row: while nobody has given it
 /// a name of its own (the default, empty, or the previous source's name).
 pub fn ndi_renames_row(label: &str, source: &str, previous: &str) -> bool {
-    !source.is_empty() && (label == NDI_DEFAULT_LABEL || label.is_empty() || (!previous.is_empty() && label == previous))
+    !source.is_empty()
+        && (label == NDI_DEFAULT_LABEL
+            || label.is_empty()
+            || (!previous.is_empty() && label == previous))
 }
 
 /// `InspectorNdiInputWidget`.
@@ -1563,7 +1845,12 @@ impl Section for NdiInputSection {
         self.sources = self.listed.get(&server).cloned().unwrap_or_default();
         self.source = cx.get(item, "source").as_text();
         self.low_bandwidth = cx.get(item, "lowBandwidth").as_bool();
-        let find = |list: &[String], text: String| list.iter().position(|t| *t == text).map(|i| i as i32).unwrap_or(-1);
+        let find = |list: &[String], text: String| {
+            list.iter()
+                .position(|t| *t == text)
+                .map(|i| i as i32)
+                .unwrap_or(-1)
+        };
         self.transition = find(&self.transitions, cx.get(item, "transition").as_text());
         self.duration = bound(0, cx.get(item, "transitionDuration").as_int(), 999);
         self.tween = find(&self.tweens, cx.get(item, "tween").as_text());
@@ -1573,7 +1860,10 @@ impl Section for NdiInputSection {
         } else if !self.listed.contains_key(&server) {
             self.find_sources(cx);
         } else {
-            self.status = format!("{} source(s) on {server}. Find asks again.", self.listed[&server].len());
+            self.status = format!(
+                "{} source(s) on {server}. Find asks again.",
+                self.listed[&server].len()
+            );
         }
     }
 
@@ -1585,7 +1875,12 @@ impl Section for NdiInputSection {
                     self.status = problem;
                 } else {
                     self.listed.insert(server.clone(), sources.clone());
-                    if self.model.as_ref().map(|m| m.device_name == server).unwrap_or(false) {
+                    if self
+                        .model
+                        .as_ref()
+                        .map(|m| m.device_name == server)
+                        .unwrap_or(false)
+                    {
                         self.sources = sources.clone();
                     }
                     self.status = if sources.is_empty() {
@@ -1688,7 +1983,13 @@ mod tests {
         assert!(table.paste("a#1", false));
         table.current = Some(0);
         assert!(table.paste("b#2#3#x|y", true));
-        assert_eq!(table.rows, vec![KeyValue::new("a", "1"), KeyValue::with_mode("b", "2", 3, "x|y")]);
+        assert_eq!(
+            table.rows,
+            vec![
+                KeyValue::new("a", "1"),
+                KeyValue::with_mode("b", "2", 3, "x|y")
+            ]
+        );
         assert_eq!(table.copy_text(false).as_deref(), Some("a#1"));
         table.current = Some(1);
         assert_eq!(table.copy_text(true).as_deref(), Some("b#2#3#x|y"));
@@ -1696,7 +1997,13 @@ mod tests {
 
     #[test]
     fn table_drop_moves_after_the_target() {
-        let mut table = KeyValueTable { rows: ["a", "b", "c", "d"].iter().map(|k| KeyValue::new(k, "")).collect(), current: Some(0) };
+        let mut table = KeyValueTable {
+            rows: ["a", "b", "c", "d"]
+                .iter()
+                .map(|k| KeyValue::new(*k, ""))
+                .collect(),
+            current: Some(0),
+        };
         table.drop_row(0, Some(2));
         let keys: Vec<&str> = table.rows.iter().map(|r| r.key.as_str()).collect();
         assert_eq!(keys, ["b", "c", "a", "d"]);

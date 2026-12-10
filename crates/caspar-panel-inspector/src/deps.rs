@@ -91,32 +91,9 @@ pub mod rundown_type {
     pub const FOCUSGATEWAY: &str = "FOCUSGATEWAY";
 }
 
-/// One template data row or HTTP data row (`KeyValueModel`). Stands in for
-/// caspar-core's `KeyValueModel`; its own test (`KeyValueModelTest`) is ported
-/// with it in `tests/key_value_model.rs`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct KeyValue {
-    pub key: String,
-    pub value: String,
-    /// 0 text, 1 integer, 2 decimal, 3 boolean, 4 colour, 5 cycle.
-    pub mode: i32,
-    pub cycle_values: String,
-}
-
-impl KeyValue {
-    pub fn new(key: &str, value: &str) -> Self {
-        Self::with_mode(key, value, 0, "")
-    }
-
-    pub fn with_mode(key: &str, value: &str, mode: i32, cycle_values: &str) -> Self {
-        Self {
-            key: key.to_string(),
-            value: value.to_string(),
-            mode,
-            cycle_values: cycle_values.to_string(),
-        }
-    }
-}
+/// `KeyValueModel`: key, value, edit mode (0 text, 1 integer, 2 decimal,
+/// 3 boolean, 4 colour, 5 cycle) and cycle values.
+pub use caspar_db::models::KeyValueModel as KeyValue;
 
 /// The embedded transform of a content item (`TransformData`). Stands in for
 /// caspar-core's `TransformData`.
@@ -444,7 +421,12 @@ pub trait InspectorHost {
     // ---- metadata ----
     /// Ask the media scanner about a file; called again each frame until ready.
     /// `None`: nothing to show.
-    fn media_info(&mut self, _device: &str, _name: &str, _still: bool) -> Pending<Option<MediaInfo>> {
+    fn media_info(
+        &mut self,
+        _device: &str,
+        _name: &str,
+        _still: bool,
+    ) -> Pending<Option<MediaInfo>> {
         Pending::Ready(None)
     }
     /// `TimeTriggerRules::normalised`: `HH:mm:ss`, or empty when not a time.
@@ -464,7 +446,11 @@ pub trait InspectorHost {
         None
     }
     /// `ReferenceCapture::capture`; polled until ready: picture, problem, how.
-    fn capture_reference(&mut self, _device: &str, _channel: i32) -> Pending<(String, String, String)> {
+    fn capture_reference(
+        &mut self,
+        _device: &str,
+        _channel: i32,
+    ) -> Pending<(String, String, String)> {
         Pending::Ready((String::new(), "Not available".to_string(), String::new()))
     }
 
@@ -519,7 +505,10 @@ pub trait InspectorHost {
     }
     fn fetch_sheet_rows(&mut self, _template: &str, _tab: &str, _request: &str, _force: bool) {}
     /// The answer to `fetch_sheet_rows`, once.
-    fn sheet_rows(&mut self, _request: &str) -> Option<Result<(Vec<SheetRow>, SheetRowsOrigin), String>> {
+    fn sheet_rows(
+        &mut self,
+        _request: &str,
+    ) -> Option<Result<(Vec<SheetRow>, SheetRowsOrigin), String>> {
         None
     }
 
@@ -533,134 +522,86 @@ pub trait InspectorHost {
     fn set_clipboard_text(&mut self, _text: &str) {}
 }
 
-/// `WatchFolderRules` from src/Common (item 1), the three rules the Group
-/// section uses. Moves to caspar-common at merge.
-pub mod watch_folder_rules {
-    /// "incoming\\", "/Incoming/" and "INCOMING" are the same folder.
-    pub fn normalise_folder(folder: &str) -> String {
-        let folder = folder.trim().replace('\\', "/");
-        let folder = folder.trim_start_matches('/').trim_end_matches('/');
-        folder.to_uppercase()
-    }
+/// `WatchFolderRules`, from caspar-common.
+pub use caspar_common::watch_folder_rules;
 
-    /// Anywhere under the folder, subfolders included.
-    pub fn in_folder(media_name: &str, folder: &str) -> bool {
-        let f = normalise_folder(folder);
-        if f.is_empty() {
-            return false;
-        }
-        media_name.to_uppercase().starts_with(&(f + "/"))
-    }
-
-    /// Every folder the server's media names show, nested ones included:
-    /// "A/B/CLIP" gives "A" and "A/B".
-    pub fn folders_of(media_names: &[String]) -> Vec<String> {
-        let mut folders = std::collections::HashSet::new();
-        for name in media_names {
-            let upper = name.to_uppercase();
-            let parts: Vec<&str> = upper.split('/').filter(|p| !p.is_empty()).collect();
-            let mut path = String::new();
-            for part in parts.iter().take(parts.len().saturating_sub(1)) {
-                path = if path.is_empty() { part.to_string() } else { format!("{path}/{part}") };
-                folders.insert(path.clone());
-            }
-        }
-        let mut sorted: Vec<String> = folders.into_iter().collect();
-        sorted.sort_by(|a, b| qtcompat::compare_utf16(a, b));
-        sorted
-    }
-}
-
-/// `InspectorUndoRules` from src/Common (item 1). Moves to caspar-common at merge.
+/// `InspectorUndoRules`, from caspar-common.
 pub mod inspector_undo_rules {
-    /// Which key presses in an Inspector field can be an edit, for Inspector undo.
-    ///
-    /// Capturing costs a serialisation of the whole rundown, so keys that cannot
-    /// edit a field must not start one: the playout function keys, Escape (the
-    /// panic key), Tab, and bare modifiers.
-    pub fn key_can_edit(key: Key) -> bool {
-        !matches!(
-            key,
-            Key::Function(_)
-                | Key::Escape
-                | Key::Tab
-                | Key::Backtab
-                | Key::Shift
-                | Key::Control
-                | Key::Alt
-                | Key::Meta
-                | Key::AltGr
-                | Key::CapsLock
-                | Key::NumLock
-                | Key::Unknown
-        )
-    }
+    // caspar-common's rules, fed with Qt key codes mapped from egui.
+    pub use caspar_common::inspector_undo_rules::key;
 
-    /// The keys the rule distinguishes. Everything else is `Other`.
+    /// A key press as a Qt key code (`Qt::Key`).
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum Key {
-        /// F1..F35.
-        Function(u8),
-        Escape,
-        Tab,
-        Backtab,
-        Shift,
-        Control,
-        Alt,
-        Meta,
-        AltGr,
-        CapsLock,
-        NumLock,
-        Unknown,
-        Other,
-    }
+    pub struct Key(pub i32);
 
     impl Key {
+        /// A key the rules do not single out (a letter, say): it can edit.
+        pub const OTHER: Key = Key(key::A);
+
+        pub fn function(n: i32) -> Key {
+            Key(key::F1 + n - 1)
+        }
+
         /// egui's key events, mapped. egui reports modifiers apart from keys, so a
         /// bare modifier never arrives as a key and needs no mapping.
-        pub fn from_egui(key: egui::Key, shift: bool) -> Key {
+        pub fn from_egui(k: egui::Key, shift: bool) -> Key {
             use egui::Key as K;
-            match key {
-                K::F1 => Key::Function(1),
-                K::F2 => Key::Function(2),
-                K::F3 => Key::Function(3),
-                K::F4 => Key::Function(4),
-                K::F5 => Key::Function(5),
-                K::F6 => Key::Function(6),
-                K::F7 => Key::Function(7),
-                K::F8 => Key::Function(8),
-                K::F9 => Key::Function(9),
-                K::F10 => Key::Function(10),
-                K::F11 => Key::Function(11),
-                K::F12 => Key::Function(12),
-                K::F13 => Key::Function(13),
-                K::F14 => Key::Function(14),
-                K::F15 => Key::Function(15),
-                K::F16 => Key::Function(16),
-                K::F17 => Key::Function(17),
-                K::F18 => Key::Function(18),
-                K::F19 => Key::Function(19),
-                K::F20 => Key::Function(20),
-                K::F21 => Key::Function(21),
-                K::F22 => Key::Function(22),
-                K::F23 => Key::Function(23),
-                K::F24 => Key::Function(24),
-                K::F25 => Key::Function(25),
-                K::F26 => Key::Function(26),
-                K::F27 => Key::Function(27),
-                K::F28 => Key::Function(28),
-                K::F29 => Key::Function(29),
-                K::F30 => Key::Function(30),
-                K::F31 => Key::Function(31),
-                K::F32 => Key::Function(32),
-                K::F33 => Key::Function(33),
-                K::F34 => Key::Function(34),
-                K::F35 => Key::Function(35),
-                K::Escape => Key::Escape,
-                K::Tab if shift => Key::Backtab,
-                K::Tab => Key::Tab,
-                _ => Key::Other,
+            let function = [
+                K::F1,
+                K::F2,
+                K::F3,
+                K::F4,
+                K::F5,
+                K::F6,
+                K::F7,
+                K::F8,
+                K::F9,
+                K::F10,
+                K::F11,
+                K::F12,
+                K::F13,
+                K::F14,
+                K::F15,
+                K::F16,
+                K::F17,
+                K::F18,
+                K::F19,
+                K::F20,
+                K::F21,
+                K::F22,
+                K::F23,
+                K::F24,
+                K::F25,
+                K::F26,
+                K::F27,
+                K::F28,
+                K::F29,
+                K::F30,
+                K::F31,
+                K::F32,
+                K::F33,
+                K::F34,
+                K::F35,
+            ];
+            if let Some(n) = function.iter().position(|f| *f == k) {
+                return Key::function(n as i32 + 1);
+            }
+            match k {
+                K::Escape => Key(key::ESCAPE),
+                K::Tab if shift => Key(key::BACKTAB),
+                K::Tab => Key(key::TAB),
+                K::Backspace => Key(key::BACKSPACE),
+                K::Delete => Key(key::DELETE),
+                K::Enter => Key(key::RETURN),
+                K::ArrowUp => Key(key::UP),
+                K::ArrowDown => Key(key::DOWN),
+                K::Space => Key(key::SPACE),
+                _ => Key::OTHER,
             }
         }
+    }
+
+    pub fn key_can_edit(k: Key) -> bool {
+        caspar_common::inspector_undo_rules::key_can_edit(k.0)
     }
 }

@@ -34,7 +34,10 @@ pub struct SimpleInspector {
 
 impl SimpleInspector {
     pub fn new() -> Self {
-        Self { channel: 1, ..Self::default() }
+        Self {
+            channel: 1,
+            ..Self::default()
+        }
     }
 
     pub fn is_collapsed(&self) -> bool {
@@ -61,7 +64,8 @@ impl SimpleInspector {
     /// `toggleExpandCollapse`.
     pub fn toggle_collapsed(&mut self, cx: &mut Ctx) {
         self.collapsed = !self.collapsed;
-        cx.host.set_config(COLLAPSED_CONFIG, if self.collapsed { "true" } else { "" });
+        cx.host
+            .set_config(COLLAPSED_CONFIG, if self.collapsed { "true" } else { "" });
     }
 
     fn template_item(&self, cx: &Ctx) -> Option<ItemId> {
@@ -71,7 +75,11 @@ impl SimpleInspector {
     /// `syncDataToCommand`.
     fn sync(&self, cx: &mut Ctx) {
         if let Some(item) = self.template_item(cx) {
-            cx.set(item, "templateDataModels", Value::KeyValues(self.rows.clone()));
+            cx.set(
+                item,
+                "templateDataModels",
+                Value::KeyValues(self.rows.clone()),
+            );
         }
     }
 
@@ -89,7 +97,9 @@ impl Section for SimpleInspector {
     fn rundown_item_selected(&mut self, cx: &mut Ctx) {
         let selection = cx.selection.cloned();
         self.item = selection.as_ref().map(|s| s.item);
-        self.template = selection.as_ref().is_some_and(|s| s.kind == ItemKind::Template);
+        self.template = selection
+            .as_ref()
+            .is_some_and(|s| s.kind == ItemKind::Template);
         self.has_item = selection.is_some();
         match &selection {
             Some(sel) => {
@@ -125,7 +135,10 @@ impl Section for SimpleInspector {
             ui.label(egui::RichText::new("Inspector").strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.menu_button("\u{2261}", |ui| {
-                    if ui.button(if self.collapsed { "Expand" } else { "Collapse" }).clicked() {
+                    if ui
+                        .button(if self.collapsed { "Expand" } else { "Collapse" })
+                        .clicked()
+                    {
                         toggle = true;
                         ui.close();
                     }
@@ -140,41 +153,58 @@ impl Section for SimpleInspector {
         }
 
         let enabled = self.has_item && cx.alive(self.item).is_some();
-        egui::Grid::new("simple-inspector-form").num_columns(2).show(ui, |ui| {
-            ui.label("Label:");
-            let response = section::line_edit(ui, &mut self.label, enabled, None, "");
-            // editingFinished: Enter, or focus leaving the field.
-            if response.lost_focus() && enabled {
-                cx.fire(InspectorEvent::LabelChanged(self.label.clone()));
-            }
-            ui.end_row();
-            ui.label("Ch / Layer:");
-            ui.horizontal(|ui| {
-                if section::spin(ui, &mut self.channel, 1, 99, "", enabled) {
-                    if let Some(item) = cx.alive(self.item) {
-                        cx.set(item, "channel", Value::Int(self.channel));
-                    }
+        egui::Grid::new("simple-inspector-form")
+            .num_columns(2)
+            .show(ui, |ui| {
+                ui.label("Label:");
+                let response = section::line_edit(ui, &mut self.label, enabled, None, "");
+                // editingFinished: Enter, or focus leaving the field.
+                if response.lost_focus() && enabled {
+                    cx.fire(InspectorEvent::LabelChanged(self.label.clone()));
                 }
-                if section::spin(ui, &mut self.videolayer, 0, 999, "", enabled) {
-                    if let Some(item) = cx.alive(self.item) {
-                        cx.set(item, "videolayer", Value::Int(self.videolayer));
+                ui.end_row();
+                ui.label("Ch / Layer:");
+                ui.horizontal(|ui| {
+                    if section::spin(ui, &mut self.channel, 1, 99, "", enabled) {
+                        if let Some(item) = cx.alive(self.item) {
+                            cx.set(item, "channel", Value::Int(self.channel));
+                        }
                     }
-                }
+                    if section::spin(ui, &mut self.videolayer, 0, 999, "", enabled) {
+                        if let Some(item) = cx.alive(self.item) {
+                            cx.set(item, "videolayer", Value::Int(self.videolayer));
+                        }
+                    }
+                });
+                ui.end_row();
             });
-            ui.end_row();
-        });
 
         let mut add = false;
         let mut remove = false;
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if self.template {
-                    remove = ui.button("-").on_hover_text("Remove selected key").clicked();
-                    add = ui.button("+").on_hover_text("Add a key/value (with edit mode)").clicked();
+                    remove = ui
+                        .button("-")
+                        .on_hover_text("Remove selected key")
+                        .clicked();
+                    add = ui
+                        .button("+")
+                        .on_hover_text("Add a key/value (with edit mode)")
+                        .clicked();
                 }
-                let update = egui::Button::new(egui::RichText::new("Update").size(10.0).strong().color(egui::Color32::WHITE))
-                    .fill(egui::Color32::from_rgba_unmultiplied(50, 80, 120, 220));
-                if ui.add_enabled(enabled, update).on_hover_text("Send the key/values below to the on-air template").clicked() {
+                let update = egui::Button::new(
+                    egui::RichText::new("Update")
+                        .size(10.0)
+                        .strong()
+                        .color(egui::Color32::WHITE),
+                )
+                .fill(egui::Color32::from_rgba_unmultiplied(50, 80, 120, 220));
+                if ui
+                    .add_enabled(enabled, update)
+                    .on_hover_text("Send the key/values below to the on-air template")
+                    .clicked()
+                {
                     self.update_clicked(cx);
                 }
             });
@@ -183,29 +213,40 @@ impl Section for SimpleInspector {
         let mut edit = false;
         let mut changed = false;
         if self.template {
-            egui::ScrollArea::vertical().id_salt("simple-inspector-data").show(ui, |ui| {
-                egui::Grid::new("simple-inspector-data-grid").num_columns(2).striped(true).show(ui, |ui| {
-                    ui.label(egui::RichText::new("Key").strong());
-                    ui.label(egui::RichText::new("Value").strong());
-                    ui.end_row();
-                    for i in 0..self.rows.len() {
-                        let key = ui.add(egui::Button::selectable(self.current == Some(i), self.rows[i].key.clone()));
-                        if key.clicked() {
-                            self.current = Some(i);
-                        }
-                        if key.double_clicked() {
-                            self.current = Some(i);
-                            edit = true;
-                        }
-                        let value = ui.add(egui::TextEdit::singleline(&mut self.rows[i].value).desired_width(f32::INFINITY));
-                        if value.gained_focus() {
-                            self.current = Some(i);
-                        }
-                        changed |= value.changed();
-                        ui.end_row();
-                    }
+            egui::ScrollArea::vertical()
+                .id_salt("simple-inspector-data")
+                .show(ui, |ui| {
+                    egui::Grid::new("simple-inspector-data-grid")
+                        .num_columns(2)
+                        .striped(true)
+                        .show(ui, |ui| {
+                            ui.label(egui::RichText::new("Key").strong());
+                            ui.label(egui::RichText::new("Value").strong());
+                            ui.end_row();
+                            for i in 0..self.rows.len() {
+                                let key = ui.add(egui::Button::selectable(
+                                    self.current == Some(i),
+                                    self.rows[i].key.clone(),
+                                ));
+                                if key.clicked() {
+                                    self.current = Some(i);
+                                }
+                                if key.double_clicked() {
+                                    self.current = Some(i);
+                                    edit = true;
+                                }
+                                let value = ui.add(
+                                    egui::TextEdit::singleline(&mut self.rows[i].value)
+                                        .desired_width(f32::INFINITY),
+                                );
+                                if value.gained_focus() {
+                                    self.current = Some(i);
+                                }
+                                changed |= value.changed();
+                                ui.end_row();
+                            }
+                        });
                 });
-            });
         }
         if changed {
             self.sync(cx);
@@ -228,7 +269,11 @@ impl Section for SimpleInspector {
         if remove && self.template_item(cx).is_some() {
             if let Some(i) = self.current.filter(|&i| i < self.rows.len()) {
                 self.rows.remove(i);
-                self.current = if self.rows.is_empty() { None } else { Some(i.min(self.rows.len() - 1)) };
+                self.current = if self.rows.is_empty() {
+                    None
+                } else {
+                    Some(i.min(self.rows.len() - 1))
+                };
                 self.sync(cx);
             }
         }
@@ -237,7 +282,12 @@ impl Section for SimpleInspector {
                 DialogOutcome::Open => {}
                 DialogOutcome::Rejected => self.dialog = None,
                 DialogOutcome::Accepted(result) => {
-                    let row = KeyValue { key: result.key, value: result.value, mode: result.mode, cycle_values: result.cycle_values };
+                    let row = KeyValue {
+                        key: result.key,
+                        value: result.value,
+                        mode: result.mode,
+                        cycle_values: result.cycle_values,
+                    };
                     if *editing {
                         if let Some(current) = self.current.and_then(|i| self.rows.get_mut(i)) {
                             *current = row;

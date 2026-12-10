@@ -1,6 +1,8 @@
 //! `InspectorInvokeWidget`: the CG INVOKE rows of a template item.
 
-use crate::deps::{InspectorEvent, ItemId, ItemKind, LibraryItem, PlayoutType, TemplateScanRead, Value};
+use crate::deps::{
+    InspectorEvent, ItemId, ItemKind, LibraryItem, PlayoutType, TemplateScanRead, Value,
+};
 use crate::section::{Ctx, Section};
 use crate::template::dir_file_path;
 use crate::template_logic::discover_functions;
@@ -23,7 +25,10 @@ pub struct InvokeRows {
 impl InvokeRows {
     /// `addInvokeRow`: the first row ever added is the F7 default.
     pub fn add(&mut self, function: &str, label: &str) {
-        self.rows.push(InvokeRow { function: function.to_string(), label: label.to_string() });
+        self.rows.push(InvokeRow {
+            function: function.to_string(),
+            label: label.to_string(),
+        });
         if self.rows.len() == 1 {
             self.hotkey = Some(0);
         }
@@ -114,7 +119,11 @@ impl InvokeSection {
         if library.device_name.is_empty() {
             return (Vec::new(), String::new());
         }
-        let template_path = cx.host.device(&library.device_name).map(|d| d.template_path).unwrap_or_default();
+        let template_path = cx
+            .host
+            .device(&library.device_name)
+            .map(|d| d.template_path)
+            .unwrap_or_default();
         if template_path.is_empty() {
             return (Vec::new(), String::new());
         }
@@ -172,13 +181,28 @@ impl InvokeSection {
         cx.set(item, "invokeHotkeyIndex", Value::Int(hotkey));
     }
 
-    fn small_button(ui: &mut egui::Ui, text: &str, size: egui::Vec2, selected: bool) -> egui::Response {
+    fn small_button(
+        ui: &mut egui::Ui,
+        text: &str,
+        size: egui::Vec2,
+        selected: bool,
+    ) -> egui::Response {
         let (fill, colour) = if selected {
-            (egui::Color32::from_rgba_unmultiplied(100, 100, 100, 200), egui::Color32::WHITE)
+            (
+                egui::Color32::from_rgba_unmultiplied(100, 100, 100, 200),
+                egui::Color32::WHITE,
+            )
         } else {
-            (egui::Color32::from_rgba_unmultiplied(50, 50, 50, 200), egui::Color32::from_rgb(140, 140, 140))
+            (
+                egui::Color32::from_rgba_unmultiplied(50, 50, 50, 200),
+                egui::Color32::from_rgb(140, 140, 140),
+            )
         };
-        let response = ui.add_sized(size, egui::Button::new(egui::RichText::new(text).size(11.0).strong().color(colour)).fill(fill));
+        let response = ui.add_sized(
+            size,
+            egui::Button::new(egui::RichText::new(text).size(11.0).strong().color(colour))
+                .fill(fill),
+        );
         crate::undo::probe(ui, &response);
         response
     }
@@ -188,7 +212,11 @@ impl Section for InvokeSection {
     fn rundown_item_selected(&mut self, cx: &mut Ctx) {
         self.item = None;
         self.library = cx.selection.map(|s| s.library.clone());
-        let Some(sel) = cx.selection.cloned().filter(|s| s.kind == ItemKind::Template) else {
+        let Some(sel) = cx
+            .selection
+            .cloned()
+            .filter(|s| s.kind == ItemKind::Template)
+        else {
             return;
         };
         let item = sel.item;
@@ -203,11 +231,13 @@ impl Section for InvokeSection {
         let invokes = cx.get(item, "invokes").as_text_list();
         let labels = cx.get(item, "invokeLabels").as_text_list();
         for (i, invoke) in invokes.iter().enumerate() {
-            self.rows.add(invoke, labels.get(i).map(String::as_str).unwrap_or(""));
+            self.rows
+                .add(invoke, labels.get(i).map(String::as_str).unwrap_or(""));
         }
         if !self.rows.rows.is_empty() {
             let index = cx.get(item, "invokeHotkeyIndex").as_int();
-            self.rows.hotkey = Some(crate::qt::bound(0, index, self.rows.rows.len() as i32 - 1) as usize);
+            self.rows.hotkey =
+                Some(crate::qt::bound(0, index, self.rows.rows.len() as i32 - 1) as usize);
         }
     }
 
@@ -300,8 +330,11 @@ impl Section for InvokeSection {
         });
 
         // Live reorder while a grip is dragged: rows swap as the cursor passes.
-        if let (Some(from), Some(pointer)) = (self.dragging, ui.input(|i| i.pointer.interact_pos())) {
-            let mut to = rects.iter().position(|r| pointer.y >= r.top() && pointer.y < r.bottom());
+        if let (Some(from), Some(pointer)) = (self.dragging, ui.input(|i| i.pointer.interact_pos()))
+        {
+            let mut to = rects
+                .iter()
+                .position(|r| pointer.y >= r.top() && pointer.y < r.bottom());
             if to.is_none() {
                 if rects.first().is_some_and(|r| pointer.y < r.top()) {
                     to = Some(0);
@@ -395,7 +428,10 @@ mod tests {
         r.add("a", "A");
         r.add("b", "");
         r.hotkey = Some(1);
-        assert_eq!(r.to_command(), (vec!["a".into(), "b".into()], vec!["A".into(), "".into()], 1));
+        assert_eq!(
+            r.to_command(),
+            (vec!["a".into(), "b".into()], vec!["A".into(), "".into()], 1)
+        );
         assert_eq!(InvokeRows::default().to_command().2, 0);
     }
 }

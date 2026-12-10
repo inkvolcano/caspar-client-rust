@@ -42,23 +42,70 @@ pub enum Gate {
 /// One row of a section.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Row {
-    Combo { label: &'static str, prop: &'static str, items: Items, multi: bool, preview: bool },
+    Combo {
+        label: &'static str,
+        prop: &'static str,
+        items: Items,
+        multi: bool,
+        preview: bool,
+    },
     /// `offset` is added for display and taken off when written (the GPO port
     /// is 0-based in the command and 1-based on screen).
-    Spin { label: &'static str, prop: &'static str, min: i32, max: i32, unit: &'static str, suffix: &'static str, offset: i32, multi: bool, preview: bool, load: bool },
-    Check { label: &'static str, prop: &'static str, multi: bool, gate: Gate, load: bool },
+    Spin {
+        label: &'static str,
+        prop: &'static str,
+        min: i32,
+        max: i32,
+        unit: &'static str,
+        suffix: &'static str,
+        offset: i32,
+        multi: bool,
+        preview: bool,
+        load: bool,
+    },
+    Check {
+        label: &'static str,
+        prop: &'static str,
+        multi: bool,
+        gate: Gate,
+        load: bool,
+    },
     /// Slider and spin box over a 0..max percentage of a ratio. `via_double`:
     /// the C++ divides by `100.0`, a double, before narrowing to float.
-    Ratio { label: &'static str, prop: &'static str, max: i32, via_double: bool },
+    Ratio {
+        label: &'static str,
+        prop: &'static str,
+        max: i32,
+        via_double: bool,
+    },
     /// The rotation pair: slider in hundredths of a degree, spin box in degrees.
-    Rotation { label: &'static str, prop: &'static str },
+    Rotation {
+        label: &'static str,
+        prop: &'static str,
+    },
     /// Slider and spin box in pixels of the channel's format, stored as a ratio.
     /// The range is `lo..hi` times the resolution once the format is known;
     /// before that it is the widgets' own default range.
-    Scaled { label: &'static str, prop: &'static str, axis: Axis, lo: i32, hi: i32, default_max: i32 },
-    Text { label: &'static str, prop: &'static str, warn_empty: bool, hint: &'static str, tooltip: &'static str },
+    Scaled {
+        label: &'static str,
+        prop: &'static str,
+        axis: Axis,
+        lo: i32,
+        hi: i32,
+        default_max: i32,
+    },
+    Text {
+        label: &'static str,
+        prop: &'static str,
+        warn_empty: bool,
+        hint: &'static str,
+        tooltip: &'static str,
+    },
     /// A line edit with a colour button beside it (solid colour).
-    Color { label: &'static str, prop: &'static str },
+    Color {
+        label: &'static str,
+        prop: &'static str,
+    },
     /// "Auto-Loop": a tick and a delay in seconds (1..3600).
     AutoLoop { multi: bool },
 }
@@ -133,22 +180,63 @@ pub struct FormSection {
 const FRM: &str = "frm";
 
 fn transition(multi: bool) -> Row {
-    Row::Combo { label: "Transition", prop: "transition", items: Items::Db(ListKind::Transition), multi, preview: false }
+    Row::Combo {
+        label: "Transition",
+        prop: "transition",
+        items: Items::Db(ListKind::Transition),
+        multi,
+        preview: false,
+    }
 }
 fn duration(multi: bool) -> Row {
-    Row::Spin { label: "Duration", prop: "transitionDuration", min: 0, max: 999, unit: FRM, suffix: "", offset: 0, multi, preview: false, load: true }
+    Row::Spin {
+        label: "Duration",
+        prop: "transitionDuration",
+        min: 0,
+        max: 999,
+        unit: FRM,
+        suffix: "",
+        offset: 0,
+        multi,
+        preview: false,
+        load: true,
+    }
 }
 fn tween(multi: bool) -> Row {
-    Row::Combo { label: "Tween", prop: "tween", items: Items::Db(ListKind::Tween), multi, preview: false }
+    Row::Combo {
+        label: "Tween",
+        prop: "tween",
+        items: Items::Db(ListKind::Tween),
+        multi,
+        preview: false,
+    }
 }
 fn direction(multi: bool) -> Row {
-    Row::Combo { label: "Direction", prop: "direction", items: Items::Db(ListKind::Direction), multi, preview: false }
+    Row::Combo {
+        label: "Direction",
+        prop: "direction",
+        items: Items::Db(ListKind::Direction),
+        multi,
+        preview: false,
+    }
 }
 fn tick(label: &'static str, prop: &'static str, multi: bool) -> Row {
-    Row::Check { label, prop, multi, gate: Gate::Always, load: true }
+    Row::Check {
+        label,
+        prop,
+        multi,
+        gate: Gate::Always,
+        load: true,
+    }
 }
 fn tick_unloaded(label: &'static str, prop: &'static str, multi: bool) -> Row {
-    Row::Check { label, prop, multi, gate: Gate::Always, load: false }
+    Row::Check {
+        label,
+        prop,
+        multi,
+        gate: Gate::Always,
+        load: false,
+    }
 }
 fn defer() -> Row {
     tick("Defer", "defer", false)
@@ -157,29 +245,112 @@ fn trigger_on_next(multi: bool) -> Row {
     tick("Trigger on next", "triggerOnNext", multi)
 }
 fn ratio(label: &'static str, prop: &'static str, max: i32) -> Row {
-    Row::Ratio { label, prop, max, via_double: false }
+    Row::Ratio {
+        label,
+        prop,
+        max,
+        via_double: false,
+    }
 }
 fn spin(label: &'static str, prop: &'static str, min: i32, max: i32, unit: &'static str) -> Row {
-    Row::Spin { label, prop, min, max, unit, suffix: "", offset: 0, multi: false, preview: false, load: true }
+    Row::Spin {
+        label,
+        prop,
+        min,
+        max,
+        unit,
+        suffix: "",
+        offset: 0,
+        multi: false,
+        preview: false,
+        load: true,
+    }
 }
 fn scaled(label: &'static str, prop: &'static str, axis: Axis, lo: i32, hi: i32) -> Row {
-    Row::Scaled { label, prop, axis, lo, hi, default_max: 99 }
+    Row::Scaled {
+        label,
+        prop,
+        axis,
+        lo,
+        hi,
+        default_max: 99,
+    }
 }
 fn text(label: &'static str, prop: &'static str) -> Row {
-    Row::Text { label, prop, warn_empty: false, hint: "", tooltip: "" }
+    Row::Text {
+        label,
+        prop,
+        warn_empty: false,
+        hint: "",
+        tooltip: "",
+    }
 }
 
 /// Every form section, in no particular order.
 pub fn specs() -> Vec<FormSpec> {
     use ItemKind as K;
-    let plain = |kind, rows| FormSpec { kind, rows, quirk: Quirk::None };
+    let plain = |kind, rows| FormSpec {
+        kind,
+        rows,
+        quirk: Quirk::None,
+    };
     vec![
-        plain(K::BlendMode, vec![Row::Combo { label: "Blend Mode", prop: "blendMode", items: Items::Db(ListKind::BlendMode), multi: false, preview: true }]),
-        plain(K::Brightness, vec![ratio("Brightness", "brightness", 200), duration(false), tween(false), defer()]),
-        plain(K::Contrast, vec![ratio("Contrast", "contrast", 200), duration(false), tween(false), defer()]),
-        plain(K::Saturation, vec![ratio("Saturation", "saturation", 200), duration(false), tween(false), defer()]),
-        plain(K::Volume, vec![ratio("Volume", "volume", 200), duration(false), tween(false), defer()]),
-        plain(K::Opacity, vec![ratio("Opacity", "opacity", 100), duration(false), tween(false), trigger_on_next(false), defer()]),
+        plain(
+            K::BlendMode,
+            vec![Row::Combo {
+                label: "Blend Mode",
+                prop: "blendMode",
+                items: Items::Db(ListKind::BlendMode),
+                multi: false,
+                preview: true,
+            }],
+        ),
+        plain(
+            K::Brightness,
+            vec![
+                ratio("Brightness", "brightness", 200),
+                duration(false),
+                tween(false),
+                defer(),
+            ],
+        ),
+        plain(
+            K::Contrast,
+            vec![
+                ratio("Contrast", "contrast", 200),
+                duration(false),
+                tween(false),
+                defer(),
+            ],
+        ),
+        plain(
+            K::Saturation,
+            vec![
+                ratio("Saturation", "saturation", 200),
+                duration(false),
+                tween(false),
+                defer(),
+            ],
+        ),
+        plain(
+            K::Volume,
+            vec![
+                ratio("Volume", "volume", 200),
+                duration(false),
+                tween(false),
+                defer(),
+            ],
+        ),
+        plain(
+            K::Opacity,
+            vec![
+                ratio("Opacity", "opacity", 100),
+                duration(false),
+                tween(false),
+                trigger_on_next(false),
+                defer(),
+            ],
+        ),
         plain(
             K::Levels,
             vec![
@@ -196,7 +367,18 @@ pub fn specs() -> Vec<FormSpec> {
         plain(
             K::Grid,
             vec![
-                Row::Spin { label: "Grid", prop: "grid", min: 1, max: 99, unit: "", suffix: "", offset: 0, multi: false, preview: true, load: true },
+                Row::Spin {
+                    label: "Grid",
+                    prop: "grid",
+                    min: 1,
+                    max: 99,
+                    unit: "",
+                    suffix: "",
+                    offset: 0,
+                    multi: false,
+                    preview: true,
+                    load: true,
+                },
                 duration(false),
                 tween(false),
                 defer(),
@@ -206,13 +388,46 @@ pub fn specs() -> Vec<FormSpec> {
         plain(
             K::Chroma,
             vec![
-                Row::Combo { label: "Key", prop: "key", items: Items::Db(ListKind::Chroma), multi: false, preview: true },
-                Row::Ratio { label: "Threshold", prop: "threshold", max: 100, via_double: true },
-                Row::Ratio { label: "Softness", prop: "spread", max: 100, via_double: true },
-                Row::Ratio { label: "Spill", prop: "spill", max: 100, via_double: true },
+                Row::Combo {
+                    label: "Key",
+                    prop: "key",
+                    items: Items::Db(ListKind::Chroma),
+                    multi: false,
+                    preview: true,
+                },
+                Row::Ratio {
+                    label: "Threshold",
+                    prop: "threshold",
+                    max: 100,
+                    via_double: true,
+                },
+                Row::Ratio {
+                    label: "Softness",
+                    prop: "spread",
+                    max: 100,
+                    via_double: true,
+                },
+                Row::Ratio {
+                    label: "Spill",
+                    prop: "spill",
+                    max: 100,
+                    via_double: true,
+                },
             ],
         ),
-        plain(K::Rotation, vec![Row::Rotation { label: "Rotation", prop: "rotation" }, duration(false), tween(false), trigger_on_next(false), defer()]),
+        plain(
+            K::Rotation,
+            vec![
+                Row::Rotation {
+                    label: "Rotation",
+                    prop: "rotation",
+                },
+                duration(false),
+                tween(false),
+                trigger_on_next(false),
+                defer(),
+            ],
+        ),
         FormSpec {
             kind: K::Anchor,
             rows: vec![
@@ -256,10 +471,38 @@ pub fn specs() -> Vec<FormSpec> {
         FormSpec {
             kind: K::Clip,
             rows: vec![
-                Row::Scaled { label: "Left", prop: "left", axis: Axis::Width, lo: 0, hi: 1, default_max: 100 },
-                Row::Scaled { label: "Width", prop: "width", axis: Axis::Width, lo: 0, hi: 1, default_max: 100 },
-                Row::Scaled { label: "Top", prop: "top", axis: Axis::Height, lo: 0, hi: 1, default_max: 100 },
-                Row::Scaled { label: "Height", prop: "height", axis: Axis::Height, lo: 0, hi: 1, default_max: 100 },
+                Row::Scaled {
+                    label: "Left",
+                    prop: "left",
+                    axis: Axis::Width,
+                    lo: 0,
+                    hi: 1,
+                    default_max: 100,
+                },
+                Row::Scaled {
+                    label: "Width",
+                    prop: "width",
+                    axis: Axis::Width,
+                    lo: 0,
+                    hi: 1,
+                    default_max: 100,
+                },
+                Row::Scaled {
+                    label: "Top",
+                    prop: "top",
+                    axis: Axis::Height,
+                    lo: 0,
+                    hi: 1,
+                    default_max: 100,
+                },
+                Row::Scaled {
+                    label: "Height",
+                    prop: "height",
+                    axis: Axis::Height,
+                    lo: 0,
+                    hi: 1,
+                    default_max: 100,
+                },
                 duration(false),
                 tween(false),
                 defer(),
@@ -292,12 +535,40 @@ pub fn specs() -> Vec<FormSpec> {
                 duration(true),
                 tween(true),
                 direction(true),
-                Row::Spin { label: "Seek", prop: "seek", min: 0, max: 999_999_999, unit: FRM, suffix: "", offset: 0, multi: false, preview: false, load: true },
-                Row::Spin { label: "Length", prop: "length", min: 0, max: 999_999_999, unit: FRM, suffix: "", offset: 0, multi: false, preview: false, load: true },
+                Row::Spin {
+                    label: "Seek",
+                    prop: "seek",
+                    min: 0,
+                    max: 999_999_999,
+                    unit: FRM,
+                    suffix: "",
+                    offset: 0,
+                    multi: false,
+                    preview: false,
+                    load: true,
+                },
+                Row::Spin {
+                    label: "Length",
+                    prop: "length",
+                    min: 0,
+                    max: 999_999_999,
+                    unit: FRM,
+                    suffix: "",
+                    offset: 0,
+                    multi: false,
+                    preview: false,
+                    load: true,
+                },
                 tick("Loop", "loop", true),
                 tick("Freeze on load", "freezeOnLoad", true),
                 trigger_on_next(true),
-                Row::Check { label: "Auto play", prop: "autoPlay", multi: true, gate: Gate::OscDisables, load: true },
+                Row::Check {
+                    label: "Auto play",
+                    prop: "autoPlay",
+                    multi: true,
+                    gate: Gate::OscDisables,
+                    load: true,
+                },
                 Row::AutoLoop { multi: true },
             ],
         ),
@@ -310,18 +581,38 @@ pub fn specs() -> Vec<FormSpec> {
                 direction(true),
                 tick("Use auto", "useAuto", true),
                 trigger_on_next(true),
-                Row::Check { label: "Auto play", prop: "autoPlay", multi: true, gate: Gate::OscDisables, load: true },
+                Row::Check {
+                    label: "Auto play",
+                    prop: "autoPlay",
+                    multi: true,
+                    gate: Gate::OscDisables,
+                    load: true,
+                },
                 Row::AutoLoop { multi: true },
             ],
         ),
         plain(
             K::Audio,
-            vec![transition(true), duration(true), tween(true), direction(true), tick("Loop", "loop", true), tick("Use auto", "useAuto", true), trigger_on_next(true)],
+            vec![
+                transition(true),
+                duration(true),
+                tween(true),
+                direction(true),
+                tick("Loop", "loop", true),
+                tick("Use auto", "useAuto", true),
+                trigger_on_next(true),
+            ],
         ),
         plain(
             K::Html,
             vec![
-                Row::Text { label: "URL", prop: "url", warn_empty: true, hint: "", tooltip: "" },
+                Row::Text {
+                    label: "URL",
+                    prop: "url",
+                    warn_empty: true,
+                    hint: "",
+                    tooltip: "",
+                },
                 transition(true),
                 duration(true),
                 tween(true),
@@ -333,7 +624,10 @@ pub fn specs() -> Vec<FormSpec> {
         plain(
             K::SolidColor,
             vec![
-                Row::Color { label: "Color", prop: "color" },
+                Row::Color {
+                    label: "Color",
+                    prop: "color",
+                },
                 transition(true),
                 duration(true),
                 tween(true),
@@ -346,8 +640,30 @@ pub fn specs() -> Vec<FormSpec> {
         plain(
             K::ImageScroller,
             vec![
-                Row::Spin { label: "Blur", prop: "blur", min: 0, max: 99, unit: "", suffix: "", offset: 0, multi: true, preview: false, load: true },
-                Row::Spin { label: "Speed", prop: "speed", min: 1, max: 100, unit: "", suffix: "", offset: 0, multi: true, preview: false, load: true },
+                Row::Spin {
+                    label: "Blur",
+                    prop: "blur",
+                    min: 0,
+                    max: 99,
+                    unit: "",
+                    suffix: "",
+                    offset: 0,
+                    multi: true,
+                    preview: false,
+                    load: true,
+                },
+                Row::Spin {
+                    label: "Speed",
+                    prop: "speed",
+                    min: 1,
+                    max: 100,
+                    unit: "",
+                    suffix: "",
+                    offset: 0,
+                    multi: true,
+                    preview: false,
+                    load: true,
+                },
                 tick("Premultiply", "premultiply", true),
                 tick("Progressive", "progressive", true),
             ],
@@ -356,7 +672,13 @@ pub fn specs() -> Vec<FormSpec> {
             K::DeckLinkInput,
             vec![
                 spin("Device", "device", 1, 99, ""),
-                Row::Combo { label: "Format", prop: "format", items: Items::Db(ListKind::Format), multi: false, preview: false },
+                Row::Combo {
+                    label: "Format",
+                    prop: "format",
+                    items: Items::Db(ListKind::Format),
+                    multi: false,
+                    preview: false,
+                },
                 transition(false),
                 duration(false),
                 tween(false),
@@ -367,14 +689,26 @@ pub fn specs() -> Vec<FormSpec> {
             kind: K::FileRecorder,
             rows: vec![
                 text("Output", "output"),
-                Row::Combo { label: "Codec", prop: "codec", items: Items::Fixed(&["dnxhd", "h264"]), multi: false, preview: false },
+                Row::Combo {
+                    label: "Codec",
+                    prop: "codec",
+                    items: Items::Fixed(&["dnxhd", "h264"]),
+                    multi: false,
+                    preview: false,
+                },
                 text("Preset", "preset"),
                 tick("With alpha", "withAlpha", false),
             ],
             quirk: Quirk::FileRecorder,
         },
         plain(K::Print, vec![text("Output", "output")]),
-        plain(K::ClearOutput, vec![tick("Clear Channel", "clearChannel", false), trigger_on_next(false)]),
+        plain(
+            K::ClearOutput,
+            vec![
+                tick("Clear Channel", "clearChannel", false),
+                trigger_on_next(false),
+            ],
+        ),
         plain(
             K::FadeToBlack,
             vec![
@@ -390,7 +724,18 @@ pub fn specs() -> Vec<FormSpec> {
         plain(
             K::GpiOutput,
             vec![
-                Row::Spin { label: "GPO Port", prop: "gpoPort", min: 1, max: 8, unit: "", suffix: "", offset: 1, multi: false, preview: false, load: true },
+                Row::Spin {
+                    label: "GPO Port",
+                    prop: "gpoPort",
+                    min: 1,
+                    max: 8,
+                    unit: "",
+                    suffix: "",
+                    offset: 1,
+                    multi: false,
+                    preview: false,
+                    load: true,
+                },
                 trigger_on_next(false),
             ],
         ),
@@ -421,7 +766,10 @@ pub fn specs() -> Vec<FormSpec> {
         ),
         FormSpec {
             kind: K::RouteChannel,
-            rows: vec![spin("Channel", "fromChannel", 1, 99, ""), spin("Output delay", "outputDelay", 0, 999, FRM)],
+            rows: vec![
+                spin("Channel", "fromChannel", 1, 99, ""),
+                spin("Output delay", "outputDelay", 0, 999, FRM),
+            ],
             quirk: Quirk::RouteChannelMax,
         },
         FormSpec {
@@ -453,10 +801,28 @@ pub fn specs() -> Vec<FormSpec> {
         FormSpec {
             kind: K::OscOutput,
             rows: vec![
-                Row::Combo { label: "Output", prop: "output", items: Items::Db(ListKind::OscOutput), multi: false, preview: false },
-                Row::Text { label: "Path", prop: "path", warn_empty: true, hint: "", tooltip: "" },
+                Row::Combo {
+                    label: "Output",
+                    prop: "output",
+                    items: Items::Db(ListKind::OscOutput),
+                    multi: false,
+                    preview: false,
+                },
+                Row::Text {
+                    label: "Path",
+                    prop: "path",
+                    warn_empty: true,
+                    hint: "",
+                    tooltip: "",
+                },
                 text("Message", "message"),
-                Row::Combo { label: "Type", prop: "type", items: Items::Fixed(&["Boolean", "Double", "Float", "Integer", "String"]), multi: false, preview: false },
+                Row::Combo {
+                    label: "Type",
+                    prop: "type",
+                    items: Items::Fixed(&["Boolean", "Double", "Float", "Integer", "String"]),
+                    multi: false,
+                    preview: false,
+                },
                 trigger_on_next(false),
                 tick("Use bundle", "useBundle", false),
             ],
@@ -470,12 +836,30 @@ pub fn specs() -> Vec<FormSpec> {
                     prop: "commandLine",
                     warn_empty: true,
                     hint: "program and arguments",
-                    tooltip: "Quote any path that contains a space, the way you would in a terminal.",
+                    tooltip:
+                        "Quote any path that contains a space, the way you would in a terminal.",
                 },
-                Row::Text { label: "Run in", prop: "workingDirectory", warn_empty: false, hint: "working folder (optional)", tooltip: "" },
+                Row::Text {
+                    label: "Run in",
+                    prop: "workingDirectory",
+                    warn_empty: false,
+                    hint: "working folder (optional)",
+                    tooltip: "",
+                },
                 trigger_on_next(false),
                 tick("Wait for it", "waitForFinish", false),
-                Row::Spin { label: "Give up after", prop: "timeout", min: 1, max: 300, unit: "", suffix: " s", offset: 0, multi: false, preview: false, load: true },
+                Row::Spin {
+                    label: "Give up after",
+                    prop: "timeout",
+                    min: 1,
+                    max: 300,
+                    unit: "",
+                    suffix: " s",
+                    offset: 0,
+                    multi: false,
+                    preview: false,
+                    load: true,
+                },
             ],
             quirk: Quirk::Shell,
         },
@@ -516,11 +900,17 @@ pub fn osc_filters() -> String {
         "/control/clearchannel",
         "/control/playnowifchannel",
     ];
-    format!("Item Control\n{}\n\nRundown Control\n{}", item.join("\n"), rundown.join("\n"))
+    format!(
+        "Item Control\n{}\n\nRundown Control\n{}",
+        item.join("\n"),
+        rundown.join("\n")
+    )
 }
 
-const DNXHD_PRESET: &str = "-codec:v dnxhd -b:v 120M -flags:v +ilme+ildct -threads:v 4 -filter:v format=yuv422p,interlace";
-const H264_PRESET: &str = "-codec:v libx264 -flags:v +ilme+ildct -threads:v 4 -filter:v interlace -preset:v veryfast";
+const DNXHD_PRESET: &str =
+    "-codec:v dnxhd -b:v 120M -flags:v +ilme+ildct -threads:v 4 -filter:v format=yuv422p,interlace";
+const H264_PRESET: &str =
+    "-codec:v libx264 -flags:v +ilme+ildct -threads:v 4 -filter:v interlace -preset:v veryfast";
 
 /// What the file recorder does when the codec is picked: the output keeps its
 /// base name with the codec's container, and the preset is the codec's default.
@@ -539,7 +929,12 @@ impl FormSection {
             .rows
             .iter()
             .map(|row| {
-                let mut st = RowState { enabled: true, visible: true, index: -1, ..Default::default() };
+                let mut st = RowState {
+                    enabled: true,
+                    visible: true,
+                    index: -1,
+                    ..Default::default()
+                };
                 match row {
                     Row::Spin { min, max, .. } => {
                         st.min = *min;
@@ -563,7 +958,10 @@ impl FormSection {
                         st.max = 3600;
                         st.int = 5;
                     }
-                    Row::Combo { items: Items::Fixed(items), .. } => {
+                    Row::Combo {
+                        items: Items::Fixed(items),
+                        ..
+                    } => {
                         st.items = items.iter().map(|s| s.to_string()).collect();
                         // A combo with fixed items shows its first one until loaded.
                         st.index = 0;
@@ -573,7 +971,16 @@ impl FormSection {
                 st
             })
             .collect();
-        Self { spec, state, item: None, device: String::new(), width: 0, height: 0, shell_allowed: true, lists_loaded: false }
+        Self {
+            spec,
+            state,
+            item: None,
+            device: String::new(),
+            width: 0,
+            height: 0,
+            shell_allowed: true,
+            lists_loaded: false,
+        }
     }
 
     pub fn kind(&self) -> ItemKind {
@@ -583,7 +990,11 @@ impl FormSection {
     /// The combo lists come from the database once, when the section is built.
     pub fn load_lists(&mut self, cx: &Ctx) {
         for (row, st) in self.spec.rows.iter().zip(self.state.iter_mut()) {
-            if let Row::Combo { items: Items::Db(list), .. } = row {
+            if let Row::Combo {
+                items: Items::Db(list),
+                ..
+            } = row
+            {
                 st.items = cx.host.list(*list);
                 st.index = if st.items.is_empty() { -1 } else { 0 };
             }
@@ -593,7 +1004,11 @@ impl FormSection {
 
     fn reload_osc_outputs(&mut self, cx: &Ctx) {
         for (row, st) in self.spec.rows.iter().zip(self.state.iter_mut()) {
-            if let Row::Combo { items: Items::Db(ListKind::OscOutput), .. } = row {
+            if let Row::Combo {
+                items: Items::Db(ListKind::OscOutput),
+                ..
+            } = row
+            {
                 st.items = cx.host.list(ListKind::OscOutput);
                 st.index = if st.items.is_empty() { -1 } else { 0 };
             }
@@ -608,12 +1023,27 @@ impl FormSection {
         match row {
             Row::Combo { prop, .. } => {
                 let text = cx.get(item, prop).as_text();
-                st.index = st.items.iter().position(|t| *t == text).map(|p| p as i32).unwrap_or(-1);
+                st.index = st
+                    .items
+                    .iter()
+                    .position(|t| *t == text)
+                    .map(|p| p as i32)
+                    .unwrap_or(-1);
             }
-            Row::Spin { prop, offset, load: true, .. } => {
+            Row::Spin {
+                prop,
+                offset,
+                load: true,
+                ..
+            } => {
                 st.int = bound(st.min, cx.get(item, prop).as_int() + offset, st.max);
             }
-            Row::Check { prop, gate, load: true, .. } => match gate {
+            Row::Check {
+                prop,
+                gate,
+                load: true,
+                ..
+            } => match gate {
                 Gate::Always => st.on = cx.get(item, prop).as_bool(),
                 Gate::OscDisables => {
                     st.enabled = osc;
@@ -625,7 +1055,11 @@ impl FormSection {
                 }
             },
             Row::Ratio { prop, .. } => {
-                st.int = bound(st.min, int_from_float_arg(cx.get(item, prop).as_float() * 100.0), st.max);
+                st.int = bound(
+                    st.min,
+                    int_from_float_arg(cx.get(item, prop).as_float() * 100.0),
+                    st.max,
+                );
             }
             Row::Rotation { prop, .. } => {
                 let rotation = cx.get(item, prop).as_float();
@@ -646,7 +1080,10 @@ impl FormSection {
     /// `setPositionValues`: ranges from the resolution, then the values.
     fn set_positions(&mut self, cx: &Ctx, item: ItemId) {
         for i in 0..self.spec.rows.len() {
-            if let Row::Scaled { prop, axis, lo, hi, .. } = self.spec.rows[i] {
+            if let Row::Scaled {
+                prop, axis, lo, hi, ..
+            } = self.spec.rows[i]
+            {
                 let res = match axis {
                     Axis::Width => self.width,
                     Axis::Height => self.height,
@@ -692,8 +1129,17 @@ impl FormSection {
             }
         };
         match row {
-            Row::Combo { prop, multi, preview, .. } => {
-                let text = usize::try_from(st.index).ok().and_then(|i| st.items.get(i)).cloned().unwrap_or_default();
+            Row::Combo {
+                prop,
+                multi,
+                preview,
+                ..
+            } => {
+                let text = usize::try_from(st.index)
+                    .ok()
+                    .and_then(|i| st.items.get(i))
+                    .cloned()
+                    .unwrap_or_default();
                 set(cx, prop, Value::Text(text.clone()), multi);
                 if self.spec.quirk == Quirk::FileRecorder && prop == "codec" {
                     let output = cx.get(item, "output").as_text();
@@ -709,15 +1155,27 @@ impl FormSection {
                     cx.preview();
                 }
             }
-            Row::Spin { prop, offset, multi, preview, .. } => {
+            Row::Spin {
+                prop,
+                offset,
+                multi,
+                preview,
+                ..
+            } => {
                 set(cx, prop, Value::Int(st.int - offset), multi);
                 if preview {
                     cx.preview();
                 }
             }
             Row::Check { prop, multi, .. } => set(cx, prop, Value::Bool(st.on), multi),
-            Row::Ratio { prop, via_double, .. } => {
-                let value = if via_double { ((st.int as f32) as f64 / 100.0) as f32 } else { st.int as f32 / 100.0 };
+            Row::Ratio {
+                prop, via_double, ..
+            } => {
+                let value = if via_double {
+                    ((st.int as f32) as f64 / 100.0) as f32
+                } else {
+                    st.int as f32 / 100.0
+                };
                 cx.set(item, prop, Value::Float(value));
                 cx.preview();
             }
@@ -729,7 +1187,9 @@ impl FormSection {
                 cx.set(item, prop, Value::Float(st.int as f32 / res as f32));
                 cx.preview();
             }
-            Row::Text { prop, .. } | Row::Color { prop, .. } => cx.set(item, prop, Value::Text(st.text)),
+            Row::Text { prop, .. } | Row::Color { prop, .. } => {
+                cx.set(item, prop, Value::Text(st.text))
+            }
             Row::AutoLoop { multi } => {
                 set(cx, "autoLoop", Value::Bool(st.on), multi);
                 set(cx, "autoLoopDelay", Value::Int(st.int), multi);
@@ -753,7 +1213,15 @@ impl FormSection {
             Row::Spin { unit, suffix, .. } => {
                 let mut enabled = enabled_base;
                 if self.spec.quirk == Quirk::Shell && row.label() == "Give up after" {
-                    enabled = self.state.iter().zip(&self.spec.rows).any(|(s, r)| matches!(r, Row::Check { prop: "waitForFinish", .. }) && s.on);
+                    enabled = self.state.iter().zip(&self.spec.rows).any(|(s, r)| {
+                        matches!(
+                            r,
+                            Row::Check {
+                                prop: "waitForFinish",
+                                ..
+                            }
+                        ) && s.on
+                    });
                 }
                 let st = &mut self.state[i];
                 changed = section::spin(ui, &mut st.int, st.min, st.max, suffix, enabled);
@@ -761,7 +1229,11 @@ impl FormSection {
             }
             Row::Check { label, .. } => {
                 let st = &mut self.state[i];
-                let text = if self.spec.quirk == Quirk::Shell && *label == "Wait for it" { "hold the rundown until it exits" } else { "" };
+                let text = if self.spec.quirk == Quirk::Shell && *label == "Wait for it" {
+                    "hold the rundown until it exits"
+                } else {
+                    ""
+                };
                 changed = section::check(ui, &mut st.on, text, st.enabled);
                 ui.label("");
             }
@@ -779,7 +1251,8 @@ impl FormSection {
                 ui.horizontal(|ui| {
                     slider_moved = section::slider(ui, &mut st.int, st.min, st.max, true);
                 });
-                spin_moved = spin_moved || section::double_spin(ui, &mut st.float, -360.0, 360.0, 2, 0.1, "");
+                spin_moved = spin_moved
+                    || section::double_spin(ui, &mut st.float, -360.0, 360.0, 2, 0.1, "");
                 if let Some(item) = cx.alive(self.item) {
                     if slider_moved {
                         cx.set(item, prop, Value::Float(st.int as f32 / 100.0));
@@ -792,23 +1265,46 @@ impl FormSection {
                     }
                 }
             }
-            Row::Text { warn_empty, hint, tooltip, prop, .. } => {
+            Row::Text {
+                warn_empty,
+                hint,
+                tooltip,
+                prop,
+                ..
+            } => {
                 let st = &mut self.state[i];
                 // Html and OSC test isEmpty(); the shell command line tests trimmed().isEmpty().
-                let empty = if *prop == "commandLine" { st.text.trim().is_empty() } else { st.text.is_empty() };
+                let empty = if *prop == "commandLine" {
+                    st.text.trim().is_empty()
+                } else {
+                    st.text.is_empty()
+                };
                 let warn = (*warn_empty && empty).then_some(FIREBRICK);
-                let tip = if self.spec.quirk == Quirk::OscOutput && *prop == "path" { osc_filters() } else { tooltip.to_string() };
+                let tip = if self.spec.quirk == Quirk::OscOutput && *prop == "path" {
+                    osc_filters()
+                } else {
+                    tooltip.to_string()
+                };
                 let response = section::line_edit(ui, &mut st.text, true, warn, hint);
-                let response = if tip.is_empty() { response } else { response.on_hover_text(tip) };
+                let response = if tip.is_empty() {
+                    response
+                } else {
+                    response.on_hover_text(tip)
+                };
                 changed = response.changed();
                 ui.label("");
             }
             Row::Color { .. } => {
                 let st = &mut self.state[i];
                 changed = section::line_edit(ui, &mut st.text, true, None, "").changed();
-                let (a, r, g, b) = crate::qt::parse_argb_hex(&st.text).unwrap_or((255, 255, 255, 255));
+                let (a, r, g, b) =
+                    crate::qt::parse_argb_hex(&st.text).unwrap_or((255, 255, 255, 255));
                 let mut colour = egui::Color32::from_rgba_unmultiplied(r, g, b, a);
-                let response = egui::color_picker::color_edit_button_srgba(ui, &mut colour, egui::color_picker::Alpha::OnlyBlend);
+                let response = egui::color_picker::color_edit_button_srgba(
+                    ui,
+                    &mut colour,
+                    egui::color_picker::Alpha::OnlyBlend,
+                );
                 crate::undo::probe(ui, &response);
                 if response.changed() {
                     let [r, g, b, a] = colour.to_srgba_unmultiplied();
@@ -882,14 +1378,12 @@ impl Section for FormSection {
                 }
                 self.load_unscaled(cx, item);
             }
-            Quirk::RouteChannelMax => {
-                if !device.is_empty() {
-                    let count = cx.channel_formats(device).map(|f| f.len()).unwrap_or(1) as i32;
-                    if let Some(st) = self.state.first_mut() {
-                        st.max = count;
-                        st.min = st.min.min(count);
-                        st.int = bound(st.min, st.int, st.max);
-                    }
+            Quirk::RouteChannelMax if !device.is_empty() => {
+                let count = cx.channel_formats(device).map(|f| f.len()).unwrap_or(1) as i32;
+                if let Some(st) = self.state.first_mut() {
+                    st.max = count;
+                    st.min = st.min.min(count);
+                    st.int = bound(st.min, st.int, st.max);
                 }
             }
             _ => {}
@@ -903,7 +1397,10 @@ impl Section for FormSection {
         let Some(item) = cx.alive(self.item) else {
             return;
         };
-        let device = cx.selection.map(|s| s.library.device_name.clone()).unwrap_or_default();
+        let device = cx
+            .selection
+            .map(|s| s.library.device_name.clone())
+            .unwrap_or_default();
         if let Some(Some((w, h))) = Self::resolution(cx, &device, channel) {
             self.width = w;
             self.height = h;
@@ -920,28 +1417,38 @@ impl Section for FormSection {
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
         if self.spec.quirk == Quirk::Shell && !self.shell_allowed {
-            ui.colored_label(FIREBRICK, "Shell commands are turned off. Settings \u{2192} General \u{2192} Rundown.");
+            ui.colored_label(
+                FIREBRICK,
+                "Shell commands are turned off. Settings \u{2192} General \u{2192} Rundown.",
+            );
         }
         let output_warn = self.spec.quirk == Quirk::OscOutput && {
             let st = &self.state[0];
-            usize::try_from(st.index).ok().and_then(|i| st.items.get(i)).map(|s| s.is_empty()).unwrap_or(true)
+            usize::try_from(st.index)
+                .ok()
+                .and_then(|i| st.items.get(i))
+                .map(|s| s.is_empty())
+                .unwrap_or(true)
         };
-        egui::Grid::new(("form", self.spec.kind)).num_columns(3).striped(false).show(ui, |ui| {
-            for i in 0..self.spec.rows.len() {
-                if !self.state[i].visible {
-                    continue;
+        egui::Grid::new(("form", self.spec.kind))
+            .num_columns(3)
+            .striped(false)
+            .show(ui, |ui| {
+                for i in 0..self.spec.rows.len() {
+                    if !self.state[i].visible {
+                        continue;
+                    }
+                    let row = &self.spec.rows[i];
+                    let label_enabled = self.state[i].enabled;
+                    if output_warn && i == 0 {
+                        ui.colored_label(FIREBRICK, row.label());
+                    } else {
+                        section::label(ui, row.label(), label_enabled);
+                    }
+                    self.row_ui(ui, cx, i);
+                    ui.end_row();
                 }
-                let row = &self.spec.rows[i];
-                let label_enabled = self.state[i].enabled;
-                if output_warn && i == 0 {
-                    ui.colored_label(FIREBRICK, row.label());
-                } else {
-                    section::label(ui, row.label(), label_enabled);
-                }
-                self.row_ui(ui, cx, i);
-                ui.end_row();
-            }
-        });
+            });
         let _ = InspectorEvent::Preview;
     }
 }
@@ -961,8 +1468,14 @@ mod tests {
 
     #[test]
     fn codec_renames_the_output_and_sets_the_preset() {
-        assert_eq!(file_recorder_codec("h264", "folder/take.mxf"), Some(("take.mp4".to_string(), H264_PRESET)));
-        assert_eq!(file_recorder_codec("dnxhd", "take.mp4"), Some(("take.mxf".to_string(), DNXHD_PRESET)));
+        assert_eq!(
+            file_recorder_codec("h264", "folder/take.mxf"),
+            Some(("take.mp4".to_string(), H264_PRESET))
+        );
+        assert_eq!(
+            file_recorder_codec("dnxhd", "take.mp4"),
+            Some(("take.mxf".to_string(), DNXHD_PRESET))
+        );
         assert_eq!(file_recorder_codec("prores", "take.mov"), None);
     }
 

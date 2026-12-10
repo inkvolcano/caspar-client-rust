@@ -5,12 +5,15 @@
 use std::collections::HashMap;
 
 use crate::deps::{
-    InspectorEvent, ItemId, ItemKind, KeyValue, LibraryItem, PlayoutType, SheetConnection, SheetRow, SheetRowsOrigin, Value,
+    InspectorEvent, ItemId, ItemKind, KeyValue, LibraryItem, PlayoutType, SheetConnection,
+    SheetRow, SheetRowsOrigin, Value,
 };
 use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
 use crate::section::{self, Ctx, Section, DIM};
 use crate::sections::{key_value_table, KeyValueTable, TableActions};
-use crate::template_logic::{self, expected_base_row, merge_debug_data, parse_debug_data, step_value};
+use crate::template_logic::{
+    self, expected_base_row, merge_debug_data, parse_debug_data, step_value,
+};
 
 /// `Template::DEFAULT_AUTO_LOOP_DELAY`.
 pub const DEFAULT_AUTO_LOOP_DELAY: i32 = 5;
@@ -27,7 +30,11 @@ pub fn dir_file_path(dir: &str, name: &str) -> String {
     if name.starts_with('/') {
         return name.to_string();
     }
-    let dir = if dir.len() > 1 { dir.strip_suffix('/').unwrap_or(dir) } else { dir };
+    let dir = if dir.len() > 1 {
+        dir.strip_suffix('/').unwrap_or(dir)
+    } else {
+        dir
+    };
     if dir.is_empty() || dir.ends_with('/') {
         format!("{dir}{name}")
     } else {
@@ -92,7 +99,11 @@ pub fn render_expected(
     }
     let mut lines = Vec::new();
     if !connection.has_blocks() {
-        return Some(ExpectedRender { lines, status: format!("{} rows", rows.len()), any_short: false });
+        return Some(ExpectedRender {
+            lines,
+            status: format!("{} rows", rows.len()),
+            any_short: false,
+        });
     }
     let count = rows.len() as i32;
     let mut summary: Vec<String> = Vec::new();
@@ -106,13 +117,19 @@ pub fn render_expected(
             raw_start = value_of(&format!("f{field_index}"));
         }
         if raw_start.is_empty() {
-            lines.push(ExpectedLine::Spanned(format!("{field}: not set"), Tone::Blue));
+            lines.push(ExpectedLine::Spanned(
+                format!("{field}: not set"),
+                Tone::Blue,
+            ));
             summary.push(format!("{field} = ?"));
             continue;
         }
         let (start, how) = expected_base_row(connection, rows, &raw_start, wanted);
         if start < 0 || start >= count {
-            lines.push(ExpectedLine::Spanned(format!("{field} = {raw_start}: {how}"), Tone::Red));
+            lines.push(ExpectedLine::Spanned(
+                format!("{field} = {raw_start}: {how}"),
+                Tone::Red,
+            ));
             summary.push(format!("{field} = {raw_start}!"));
             continue;
         }
@@ -121,7 +138,10 @@ pub fn render_expected(
         if connection.counts_sets() {
             length = 1;
             while start + length < count
-                && !rows[(start + length) as usize].get(&connection.sets_column).map(|v| v.trim().is_empty()).unwrap_or(true)
+                && !rows[(start + length) as usize]
+                    .get(&connection.sets_column)
+                    .map(|v| v.trim().is_empty())
+                    .unwrap_or(true)
             {
                 length += 1;
             }
@@ -135,7 +155,10 @@ pub fn render_expected(
                 Tone::Amber,
             ));
         } else if available > 1 {
-            lines.push(ExpectedLine::Spanned(format!("{field} = {raw_start} \u{b7} {how} \u{b7} {available} lines"), Tone::Blue));
+            lines.push(ExpectedLine::Spanned(
+                format!("{field} = {raw_start} \u{b7} {how} \u{b7} {available} lines"),
+                Tone::Blue,
+            ));
         }
         summary.push(if is_short {
             format!("{field} = {raw_start} ({available}/{wanted})")
@@ -145,7 +168,10 @@ pub fn render_expected(
         for line in 0..available {
             let row = &rows[(start + line) as usize];
             if available > 1 {
-                lines.push(ExpectedLine::Spanned(format!("   line {}  (row {})", line + 1, start + line), Tone::Grey));
+                lines.push(ExpectedLine::Spanned(
+                    format!("   line {}  (row {})", line + 1, start + line),
+                    Tone::Grey,
+                ));
             }
             // The sheet's own column order, then anything else the row has.
             let mut ordered: Vec<String> = columns.to_vec();
@@ -161,7 +187,11 @@ pub fn render_expected(
             }
         }
     }
-    Some(ExpectedRender { lines, status: format!("{} rows \u{b7} {}", rows.len(), summary.join("  ")), any_short })
+    Some(ExpectedRender {
+        lines,
+        status: format!("{} rows \u{b7} {}", rows.len(), summary.join("  ")),
+        any_short,
+    })
 }
 
 /// The expected-result box under the table.
@@ -241,16 +271,27 @@ impl TemplateSection {
     fn update_models(&self, cx: &mut Ctx) {
         // The table can outlive the selected command; never touch a gone one.
         if let Some(item) = cx.alive(self.item) {
-            cx.set(item, "templateDataModels", Value::KeyValues(self.table.rows.clone()));
+            cx.set(
+                item,
+                "templateDataModels",
+                Value::KeyValues(self.table.rows.clone()),
+            );
         }
     }
 
     fn template_name(&self, cx: &Ctx) -> String {
-        cx.alive(self.item).map(|item| cx.get(item, "templateName").as_text()).unwrap_or_default()
+        cx.alive(self.item)
+            .map(|item| cx.get(item, "templateName").as_text())
+            .unwrap_or_default()
     }
 
     fn value_of(&self, key: &str) -> String {
-        self.table.rows.iter().find(|r| r.key == key).map(|r| r.value.trim().to_string()).unwrap_or_default()
+        self.table
+            .rows
+            .iter()
+            .find(|r| r.key == key)
+            .map(|r| r.value.trim().to_string())
+            .unwrap_or_default()
     }
 
     fn new_row_dialog(&self, ctx: Option<&egui::Context>) -> KeyValueDialog {
@@ -275,13 +316,17 @@ impl TemplateSection {
     /// `addTemplateData`: a value dropped from elsewhere replaces the table
     /// with a single `f0` row.
     pub fn add_template_data(&mut self, cx: &mut Ctx, value: &str, stored_data: bool) {
-        if self.library.as_ref().map(|l| l.kind.as_str()) != Some(crate::deps::rundown_type::TEMPLATE) {
+        if self.library.as_ref().map(|l| l.kind.as_str())
+            != Some(crate::deps::rundown_type::TEMPLATE)
+        {
             return;
         }
         self.table.rows.clear();
         self.tooltips.clear();
         self.field_counter = 0;
-        self.table.rows.push(KeyValue::new(&format!("f{}", self.field_counter), value));
+        self.table
+            .rows
+            .push(KeyValue::new(format!("f{}", self.field_counter), value));
         self.table.current = Some(0);
         self.field_counter += 1;
         if self.use_stored_data != stored_data {
@@ -312,12 +357,22 @@ impl TemplateSection {
         };
         let device_name = library.device_name.clone();
         if device_name.is_empty() {
-            status(cx, "Load debug data: no device assigned to this item".into());
+            status(
+                cx,
+                "Load debug data: no device assigned to this item".into(),
+            );
             return;
         }
-        let template_path = cx.host.device(&device_name).map(|d| d.template_path).unwrap_or_default();
+        let template_path = cx
+            .host
+            .device(&device_name)
+            .map(|d| d.template_path)
+            .unwrap_or_default();
         if template_path.is_empty() {
-            status(cx, format!("No template path configured for device: {device_name}"));
+            status(
+                cx,
+                format!("No template path configured for device: {device_name}"),
+            );
             return;
         }
         let template_name = self.template_name(cx);
@@ -342,21 +397,38 @@ impl TemplateSection {
         let added = merge_debug_data(&mut self.table.rows, &data, self.import_values);
         self.field_counter = self.table.rows.len();
         if data.fields.is_empty() {
-            status(cx, format!("window.debugData found but no key-value pairs parsed in: {file_path}"));
+            status(
+                cx,
+                format!("window.debugData found but no key-value pairs parsed in: {file_path}"),
+            );
             return;
         }
         self.update_models(cx);
-        status(cx, format!("Imported {} fields ({} new) from: {}", data.fields.len(), added, file_path));
+        status(
+            cx,
+            format!(
+                "Imported {} fields ({} new) from: {}",
+                data.fields.len(),
+                added,
+                file_path
+            ),
+        );
     }
 
     /// `loadOgrafFields`.
     fn load_ograf_fields(&mut self, cx: &mut Ctx, manifest: &crate::deps::OgrafManifest) {
         if !manifest.valid {
-            cx.fire(InspectorEvent::Statusbar(format!("OGraf manifest could not be read: {}", manifest.error), 3000));
+            cx.fire(InspectorEvent::Statusbar(
+                format!("OGraf manifest could not be read: {}", manifest.error),
+                3000,
+            ));
             return;
         }
         if manifest.fields.is_empty() {
-            cx.fire(InspectorEvent::Statusbar(format!("\"{}\" declares no editable fields.", manifest.name), 3000));
+            cx.fire(InspectorEvent::Statusbar(
+                format!("\"{}\" declares no editable fields.", manifest.name),
+                3000,
+            ));
             return;
         }
         let mut added = 0;
@@ -364,7 +436,11 @@ impl TemplateSection {
             let index = match self.table.rows.iter().rposition(|r| r.key == field.key) {
                 Some(i) => i,
                 None => {
-                    let value = if self.import_values { field.value.as_str() } else { "" };
+                    let value = if self.import_values {
+                        field.value.as_str()
+                    } else {
+                        ""
+                    };
                     self.table.rows.push(KeyValue::new(&field.key, value));
                     added += 1;
                     self.table.rows.len() - 1
@@ -382,7 +458,12 @@ impl TemplateSection {
         self.field_counter = self.table.rows.len();
         self.update_models(cx);
         cx.fire(InspectorEvent::Statusbar(
-            format!("Imported {} fields ({} new) from OGraf graphic \"{}\"", manifest.fields.len(), added, manifest.name),
+            format!(
+                "Imported {} fields ({} new) from OGraf graphic \"{}\"",
+                manifest.fields.len(),
+                added,
+                manifest.name
+            ),
             3000,
         ));
     }
@@ -394,7 +475,9 @@ impl TemplateSection {
         let e = &mut self.expected;
         e.connection = SheetConnection::default();
         e.rows.clear();
-        let template = cx.alive(self.item).map(|item| cx.get(item, "templateName").as_text());
+        let template = cx
+            .alive(self.item)
+            .map(|item| cx.get(item, "templateName").as_text());
         if let (Some(template), Some(library)) = (&template, &self.library) {
             e.connection = cx.host.sheet_connection(&library.device_name, template);
         }
@@ -415,7 +498,11 @@ impl TemplateSection {
         }
         e.show_tree = e.connection.has_blocks();
         e.heading = if e.connection.has_blocks() {
-            format!("{} \u{2192} {}", e.connection.tab, e.connection.fields().join(", "))
+            format!(
+                "{} \u{2192} {}",
+                e.connection.tab,
+                e.connection.fields().join(", ")
+            )
         } else {
             e.connection.tab.clone()
         };
@@ -431,7 +518,10 @@ impl TemplateSection {
     }
 
     fn request_expected_rows(&mut self, cx: &mut Ctx, force_reload: bool) {
-        if cx.alive(self.item).is_none() || self.library.is_none() || !self.expected.connection.is_valid() {
+        if cx.alive(self.item).is_none()
+            || self.library.is_none()
+            || !self.expected.connection.is_valid()
+        {
             return;
         }
         let template = self.template_name(cx);
@@ -445,11 +535,17 @@ impl TemplateSection {
             self.expected.status = "no sheet project for this template".into();
             return;
         }
-        self.expected.request = format!("expected|{}|{}|{}", template, self.expected.connection.tab, cx.host.now_millis());
+        self.expected.request = format!(
+            "expected|{}|{}|{}",
+            template,
+            self.expected.connection.tab,
+            cx.host.now_millis()
+        );
         self.expected.status = "reading...".into();
         let tab = self.expected.connection.tab.clone();
         let request = self.expected.request.clone();
-        cx.host.fetch_sheet_rows(&template, &tab, &request, force_reload);
+        cx.host
+            .fetch_sheet_rows(&template, &tab, &request, force_reload);
     }
 
     /// `sheetRowsReady` / `sheetRowsFailed`, polled.
@@ -472,18 +568,31 @@ impl TemplateSection {
         if !self.expected.visible {
             return;
         }
-        let rendered = render_expected(&self.expected.connection, &self.expected.rows, &self.expected.origin.columns, |k| self.value_of(k));
+        let rendered = render_expected(
+            &self.expected.connection,
+            &self.expected.rows,
+            &self.expected.origin.columns,
+            |k| self.value_of(k),
+        );
         let (status, status_tone) = match &rendered {
-            Some(r) => (r.status.clone(), if r.any_short { Tone::Amber } else { Tone::Grey }),
+            Some(r) => (
+                r.status.clone(),
+                if r.any_short { Tone::Amber } else { Tone::Grey },
+            ),
             None => (self.expected.status.clone(), Tone::Grey),
         };
-        let small = |text: &str, colour: egui::Color32| egui::RichText::new(text).size(10.0).color(colour);
+        let small =
+            |text: &str, colour: egui::Color32| egui::RichText::new(text).size(10.0).color(colour);
         let mut refresh = false;
         ui.horizontal(|ui| {
-            ui.label(small(&self.expected.heading, Tone::Blue.colour(ui)).strong()).on_hover_text(&self.expected.heading_tooltip);
+            ui.label(small(&self.expected.heading, Tone::Blue.colour(ui)).strong())
+                .on_hover_text(&self.expected.heading_tooltip);
             ui.label(small(&status, status_tone.colour(ui)));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                refresh = ui.button(small("Refresh", egui::Color32::WHITE)).on_hover_text("Read the tab again now").clicked();
+                refresh = ui
+                    .button(small("Refresh", egui::Color32::WHITE))
+                    .on_hover_text("Read the tab again now")
+                    .clicked();
                 if self.expected.has_origin {
                     let (text, tone) = template_logic::freshness(&self.expected.origin);
                     let colour = match tone {
@@ -505,30 +614,42 @@ impl TemplateSection {
         if self.expected.show_tree {
             if let Some(r) = &rendered {
                 egui::Frame::group(ui.style()).show(ui, |ui| {
-                    egui::ScrollArea::vertical().id_salt("inspector-template-expected").max_height(18.0 * 18.0).show(ui, |ui| {
-                        egui::Grid::new("inspector-template-expected-grid").num_columns(2).striped(true).show(ui, |ui| {
-                            ui.label(egui::RichText::new("Column").strong());
-                            ui.label(egui::RichText::new("Value").strong());
-                            ui.end_row();
-                            for line in &r.lines {
-                                match line {
-                                    ExpectedLine::Spanned(text, tone) => {
-                                        ui.label(egui::RichText::new(text).color(tone.colour(ui)));
-                                        ui.label("");
-                                    }
-                                    ExpectedLine::Cell(column, value) => {
-                                        ui.label(column);
-                                        if value.is_empty() {
-                                            ui.label(egui::RichText::new(value).color(Tone::Grey.colour(ui)));
-                                        } else {
-                                            ui.label(value);
+                    egui::ScrollArea::vertical()
+                        .id_salt("inspector-template-expected")
+                        .max_height(18.0 * 18.0)
+                        .show(ui, |ui| {
+                            egui::Grid::new("inspector-template-expected-grid")
+                                .num_columns(2)
+                                .striped(true)
+                                .show(ui, |ui| {
+                                    ui.label(egui::RichText::new("Column").strong());
+                                    ui.label(egui::RichText::new("Value").strong());
+                                    ui.end_row();
+                                    for line in &r.lines {
+                                        match line {
+                                            ExpectedLine::Spanned(text, tone) => {
+                                                ui.label(
+                                                    egui::RichText::new(text)
+                                                        .color(tone.colour(ui)),
+                                                );
+                                                ui.label("");
+                                            }
+                                            ExpectedLine::Cell(column, value) => {
+                                                ui.label(column);
+                                                if value.is_empty() {
+                                                    ui.label(
+                                                        egui::RichText::new(value)
+                                                            .color(Tone::Grey.colour(ui)),
+                                                    );
+                                                } else {
+                                                    ui.label(value);
+                                                }
+                                            }
                                         }
+                                        ui.end_row();
                                     }
-                                }
-                                ui.end_row();
-                            }
+                                });
                         });
-                    });
                 });
             }
         }
@@ -536,7 +657,8 @@ impl TemplateSection {
             // Re-read the declaration as well as the rows.
             if let (Some(_), Some(library)) = (cx.alive(self.item), self.library.clone()) {
                 let template = self.template_name(cx);
-                cx.host.forget_sheet_connection(&library.device_name, &template);
+                cx.host
+                    .forget_sheet_connection(&library.device_name, &template);
             }
             self.refresh_expected_binding(cx, true);
         }
@@ -544,49 +666,57 @@ impl TemplateSection {
 
     /// The option rows: the inspector's "Template Settings" section.
     pub fn settings_ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
-        egui::Grid::new("inspector-template-settings").num_columns(2).show(ui, |ui| {
-            ui.label("Use stored data");
-            if section::check(ui, &mut self.use_stored_data, "", true) {
-                self.apply_bool(cx, "useStoredData", self.use_stored_data);
-            }
-            ui.end_row();
-            ui.label("Use uppercase data");
-            if section::check(ui, &mut self.use_uppercase_data, "", true) {
-                self.apply_bool(cx, "useUppercaseData", self.use_uppercase_data);
-            }
-            ui.end_row();
-            ui.label("Trigger on next");
-            if section::check(ui, &mut self.trigger_on_next, "", true) {
-                self.apply_bool(cx, "triggerOnNext", self.trigger_on_next);
-            }
-            ui.end_row();
-            ui.label("Send as JSON");
-            if section::check(ui, &mut self.send_as_json, "", true) {
-                self.apply_bool(cx, "sendAsJson", self.send_as_json);
-            }
-            ui.end_row();
-            ui.label("Newline behavior");
-            let items: Vec<String> = NEWLINE_BEHAVIOURS.iter().map(|s| s.to_string()).collect();
-            if let Some(index) = section::combo(ui, "inspector-template-newline", &items, &mut self.newline_behaviour, true) {
-                self.apply_int(cx, "newlineBehavior", index);
-            }
-            ui.end_row();
-            ui.label("Auto-play");
-            if section::check(ui, &mut self.auto_play, "", true) {
-                self.apply_bool(cx, "autoPlay", self.auto_play);
-            }
-            ui.end_row();
-            ui.label("Auto-Loop");
-            ui.horizontal(|ui| {
-                if section::check(ui, &mut self.auto_loop, "", true) {
-                    self.apply_bool(cx, "autoLoop", self.auto_loop);
+        egui::Grid::new("inspector-template-settings")
+            .num_columns(2)
+            .show(ui, |ui| {
+                ui.label("Use stored data");
+                if section::check(ui, &mut self.use_stored_data, "", true) {
+                    self.apply_bool(cx, "useStoredData", self.use_stored_data);
                 }
-                if section::spin(ui, &mut self.auto_loop_delay, 1, 3600, " sec", true) {
-                    self.apply_int(cx, "autoLoopDelay", self.auto_loop_delay);
+                ui.end_row();
+                ui.label("Use uppercase data");
+                if section::check(ui, &mut self.use_uppercase_data, "", true) {
+                    self.apply_bool(cx, "useUppercaseData", self.use_uppercase_data);
                 }
+                ui.end_row();
+                ui.label("Trigger on next");
+                if section::check(ui, &mut self.trigger_on_next, "", true) {
+                    self.apply_bool(cx, "triggerOnNext", self.trigger_on_next);
+                }
+                ui.end_row();
+                ui.label("Send as JSON");
+                if section::check(ui, &mut self.send_as_json, "", true) {
+                    self.apply_bool(cx, "sendAsJson", self.send_as_json);
+                }
+                ui.end_row();
+                ui.label("Newline behavior");
+                let items: Vec<String> = NEWLINE_BEHAVIOURS.iter().map(|s| s.to_string()).collect();
+                if let Some(index) = section::combo(
+                    ui,
+                    "inspector-template-newline",
+                    &items,
+                    &mut self.newline_behaviour,
+                    true,
+                ) {
+                    self.apply_int(cx, "newlineBehavior", index);
+                }
+                ui.end_row();
+                ui.label("Auto-play");
+                if section::check(ui, &mut self.auto_play, "", true) {
+                    self.apply_bool(cx, "autoPlay", self.auto_play);
+                }
+                ui.end_row();
+                ui.label("Auto-Loop");
+                ui.horizontal(|ui| {
+                    if section::check(ui, &mut self.auto_loop, "", true) {
+                        self.apply_bool(cx, "autoLoop", self.auto_loop);
+                    }
+                    if section::spin(ui, &mut self.auto_loop_delay, 1, 3600, " sec", true) {
+                        self.apply_int(cx, "autoLoopDelay", self.auto_loop_delay);
+                    }
+                });
+                ui.end_row();
             });
-            ui.end_row();
-        });
     }
 
     fn handle_table(&mut self, ui: &egui::Ui, cx: &mut Ctx, actions: TableActions) {
@@ -597,7 +727,12 @@ impl TemplateSection {
             self.dialog = Some((self.new_row_dialog(Some(ui.ctx())), false));
         }
         if actions.edit {
-            if let Some(row) = self.table.current.and_then(|i| self.table.rows.get(i)).cloned() {
+            if let Some(row) = self
+                .table
+                .current
+                .and_then(|i| self.table.rows.get(i))
+                .cloned()
+            {
                 let mut dialog = KeyValueDialog::new("Edit Template Data").near_cursor(ui.ctx());
                 dialog.set_key(&row.key);
                 dialog.set_value(&row.value);
@@ -662,7 +797,12 @@ impl TemplateSection {
                     }
                     self.update_models(cx);
                 } else {
-                    let row = KeyValue { key: result.key, value: result.value, mode: result.mode, cycle_values: result.cycle_values };
+                    let row = KeyValue {
+                        key: result.key,
+                        value: result.value,
+                        mode: result.mode,
+                        cycle_values: result.cycle_values,
+                    };
                     let at = self.table.insert_after_current(row);
                     self.tooltips.clear();
                     self.table.current = Some(at);
@@ -679,7 +819,11 @@ impl Section for TemplateSection {
     fn rundown_item_selected(&mut self, cx: &mut Ctx) {
         self.item = None;
         self.library = cx.selection.map(|s| s.library.clone());
-        if let Some(sel) = cx.selection.cloned().filter(|s| s.kind == ItemKind::Template) {
+        if let Some(sel) = cx
+            .selection
+            .cloned()
+            .filter(|s| s.kind == ItemKind::Template)
+        {
             let item = sel.item;
             self.item = Some(item);
             self.use_stored_data = cx.get(item, "useStoredData").as_bool();
@@ -694,7 +838,10 @@ impl Section for TemplateSection {
             if (0..NEWLINE_BEHAVIOURS.len() as i32).contains(&newline) {
                 self.newline_behaviour = newline;
             }
-            self.table = KeyValueTable { rows: cx.get(item, "templateDataModels").as_key_values(), current: None };
+            self.table = KeyValueTable {
+                rows: cx.get(item, "templateDataModels").as_key_values(),
+                current: None,
+            };
             self.tooltips.clear();
             self.field_counter = self.table.rows.len();
         }
@@ -741,8 +888,18 @@ impl Section for TemplateSection {
                 }
             });
             ui.vertical(|ui| {
-                let table = key_value_table(ui, "inspector-template-data", &mut self.table, true, MAXIMUM_VISIBLE_ROWS);
-                actions = TableActions { add: actions.add || table.add, remove: actions.remove || table.remove, ..table };
+                let table = key_value_table(
+                    ui,
+                    "inspector-template-data",
+                    &mut self.table,
+                    true,
+                    MAXIMUM_VISIBLE_ROWS,
+                );
+                actions = TableActions {
+                    add: actions.add || table.add,
+                    remove: actions.remove || table.remove,
+                    ..table
+                };
             });
         });
         if let Some(tip) = self.table.current.and_then(|i| self.tooltips.get(&i)) {
@@ -759,7 +916,10 @@ mod tests {
     use super::*;
 
     fn row(pairs: &[(&str, &str)]) -> SheetRow {
-        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
     }
 
     #[test]
@@ -773,7 +933,10 @@ mod tests {
 
     #[test]
     fn no_blocks_is_a_row_count() {
-        let connection = SheetConnection { tab: "Lineups".into(), ..Default::default() };
+        let connection = SheetConnection {
+            tab: "Lineups".into(),
+            ..Default::default()
+        };
         let rows = vec![row(&[("ID", "1")]), row(&[("ID", "2")])];
         let r = render_expected(&connection, &rows, &[], |_| String::new()).unwrap();
         assert_eq!(r.status, "2 rows");
@@ -782,19 +945,43 @@ mod tests {
 
     #[test]
     fn nothing_without_rows() {
-        let connection = SheetConnection { tab: "Lineups".into(), blocks: vec![("row".into(), 1)], ..Default::default() };
-        assert_eq!(render_expected(&connection, &[], &[], |_| String::new()), None);
+        let connection = SheetConnection {
+            tab: "Lineups".into(),
+            blocks: vec![("row".into(), 1)],
+            ..Default::default()
+        };
+        assert_eq!(
+            render_expected(&connection, &[], &[], |_| String::new()),
+            None
+        );
     }
 
     #[test]
     fn a_single_line_by_id_has_no_header() {
-        let connection = SheetConnection { tab: "T".into(), blocks: vec![("row".into(), 1)], ..Default::default() };
-        let rows = vec![row(&[("ID", "7"), ("Name", "A")]), row(&[("ID", "9"), ("Name", "")])];
+        let connection = SheetConnection {
+            tab: "T".into(),
+            blocks: vec![("row".into(), 1)],
+            ..Default::default()
+        };
+        let rows = vec![
+            row(&[("ID", "7"), ("Name", "A")]),
+            row(&[("ID", "9"), ("Name", "")]),
+        ];
         let columns = vec!["Name".to_string(), "ID".to_string()];
-        let r = render_expected(&connection, &rows, &columns, |k| if k == "row" { "9".into() } else { String::new() }).unwrap();
+        let r = render_expected(&connection, &rows, &columns, |k| {
+            if k == "row" {
+                "9".into()
+            } else {
+                String::new()
+            }
+        })
+        .unwrap();
         assert_eq!(
             r.lines,
-            vec![ExpectedLine::Cell("      Name".into(), "".into()), ExpectedLine::Cell("      ID".into(), "9".into())]
+            vec![
+                ExpectedLine::Cell("      Name".into(), "".into()),
+                ExpectedLine::Cell("      ID".into(), "9".into())
+            ]
         );
         assert_eq!(r.status, "2 rows \u{b7} row = 9");
         assert!(!r.any_short);
@@ -802,25 +989,41 @@ mod tests {
 
     #[test]
     fn the_nth_field_falls_back_to_its_f_key() {
-        let connection =
-            SheetConnection { tab: "T".into(), blocks: vec![("home".into(), 1), ("away".into(), 1)], ..Default::default() };
+        let connection = SheetConnection {
+            tab: "T".into(),
+            blocks: vec![("home".into(), 1), ("away".into(), 1)],
+            ..Default::default()
+        };
         let rows = vec![row(&[("ID", "1")]), row(&[("ID", "2")])];
         let r = render_expected(&connection, &rows, &[], |k| match k {
             "f1" => "2".into(),
             _ => String::new(),
         })
         .unwrap();
-        assert_eq!(r.lines[0], ExpectedLine::Spanned("home: not set".into(), Tone::Blue));
+        assert_eq!(
+            r.lines[0],
+            ExpectedLine::Spanned("home: not set".into(), Tone::Blue)
+        );
         assert_eq!(r.status, "2 rows \u{b7} home = ?  away = 2");
     }
 
     #[test]
     fn a_short_block_is_amber() {
-        let connection = SheetConnection { tab: "T".into(), blocks: vec![("set".into(), 3)], ..Default::default() };
+        let connection = SheetConnection {
+            tab: "T".into(),
+            blocks: vec![("set".into(), 3)],
+            ..Default::default()
+        };
         let rows: Vec<SheetRow> = (0..4).map(|i| row(&[("N", &i.to_string())])).collect();
         let r = render_expected(&connection, &rows, &[], |_| "2".into()).unwrap();
         assert!(r.any_short);
-        assert_eq!(r.lines[0], ExpectedLine::Spanned("set = 2 \u{b7} set 2, stride 3 \u{b7} 1 of 3 lines".into(), Tone::Amber));
+        assert_eq!(
+            r.lines[0],
+            ExpectedLine::Spanned(
+                "set = 2 \u{b7} set 2, stride 3 \u{b7} 1 of 3 lines".into(),
+                Tone::Amber
+            )
+        );
         // One line available: no "line n" rows.
         assert_eq!(r.lines[1], ExpectedLine::Cell("      N".into(), "3".into()));
         assert_eq!(r.status, "4 rows \u{b7} set = 2 (1/3)");
@@ -828,10 +1031,20 @@ mod tests {
 
     #[test]
     fn a_value_that_picks_nothing_is_red() {
-        let connection = SheetConnection { tab: "T".into(), blocks: vec![("row".into(), 1)], ..Default::default() };
+        let connection = SheetConnection {
+            tab: "T".into(),
+            blocks: vec![("row".into(), 1)],
+            ..Default::default()
+        };
         let rows = vec![row(&[("ID", "1")])];
         let r = render_expected(&connection, &rows, &[], |_| "x".into()).unwrap();
-        assert_eq!(r.lines, vec![ExpectedLine::Spanned("row = x: no row with ID x".into(), Tone::Red)]);
+        assert_eq!(
+            r.lines,
+            vec![ExpectedLine::Spanned(
+                "row = x: no row with ID x".into(),
+                Tone::Red
+            )]
+        );
         assert_eq!(r.status, "1 rows \u{b7} row = x!");
     }
 }

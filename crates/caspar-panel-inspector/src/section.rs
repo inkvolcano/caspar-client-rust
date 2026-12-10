@@ -66,7 +66,10 @@ impl Ctx<'_> {
         let Some(kind) = self.host.kind(item) else {
             return;
         };
-        let others: Vec<ItemId> = self.selection.map(|s| s.multi().to_vec()).unwrap_or_default();
+        let others: Vec<ItemId> = self
+            .selection
+            .map(|s| s.multi().to_vec())
+            .unwrap_or_default();
         for other in others {
             if other != item && self.host.kind(other) == Some(kind) {
                 self.host.set(other, property, value.clone());
@@ -113,18 +116,33 @@ pub const DIM: egui::Color32 = egui::Color32::from_rgb(160, 160, 160);
 
 /// A combo box over `items` whose current index is `index` (-1: none, shown
 /// empty). Returns the newly picked index.
-pub fn combo(ui: &mut egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, items: &[String], index: &mut i32, enabled: bool) -> Option<i32> {
-    let selected = usize::try_from(*index).ok().and_then(|i| items.get(i)).cloned().unwrap_or_default();
+pub fn combo(
+    ui: &mut egui::Ui,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    items: &[String],
+    index: &mut i32,
+    enabled: bool,
+) -> Option<i32> {
+    let selected = usize::try_from(*index)
+        .ok()
+        .and_then(|i| items.get(i))
+        .cloned()
+        .unwrap_or_default();
     let mut picked = None;
     let response = ui
         .add_enabled_ui(enabled, |ui| {
-            egui::ComboBox::from_id_salt(id).selected_text(selected).width(ui.available_width().max(80.0)).show_ui(ui, |ui| {
-                for (i, item) in items.iter().enumerate() {
-                    if ui.selectable_label(*index == i as i32, item).clicked() && *index != i as i32 {
-                        picked = Some(i as i32);
+            egui::ComboBox::from_id_salt(id)
+                .selected_text(selected)
+                .width(ui.available_width().max(80.0))
+                .show_ui(ui, |ui| {
+                    for (i, item) in items.iter().enumerate() {
+                        if ui.selectable_label(*index == i as i32, item).clicked()
+                            && *index != i as i32
+                        {
+                            picked = Some(i as i32);
+                        }
                     }
-                }
-            })
+                })
         })
         .inner;
     probe(ui, &response.response);
@@ -135,14 +153,34 @@ pub fn combo(ui: &mut egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, item
 }
 
 /// A spin box. Returns true when the value changed.
-pub fn spin(ui: &mut egui::Ui, value: &mut i32, min: i32, max: i32, suffix: &str, enabled: bool) -> bool {
-    let response = ui.add_enabled(enabled, egui::DragValue::new(value).range(min..=max).suffix(suffix.to_string()));
+pub fn spin(
+    ui: &mut egui::Ui,
+    value: &mut i32,
+    min: i32,
+    max: i32,
+    suffix: &str,
+    enabled: bool,
+) -> bool {
+    let response = ui.add_enabled(
+        enabled,
+        egui::DragValue::new(value)
+            .range(min..=max)
+            .suffix(suffix.to_string()),
+    );
     probe(ui, &response);
     response.changed()
 }
 
 /// A double spin box with Qt's rounding to `decimals`.
-pub fn double_spin(ui: &mut egui::Ui, value: &mut f64, min: f64, max: f64, decimals: usize, step: f64, suffix: &str) -> bool {
+pub fn double_spin(
+    ui: &mut egui::Ui,
+    value: &mut f64,
+    min: f64,
+    max: f64,
+    decimals: usize,
+    step: f64,
+    suffix: &str,
+) -> bool {
     let response = ui.add(
         egui::DragValue::new(value)
             .range(min..=max)
@@ -159,7 +197,10 @@ pub fn double_spin(ui: &mut egui::Ui, value: &mut f64, min: f64, max: f64, decim
 
 /// A slider without its own number (the spin box beside it shows that).
 pub fn slider(ui: &mut egui::Ui, value: &mut i32, min: i32, max: i32, enabled: bool) -> bool {
-    let response = ui.add_enabled(enabled, egui::Slider::new(value, min..=max.max(min)).show_value(false));
+    let response = ui.add_enabled(
+        enabled,
+        egui::Slider::new(value, min..=max.max(min)).show_value(false),
+    );
     probe(ui, &response);
     response.changed()
 }
@@ -171,7 +212,13 @@ pub fn check(ui: &mut egui::Ui, value: &mut bool, text: &str, enabled: bool) -> 
 }
 
 /// A line edit; `warn` draws the firebrick border.
-pub fn line_edit(ui: &mut egui::Ui, text: &mut String, enabled: bool, warn: Option<egui::Color32>, hint: &str) -> egui::Response {
+pub fn line_edit(
+    ui: &mut egui::Ui,
+    text: &mut String,
+    enabled: bool,
+    warn: Option<egui::Color32>,
+    hint: &str,
+) -> egui::Response {
     let mut edit = egui::TextEdit::singleline(text).desired_width(f32::INFINITY);
     if !hint.is_empty() {
         edit = edit.hint_text(hint);

@@ -56,13 +56,40 @@ pub struct OutputRules {
 /// The type switch in `rundownItemSelected`.
 pub fn output_rules(kind: ItemKind) -> OutputRules {
     use ItemKind as K;
-    let all = OutputRules { device: true, target: true, channel: true, videolayer: true, delay: true, duration: true, gpi: true, remote: true, ..Default::default() };
+    let all = OutputRules {
+        device: true,
+        target: true,
+        channel: true,
+        videolayer: true,
+        delay: true,
+        duration: true,
+        gpi: true,
+        remote: true,
+        ..Default::default()
+    };
     match kind {
-        K::FileRecorder => OutputRules { target: false, videolayer: false, reset_target: true, reset_videolayer: true, ..all },
-        K::Commit | K::Print => {
-            OutputRules { target: false, videolayer: false, duration: false, reset_target: true, reset_videolayer: true, reset_duration: true, ..all }
-        }
-        K::Grid => OutputRules { target: false, videolayer: false, reset_videolayer: true, ..all },
+        K::FileRecorder => OutputRules {
+            target: false,
+            videolayer: false,
+            reset_target: true,
+            reset_videolayer: true,
+            ..all
+        },
+        K::Commit | K::Print => OutputRules {
+            target: false,
+            videolayer: false,
+            duration: false,
+            reset_target: true,
+            reset_videolayer: true,
+            reset_duration: true,
+            ..all
+        },
+        K::Grid => OutputRules {
+            target: false,
+            videolayer: false,
+            reset_videolayer: true,
+            ..all
+        },
         K::Group => OutputRules {
             device: false,
             target: false,
@@ -110,8 +137,22 @@ pub fn output_rules(kind: ItemKind) -> OutputRules {
             reset_triggers: true,
             ..all
         },
-        K::Custom => OutputRules { target: false, channel: false, videolayer: false, reset_target: true, reset_channel: true, reset_videolayer: true, ..all },
-        K::ClearOutput | K::Reset => OutputRules { target: false, duration: false, reset_target: true, reset_duration: true, ..all },
+        K::Custom => OutputRules {
+            target: false,
+            channel: false,
+            videolayer: false,
+            reset_target: true,
+            reset_channel: true,
+            reset_videolayer: true,
+            ..all
+        },
+        K::ClearOutput | K::Reset => OutputRules {
+            target: false,
+            duration: false,
+            reset_target: true,
+            reset_duration: true,
+            ..all
+        },
         K::DeckLinkInput
         | K::NdiInput
         | K::BlendMode
@@ -133,7 +174,11 @@ pub fn output_rules(kind: ItemKind) -> OutputRules {
         | K::Html
         | K::RouteChannel
         | K::RouteVideolayer
-        | K::Chroma => OutputRules { target: false, reset_target: true, ..all },
+        | K::Chroma => OutputRules {
+            target: false,
+            reset_target: true,
+            ..all
+        },
         _ => all,
     }
 }
@@ -192,7 +237,15 @@ pub struct OutputSection {
 
 impl OutputSection {
     pub fn new() -> Self {
-        Self { channel: 1, channel_max: 99, videolayer: 0, delay_unit: "ms".into(), duration_unit: "ms".into(), device_index: -1, ..Default::default() }
+        Self {
+            channel: 1,
+            channel_max: 99,
+            videolayer: 0,
+            delay_unit: "ms".into(),
+            duration_unit: "ms".into(),
+            device_index: -1,
+            ..Default::default()
+        }
     }
 
     /// The server list (`DeviceManager`'s non-shadow devices), refilled when a
@@ -200,11 +253,20 @@ impl OutputSection {
     pub fn devices_changed(&mut self, cx: &Ctx) {
         let current = self.device_text();
         self.devices = cx.host.list(ListKind::Device);
-        self.device_index = self.devices.iter().position(|d| *d == current).map(|i| i as i32).unwrap_or(-1);
+        self.device_index = self
+            .devices
+            .iter()
+            .position(|d| *d == current)
+            .map(|i| i as i32)
+            .unwrap_or(-1);
     }
 
     fn device_text(&self) -> String {
-        usize::try_from(self.device_index).ok().and_then(|i| self.devices.get(i)).cloned().unwrap_or_default()
+        usize::try_from(self.device_index)
+            .ok()
+            .and_then(|i| self.devices.get(i))
+            .cloned()
+            .unwrap_or_default()
     }
 
     fn disable_all(&mut self) {
@@ -230,7 +292,11 @@ impl OutputSection {
         if device.is_empty() || self.channel <= 0 {
             return 50.0;
         }
-        let formats = cx.host.device(&device).map(|d| d.channel_formats).unwrap_or_default();
+        let formats = cx
+            .host
+            .device(&device)
+            .map(|d| d.channel_formats)
+            .unwrap_or_default();
         let formats: Vec<&str> = formats.split(',').collect();
         if self.channel as usize > formats.len() {
             return 50.0;
@@ -250,7 +316,13 @@ impl OutputSection {
             self.delay_unit_enabled = false;
             self.duration_unit_enabled = false;
         } else {
-            let unit = |name: &str| if cx.host.config(name) == DELAY_IN_FRAMES { "fr" } else { "ms" };
+            let unit = |name: &str| {
+                if cx.host.config(name) == DELAY_IN_FRAMES {
+                    "fr"
+                } else {
+                    "ms"
+                }
+            };
             self.delay_unit = unit("DelayType").into();
             self.duration_unit = unit("DurationUnit").into();
             self.delay_unit_enabled = self.delay_enabled;
@@ -262,10 +334,18 @@ impl OutputSection {
         if cx.alive(self.item).is_none() || self.force_milliseconds {
             return;
         }
-        let config = if duration { "DurationUnit" } else { "DelayType" };
+        let config = if duration {
+            "DurationUnit"
+        } else {
+            "DelayType"
+        };
         let current = cx.host.config(config);
         let to_frames = current == DELAY_IN_MILLISECONDS;
-        let new_unit = if to_frames { DELAY_IN_FRAMES } else { DELAY_IN_MILLISECONDS };
+        let new_unit = if to_frames {
+            DELAY_IN_FRAMES
+        } else {
+            DELAY_IN_MILLISECONDS
+        };
         let fps = self.current_fps(cx);
         let value = if duration { self.duration } else { self.delay };
         let new_value = convert_unit(value, to_frames, fps);
@@ -273,7 +353,11 @@ impl OutputSection {
         if !duration {
             cx.host.invalidate_config_cache();
         }
-        let text = if new_unit == DELAY_IN_FRAMES { "fr" } else { "ms" };
+        let text = if new_unit == DELAY_IN_FRAMES {
+            "fr"
+        } else {
+            "ms"
+        };
         if duration {
             self.duration_unit = text.into();
             self.duration = bound(0, new_value, 999_999_999);
@@ -296,15 +380,31 @@ impl OutputSection {
         let Some(model) = self.model.clone() else {
             return;
         };
-        let device_name = if device_name.is_empty() { model.device_name.clone() } else { device_name.to_string() };
-        let device = if device_name.is_empty() { None } else { cx.host.device(&device_name) };
+        let device_name = if device_name.is_empty() {
+            model.device_name.clone()
+        } else {
+            device_name.to_string()
+        };
+        let device = if device_name.is_empty() {
+            None
+        } else {
+            cx.host.device(&device_name)
+        };
         if let (Some(device), Some(kind)) = (device, target_kind(item_type)) {
             let key = format!("{}|{}", device.id, kind);
-            let names = self.target_names.entry(key).or_insert_with(|| cx.host.library_names(device.id, kind)).clone();
+            let names = self
+                .target_names
+                .entry(key)
+                .or_insert_with(|| cx.host.library_names(device.id, kind))
+                .clone();
             self.targets = names;
         }
         // setCurrentIndex(findText(name)): the edit text follows the index.
-        self.target_text = if self.targets.contains(&model.name) { model.name.clone() } else { String::new() };
+        self.target_text = if self.targets.contains(&model.name) {
+            model.name.clone()
+        } else {
+            String::new()
+        };
     }
 
     fn device_warn(&self) -> Option<egui::Color32> {
@@ -325,7 +425,10 @@ impl OutputSection {
         let bank = cx.get(item, "triggerBank").as_int();
         if bank > 0 {
             let hotkey = cx.host.config(&format!("HotkeyBank{bank}"));
-            format!("Bank {bank} ({})", if hotkey.is_empty() { "-" } else { &hotkey })
+            format!(
+                "Bank {bank} ({})",
+                if hotkey.is_empty() { "-" } else { &hotkey }
+            )
         } else {
             String::new()
         }
@@ -428,7 +531,12 @@ impl Section for OutputSection {
 
         let item = sel.item;
         self.item = Some(item);
-        let index = self.devices.iter().position(|d| *d == sel.library.device_name).map(|i| i as i32).unwrap_or(-1);
+        let index = self
+            .devices
+            .iter()
+            .position(|d| *d == sel.library.device_name)
+            .map(|i| i as i32)
+            .unwrap_or(-1);
         // A reasonable default: always allow channel selection.
         let mut channel_max = 8;
         if index != -1 {
@@ -510,7 +618,12 @@ impl Section for OutputSection {
         self.model = Some(library.clone());
         self.targets.clear();
         self.disable_all();
-        self.device_index = self.devices.iter().position(|d| *d == library.device_name).map(|i| i as i32).unwrap_or(-1);
+        self.device_index = self
+            .devices
+            .iter()
+            .position(|d| *d == library.device_name)
+            .map(|i| i as i32)
+            .unwrap_or(-1);
         self.allow_gpi = false;
         self.allow_remote = false;
         self.remote_id.clear();
@@ -562,130 +675,189 @@ impl Section for OutputSection {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
-        egui::Grid::new("inspector-output").num_columns(2).show(ui, |ui| {
-            ui.label("Server");
-            let devices = self.devices.clone();
-            let warn = self.device_warn();
-            ui.scope(|ui| {
-                if let Some(colour) = warn {
-                    ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, colour);
-                }
-                if section::combo(ui, "output-device", &devices, &mut self.device_index, self.device_enabled).is_some() {
-                    self.device_picked(cx);
-                }
-            });
-            ui.end_row();
+        egui::Grid::new("inspector-output")
+            .num_columns(2)
+            .show(ui, |ui| {
+                ui.label("Server");
+                let devices = self.devices.clone();
+                let warn = self.device_warn();
+                ui.scope(|ui| {
+                    if let Some(colour) = warn {
+                        ui.visuals_mut().widgets.inactive.bg_stroke =
+                            egui::Stroke::new(1.0, colour);
+                    }
+                    if section::combo(
+                        ui,
+                        "output-device",
+                        &devices,
+                        &mut self.device_index,
+                        self.device_enabled,
+                    )
+                    .is_some()
+                    {
+                        self.device_picked(cx);
+                    }
+                });
+                ui.end_row();
 
-            ui.label("Target");
-            ui.horizontal(|ui| {
-                let pressed = ui.input(|i| i.pointer.any_pressed());
-                let warn = self.target_warn();
-                let response = section::line_edit(ui, &mut self.target_text, self.target_enabled, warn, "");
-                if pressed && response.is_pointer_button_down_on() {
-                    self.target_previous = self.target_text.clone();
-                }
-                let mut changed = response.changed();
-                let targets = self.targets.clone();
-                ui.add_enabled_ui(self.target_enabled, |ui| {
-                    let menu = ui.menu_button("\u{25be}", |ui| {
-                        egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
-                            for name in &targets {
-                                if ui.selectable_label(*name == self.target_text, name).clicked() {
-                                    self.target_text = name.clone();
-                                    changed = true;
-                                    ui.close();
-                                }
-                            }
-                        });
-                    });
-                    if pressed && menu.response.is_pointer_button_down_on() {
+                ui.label("Target");
+                ui.horizontal(|ui| {
+                    let pressed = ui.input(|i| i.pointer.any_pressed());
+                    let warn = self.target_warn();
+                    let response = section::line_edit(
+                        ui,
+                        &mut self.target_text,
+                        self.target_enabled,
+                        warn,
+                        "",
+                    );
+                    if pressed && response.is_pointer_button_down_on() {
                         self.target_previous = self.target_text.clone();
                     }
-                    crate::undo::probe(ui, &menu.response);
+                    let mut changed = response.changed();
+                    let targets = self.targets.clone();
+                    ui.add_enabled_ui(self.target_enabled, |ui| {
+                        let menu = ui.menu_button("\u{25be}", |ui| {
+                            egui::ScrollArea::vertical()
+                                .max_height(300.0)
+                                .show(ui, |ui| {
+                                    for name in &targets {
+                                        if ui
+                                            .selectable_label(*name == self.target_text, name)
+                                            .clicked()
+                                        {
+                                            self.target_text = name.clone();
+                                            changed = true;
+                                            ui.close();
+                                        }
+                                    }
+                                });
+                        });
+                        if pressed && menu.response.is_pointer_button_down_on() {
+                            self.target_previous = self.target_text.clone();
+                        }
+                        crate::undo::probe(ui, &menu.response);
+                    });
+                    if changed {
+                        self.target_edited(cx);
+                    }
                 });
-                if changed {
-                    self.target_edited(cx);
-                }
-            });
-            ui.end_row();
+                ui.end_row();
 
-            ui.label("Channel");
-            if section::spin(ui, &mut self.channel, 1, self.channel_max.max(1), "", self.channel_enabled) {
-                let channel = self.channel;
-                self.channel_edited(cx, channel);
-            }
-            ui.end_row();
-
-            ui.label("Video layer");
-            if section::spin(ui, &mut self.videolayer, 0, 99_999, "", self.videolayer_enabled) {
-                let value = self.videolayer;
-                self.set_all(cx, "videolayer", Value::Int(value), true);
-                cx.fire(InspectorEvent::VideolayerChanged(value));
-            }
-            ui.end_row();
-
-            ui.label("Delay");
-            ui.horizontal(|ui| {
-                if section::spin(ui, &mut self.delay, 0, 999_999_999, "", self.delay_enabled) {
-                    let value = self.delay;
-                    self.set_all(cx, "delay", Value::Int(value), true);
+                ui.label("Channel");
+                if section::spin(
+                    ui,
+                    &mut self.channel,
+                    1,
+                    self.channel_max.max(1),
+                    "",
+                    self.channel_enabled,
+                ) {
+                    let channel = self.channel;
+                    self.channel_edited(cx, channel);
                 }
-                if self.units_visible && section::button(ui, &self.delay_unit.clone(), self.delay_unit_enabled) {
-                    self.toggle_unit(cx, false);
-                }
-            });
-            ui.end_row();
+                ui.end_row();
 
-            ui.label("Duration");
-            ui.horizontal(|ui| {
-                if section::spin(ui, &mut self.duration, 0, 999_999_999, "", self.duration_enabled) {
-                    let value = self.duration;
-                    self.set_all(cx, "duration", Value::Int(value), true);
+                ui.label("Video layer");
+                if section::spin(
+                    ui,
+                    &mut self.videolayer,
+                    0,
+                    99_999,
+                    "",
+                    self.videolayer_enabled,
+                ) {
+                    let value = self.videolayer;
+                    self.set_all(cx, "videolayer", Value::Int(value), true);
+                    cx.fire(InspectorEvent::VideolayerChanged(value));
                 }
-                if self.units_visible && section::button(ui, &self.duration_unit.clone(), self.duration_unit_enabled) {
-                    self.toggle_unit(cx, true);
-                }
-            });
-            ui.end_row();
+                ui.end_row();
 
-            ui.label("");
-            if section::check(ui, &mut self.allow_gpi, "Allow GPI", self.gpi_enabled) {
-                // Every selected item; the C++ loops over getAllCommands() only.
-                let on = self.allow_gpi;
-                self.set_all(cx, "allowGpi", Value::Bool(on), false);
-            }
-            ui.end_row();
+                ui.label("Delay");
+                ui.horizontal(|ui| {
+                    if section::spin(ui, &mut self.delay, 0, 999_999_999, "", self.delay_enabled) {
+                        let value = self.delay;
+                        self.set_all(cx, "delay", Value::Int(value), true);
+                    }
+                    if self.units_visible
+                        && section::button(ui, &self.delay_unit.clone(), self.delay_unit_enabled)
+                    {
+                        self.toggle_unit(cx, false);
+                    }
+                });
+                ui.end_row();
 
-            ui.label("");
-            if section::check(ui, &mut self.allow_remote, "Allow Remote Triggering", self.remote_enabled) {
-                let on = self.allow_remote;
-                self.set_all(cx, "allowRemoteTriggering", Value::Bool(on), false);
-                if let Some(item) = cx.alive(self.item) {
-                    self.remote_id_enabled = cx.get(item, "allowRemoteTriggering").as_bool();
+                ui.label("Duration");
+                ui.horizontal(|ui| {
+                    if section::spin(
+                        ui,
+                        &mut self.duration,
+                        0,
+                        999_999_999,
+                        "",
+                        self.duration_enabled,
+                    ) {
+                        let value = self.duration;
+                        self.set_all(cx, "duration", Value::Int(value), true);
+                    }
+                    if self.units_visible
+                        && section::button(
+                            ui,
+                            &self.duration_unit.clone(),
+                            self.duration_unit_enabled,
+                        )
+                    {
+                        self.toggle_unit(cx, true);
+                    }
+                });
+                ui.end_row();
+
+                ui.label("");
+                if section::check(ui, &mut self.allow_gpi, "Allow GPI", self.gpi_enabled) {
+                    // Every selected item; the C++ loops over getAllCommands() only.
+                    let on = self.allow_gpi;
+                    self.set_all(cx, "allowGpi", Value::Bool(on), false);
                 }
-                // Re-set each id so the rundown rows redraw their label.
-                for other in self.all.clone() {
-                    if cx.host.kind(other).is_some() {
-                        let id = cx.get(other, "remoteTriggerId");
-                        cx.set(other, "remoteTriggerId", id);
+                ui.end_row();
+
+                ui.label("");
+                if section::check(
+                    ui,
+                    &mut self.allow_remote,
+                    "Allow Remote Triggering",
+                    self.remote_enabled,
+                ) {
+                    let on = self.allow_remote;
+                    self.set_all(cx, "allowRemoteTriggering", Value::Bool(on), false);
+                    if let Some(item) = cx.alive(self.item) {
+                        self.remote_id_enabled = cx.get(item, "allowRemoteTriggering").as_bool();
+                    }
+                    // Re-set each id so the rundown rows redraw their label.
+                    for other in self.all.clone() {
+                        if cx.host.kind(other).is_some() {
+                            let id = cx.get(other, "remoteTriggerId");
+                            cx.set(other, "remoteTriggerId", id);
+                        }
                     }
                 }
-            }
-            ui.end_row();
+                ui.end_row();
 
-            ui.add_enabled(self.remote_id_enabled, egui::Label::new("\u{21e5}")).on_hover_text("UID");
-            let response = section::line_edit(ui, &mut self.remote_id, self.remote_id_enabled, None, "").on_hover_text(REMOTE_TRIGGER_TOOLTIP);
-            if response.changed() {
-                if let Some(item) = cx.alive(self.item) {
-                    cx.set(item, "remoteTriggerId", Value::Text(self.remote_id.clone()));
+                ui.add_enabled(self.remote_id_enabled, egui::Label::new("\u{21e5}"))
+                    .on_hover_text("UID");
+                let response =
+                    section::line_edit(ui, &mut self.remote_id, self.remote_id_enabled, None, "")
+                        .on_hover_text(REMOTE_TRIGGER_TOOLTIP);
+                if response.changed() {
+                    if let Some(item) = cx.alive(self.item) {
+                        cx.set(item, "remoteTriggerId", Value::Text(self.remote_id.clone()));
+                    }
                 }
-            }
-            ui.end_row();
+                ui.end_row();
 
-            ui.label("Bank");
-            ui.label(&self.bank);
-            ui.end_row();
-        });
+                ui.label("Bank");
+                ui.label(&self.bank);
+                ui.end_row();
+            });
     }
 }
 

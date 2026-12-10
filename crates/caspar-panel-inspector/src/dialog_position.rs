@@ -25,7 +25,11 @@ impl ScreenRect {
 /// Where the dialog's top-left corner goes. `screen` is the screen under the
 /// cursor, or the primary screen when there is none under it, or `None` when
 /// there is no screen at all (the position is then not clamped).
-pub fn move_near_cursor(cursor: (i32, i32), dialog: (i32, i32), screen: Option<ScreenRect>) -> (i32, i32) {
+pub fn move_near_cursor(
+    cursor: (i32, i32),
+    dialog: (i32, i32),
+    screen: Option<ScreenRect>,
+) -> (i32, i32) {
     let (width, height) = dialog;
     let mut x = cursor.0 - width + 40;
     let mut y = cursor.1 - height - 10;
@@ -42,11 +46,19 @@ pub fn move_near_cursor(cursor: (i32, i32), dialog: (i32, i32), screen: Option<S
 mod tests {
     use super::*;
 
-    const SCREEN: ScreenRect = ScreenRect { left: 0, top: 0, width: 1920, height: 1080 };
+    const SCREEN: ScreenRect = ScreenRect {
+        left: 0,
+        top: 0,
+        width: 1920,
+        height: 1080,
+    };
 
     #[test]
     fn opens_above_left_of_the_cursor() {
-        assert_eq!(move_near_cursor((1000, 600), (300, 200), Some(SCREEN)), (740, 390));
+        assert_eq!(
+            move_near_cursor((1000, 600), (300, 200), Some(SCREEN)),
+            (740, 390)
+        );
     }
 
     #[test]
@@ -57,19 +69,33 @@ mod tests {
     #[test]
     fn clamped_to_the_bottom_right_one_pixel_in() {
         // Qt's right() is one less than left + width, so the dialog stops a pixel short.
-        assert_eq!(move_near_cursor((5000, 5000), (300, 200), Some(SCREEN)), (1619, 879));
+        assert_eq!(
+            move_near_cursor((5000, 5000), (300, 200), Some(SCREEN)),
+            (1619, 879)
+        );
     }
 
     #[test]
     fn a_dialog_larger_than_the_screen_sticks_to_the_top_left() {
         // qBound returns min when max < min.
-        assert_eq!(move_near_cursor((500, 500), (3000, 2000), Some(SCREEN)), (0, 0));
+        assert_eq!(
+            move_near_cursor((500, 500), (3000, 2000), Some(SCREEN)),
+            (0, 0)
+        );
     }
 
     #[test]
     fn a_second_screen_offsets_the_clamp() {
-        let right = ScreenRect { left: 1920, top: 0, width: 1280, height: 1024 };
-        assert_eq!(move_near_cursor((1930, 50), (300, 200), Some(right)), (1920, 0));
+        let right = ScreenRect {
+            left: 1920,
+            top: 0,
+            width: 1280,
+            height: 1024,
+        };
+        assert_eq!(
+            move_near_cursor((1930, 50), (300, 200), Some(right)),
+            (1920, 0)
+        );
     }
 
     #[test]
