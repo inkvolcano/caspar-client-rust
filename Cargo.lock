@@ -1165,7 +1165,6 @@ dependencies = [
  "caspar-ops",
  "chrono",
  "log",
- "md-5",
  "qtcompat",
  "tempfile",
 ]
@@ -4813,6 +4812,7 @@ dependencies = [
  "idna",
  "idna_adapter",
  "libc",
+ "md-5",
  "socket2",
  "tokio",
 ]

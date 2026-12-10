@@ -1,52 +1,21 @@
-//! Qt behaviour the settings dialogs depend on, where it reaches the database
-//! or decides what is shown. Qt itself comes from `qtcompat`.
+//! SettingsDialog.cpp's own rules where they reach the database or decide what
+//! is shown: when two stored values are the same setting, the schema's
+//! defaults, the channel preview colours, the clock combo's offsets. The Qt
+//! behaviour underneath (`QColor`, `toDouble`, case-insensitive compare) is
+//! `qtcompat`'s.
 
+use qtcompat::color::Rgba;
 use std::collections::BTreeMap;
-
-/// A colour as `QColor` holds it for the comparisons here: 8 bits a channel.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Argb {
-    /// Alpha.
-    pub a: u8,
-    /// Red.
-    pub r: u8,
-    /// Green.
-    pub g: u8,
-    /// Blue.
-    pub b: u8,
-}
-
-impl Argb {
-    /// An opaque colour.
-    pub const fn rgb(r: u8, g: u8, b: u8) -> Self {
-        Argb { a: 255, r, g, b }
-    }
-
-    /// A colour with alpha.
-    pub const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Self {
-        Argb { a, r, g, b }
-    }
-
-    /// `QColor::name(QColor::HexArgb)`: `#aarrggbb`, lower case.
-    pub fn name_argb(self) -> String {
-        format!("#{:02x}{:02x}{:02x}{:02x}", self.a, self.r, self.g, self.b)
-    }
-
-    /// `QColor::name()`: `#rrggbb`, lower case.
-    pub fn name_rgb(self) -> String {
-        format!("#{:02x}{:02x}{:02x}", self.r, self.g, self.b)
-    }
-}
 
 /// `QColor(const QString&)` for the `#` forms Qt accepts: `#RGB`, `#RRGGBB`,
 /// `#AARRGGBB`, `#RRRGGGBBB` and `#RRRRGGGGBBBB`, rounded to 8 bits as Qt
 /// does. `None` is an invalid colour, and so is anything not starting with `#`
 /// (the only caller compares two values that both do).
-pub fn parse_hex_color(text: &str) -> Option<Argb> {
+pub fn parse_hex_color(text: &str) -> Option<Rgba> {
     if !text.starts_with('#') {
         return None;
     }
-    qtcompat::color::from_string(text).map(|c| Argb::rgba(c.r, c.g, c.b, c.a))
+    qtcompat::color::from_string(text)
 }
 
 /// `sameSetting` in SettingsDialog.cpp: two stored values that mean the same.
@@ -98,9 +67,8 @@ pub fn schema_defaults(sql: &str) -> BTreeMap<String, String> {
 /// `QColor::fromHslF(h, s, l)` converted to RGB, 8 bits a channel, with Qt's
 /// own arithmetic (`qtcompat::color::from_hsl_f`). A negative hue is
 /// achromatic, as Qt's -1.
-pub fn hsl_to_rgb(h: f64, s: f64, l: f64) -> Argb {
-    let c = qtcompat::color::from_hsl_f(if h < 0.0 { -1.0 } else { h }, s, l);
-    Argb::rgba(c.r, c.g, c.b, c.a)
+pub fn hsl_to_rgb(h: f64, s: f64, l: f64) -> Rgba {
+    qtcompat::color::from_hsl_f(if h < 0.0 { -1.0 } else { h }, s, l)
 }
 
 /// The offset text in the Clock time zone combos: `GMT+1`, `GMT-3:30`, `GMT+0`.
@@ -116,43 +84,19 @@ pub fn gmt_offset_text(offset_seconds: i32) -> String {
     }
 }
 
-/// `QString::simplified()`: whitespace runs to one space, trimmed.
-pub fn simplified(text: &str) -> String {
-    text.split(qtcompat::qchar::is_space)
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// `QString::number(double)`: `%g` with six significant digits.
-pub fn number(value: f64) -> String {
-    qtcompat::fmt_g(value)
-}
-
-/// `QString::contains(needle, Qt::CaseInsensitive)`.
-pub fn contains_ci(haystack: &str, needle: &str) -> bool {
-    qtcompat::string::contains_case_insensitive(haystack, needle)
-}
-
-/// `QStringList::contains(text, Qt::CaseInsensitive)`.
-pub fn list_contains_ci(list: &[String], text: &str) -> bool {
-    list.iter()
-        .any(|item| qtcompat::compare_case_insensitive(item, text) == std::cmp::Ordering::Equal)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn hex_colours_parse_as_qcolor_does() {
-        assert_eq!(parse_hex_color("#c89600"), Some(Argb::rgb(200, 150, 0)));
-        assert_eq!(parse_hex_color("#ffc89600"), Some(Argb::rgb(200, 150, 0)));
+        assert_eq!(parse_hex_color("#c89600"), Some(Rgba::rgb(200, 150, 0)));
+        assert_eq!(parse_hex_color("#ffc89600"), Some(Rgba::rgb(200, 150, 0)));
         assert_eq!(
             parse_hex_color("#dce6c828"),
-            Some(Argb::rgba(230, 200, 40, 220))
+            Some(Rgba::new(230, 200, 40, 220))
         );
-        assert_eq!(parse_hex_color("#fff"), Some(Argb::rgb(255, 255, 255)));
+        assert_eq!(parse_hex_color("#fff"), Some(Rgba::rgb(255, 255, 255)));
         assert_eq!(parse_hex_color("#12"), None);
         assert_eq!(parse_hex_color("#gg0000"), None);
     }
@@ -160,9 +104,9 @@ mod tests {
     // difference: panel-settings/colour-pickers-egui-s-not-qcolordialog
     #[test]
     fn hex_argb_names_match_qt() {
-        assert_eq!(Argb::rgb(200, 150, 0).name_argb(), "#ffc89600");
-        assert_eq!(Argb::rgba(0, 0, 0, 0).name_argb(), "#00000000");
-        assert_eq!(Argb::rgba(100, 60, 160, 40).name_argb(), "#28643ca0");
+        assert_eq!(Rgba::rgb(200, 150, 0).name_hex_argb(), "#ffc89600");
+        assert_eq!(Rgba::new(0, 0, 0, 0).name_hex_argb(), "#00000000");
+        assert_eq!(Rgba::new(100, 60, 160, 40).name_hex_argb(), "#28643ca0");
     }
 
     #[test]
@@ -197,9 +141,9 @@ mod tests {
 
     #[test]
     fn channel_preview_colours_follow_hsl() {
-        assert_eq!(hsl_to_rgb(0.0, 1.0, 0.5), Argb::rgb(255, 0, 0));
-        assert_eq!(hsl_to_rgb(120.0 / 360.0, 1.0, 0.5), Argb::rgb(0, 255, 0));
-        assert_eq!(hsl_to_rgb(0.5, 0.0, 0.3), Argb::rgb(77, 77, 77));
+        assert_eq!(hsl_to_rgb(0.0, 1.0, 0.5), Rgba::rgb(255, 0, 0));
+        assert_eq!(hsl_to_rgb(120.0 / 360.0, 1.0, 0.5), Rgba::rgb(0, 255, 0));
+        assert_eq!(hsl_to_rgb(0.5, 0.0, 0.3), Rgba::rgb(77, 77, 77));
     }
 
     #[test]

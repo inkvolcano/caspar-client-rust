@@ -16,6 +16,16 @@
 //! holding a lone UTF-16 surrogate (`"\ud800"`) cannot be a Rust `String` and
 //! reads as U+FFFD.
 
+/// Builds a [`JsonObject`] the way C++ fills a `QJsonObject` with
+/// `obj["key"] = value`: `json_object! { "a" => 1, "b" => "x" }`. Each value
+/// goes through `Json::from`.
+#[macro_export]
+macro_rules! json_object {
+    ($($key:expr => $value:expr),* $(,)?) => {
+        $crate::qt_json::JsonObject::new()$(.with($key, $value))*
+    };
+}
+
 /// A JSON value, as `QJsonValue` holds it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Json {
@@ -83,6 +93,146 @@ impl JsonObject {
     /// Whether it is empty.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+
+    /// `QJsonObject::keys()`: in the object's (UTF-16) order.
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
+        self.entries.iter().map(|(k, _)| k.as_str())
+    }
+
+    /// `QJsonObject::take`: removes the key and hands its value back.
+    pub fn remove(&mut self, key: &str) -> Option<Json> {
+        self.position(key).ok().map(|i| self.entries.remove(i).1)
+    }
+
+    /// `QJsonObject::insert` with anything a `QJsonValue` can be made from;
+    /// returns the object for chaining.
+    pub fn with(mut self, key: &str, value: impl Into<Json>) -> Self {
+        self.insert(key, value.into());
+        self
+    }
+}
+
+impl<'a> IntoIterator for &'a JsonObject {
+    type Item = (&'a str, &'a Json);
+    type IntoIter = std::iter::Map<
+        std::slice::Iter<'a, (String, Json)>,
+        fn(&'a (String, Json)) -> (&'a str, &'a Json),
+    >;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.entries.iter().map(|(k, v)| (k.as_str(), v))
+    }
+}
+
+impl Json {
+    /// `QJsonValue::operator[](key)`: the member of an object, `None` for
+    /// anything else.
+    pub fn get(&self, key: &str) -> Option<&Json> {
+        match self {
+            Json::Object(object) => object.get(key),
+            _ => None,
+        }
+    }
+}
+
+impl<K: AsRef<str>, V: Into<Json>> FromIterator<(K, V)> for JsonObject {
+    /// Inserts in order, so a repeated key keeps its last value as in Qt.
+    fn from_iter<I: IntoIterator<Item = (K, V)>>(iter: I) -> Self {
+        let mut object = JsonObject::new();
+        for (k, v) in iter {
+            object.insert(k.as_ref(), v.into());
+        }
+        object
+    }
+}
+
+impl From<bool> for Json {
+    fn from(b: bool) -> Self {
+        Json::Bool(b)
+    }
+}
+
+impl From<i32> for Json {
+    fn from(n: i32) -> Self {
+        Json::Integer(n.into())
+    }
+}
+
+impl From<u32> for Json {
+    fn from(n: u32) -> Self {
+        Json::Integer(n.into())
+    }
+}
+
+impl From<i64> for Json {
+    fn from(n: i64) -> Self {
+        Json::Integer(n)
+    }
+}
+
+impl From<u64> for Json {
+    /// `QJsonValue(qint64(n))`; past `i64::MAX` a double, as Qt keeps it.
+    fn from(n: u64) -> Self {
+        i64::try_from(n).map_or(Json::Double(n as f64), Json::Integer)
+    }
+}
+
+impl From<usize> for Json {
+    /// `QJsonValue(qint64(n))`; past `i64::MAX` a double, as Qt keeps it.
+    fn from(n: usize) -> Self {
+        i64::try_from(n).map_or(Json::Double(n as f64), Json::Integer)
+    }
+}
+
+impl From<f64> for Json {
+    /// `QJsonValue(double)`: stays a double, written in Qt's shortest form
+    /// (`1e+16`, not `10000000000000000`; checked against Qt 6.4).
+    fn from(d: f64) -> Self {
+        Json::Double(d)
+    }
+}
+
+impl From<&str> for Json {
+    fn from(s: &str) -> Self {
+        Json::String(s.to_string())
+    }
+}
+
+impl From<&String> for Json {
+    fn from(s: &String) -> Self {
+        Json::String(s.clone())
+    }
+}
+
+impl From<String> for Json {
+    fn from(s: String) -> Self {
+        Json::String(s)
+    }
+}
+
+impl From<Vec<Json>> for Json {
+    fn from(items: Vec<Json>) -> Self {
+        Json::Array(items)
+    }
+}
+
+impl From<JsonObject> for Json {
+    fn from(object: JsonObject) -> Self {
+        Json::Object(object)
+    }
+}
+
+/// `QJsonValue::toVariant().toString()`: a string as it is, a number as Qt
+/// writes it (`2`, `2.5`, `1e+20`), a boolean as `true`/`false`, anything
+/// else (null, array, object, missing) empty.
+pub fn variant_string(value: &Json) -> String {
+    match value {
+        Json::String(s) => s.clone(),
+        Json::Integer(n) => n.to_string(),
+        Json::Double(d) if d.is_finite() => number_shortest(*d),
+        Json::Bool(b) => b.to_string(),
+        _ => String::new(),
     }
 }
 
@@ -175,6 +325,22 @@ pub trait JsonValue<'a> {
             Some(Json::Array(a)) => Some(a),
             _ => None,
         }
+    }
+
+    /// `toArray()`: the array, or empty.
+    fn items(self) -> &'a [Json]
+    where
+        Self: Sized,
+    {
+        self.array().unwrap_or(&[])
+    }
+
+    /// `toObject()`: the object, or an empty one.
+    fn object_or_empty(self) -> JsonObject
+    where
+        Self: Sized,
+    {
+        self.object().cloned().unwrap_or_default()
     }
 }
 
@@ -664,6 +830,20 @@ fn write_compact(value: &Json, out: &mut String) {
     }
 }
 
+/// `QJsonDocument::fromJson(...)`: the document, or `None` when Qt cannot read it.
+pub fn document(bytes: &[u8]) -> Option<Json> {
+    parse(bytes).ok()
+}
+
+/// `QJsonDocument::fromJson(...).object()`: the object, or an empty one for
+/// anything else (an array, or a document Qt cannot read).
+pub fn parse_object(bytes: &[u8]) -> JsonObject {
+    match parse(bytes) {
+        Ok(Json::Object(object)) => object,
+        _ => JsonObject::new(),
+    }
+}
+
 /// `toJson(QJsonDocument::Compact)` of a value.
 pub fn to_compact(value: &Json) -> String {
     let mut out = String::new();
@@ -826,5 +1006,131 @@ mod tests {
             "{\n    \"*\": [\n        \"A\",\n        \"B\"\n    ],\n    \"o\": {\n    },\n    \"x\": [\n    ]\n}\n"
         );
         assert_eq!(to_indented(&Json::Object(JsonObject::new())), "{\n}\n");
+    }
+
+    // From the facades caspar-settings and caspar-push kept over this module
+    // (folded in by item 314), so the accessors keep their checks.
+
+    fn first(json: &str) -> JsonObject {
+        match document(json.as_bytes()) {
+            Some(Json::Array(items)) => items[0].object_or_empty(),
+            other => panic!("{json}: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn numbers_read_as_qt_reads_them() {
+        let o = first(
+            r#"[{"a":3000,"b":3000.0,"c":3e3,"d":1.5,"e":-0,"f":2147483648,"g":-2147483648,"h":18446744073709551616}]"#,
+        );
+        assert_eq!(o.get("a"), Some(&Json::Integer(3000)));
+        assert_eq!(o.get("b").int_or(7), 3000);
+        assert_eq!(o.get("c").int_or(7), 3000);
+        assert_eq!(o.get("d").int_or(7), 7);
+        assert_eq!(o.get("e").int_or(7), 0);
+        assert_eq!(o.get("f").int_or(7), 7);
+        assert_eq!(o.get("g").int_or(7), i32::MIN);
+        assert_eq!(o.get("h").int_or(7), 7);
+        assert_eq!(o.get("missing").int_or(7), 7);
+    }
+
+    #[test]
+    fn escapes_read_as_qt_reads_them() {
+        let o = first(r#"[{"a":"C:\Temp\new","b":"\u00e9\/","c":"\ud83c\udfac","d":"\ud83c"}]"#);
+        assert_eq!(o.get("a").str(), "C:Temp\new");
+        assert_eq!(o.get("b").str(), "é/");
+        assert_eq!(o.get("c").str(), "🎬");
+        assert_eq!(o.get("d").str(), "\u{fffd}");
+        let paths = parse_object(br#"{"templatesRoot": "C:\CasparCG\templates"}"#);
+        assert_eq!(paths.get("templatesRoot").str(), "C:CasparCG\templates");
+    }
+
+    #[test]
+    fn invalid_documents_are_none() {
+        let bad: [&[u8]; 11] = [
+            b"",
+            b"5",
+            b"\"str\"",
+            b"[1,]",
+            b"[1 2]",
+            b"{\"a\" 1}",
+            b"[\"open",
+            b"[01]",
+            b"[1] x",
+            b"[\"\\u12\"]",
+            b"[\"\xff\"]",
+        ];
+        for bad in bad {
+            assert_eq!(document(bad), None, "{:?}", String::from_utf8_lossy(bad));
+        }
+        assert!(document(b"[\"\x01\"]").is_some(), "a raw control is kept");
+        assert!(document(b"\xef\xbb\xbf[]").is_some(), "a BOM is skipped");
+        assert!(document(b" \t\r\n[ ] \n").is_some());
+        assert!(parse_object(b"not json").is_empty());
+        assert!(parse_object(b"[1]").is_empty());
+    }
+
+    #[test]
+    fn accessors_answer_like_qjsonvalue() {
+        let map = parse_object(br#"{"n": 3, "f": 2.5, "s": "x", "b": true, "a": [1]}"#);
+        assert_eq!(map.get("n").int_or(0), 3);
+        assert_eq!(map.get("f").int_or(0), 0);
+        assert_eq!(map.get("s").int_or(0), 0);
+        assert_eq!(map.get("n").str(), "");
+        assert_eq!(map.get("s").str_or("d"), "x");
+        assert_eq!(map.get("n").str_or("d"), "d");
+        assert!(map.get("b").bool_or(false));
+        assert!(map.get("missing").bool_or(true));
+        assert_eq!(map.get("a").items().len(), 1);
+        assert!(map.get("s").items().is_empty());
+        assert!(map.get("s").object_or_empty().is_empty());
+        assert_eq!(map.get("f").double(), 2.5);
+    }
+
+    #[test]
+    fn repeated_key_keeps_the_last_value() {
+        let o = first(r#"[{"port":1,"port":2}]"#);
+        assert_eq!(o.get("port").int_or(0), 2);
+    }
+
+    #[test]
+    fn writes_sorted_compact() {
+        let o = crate::json_object! {
+            "send" => true,
+            "host" => "a\"b\\\u{1}é",
+            "port" => 3000,
+            "ratio" => 1e20,
+        };
+        assert_eq!(
+            to_compact(&Json::Array(vec![Json::Object(o)])),
+            "[{\"host\":\"a\\\"b\\\\\\u0001é\",\"port\":3000,\"ratio\":1e+20,\"send\":true}]"
+        );
+        let mut body = JsonObject::new();
+        for key in ["message", "content", "sha", "branch"] {
+            body.insert(key, Json::from(&key[..1]));
+        }
+        assert_eq!(
+            to_compact(&Json::Object(body)),
+            r#"{"branch":"b","content":"c","message":"m","sha":"s"}"#
+        );
+    }
+
+    #[test]
+    fn variant_string_reads_values_as_qvariant_text() {
+        let doc = document(br#"[1, 2.5, 1e20, true, null, "x", [], {}]"#).unwrap();
+        let texts: Vec<String> = doc.items().iter().map(variant_string).collect();
+        assert_eq!(texts, ["1", "2.5", "1e+20", "true", "", "x", "", ""]);
+    }
+
+    #[test]
+    fn a_constructed_double_stays_a_double() {
+        // Qt 6.4: QJsonArray{QJsonValue(1e16), QJsonValue(2.0)} writes
+        // [1e+16,2] (a parsed 1e16 is an integer, as the parser makes it).
+        let doc = Json::Array(vec![Json::from(1e16), Json::from(2.0)]);
+        assert_eq!(to_compact(&doc), "[1e+16,2]");
+        assert_eq!(
+            to_compact(&document(b"[1e16]").unwrap()),
+            "[10000000000000000]"
+        );
     }
 }

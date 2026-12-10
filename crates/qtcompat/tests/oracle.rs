@@ -4,7 +4,7 @@
 
 use std::cmp::Ordering;
 
-use qtcompat::{color, file_info, percent, string, utf8};
+use qtcompat::{case, color, file_info, hash, percent, string, utf8};
 
 fn unhex(s: &str) -> Vec<u8> {
     if s == "-" {
@@ -120,6 +120,44 @@ fn qtcompat_matches_qt() {
                 let (w, h) = qtcompat::size::scaled_keep_aspect(s[0], s[1], t[0], t[1]);
                 format!("{w},{h}")
             }
+            "simplified" => hex(string::simplified(&text(a)).as_bytes()),
+            "upper" => hex(case::to_upper(&text(a)).as_bytes()),
+            "right_justified" => {
+                hex(string::right_justified(&text(a), b.parse().unwrap(), '0').as_bytes())
+            }
+            "mid" => {
+                let (pos, n) = b.split_once(',').unwrap();
+                let n: i64 = n.parse().unwrap();
+                let n = usize::try_from(n).ok();
+                hex(string::mid_utf16(&text(a), pos.parse().unwrap(), n).as_bytes())
+            }
+            "section_first" => hex(string::section_first_str(&text(a), &text(b)).as_bytes()),
+            "section_last" => hex(string::section_last(&text(a), '/').as_bytes()),
+            "to_int16" => {
+                let show = |v: Option<String>| v.unwrap_or_else(|| "none".into());
+                format!(
+                    "{},{}",
+                    show(qtcompat::to_int_base(&text(a), 16).map(|v| v.to_string())),
+                    show(qtcompat::to_long_long_base(&text(a), 16).map(|v| v.to_string()))
+                )
+            }
+            "arg_int" => {
+                let parts: Vec<&str> = b.split(',').collect();
+                let fill = if parts.len() > 3 {
+                    ','
+                } else {
+                    parts[2].chars().next().unwrap()
+                };
+                hex(string::arg_int(
+                    a.parse().unwrap(),
+                    parts[0].parse().unwrap(),
+                    parts[1].parse().unwrap(),
+                    fill,
+                )
+                .as_bytes())
+            }
+            "absolute_path" => hex(file_info::absolute_path(&text(a)).as_bytes()),
+            "md5" => hash::md5_hex(&unhex(a)),
             other => panic!("unknown op {other}"),
         };
         checked += 1;

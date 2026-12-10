@@ -40,7 +40,7 @@ why.
 - **No Qt stand-ins left.** `QColor::fromHslF` and `name()`, `qRound` and
   `QString::arg(double, 0, 'f', n)` come from `qtcompat`, whose `fmt_f` now
   rounds ties away from zero as Qt does (0.25 at one decimal is "0.3"; the
-  oracle caught it in `humanReadableDuration`). `src/qt.rs` keeps only the
+  oracle caught it in `humanReadableDuration`). `src/colours.rs` keeps only the
   rundown's own reading of style-sheet colours. <!-- difference: panel-rundown/stand-ins -->
 
 ## Layout

@@ -54,6 +54,11 @@ impl Rgba {
     /// `Qt::transparent`: black with alpha 0.
     pub const TRANSPARENT: Rgba = Rgba::new(0, 0, 0, 0);
 
+    /// `QColor(r, g, b)`: an opaque colour.
+    pub const fn rgb(r: u8, g: u8, b: u8) -> Self {
+        Self { r, g, b, a: 255 }
+    }
+
     /// A colour from its four components.
     pub const fn new(r: u8, g: u8, b: u8, a: u8) -> Self {
         Self { r, g, b, a }

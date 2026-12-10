@@ -250,7 +250,7 @@ impl Section for InvokeSection {
         if !self.rows.rows.is_empty() {
             let index = cx.get(item, "invokeHotkeyIndex").as_int();
             self.rows.hotkey =
-                Some(crate::qt::bound(0, index, self.rows.rows.len() as i32 - 1) as usize);
+                Some(qtcompat::q_bound(0, index, self.rows.rows.len() as i32 - 1) as usize);
         }
     }
 

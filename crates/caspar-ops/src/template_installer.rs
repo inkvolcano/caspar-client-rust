@@ -21,12 +21,13 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use caspar_common::qt_json::{Json, JsonObject, JsonValue};
 use chrono::{DateTime, SecondsFormat, Utc};
-use serde_json::{json, Map, Value};
 
 use crate::host::{ConfigStore, DeviceInfo};
-use crate::rules::qt::{first_section, is_letter_or_number, trimmed};
 use caspar_common::git_blob_sha::git_blob_sha_of;
+use qtcompat::qchar::is_letter_or_number_bmp as is_letter_or_number;
+use qtcompat::string::{section_first, trimmed};
 use sha1::{Digest, Sha1};
 
 /// Whether this client accepts template pushes (`TemplatePushEnabled`).
@@ -96,7 +97,7 @@ pub fn is_safe_segment(segment: &str) -> bool {
         "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
         "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     ];
-    !DEVICES.contains(&first_section(segment, ".").to_uppercase().as_str())
+    !DEVICES.contains(&section_first(segment, '.').to_uppercase().as_str())
 }
 
 /// A relative path that stays inside its pack once resolved. A backslash is a
@@ -222,7 +223,7 @@ impl NoNanos for DateTime<Utc> {
 }
 
 /// The packs on this machine, with enough of a fingerprint to compare.
-pub fn list_packs(root: &str) -> Value {
+pub fn list_packs(root: &str) -> Json {
     let mut packs = Vec::new();
     let dir = Path::new(root);
     if !root.is_empty() && dir.is_dir() {
@@ -252,46 +253,46 @@ pub fn list_packs(root: &str) -> Value {
                     }
                 }
             }
-            packs.push(json!({
-                "name": name,
-                "files": files,
-                "bytes": bytes,
-                "newest": newest.map(iso_utc).unwrap_or_default(),
+            packs.push(Json::from(caspar_common::json_object! {
+                "name" => name,
+                "files" => files,
+                "bytes" => bytes,
+                "newest" => newest.map(iso_utc).unwrap_or_default(),
             }));
         }
     }
-    json!({ "root": root, "packs": packs })
+    Json::from(caspar_common::json_object! { "root" => root, "packs" => packs })
 }
 
 /// Every file with a digest, so the pusher sends only what differs. The bool
 /// says whether the pack was there.
-pub fn describe_pack(root: &str, pack: &str) -> (Value, bool) {
-    let mut result = Map::new();
-    result.insert("name".into(), json!(pack));
+pub fn describe_pack(root: &str, pack: &str) -> (Json, bool) {
+    let mut result = JsonObject::new();
+    result.insert("name", Json::from(pack));
     if root.is_empty() || !is_safe_segment(pack) {
-        return (Value::Object(result), false);
+        return (Json::Object(result), false);
     }
     let pack_dir = PathBuf::from(file_path(root, pack));
     if !pack_dir.is_dir() {
-        return (Value::Object(result), false);
+        return (Json::Object(result), false);
     }
     let mut files = Vec::new();
     for file in files_under(&pack_dir) {
         let rel = relative(&pack_dir, &file);
-        let mut entry = Map::new();
-        entry.insert("path".into(), json!(rel));
+        let mut entry = JsonObject::new();
+        entry.insert("path", Json::from(&rel));
         entry.insert(
-            "bytes".into(),
-            json!(fs::metadata(&file).map(|m| m.len()).unwrap_or(0)),
+            "bytes",
+            Json::from(fs::metadata(&file).map(|m| m.len()).unwrap_or(0)),
         );
-        entry.insert("protected".into(), json!(is_protected(&rel)));
+        entry.insert("protected", Json::from(is_protected(&rel)));
         if let Ok(content) = fs::read(&file) {
-            entry.insert("sha1".into(), json!(sha1_hex(&content)));
+            entry.insert("sha1", Json::from(sha1_hex(&content)));
         }
-        files.push(Value::Object(entry));
+        files.push(Json::Object(entry));
     }
-    result.insert("files".into(), Value::Array(files));
-    (Value::Object(result), true)
+    result.insert("files", Json::Array(files));
+    (Json::Object(result), true)
 }
 
 /// A refused or failed install: the HTTP status to answer and why, so the
@@ -428,19 +429,16 @@ pub fn pretty_product_name() -> String {
 }
 
 /// Who this client is, for a pusher that has only an address to go on.
-pub fn identify(config: &dyn ConfigStore, root: &str) -> Value {
-    let packs = list_packs(root)["packs"]
-        .as_array()
-        .map(Vec::len)
-        .unwrap_or(0);
-    json!({
-        "application": "CasparCG Client",
-        "host": host_name(),
-        "os": pretty_product_name(),
-        "templatesRoot": root,
-        "pushEnabled": is_enabled(config),
-        "packs": packs,
-        "at": Utc::now().with_nanosecond_zero().to_rfc3339_opts(SecondsFormat::Secs, true),
+pub fn identify(config: &dyn ConfigStore, root: &str) -> Json {
+    let packs = list_packs(root).get("packs").items().len();
+    Json::from(caspar_common::json_object! {
+        "application" => "CasparCG Client",
+        "host" => host_name(),
+        "os" => pretty_product_name(),
+        "templatesRoot" => root,
+        "pushEnabled" => is_enabled(config),
+        "packs" => packs,
+        "at" => Utc::now().with_nanosecond_zero().to_rfc3339_opts(SecondsFormat::Secs, true),
     })
 }
 
@@ -588,20 +586,20 @@ mod tests {
             fs::write(path, b"x").unwrap();
         }
         let root = root.to_str().unwrap();
-        let names: Vec<_> = list_packs(root)["packs"]
-            .as_array()
-            .unwrap()
+        let names: Vec<_> = list_packs(root)
+            .get("packs")
+            .items()
             .iter()
-            .map(|p| p["name"].as_str().unwrap().to_string())
+            .map(|p| p.get("name").str().to_string())
             .collect();
         assert_eq!(names, ["a", "b"]);
         let (pack, found) = describe_pack(root, "b");
         assert!(found);
-        let paths: Vec<_> = pack["files"]
-            .as_array()
-            .unwrap()
+        let paths: Vec<_> = pack
+            .get("files")
+            .items()
             .iter()
-            .map(|f| f["path"].as_str().unwrap().to_string())
+            .map(|f| f.get("path").str().to_string())
             .collect();
         assert_eq!(paths, ["a/y.css", "z.html"]);
         let digests: Vec<_> = pack_digests(root, "b", false).into_keys().collect();

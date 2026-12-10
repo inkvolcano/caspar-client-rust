@@ -10,7 +10,6 @@ use caspar_common::auto_save_naming;
 
 use crate::env::{Env, Store, Tab};
 use crate::file::RundownFile;
-use crate::qt;
 
 /// `RundownWidget::autoSaveDirectory()`: `<home>/.CasparCG/Client/AutoSave`,
 /// on every operating system.
@@ -42,8 +41,8 @@ pub fn minutes(store: &dyn Store) -> u32 {
 /// badly.
 pub fn pending(home: &str) -> Vec<String> {
     let directory = directory(home);
-    let mut names = qt::entry_list(&directory, &[".xml"]);
-    names.sort_by(|a, b| qt::utf16_order(a, b));
+    let mut names = qtcompat::dir::entry_list(&directory, &[".xml"]);
+    names.sort_by(|a, b| qtcompat::compare_utf16(a, b));
     names
         .into_iter()
         .map(|name| format!("{directory}/{name}"))
@@ -73,7 +72,7 @@ pub fn original_path(auto_save_path: &str) -> Option<String> {
 /// from a crash mid-write; they go too.
 pub fn clear(home: &str) {
     let directory = directory(home);
-    for name in qt::entry_list(&directory, &[".xml", ".xml.part"]) {
+    for name in qtcompat::dir::entry_list(&directory, &[".xml", ".xml.part"]) {
         let _ = fs::remove_file(format!("{directory}/{name}"));
     }
 }
