@@ -235,12 +235,15 @@ impl Http for ReqwestHttp {
 /// `LowDelayOption` line is commented out). reqwest sets `TCP_NODELAY`,
 /// probes after 15 s and drops the connection after 30 s unacknowledged.
 pub fn qnam_sockets(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
-    builder
+    let builder = builder
         .tcp_nodelay(false)
         .tcp_keepalive(Duration::from_secs(QNAM_KEEPALIVE_IDLE_SECS))
         .tcp_keepalive_interval(None)
-        .tcp_keepalive_retries(None)
-        .tcp_user_timeout(None)
+        .tcp_keepalive_retries(None);
+    // reqwest has (and sets) the user timeout only on these systems.
+    #[cfg(any(target_os = "android", target_os = "fuchsia", target_os = "linux"))]
+    let builder = builder.tcp_user_timeout(None);
+    builder
 }
 
 /// The keepalive idle time the systems Qt runs on start with (two hours).

@@ -151,32 +151,83 @@ impl PoolKey {
 /// test sets another.
 pub type ProxyPicker = Arc<dyn Fn(Query<'_>) -> Option<Proxy> + Send + Sync>;
 
-/// `QAbstractSocket`'s `QT_CONNECT_TIMEOUT`: an address that has not
-/// answered after 30 s is given up for the next one the name resolved to.
-/// The last address waits for the system's own timeout, as in Qt.
+/// `QAbstractSocket`'s `QT_CONNECT_TIMEOUT`: a try of an address that has
+/// not answered after 30 s is given up, the last one included
+/// (`_q_connectToNextAddress` starts the timer for every address).
 pub const QT_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Connects to `host:port` as `QTcpSocket::connectToHost` does: every
-/// address the name resolves to, in order, each given up after `per_address`
-/// while another remains.
+/// How long QNAM waits before it starts the second address family's
+/// channel (`QHttpNetworkConnectionPrivate::startNetworkLayerStateLookup`).
+pub const QNAM_SECOND_FAMILY_DELAY: Duration = Duration::from_millis(300);
+
+/// Connects to `host:port` as a `QNetworkAccessManager` channel does.
+///
+/// A name with addresses of one family goes to one socket, as
+/// `QTcpSocket::connectToHost`: every address, then the whole list again
+/// ([`qtcompat::socket::connect_order`]), each try given up after
+/// `per_address`. A name with both IPv4 and IPv6 addresses gets one socket
+/// per family (`_q_hostLookupFinished`, `startNetworkLayerStateLookup`): the
+/// family of the first address starts at once, the other 300 ms later, and
+/// whichever connects first is used.
 pub async fn connect_in_order(
     host: &str,
     port: u16,
     per_address: Duration,
 ) -> std::io::Result<TcpStream> {
     let addresses: Vec<_> = tokio::net::lookup_host((host, port)).await?.collect();
-    // Every address, then the whole list again, as QAbstractSocket does.
-    let addresses = qtcompat::socket::connect_order(&addresses);
+    let (first, second) = qnam_families(&addresses);
+    if second.is_empty() {
+        return connect_list(&first, per_address).await;
+    }
+    let first = connect_list(&first, per_address);
+    let second = async {
+        tokio::time::sleep(QNAM_SECOND_FAMILY_DELAY).await;
+        connect_list(&second, per_address).await
+    };
+    tokio::pin!(first);
+    tokio::pin!(second);
+    let (mut first_error, mut second_error) = (None, None);
+    loop {
+        tokio::select! {
+            result = &mut first, if first_error.is_none() => match result {
+                Ok(stream) => return Ok(stream),
+                Err(error) => first_error = Some(error),
+            },
+            result = &mut second, if second_error.is_none() => match result {
+                Ok(stream) => return Ok(stream),
+                Err(error) => second_error = Some(error),
+            },
+        }
+        if let (Some(error), Some(_)) = (&first_error, &second_error) {
+            return Err(std::io::Error::new(error.kind(), error.to_string()));
+        }
+    }
+}
+
+/// The addresses QNAM's channels try: those of the first address's family,
+/// and those of the other family (empty when the name has only one).
+pub fn qnam_families(
+    addresses: &[std::net::SocketAddr],
+) -> (Vec<std::net::SocketAddr>, Vec<std::net::SocketAddr>) {
+    let Some(first) = addresses.first() else {
+        return (Vec::new(), Vec::new());
+    };
+    addresses
+        .iter()
+        .copied()
+        .partition(|address| address.is_ipv6() == first.is_ipv6())
+}
+
+/// One socket's attempt: the list twice, each try at most `per_address`.
+async fn connect_list(
+    addresses: &[std::net::SocketAddr],
+    per_address: Duration,
+) -> std::io::Result<TcpStream> {
     let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, "host not found");
-    for (i, address) in addresses.iter().enumerate() {
-        let attempt = TcpStream::connect(address);
-        let result = if i + 1 < addresses.len() {
-            match tokio::time::timeout(per_address, attempt).await {
-                Ok(result) => result,
-                Err(_) => Err(std::io::ErrorKind::TimedOut.into()),
-            }
-        } else {
-            attempt.await
+    for address in qtcompat::socket::connect_order(addresses) {
+        let result = match tokio::time::timeout(per_address, TcpStream::connect(address)).await {
+            Ok(result) => result,
+            Err(_) => Err(std::io::ErrorKind::TimedOut.into()),
         };
         match result {
             Ok(stream) => return Ok(stream),
@@ -1150,6 +1201,24 @@ async fn socks5_connect(
 
 #[cfg(test)]
 mod tls_tests {
+
+    #[test]
+    fn qnam_puts_each_address_family_on_its_own_channel_first_family_first() {
+        let v4: std::net::SocketAddr = "192.0.2.1:80".parse().unwrap();
+        let v4b: std::net::SocketAddr = "192.0.2.2:80".parse().unwrap();
+        let v6: std::net::SocketAddr = "[2001:db8::1]:80".parse().unwrap();
+        assert_eq!(
+            super::qnam_families(&[v6, v4, v4b]),
+            (vec![v6], vec![v4, v4b])
+        );
+        assert_eq!(
+            super::qnam_families(&[v4, v6, v4b]),
+            (vec![v4, v4b], vec![v6])
+        );
+        assert_eq!(super::qnam_families(&[v4, v4b]), (vec![v4, v4b], vec![]));
+        assert_eq!(super::qnam_families(&[]), (vec![], vec![]));
+    }
+
     // difference: web/http-1-1-over-tls
     #[test]
     fn tls_offers_no_alpn_so_https_stays_http_1_1() {

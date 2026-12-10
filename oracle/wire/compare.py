@@ -22,7 +22,8 @@ it: `tcp connect amcp`, `udp bind OscMonitorPort`, `setsockopt SO_KEEPALIVE
 
 Two transcripts are the same when the events, conn numbers and bytes are
 equal and in the same order; every gap of the client's own events differs
-by at most 0.4 s or 1 %, whichever is more (4 s for the first of a stream,
+by at most 0.15 s or 6 %, whichever is more (Qt's coarse timers fire
+within 5 %) (4 s for the first of a stream,
 counted from the start); and the two have the same distinct sockets. Socket
 options that differ on purpose are in ALLOWED with the DIFFERENCES.md id
 that approves them, options with no effect on the wire in NO_WIRE_EFFECT,
@@ -237,7 +238,7 @@ def compare(cpp_dir, rust_dir):
                 break
             # The first event of a stream is counted from the start, which
             # each program takes its own time over.
-            tolerance = 4.0 if i == 0 else max(0.4, 0.01 * a[1])
+            tolerance = 4.0 if i == 0 else max(0.15, 0.06 * a[1])
             if not server_side(a[0]) and abs(a[1] - b[1]) > tolerance:
                 problems.append("%s event %d %s: C++ +%.3f s, Rust +%.3f s" % (stream, i + 1, a[0], a[1], b[1]))
     cs = [strip_allowed(line) for line in socket_lifetimes(cpp_dir, read_ports(cpp_dir))]

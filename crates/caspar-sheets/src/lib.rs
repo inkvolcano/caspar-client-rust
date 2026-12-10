@@ -33,12 +33,15 @@ pub use template_packs::{InstallerPacks, TemplatePacks};
 /// reqwest's: keepalive on with the system's two-hour idle time, Nagle on,
 /// no user timeout. The same as `caspar_updater::http::qnam_sockets`.
 pub(crate) fn qnam_sockets(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
-    builder
+    let builder = builder
         .tcp_nodelay(false)
         .tcp_keepalive(std::time::Duration::from_secs(7200))
         .tcp_keepalive_interval(None)
-        .tcp_keepalive_retries(None)
-        .tcp_user_timeout(None)
+        .tcp_keepalive_retries(None);
+    // reqwest has (and sets) the user timeout only on these systems.
+    #[cfg(any(target_os = "android", target_os = "fuchsia", target_os = "linux"))]
+    let builder = builder.tcp_user_timeout(None);
+    builder
 }
 
 /// Qt 6's system proxy for each request (`qtcompat::proxy`), in place of
