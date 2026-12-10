@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-484 entries: 34 of 437 behaviour entries have a test, 1 cannot be tested in CI, 46 are not behaviour.
+484 entries: 57 of 431 behaviour entries have a test, 7 cannot be tested in CI, 46 are not behaviour.
 
 ## caspar-amcp
 
@@ -72,35 +72,35 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `core/signals-queued-not-called` [Signals are queued, not called.](../crates/caspar-core/DIFFERENCES.md#L9) | **missing** |
-| `core/firerundownitemselectedevent-does-not-time-listeners` [`fireRundownItemSelectedEvent` does not time its listeners.](../crates/caspar-core/DIFFERENCES.md#L15) | **missing** |
-| `core/no-global-instances` [No global instances.](../crates/caspar-core/DIFFERENCES.md#L18) | **missing** |
-| `core/pointers-events-handles` [Pointers in events are handles.](../crates/caspar-core/DIFFERENCES.md#L20) | **missing** |
-| `core/one-fire-every-event` [One `fire` for every event.](../crates/caspar-core/DIFFERENCES.md#L23) | **missing** |
-| `core/librarymanager-driven-not-signalled` [`LibraryManager` is driven, not signalled.](../crates/caspar-core/DIFFERENCES.md#L25) | **missing** |
-| `core/osc-events-reach-registry-through-one` [OSC events reach the registry through one dispatcher.](../crates/caspar-core/DIFFERENCES.md#L27) | **missing** |
-| `core/gpimanager-reinitialize-async` [`GpiManager::reinitialize` is async](../crates/caspar-core/DIFFERENCES.md#L32) | **missing** |
-| `core/amcpdevice-resolve-ip-address-never-blocks` [`AmcpDevice::resolve_ip_address` never blocks for long.](../crates/caspar-core/DIFFERENCES.md#L36) | **missing** |
-| `core/clientcore-main-cpp-s-start-stop` [`ClientCore` is `Main.cpp`'s start and stop](../crates/caspar-core/DIFFERENCES.md#L44) | **missing** |
-| `core/test-connection` [Test Connection](../crates/caspar-core/DIFFERENCES.md#L56) | **missing** |
-| `core/oscdevicemanager-holds-real-sender` [`OscDeviceManager` holds a real sender.](../crates/caspar-core/DIFFERENCES.md#L62) | **missing** |
-| `core/negative-oscrefreshrate-still-delivers-monitor-events` [A negative `OscRefreshRate` still delivers monitor events.](../crates/caspar-core/DIFFERENCES.md#L65) | **missing** |
-| `core/starting-osc-listener-already-running-stops` [Starting an OSC listener that is already running stops the first one.](../crates/caspar-core/DIFFERENCES.md#L70) | **missing** |
-| `core/gpimanager-reinitialize-before-initialize-initializes` [`GpiManager::reinitialize` before `initialize` initializes.](../crates/caspar-core/DIFFERENCES.md#L72) | **missing** |
-| `core/info-line-one-word-gives-no` [An `INFO` line of one word gives no channel format.](../crates/caspar-core/DIFFERENCES.md#L74) | **missing** |
-| `core/thumbnail-whose-server-has-settings-but` [A thumbnail whose server has settings but no connection is dropped](../crates/caspar-core/DIFFERENCES.md#L76) | **missing** |
-| `core/media-row-no-date-stored-null` [A media row with no date is stored with a NULL timestamp.](../crates/caspar-core/DIFFERENCES.md#L79) | **missing** |
-| `core/removed-server-let-go-hand` [A removed server is let go of by hand.](../crates/caspar-core/DIFFERENCES.md#L82) | **missing** |
-| `core/thumbnail-answer-arrives-after-two-seconds` [A thumbnail answer that arrives after its two seconds is stored under the name asked for next, and the answ...](../crates/caspar-core/DIFFERENCES.md#L88) | **missing** |
-| `core/devicemanager-refresh-decides-which-server-old` [`DeviceManager::refresh` decides which server is old by address alone and which is new by name alone: a cha...](../crates/caspar-core/DIFFERENCES.md#L91) | **missing** |
-| `core/rundown-item-type-focusgateway-cannot-added` [A rundown item of type `FOCUSGATEWAY` cannot be added by type: it is not in the original's list.](../crates/caspar-core/DIFFERENCES.md#L94) | **missing** |
-| `core/auto-refresh-interval-0-refreshes-without` [An auto-refresh interval of 0 refreshes without pause, as a 0 ms `QTimer` does.](../crates/caspar-core/DIFFERENCES.md#L96) | **missing** |
-| `core/true-only-value-switches-setting-port` [`"true"` is the only value that switches a setting on; a port or rate that is not a number is 0, not the de...](../crates/caspar-core/DIFFERENCES.md#L98) | **missing** |
-| `core/gpi-box-driven-one-worker-task` [The GPI box is driven by one worker task (`gpi_runtime::run_worker`) that takes `GpiCommand`s in order.](../crates/caspar-core/DIFFERENCES.md#L103) | **missing** |
-| `core/gpidevice-trigger-gpo-port-never-set` [`GpiDevice::trigger` on a GPO port that was never set up threw `std::runtime_error("GPO not setup for port"...](../crates/caspar-core/DIFFERENCES.md#L107) | **missing** |
-| `core/gpibindings-port-port-no-gpiport-row` [`gpiBindings[port]` on a port with no GpiPort row inserted a zero `PlayoutType`, which no item acts on.](../crates/caspar-core/DIFFERENCES.md#L109) | **missing** |
-| `core/isconnected-read-from-last-connectionstatechanged-ui` [`isConnected()` is read from the last `ConnectionStateChanged` the UI has pumped, at most one frame behind ...](../crates/caspar-core/DIFFERENCES.md#L111) | **missing** |
-| `core/gpi-output-item-s-delay-goes` [A GPI Output item's delay goes through `schedulePlayAndStop(delay, 0, ...)` without a frame rate, so with `...](../crates/caspar-core/DIFFERENCES.md#L113) | **missing** |
+| `core/signals-queued-not-called` [Signals are queued, not called.](../crates/caspar-core/DIFFERENCES.md#L9) | [`every_subscriber_gets_every_event_in_order`](../crates/caspar-core/src/bus.rs#L173)<br>[`events_are_heard_in_the_order_they_were_fired`](../crates/caspar-core/tests/event_manager.rs#L225) |
+| `core/firerundownitemselectedevent-does-not-time-listeners` [`fireRundownItemSelectedEvent` does not time its listeners.](../crates/caspar-core/DIFFERENCES.md#L15) | no test: a log line that is gone; listeners never run inside fire (core/signals-queued-not-called) |
+| `core/no-global-instances` [No global instances.](../crates/caspar-core/DIFFERENCES.md#L18) | no test: code shape |
+| `core/pointers-events-handles` [Pointers in events are handles.](../crates/caspar-core/DIFFERENCES.md#L20) | no test: code shape |
+| `core/one-fire-every-event` [One `fire` for every event.](../crates/caspar-core/DIFFERENCES.md#L23) | no test: code shape |
+| `core/librarymanager-driven-not-signalled` [`LibraryManager` is driven, not signalled.](../crates/caspar-core/DIFFERENCES.md#L25) | [`run_drives_the_manager_without_being_pumped`](../crates/caspar-core/tests/library_manager.rs#L970) |
+| `core/osc-events-reach-registry-through-one` [OSC events reach the registry through one dispatcher.](../crates/caspar-core/DIFFERENCES.md#L27) | [`every_listener_a_factory_makes_feeds_its_dispatcher`](../crates/caspar-core/tests/end_to_end.rs#L392) |
+| `core/gpimanager-reinitialize-async` [`GpiManager::reinitialize` is async](../crates/caspar-core/DIFFERENCES.md#L32) | no test: code shape |
+| `core/amcpdevice-resolve-ip-address-never-blocks` [`AmcpDevice::resolve_ip_address` never blocks for long.](../crates/caspar-core/DIFFERENCES.md#L36) | [`the_ui_thread_never_waits_on_dns`](../tests/resilience/tests/client.rs#L153) |
+| `core/clientcore-main-cpp-s-start-stop` [`ClientCore` is `Main.cpp`'s start and stop](../crates/caspar-core/DIFFERENCES.md#L44) | [`the_database_is_where_load_database_puts_it`](../crates/caspar-core/src/client.rs#L383) |
+| `core/test-connection` [Test Connection](../crates/caspar-core/DIFFERENCES.md#L56) | [`test_connection_reports_success_with_the_original_text`](../crates/caspar-core/tests/device_flow.rs#L186)<br>[`test_connection_to_nothing_says_nothing_and_keeps_trying`](../crates/caspar-core/tests/device_flow.rs#L207) |
+| `core/oscdevicemanager-holds-real-sender` [`OscDeviceManager` holds a real sender.](../crates/caspar-core/DIFFERENCES.md#L62) | [`osc_listeners_exist_but_are_not_started_unless_switched_on`](../crates/caspar-core/tests/gpi_osc_managers.rs#L225) |
+| `core/negative-oscrefreshrate-still-delivers-monitor-events` [A negative `OscRefreshRate` still delivers monitor events.](../crates/caspar-core/DIFFERENCES.md#L65) | [`a_refresh_rate_that_is_zero_negative_or_not_a_number_still_delivers`](../crates/caspar-core/tests/end_to_end.rs#L292) |
+| `core/starting-osc-listener-already-running-stops` [Starting an OSC listener that is already running stops the first one.](../crates/caspar-core/DIFFERENCES.md#L70) | [`starting_a_running_listener_again_lets_the_first_port_go`](../crates/caspar-core/tests/end_to_end.rs#L428) |
+| `core/gpimanager-reinitialize-before-initialize-initializes` [`GpiManager::reinitialize` before `initialize` initializes.](../crates/caspar-core/DIFFERENCES.md#L72) | [`gpi_reinitialize_before_initialize_initializes`](../crates/caspar-core/tests/gpi_osc_managers.rs#L151) |
+| `core/info-line-one-word-gives-no` [An `INFO` line of one word gives no channel format.](../crates/caspar-core/DIFFERENCES.md#L74) | [`an_info_line_with_no_format_is_counted_but_gives_no_format`](../crates/caspar-core/tests/library_manager.rs#L375) |
+| `core/thumbnail-whose-server-has-settings-but` [A thumbnail whose server has settings but no connection is dropped](../crates/caspar-core/DIFFERENCES.md#L76) | no test: unreachable in both clients: the two maps are kept together |
+| `core/media-row-no-date-stored-null` [A media row with no date is stored with a NULL timestamp.](../crates/caspar-core/DIFFERENCES.md#L79) | [`an_inserted_media_row_carries_what_the_server_said`](../crates/caspar-core/tests/library_manager.rs#L410) |
+| `core/removed-server-let-go-hand` [A removed server is let go of by hand.](../crates/caspar-core/DIFFERENCES.md#L82) | [`a_removed_server_has_every_library_tree_rebuilt_and_is_no_longer_heard`](../crates/caspar-core/tests/library_manager.rs#L686) |
+| `core/thumbnail-answer-arrives-after-two-seconds` [A thumbnail answer that arrives after its two seconds is stored under the name asked for next, and the answ...](../crates/caspar-core/DIFFERENCES.md#L88) | [`a_late_answer_is_stored_once_under_the_name_asked_for_last`](../crates/caspar-core/tests/library_manager.rs#L820) |
+| `core/devicemanager-refresh-decides-which-server-old` [`DeviceManager::refresh` decides which server is old by address alone and which is new by name alone: a cha...](../crates/caspar-core/DIFFERENCES.md#L91) | [`a_changed_port_alone_is_not_followed`](../crates/caspar-core/tests/device_manager.rs#L229)<br>[`a_renamed_server_is_connected_a_second_time_under_the_new_name`](../crates/caspar-core/tests/device_manager.rs#L250) |
+| `core/rundown-item-type-focusgateway-cannot-added` [A rundown item of type `FOCUSGATEWAY` cannot be added by type: it is not in the original's list.](../crates/caspar-core/DIFFERENCES.md#L94) | [`every_item_type_but_the_focus_gateway_can_be_added_by_type`](../crates/caspar-core/tests/event_manager.rs#L327) |
+| `core/auto-refresh-interval-0-refreshes-without` [An auto-refresh interval of 0 refreshes without pause, as a 0 ms `QTimer` does.](../crates/caspar-core/DIFFERENCES.md#L96) | [`an_interval_of_zero_refreshes_without_pause`](../crates/caspar-core/tests/library_manager.rs#L1066) |
+| `core/true-only-value-switches-setting-port` [`"true"` is the only value that switches a setting on; a port or rate that is not a number is 0, not the de...](../crates/caspar-core/DIFFERENCES.md#L98) | [`osc_each_listener_is_switched_on_by_its_own_setting_and_only_by_true`](../crates/caspar-core/tests/gpi_osc_managers.rs#L277)<br>[`osc_a_setting_that_is_not_a_number_is_zero_not_the_default`](../crates/caspar-core/tests/gpi_osc_managers.rs#L288) |
+| `core/gpi-box-driven-one-worker-task` [The GPI box is driven by one worker task (`gpi_runtime::run_worker`) that takes `GpiCommand`s in order.](../crates/caspar-core/DIFFERENCES.md#L103) | [`commands_reach_the_device_in_order`](../crates/caspar-core/tests/gpi_runtime.rs#L121) |
+| `core/gpidevice-trigger-gpo-port-never-set` [`GpiDevice::trigger` on a GPO port that was never set up threw `std::runtime_error("GPO not setup for port"...](../crates/caspar-core/DIFFERENCES.md#L107) | [`commands_reach_the_device_in_order`](../crates/caspar-core/tests/gpi_runtime.rs#L122) |
+| `core/gpibindings-port-port-no-gpiport-row` [`gpiBindings[port]` on a port with no GpiPort row inserted a zero `PlayoutType`, which no item acts on.](../crates/caspar-core/DIFFERENCES.md#L109) | [`a_port_with_no_row_has_no_action`](../crates/caspar-core/tests/gpi_runtime.rs#L467) |
+| `core/isconnected-read-from-last-connectionstatechanged-ui` [`isConnected()` is read from the last `ConnectionStateChanged` the UI has pumped, at most one frame behind ...](../crates/caspar-core/DIFFERENCES.md#L111) | [`connection_state_is_tracked_for_every_handle`](../crates/caspar-core/tests/gpi_runtime.rs#L232) |
+| `core/gpi-output-item-s-delay-goes` [A GPI Output item's delay goes through `schedulePlayAndStop(delay, 0, ...)` without a frame rate, so with `...](../crates/caspar-core/DIFFERENCES.md#L113) | [`a_delay_in_frames_has_no_frame_rate_and_is_immediate`](../crates/caspar-core/src/gpi_output.rs#L350) |
 | `core/src-qt-rs-qtkey-qmap-qstring` [`src/qt.rs`: `QtKey` (a `QMap<QString, _>` key ordered by UTF-16 code unit) and `to_int` (`QString::toInt()...](../crates/caspar-core/DIFFERENCES.md#L127) | not behaviour (To move at merge) |
 | `core/commandref-shared-lockable-caspar-commands-command` [`CommandRef` is a shared, lockable caspar-commands `Command` (the original's `AbstractCommand*`).](../crates/caspar-core/DIFFERENCES.md#L129) | not behaviour (To move at merge) |
 | `core/devicemanager-getinstance-eventmanager-getinstance-gpimanager-getinstance` [`DeviceManager::getInstance`, `EventManager::getInstance`, `GpiManager::getInstance`, `LibraryManager::getI...](../crates/caspar-core/DIFFERENCES.md#L140) | not behaviour (Method parity) |

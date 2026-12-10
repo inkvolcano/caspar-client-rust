@@ -380,6 +380,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
+    // difference: core/clientcore-main-cpp-s-start-stop
     #[test]
     fn the_database_is_where_load_database_puts_it() {
         let home = Path::new("/home/op");
