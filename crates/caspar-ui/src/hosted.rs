@@ -133,6 +133,8 @@ pub struct HostedPanels {
     pub sheets: crate::host::sheets::HostedSheets,
     /// The Action panel under the rundown, hidden as in the original.
     pub action: crate::host::action::HostedAction,
+    /// The Inspector and Simple Mode inspector, on the hosted rundown.
+    pub inspector: crate::host::inspector::InspectorHosting,
 }
 
 fn collapsed(config: &Config, id: &str) -> bool {
@@ -214,6 +216,7 @@ impl HostedPanels {
             action: crate::host::action::HostedAction::new(crate::theme::Theme::from_config(
                 config.get("Theme"),
             )),
+            inspector: crate::host::inspector::InspectorHosting::new(),
         }
     }
 

@@ -31,12 +31,15 @@ pub trait UndoTarget {
     fn active_tree(&self) -> Option<TreeId>;
     /// True while an undo is rebuilding that rundown.
     fn is_undo_restoring(&self, tree: TreeId) -> bool;
-    /// `serializeTree()`: the capture taken when work on a field starts.
-    fn serialize_tree(&self, tree: TreeId) -> String;
+    /// `serializeTree()` when work on a field starts: the target keeps the
+    /// rundown as it is now until [`Self::commit_capture`].
+    fn begin_capture(&mut self, tree: TreeId);
     /// The current item's library label and name, for the step's description.
     fn current_item_label(&self, tree: TreeId) -> Option<(String, String)>;
-    /// `pushSnapshotStep`: records the step if the rundown changed since `before`.
-    fn push_snapshot_step(&mut self, tree: TreeId, description: &str, before: String);
+    /// `pushSnapshotStep`: records one step from the capture to the rundown as
+    /// it is now, if they differ. Nothing when there is no capture (a rundown
+    /// operation has recorded it already).
+    fn commit_capture(&mut self, tree: TreeId, description: &str);
 }
 
 /// One input event on a field, as the panel saw it this frame.
@@ -53,7 +56,6 @@ pub enum FieldEvent {
 pub struct InspectorUndo {
     tree: Option<TreeId>,
     field: Option<egui::Id>,
-    before: String,
     pending: bool,
 }
 
@@ -70,7 +72,7 @@ impl InspectorUndo {
         self.field
     }
 
-    fn begin(&mut self, field: egui::Id, target: &dyn UndoTarget) {
+    fn begin(&mut self, field: egui::Id, target: &mut dyn UndoTarget) {
         let Some(tree) = target.active_tree() else {
             return;
         };
@@ -79,7 +81,7 @@ impl InspectorUndo {
         }
         self.tree = Some(tree);
         self.field = Some(field);
-        self.before = target.serialize_tree(tree);
+        target.begin_capture(tree);
         self.pending = true;
     }
 
@@ -93,23 +95,12 @@ impl InspectorUndo {
         self.pending = false;
         self.field = None;
         let tree = self.tree.take();
-        let before = std::mem::take(&mut self.before);
         let Some(tree) = tree else {
             return;
         };
 
-        let description = match target.current_item_label(tree) {
-            Some((label, name)) => {
-                let label = if label.is_empty() { name } else { label };
-                if label.is_empty() {
-                    "Edit".to_string()
-                } else {
-                    format!("Edit {label}")
-                }
-            }
-            None => "Edit".to_string(),
-        };
-        target.push_snapshot_step(tree, &description, before);
+        let description = step_description(target.current_item_label(tree));
+        target.commit_capture(tree, &description);
     }
 
     /// `s_beforeRestore`: an undo that rebuilds a rundown makes the capture in
@@ -119,7 +110,6 @@ impl InspectorUndo {
             self.pending = false;
             self.field = None;
             self.tree = None;
-            self.before.clear();
         }
     }
 
@@ -146,6 +136,22 @@ impl InspectorUndo {
         if !self.pending {
             self.begin(field, target);
         }
+    }
+}
+
+/// The undo step's text: `"Edit <label>"`, the library name when the label
+/// is empty, plain `"Edit"` when both are (or there is no current item).
+pub fn step_description(label_and_name: Option<(String, String)>) -> String {
+    match label_and_name {
+        Some((label, name)) => {
+            let label = if label.is_empty() { name } else { label };
+            if label.is_empty() {
+                "Edit".to_string()
+            } else {
+                format!("Edit {label}")
+            }
+        }
+        None => "Edit".to_string(),
     }
 }
 
@@ -223,6 +229,7 @@ mod tests {
         tree: Option<TreeId>,
         restoring: bool,
         text: String,
+        captured: Option<String>,
         label: Option<(String, String)>,
         steps: Vec<(TreeId, String, String)>,
     }
@@ -234,14 +241,16 @@ mod tests {
         fn is_undo_restoring(&self, _tree: TreeId) -> bool {
             self.restoring
         }
-        fn serialize_tree(&self, _tree: TreeId) -> String {
-            self.text.clone()
+        fn begin_capture(&mut self, _tree: TreeId) {
+            self.captured = Some(self.text.clone());
         }
         fn current_item_label(&self, _tree: TreeId) -> Option<(String, String)> {
             self.label.clone()
         }
-        fn push_snapshot_step(&mut self, tree: TreeId, description: &str, before: String) {
-            self.steps.push((tree, description.to_string(), before));
+        fn commit_capture(&mut self, tree: TreeId, description: &str) {
+            if let Some(before) = self.captured.take() {
+                self.steps.push((tree, description.to_string(), before));
+            }
         }
     }
 
