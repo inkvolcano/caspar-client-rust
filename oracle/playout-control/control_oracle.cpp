@@ -179,8 +179,10 @@ static int cases(const QString& path)
                 else device->setCrop(ch, videolayer, left, top, c, d, dur, tween, defer);
             };
             r.action("PlayNow", [&](CasparDevice* device) { call(device, channel, transitionDuration); });
-            // The shadow loop passes this->command.getDuration().
-            r.action("Shadow", [&](CasparDevice* deviceShadow) { call(deviceShadow, channel, duration); });
+            // The shadow loop passes this->command.getTransitionDuration()
+            // since nick's decision Q4a (oracle/decided_fixes; the original
+            // passed getDuration(), known issue 17).
+            r.action("Shadow", [&](CasparDevice* deviceShadow) { call(deviceShadow, channel, transitionDuration); });
             r.action("Preview", [&](CasparDevice* device) { call(device, previewChannel, transitionDuration); });
             r.action("Stop", [&](CasparDevice* device) {
                 if (clip) device->setClipping(channel, videolayer, 0, 0, 1, 1);

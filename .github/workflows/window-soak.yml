@@ -1,6 +1,6 @@
 # Window soak (crates/caspar-soak `window`, work item 345): the real
-# caspar-client window under Xvfb for hours against three fake CasparCG
-# servers with OSC at 50 Hz, an autoplay chain, Auto-Loops, a time trigger
+# caspar-client window under Xvfb for hours against a fake CasparCG
+# server with OSC at 50 Hz, an autoplay chain, Auto-Loops, a time trigger
 # every minute, auto-save every minute and a GPI box on a pty. Memory,
 # threads, handles, frame times, log and AutoSave sizes are sampled every
 # minute; growth beyond the budgets in crates/caspar-soak/src/window.rs

@@ -1,0 +1,112 @@
+simple	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k>v</k></r>
+simple	relink	ERROR No such node (items)
+declaration-only-standalone	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k>v</k></r>
+declaration-only-standalone	relink	ERROR No such node (items)
+no-declaration	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k>v</k></r>
+no-declaration	relink	ERROR No such node (items)
+formatted	write	<?xml version="1.0" encoding="utf-8"?>\n<items>\n    \n<item>\n        \n        \n    <type>MOVIE</type><label>A clip</label></item></items>
+formatted	relink	<?xml version="1.0" encoding="utf-8"?>\n<items>\n    \n<item>\n        \n        \n    <type>MOVIE</type><label>A clip</label><clonegroupid>id-0</clonegroupid></item></items>
+whitespace-text	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k>  padded  </k><e>&#32;  </e><n>\n</n></r>
+whitespace-text	relink	ERROR No such node (items)
+mixed-content	write	<?xml version="1.0" encoding="utf-8"?>\n<r>  before  middle  after  <k>v</k><j/></r>
+mixed-content	relink	ERROR No such node (items)
+entities	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k>&lt;&gt;&amp;&quot;&apos;</k><u>&amp;unknown; &amp;amp</u></r>
+entities	relink	ERROR No such node (items)
+numeric-references	write	<?xml version="1.0" encoding="utf-8"?>\n<r><d>AÃ©âºð¬\n\r\t</d><z>a\x00b</z><big>ô¿¿</big><empty>\x00\x00</empty></r>
+numeric-references	relink	ERROR No such node (items)
+numeric-reference-no-digits	write	ERROR
+numeric-reference-no-digits	relink	ERROR
+numeric-reference-too-big	write	ERROR
+numeric-reference-too-big	relink	ERROR
+numeric-reference-in-attribute	write	<?xml version="1.0" encoding="utf-8"?>\n<r a="Ã©\nb"><k>v</k></r>
+numeric-reference-in-attribute	relink	ERROR No such node (items)
+numeric-reference-wide-digit	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k>\x0b</k></r>
+numeric-reference-wide-digit	relink	ERROR No such node (items)
+error-line-after-reference	write	ERROR
+error-line-after-reference	relink	ERROR
+error-line-after-name-terminator	write	ERROR
+error-line-after-name-terminator	relink	ERROR
+cdata-unterminated	write	ERROR
+cdata-unterminated	relink	ERROR
+comment-unterminated	write	ERROR
+comment-unterminated	relink	ERROR
+bang-other	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k>v</k></r>
+bang-other	relink	ERROR No such node (items)
+doctype-internal-subset	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k>&amp;e;</k></r>
+doctype-internal-subset	relink	ERROR No such node (items)
+attribute-spaces	write	<?xml version="1.0" encoding="utf-8"?>\n<r a="1" b="2"/>
+attribute-spaces	relink	ERROR No such node (items)
+attribute-no-value	write	ERROR
+attribute-no-value	relink	ERROR
+element-name-chars	write	<?xml version="1.0" encoding="utf-8"?>\n<r><a:b.c-d_e>v</a:b.c-d_e><é>x</é></r>
+element-name-chars	relink	ERROR No such node (items)
+element-no-name	write	ERROR
+element-no-name	relink	ERROR
+xml-declaration-uppercase	write	<?xml version="1.0" encoding="utf-8"?>\n<r/>
+xml-declaration-uppercase	relink	ERROR No such node (items)
+xml-declaration-unterminated	write	ERROR
+xml-declaration-unterminated	relink	ERROR
+cdata	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k>&lt;raw&gt; &amp; stuff</k><m>abc</m></r>
+cdata	relink	ERROR No such node (items)
+comments	write	<?xml version="1.0" encoding="utf-8"?>\n<r><!-- note --><k>v<!-- inside --></k></r>
+comments	relink	ERROR No such node (items)
+attributes	write	<?xml version="1.0" encoding="utf-8"?>\n<r a="1" b="two"><k x="&lt;y&gt;">v</k></r>
+attributes	relink	ERROR No such node (items)
+duplicates	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k>first</k><k>second</k><j>other</j><k>third</k></r>
+duplicates	relink	ERROR No such node (items)
+empty-elements	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k/><j/><l>&#32;</l></r>
+empty-elements	relink	ERROR No such node (items)
+doctype	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k>v</k></r>
+doctype	relink	ERROR No such node (items)
+processing-instruction	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k>v</k></r>
+processing-instruction	relink	ERROR No such node (items)
+two-roots	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k>v</k></r><s>w</s>
+two-roots	relink	ERROR No such node (items)
+crlf	write	<?xml version="1.0" encoding="utf-8"?>\n<r>\r\n  \r\n<k>a\r\nb</k></r>
+crlf	relink	ERROR No such node (items)
+unicode	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k>é ü 日本 🎬</k></r>
+unicode	relink	ERROR No such node (items)
+bom	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k>v</k></r>
+bom	relink	ERROR No such node (items)
+error-unclosed	write	ERROR
+error-unclosed	relink	ERROR
+error-mismatched	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k>v</k></r>
+error-mismatched	relink	ERROR No such node (items)
+error-empty	write	<?xml version="1.0" encoding="utf-8"?>\n
+error-empty	relink	ERROR No such node (items)
+error-text-only	write	ERROR
+error-text-only	relink	ERROR
+error-bad-entity-amp	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k>a &amp; b</k></r>
+error-bad-entity-amp	relink	ERROR No such node (items)
+error-attribute-unquoted	write	ERROR
+error-attribute-unquoted	relink	ERROR
+closing-tag-not-validated	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k>v</k></r>
+closing-tag-not-validated	relink	ERROR No such node (items)
+lt-in-attribute	write	<?xml version="1.0" encoding="utf-8"?>\n<r a="x&lt;y"><k>v</k></r>
+lt-in-attribute	relink	ERROR No such node (items)
+gt-in-text	write	<?xml version="1.0" encoding="utf-8"?>\n<r><k>a &gt; b</k></r>
+gt-in-text	relink	ERROR No such node (items)
+nested-same-name	write	<?xml version="1.0" encoding="utf-8"?>\n<r><r><k>inner</k></r><k>outer</k></r>
+nested-same-name	relink	ERROR No such node (items)
+tabs-between	write	<?xml version="1.0" encoding="utf-8"?>\n<r>\t\t<k>v</k></r>
+tabs-between	relink	ERROR No such node (items)
+copy-format	write	<?xml version="1.0" encoding="utf-8"?>\n<items>\n    \n    \n<item>\n        \n        \n        \n        \n        \n    <type>MOVIE</type><devicename>Local</devicename><label>Bumper</label><name>AMB</name><clonegroupid/></item><item>\n        \n        \n        \n    <type>GROUP</type><label>Group</label><items>\n            \n            \n        <item>\n                \n                \n                \n            <type>MOVIE</type><label>Inside</label><clonegroupid>old</clonegroupid></item><item>\n                \n                \n            <type>STILL</type><label>Also inside</label></item></items></item></items>
+copy-format	relink	<?xml version="1.0" encoding="utf-8"?>\n<items>\n    \n    \n<item>\n        \n        \n        \n        \n        \n    <type>MOVIE</type><devicename>Local</devicename><label>Bumper</label><name>AMB</name><clonegroupid>id-0</clonegroupid></item><item>\n        \n        \n        \n    <type>GROUP</type><label>Group</label><items>\n            \n            \n        <item>\n                \n                \n                \n            <type>MOVIE</type><label>Inside</label><clonegroupid>id-2</clonegroupid></item><item>\n                \n                \n            <type>STILL</type><label>Also inside</label><clonegroupid>id-3</clonegroupid></item></items><clonegroupid>id-1</clonegroupid></item></items>
+nested-twice	write	<?xml version="1.0" encoding="utf-8"?>\n<items><item><type>GROUP</type><items><item><type>GROUP</type><items><item><type>MOVIE</type></item></items></item></items></item></items>
+nested-twice	relink	<?xml version="1.0" encoding="utf-8"?>\n<items><item><type>GROUP</type><items><item><type>GROUP</type><items><item><type>MOVIE</type></item></items><clonegroupid>id-1</clonegroupid></item></items><clonegroupid>id-0</clonegroupid></item></items>
+allow-remote-and-comment	write	<?xml version="1.0" encoding="utf-8"?>\n<!-- copied --><items><allowremotetriggering>true</allowremotetriggering><!-- inside --><item><label>a &amp; b &lt;c&gt; &quot;q&quot; &apos;a&apos;</label></item></items>
+allow-remote-and-comment	relink	<?xml version="1.0" encoding="utf-8"?>\n<!-- copied --><items><allowremotetriggering>true</allowremotetriggering><!-- inside --><item><label>a &amp; b &lt;c&gt; &quot;q&quot; &apos;a&apos;</label><clonegroupid>id-0</clonegroupid></item></items>
+spaces-only-values	write	<?xml version="1.0" encoding="utf-8"?>\n<items><item><label>&#32;  </label><name> x </name><empty/></item></items>
+spaces-only-values	relink	<?xml version="1.0" encoding="utf-8"?>\n<items><item><label>&#32;  </label><name> x </name><empty/><clonegroupid>id-0</clonegroupid></item></items>
+attributes	write	<?xml version="1.0" encoding="utf-8"?>\n<items version="2"><item kind="a&amp;b"><label lang="en"/></item></items>
+attributes	relink	<?xml version="1.0" encoding="utf-8"?>\n<items version="2"><item kind="a&amp;b"><label lang="en"/><clonegroupid>id-0</clonegroupid></item></items>
+no-items	write	<?xml version="1.0" encoding="utf-8"?>\n<rundown><item><label>a</label></item></rundown>
+no-items	relink	ERROR No such node (items)
+items-not-first	write	<?xml version="1.0" encoding="utf-8"?>\n<x/><items><item/></items>
+items-not-first	relink	<?xml version="1.0" encoding="utf-8"?>\n<x/><items><item><clonegroupid>id-0</clonegroupid></item></items>
+two-items-roots	write	<?xml version="1.0" encoding="utf-8"?>\n<items><item/></items><items><item/></items>
+two-items-roots	relink	<?xml version="1.0" encoding="utf-8"?>\n<items><item><clonegroupid>id-0</clonegroupid></item></items><items><item/></items>
+mixed-text	write	<?xml version="1.0" encoding="utf-8"?>\n<items>loose<item>ttail<label>v</label></item></items>
+mixed-text	relink	<?xml version="1.0" encoding="utf-8"?>\n<items>loose<item>ttail<label>v</label><clonegroupid>id-0</clonegroupid></item></items>
+unicode	write	<?xml version="1.0" encoding="utf-8"?>\n<items><item><label>Ελληνικά 🎬 Ã©</label></item></items>
+unicode	relink	<?xml version="1.0" encoding="utf-8"?>\n<items><item><label>Ελληνικά 🎬 Ã©</label><clonegroupid>id-0</clonegroupid></item></items>

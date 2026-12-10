@@ -352,6 +352,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         let mut double_clicked: Option<usize> = None;
         let mut secondary: Option<usize> = None;
         let mut drag_started: Option<usize> = None;
+        // The row pressed this frame, and how many presses reached it (both
+        // presses of a double click can arrive in one frame).
+        let mut pressed: Option<(usize, usize)> = None;
         let mut chosen: Option<MenuAction> = None;
         let menu = self.context_menu(page);
         // The Menu key (Shift+F10 on Windows) on the focused tree: Qt sends
@@ -400,9 +403,13 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         // `scrollTo(row, hint)` after a keyboard move, a delayed press scroll
         // or [`LibraryPanel::scroll_to`], as `QTreeView::scrollTo` works it
         // out (`caspar_common::scroll_to`, item 424).
+        let mut revealed = false;
         if let Some((_, row, hint)) = self.reveal.take_if(|(p, _, _)| *p == page) {
             if let Some(to) = visible.iter().position(|&r| r == row) {
-                let (viewport, offset) = self.tree_views[page.index()];
+                // This frame's height, not the last drawn one (a page never
+                // drawn has none).
+                let viewport = ui.available_height();
+                let offset = self.tree_views[page.index()].1;
                 // Only `treeWidgetTool` is `ScrollPerPixel`
                 // (LibraryWidget.ui); the media trees keep Qt's default
                 // `ScrollPerItem`.
@@ -427,11 +434,26 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 };
                 if let Some(y) = y {
                     area = area.vertical_scroll_offset(y);
+                    revealed = true;
                 }
             }
         }
-        let mut pressed: Option<usize> = None;
+        // A refresh made the list shorter than where it was scrolled: this
+        // frame is drawn at the end, as Qt clamps its scroll bar before the
+        // one paint after `setUpdatesEnabled(true)`, not at the old offset
+        // with blank rows under the last one. This frame's height, not the
+        // last drawn one (a page never drawn has none).
+        if !revealed {
+            let max = (visible.len() as f32 * height - ui.available_height()).max(0.0);
+            if self.tree_views[page.index()].1 > max + 0.5 {
+                area = area.vertical_scroll_offset(max);
+            }
+        }
+        let mut drawn = 0..0;
+        // The row a press landed on, for the delayed scroll.
+        let mut press_row: Option<usize> = None;
         let scrolled = area.show_rows(ui, height, visible.len(), |ui, range| {
+            drawn = range.clone();
             ui.spacing_mut().item_spacing.y = 0.0;
             for &row in &visible[range] {
                 let response = self.row_ui(ui, page, row, enabled);
@@ -439,7 +461,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                     continue;
                 }
                 if response.contains_pointer() && ui.input(|i| i.pointer.any_pressed()) {
-                    pressed = Some(row);
+                    press_row = Some(row);
                 }
                 if response.double_clicked() {
                     double_clicked = Some(row);
@@ -459,6 +481,27 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 // Qt's 10 px, not egui's 6 px or a long press.
                 if caspar_common::drag_look::drag_started(&response) {
                     drag_started = Some(row);
+                }
+                if response.contains_pointer() {
+                    let presses = ui.input(|i| {
+                        i.events
+                            .iter()
+                            .filter(|e| {
+                                matches!(
+                                    e,
+                                    egui::Event::PointerButton {
+                                        pressed: true,
+                                        button: egui::PointerButton::Primary
+                                            | egui::PointerButton::Secondary,
+                                        ..
+                                    }
+                                )
+                            })
+                            .count()
+                    });
+                    if presses > 0 {
+                        pressed = Some((row, presses));
+                    }
                 }
                 if let Some(entries) = &menu {
                     if self.tree(page).is_selected(row) {
@@ -497,7 +540,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             scrolled.inner_rect.height(),
             scrolled.state.clamped_offset().y,
         );
-        if let Some(row) = pressed {
+        self.drawn_rows[page.index()] = drawn;
+        if let Some(row) = press_row {
             // The second press of a double click on the same row cancels
             // the delayed scroll (Qt's `mouseDoubleClickEvent`).
             self.pressed = match self.pressed {
@@ -520,23 +564,58 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             }
             ui.memory_mut(|m| m.request_focus(tree_focus_id(page)));
         }
+        if let Some((row, presses)) = pressed {
+            for _ in 0..presses.min(2) {
+                self.note_press(page, row);
+            }
+        }
+        // A refresh rebuilt the list between a press and what egui reports
+        // at the release: the row under the pointer is another entry now.
+        // Qt acted at the press, then `clear()` invalidated `pressedIndex`:
+        // the pressed entry became current (and was announced), the release
+        // clicks nothing, the right press leaves no selection for a menu,
+        // and the drag carries the cleared selection, which is nothing. A
+        // double click ran at its second press: it added the entry pressed
+        // when both presses were on the same rows, and was only a press when
+        // the refresh came between them (item 427 follow-ups).
+        let pressed_current = self.press_current(page, 1);
         if let Some((row, modifiers)) = clicked {
-            self.click(page, row, modifiers);
+            if pressed_current {
+                self.click(page, row, modifiers);
+            } else {
+                self.press_before_refresh(false);
+            }
         }
         if let Some(row) = double_clicked {
-            // Qt sends the click before the double click.
-            self.click(page, row, Modifiers::NONE);
-            self.double_click(page, row);
+            if pressed_current {
+                // Qt sends the click before the double click.
+                self.click(page, row, Modifiers::NONE);
+                if self.press_current(page, 0) {
+                    self.double_click(page, row);
+                }
+            } else {
+                let double = self.presses_same_rows(page);
+                self.press_before_refresh(double);
+            }
         }
         if let Some(row) = secondary {
-            self.secondary_click(page, row);
+            if pressed_current {
+                self.secondary_click(page, row);
+            } else {
+                self.press_before_refresh(false);
+            }
         }
         if let Some(action) = chosen {
             self.menu_action(page, action);
         }
         if let Some(row) = drag_started {
-            if let Some(payload) = self.start_drag(page, row) {
-                egui::DragAndDrop::set_payload(ui.ctx(), payload);
+            if pressed_current {
+                if let Some(payload) = self.start_drag(page, row) {
+                    egui::DragAndDrop::set_payload(ui.ctx(), payload);
+                }
+            } else {
+                // Also a still press held past egui's click limit.
+                self.press_before_refresh(false);
             }
         }
 
