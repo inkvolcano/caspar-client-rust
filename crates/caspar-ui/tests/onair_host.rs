@@ -238,6 +238,7 @@ fn rundown(items: Vec<Item<TestCommand>>) -> (Rundown<TestCommand>, Vec<ItemId>)
     (rundown, ids)
 }
 
+// difference: ui/item-timers-run-window-s-thread
 #[test]
 fn play_writes_to_the_server_and_the_duration_stops_later() {
     let servers = FakeServers::default();
@@ -447,6 +448,7 @@ fn responses_for(
     None
 }
 
+// difference: ui/http-item-s-reply-logged-url
 #[test]
 fn an_http_get_item_sends_its_query_and_the_reply_is_logged() {
     use std::io::{BufRead, BufReader, Write};
@@ -528,6 +530,7 @@ fn shell_row(command_line: &str, wait: bool) -> Item<TestCommand> {
     row("SHELLCOMMAND", "Shell", 1, 10, shell.into())
 }
 
+// difference: ui/shell-command-item-set-wait-blocks
 #[cfg(unix)]
 #[test]
 fn a_shell_command_runs_and_its_end_is_logged() {

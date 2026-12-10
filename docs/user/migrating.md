@@ -166,7 +166,10 @@ number, every command goes to every shadow).
 - **HTML template preview** uses the system's web view: Edge WebView2 on
   Windows, WebKit on macOS and Linux. On Windows it is Chromium, as before; on
   macOS and Linux a template that relies on Chromium-only features may look
-  different in Preview (not on air).
+  different in Preview (not on air). Data, play, next, update and stop reach
+  the template exactly as before on every system. One known difference on
+  macOS and Linux: a background image or gradient set on the template's
+  `body` shows only in the top-left part of the preview.
 
 ### Network items and services
 

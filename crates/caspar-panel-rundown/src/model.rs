@@ -52,6 +52,11 @@ pub struct Playback {
     pub looping: bool,
     /// The length that plays, which replaces the Library's in the label.
     pub length_seconds: f64,
+    /// The in point (`labelOscInTime`); empty when hidden by Settings >
+    /// Disable in and out points in video progress.
+    pub in_text: String,
+    /// The out point (`labelOscOutTime`); empty when hidden.
+    pub out_text: String,
 }
 
 /// A gateway or its exit: the badge shows arrows instead of a channel.
@@ -367,6 +372,15 @@ pub struct DisplaySettings {
     pub preview_redirect: bool,
     /// Settings > Allow Shell Command items to run (`AllowShellCommands`).
     pub allow_shell_commands: bool,
+    /// Settings > Count video progress down (`ReverseOscTime`): a playing
+    /// clip's time shows what is left rather than what has played.
+    pub reverse_osc_time: bool,
+    /// Settings > Disable in and out points in video progress
+    /// (`DisableInAndOutPoints`).
+    pub disable_in_and_out_points: bool,
+    /// Settings > Gateway re-check (`GatewayRecheckSeconds`), already
+    /// clamped: 1 to 3600, else 30.
+    pub gateway_recheck_seconds: u32,
     /// The theme's colours for the tree's rows and selection.
     pub tree: crate::palette::TreeColors,
 }
@@ -384,6 +398,9 @@ impl Default for DisplaySettings {
             autostep_highlight: String::new(),
             preview_redirect: false,
             allow_shell_commands: false,
+            reverse_osc_time: true,
+            disable_in_and_out_points: true,
+            gateway_recheck_seconds: 30,
             tree: crate::palette::TreeColors::default(),
         }
     }

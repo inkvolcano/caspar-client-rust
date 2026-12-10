@@ -1,0 +1,14 @@
+{
+    "page": {
+        "calls": [
+        ],
+        "html": "<div class=\"c\" id=\"tl\"></div><div class=\"c\" id=\"tr\"></div><div class=\"c\" id=\"bl\"></div><div class=\"c\" id=\"br\"></div><div id=\"mid\"></div>\n"
+    },
+    "scenario": "library-grid",
+    "scripts": [
+        "(function () { var id = 'casparcg-preview-fit'; var style = document.getElementById(id); if (!style) { style = document.createElement('style'); style.id = id;   (document.head || document.documentElement).appendChild(style); } style.textContent = 'html { width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; transform: translate(0.00px, 0.00px) scale(0.33333); } body { overflow: hidden; }';})();"
+    ],
+    "shots": [
+        "fit"
+    ]
+}

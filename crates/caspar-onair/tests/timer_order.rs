@@ -185,6 +185,8 @@ fn is_loop_line(line: &str) -> bool {
         .any(|word| line.split(' ').nth(1) == Some(word))
 }
 
+// difference: onair/timers-due-same-moment-fire-order
+// difference: onair/timer-started-another-timer-s-slot
 #[test]
 fn timers_fire_as_the_originals_do() {
     let ours = run();
@@ -215,6 +217,7 @@ fn timers_fire_as_the_originals_do() {
 }
 
 /// The exact times, which the golden file only holds to 50 ms.
+// difference: onair/frames-converted-channel-s-rate-truncated
 #[test]
 fn frames_are_converted_at_the_truncated_rate() {
     let mut env = FakeEnv::new().frames();

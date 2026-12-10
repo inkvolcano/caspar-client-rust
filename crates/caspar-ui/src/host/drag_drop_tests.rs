@@ -208,6 +208,7 @@ fn the_upper_half_of_a_row_in_a_group_lands_in_that_group() {
 
 // --- Library rows -----------------------------------------------------------
 
+// difference: ui/several-library-rows-dropped-upper-half
 #[test]
 fn several_library_rows_keep_their_order_wherever_they_land() {
     // Deliberate difference: the original reversed them on an upper half.
@@ -230,6 +231,7 @@ fn several_library_rows_keep_their_order_wherever_they_land() {
     }
 }
 
+// difference: ui/drop-rows-takes-from-same-rundown
 #[test]
 fn a_library_drop_is_one_undo_step() {
     let mut r = build("a b");
@@ -424,6 +426,7 @@ fn a_ctrl_drag_places_linked_clones_at_the_drop_and_keeps_the_rows() {
     assert_eq!(&r.tree().item(all[1]).command.clone_group_id, link);
 }
 
+// difference: ui/linked-clone-moved-dragging-stays-linked
 #[test]
 fn a_moved_linked_clone_stays_linked() {
     // Deliberate difference: the original unlinked it.
@@ -609,6 +612,7 @@ fn the_windows_rundown_takes_a_preset_drop_as_one_undo_step() {
     assert_eq!(outline(vm.rundown()), "a b");
 }
 
+// difference: ui/drop-rows-takes-from-same-rundown
 #[test]
 fn rows_dragged_to_another_tab_are_one_undo_step_in_each() {
     let (mut vm, first) = vm_of("a b");

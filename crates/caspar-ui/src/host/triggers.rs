@@ -121,12 +121,14 @@ impl WatchFolderPoller {
     /// [`Self::frame`] over every open rundown tab, as the original walks
     /// every `RundownTreeWidget` in the rundown area. The watch settings and
     /// what each group has had live in the groups' own commands.
+    #[allow(clippy::too_many_arguments)]
     pub fn frame_tabs(
         &mut self,
         now_ms: i64,
         config: &dyn ConfigStore,
         poll_now: bool,
         vm: &mut CoreRundownVm,
+        extras: &mut Extras,
         servers: &dyn WatchServers,
         events: &mut Vec<OpsEvent>,
     ) {
@@ -139,11 +141,9 @@ impl WatchFolderPoller {
         self.tabs.retain(|tab, _| tabs.contains(tab));
         let mut names = BTreeSet::new();
         for tab in tabs {
-            // Rows are numbered per tab, so the Ops extras (the active tab's,
-            // by row id) stay out of this; a watch needs none of them.
-            let mut extras = Extras::new();
+            // Adding rows fires nothing.
             let mut playout = Vec::new();
-            let mut view = ShellRundown::for_tab(vm, Some(tab), &mut extras, &mut playout);
+            let mut view = ShellRundown::for_tab(vm, tab, extras, &mut playout);
             let folders = self.tabs.entry(tab).or_default();
             for (server, media) in &ready {
                 folders.apply(media, server, &mut [&mut view], events);
@@ -521,12 +521,13 @@ mod tests {
         let config = MemoryConfig::default();
         let mut p = WatchFolderPoller::new();
         let mut ev = Vec::new();
-        p.frame_tabs(0, &config, true, &mut vm, &s, &mut ev);
+        let mut extras = Extras::new();
+        p.frame_tabs(0, &config, true, &mut vm, &mut extras, &s, &mut ev);
         assert_eq!(s.main.cls(), 1, "one CLS for a server two tabs watch");
         s.main
             .list(&["INCOMING/OLD", "INCOMING/NEWS", "OTHER/WEATHER"]);
-        p.frame_tabs(10, &config, false, &mut vm, &s, &mut ev);
-        p.frame_tabs(20, &config, false, &mut vm, &s, &mut ev);
+        p.frame_tabs(10, &config, false, &mut vm, &mut extras, &s, &mut ev);
+        p.frame_tabs(20, &config, false, &mut vm, &mut extras, &s, &mut ev);
 
         let (_, rows, seen) = group_of(&vm, first);
         assert_eq!(rows, [("INCOMING/NEWS".into(), "Main".into(), 2, 20)]);
@@ -544,8 +545,8 @@ mod tests {
         // The same listing again adds nothing anywhere.
         s.main
             .list(&["INCOMING/OLD", "INCOMING/NEWS", "OTHER/WEATHER"]);
-        p.frame_tabs(30, &config, false, &mut vm, &s, &mut ev);
-        p.frame_tabs(40, &config, false, &mut vm, &s, &mut ev);
+        p.frame_tabs(30, &config, false, &mut vm, &mut extras, &s, &mut ev);
+        p.frame_tabs(40, &config, false, &mut vm, &mut extras, &s, &mut ev);
         assert_eq!(group_of(&vm, first).1.len(), 1);
         assert_eq!(group_of(&vm, second).1.len(), 1);
     }
