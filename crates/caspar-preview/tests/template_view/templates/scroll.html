@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<!-- A crawl box that scrolls its own content (overflow: auto). The C++
+     client turns scroll bars off in its web view (ShowScrollBars false), so
+     no scroll bar shows in the preview. -->
+<html><head><meta charset="utf-8">
+<style>
+  body { margin: 0; width: 1920px; height: 1080px; background: transparent; font: 48px "DejaVu Sans"; color: #fff; }
+  #crawl { position: absolute; left: 200px; top: 200px; width: 1200px; height: 600px; overflow: auto; background: #305; }
+  #crawl p { margin: 20px; }
+</style></head>
+<body><div id="crawl"></div>
+<script>
+  var html = '';
+  for (var i = 1; i <= 40; i++) html += '<p>Line ' + i + ' of the crawl</p>';
+  document.getElementById('crawl').innerHTML = html;
+  function next() { document.getElementById('crawl').scrollTop += 300; }
+</script>
+</body></html>

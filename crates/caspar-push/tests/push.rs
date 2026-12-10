@@ -279,6 +279,7 @@ fn a_push_to_a_client() {
     );
 }
 
+// difference: push/identify-answers
 #[test]
 fn identify_names_the_client_and_its_folder() {
     let sandbox = TempDir::new("identify");
@@ -488,4 +489,172 @@ fn a_refusal_is_not_retried() {
         "one attempt only"
     );
     assert_eq!(states(&window), vec!["P/a.html=failed"]);
+}
+
+/// Answers every request with the same reply.
+struct Always(caspar_push::http::Reply);
+
+impl caspar_push::http::Http for Always {
+    fn send(&self, request: caspar_push::http::Request) -> caspar_push::http::Reply {
+        let mut reply = self.0.clone();
+        reply.url = request.url;
+        reply
+    }
+}
+
+fn answering(status: u16, reason: &str, body: &str) -> PushWindow {
+    let reply = caspar_push::http::Reply {
+        status,
+        reason: reason.into(),
+        body: body.as_bytes().to_vec(),
+        transport_error: None,
+        url: String::new(),
+    };
+    let mut window = PushWindow::new(Box::new(MemoryStore::default()), Arc::new(Always(reply)));
+    window.retry_unit = Duration::from_millis(1);
+    window
+}
+
+/// One file only the far end has, ticked, at `address`.
+fn an_extra_at(window: &mut PushWindow, address: &str) {
+    use caspar_push::job::{PushJob, State};
+    use caspar_push::target::PushTarget;
+    let mut job = PushJob::new(PushTarget::from_address(address), "P", "old.html");
+    job.state = State::Extra;
+    job.remote_id = "f00".into();
+    window.results.push(job);
+    window.rows.push(caspar_push::window::FileRow {
+        send: true,
+        dimmed: false,
+        state_colour: None,
+    });
+}
+
+// difference: push/clear-s-confirmation-says-relay-even
+#[test]
+fn clearing_from_a_repository_still_says_relay() {
+    let mut window = answering(200, "OK", "{}");
+    an_extra_at(&mut window, "github:acme/templates");
+    window.remove_extras();
+    let question = window.removal_question.clone().expect("Clear asks first");
+    assert_eq!(question.title, "Clear from the relay");
+    assert!(question.text.starts_with("Take 1 file(s) off the relay?"));
+}
+
+// difference: push/removal-failures-quote-relay-s-error
+#[test]
+fn a_failed_removal_quotes_the_relays_error_never_githubs_message() {
+    let mut window = answering(
+        422,
+        "Unprocessable Entity",
+        r#"{"message":"sha wasn't supplied"}"#,
+    );
+    an_extra_at(&mut window, "github:acme/templates");
+    window.remove_extras();
+    window.answer_removal(true);
+    wait(&mut window);
+    let log = window.log_text();
+    assert!(
+        log.contains(
+            "  could not clear old.html \u{2014} Error transferring https://api.github.com/"
+        ),
+        "{log}"
+    );
+    assert!(!log.contains("sha wasn't supplied"), "{log}");
+
+    let mut window = answering(409, "Conflict", r#"{"error":"locked","message":"no"}"#);
+    an_extra_at(&mut window, "https://r.example/relay.php");
+    window.remove_extras();
+    window.answer_removal(true);
+    wait(&mut window);
+    assert!(
+        window
+            .log_text()
+            .contains("  could not clear old.html \u{2014} locked"),
+        "{}",
+        window.log_text()
+    );
+}
+
+// difference: push/no-n-re-substitution-log-lines
+// difference: push/retry-counts-persist-row-file-used
+#[test]
+fn a_busy_far_end_is_retried_with_the_name_as_written_and_only_once_per_row() {
+    let sandbox = TempDir::new("percent");
+    let dev = sandbox.join("dev");
+    write_file(&dev.join("P/50%4.html"), b"a");
+    let server = Server::start(Arc::new(|request: &Seen| {
+        if request.method == "GET" {
+            (200, r#"{"files":[]}"#.to_string())
+        } else {
+            (503, String::new())
+        }
+    }));
+    let puts = || {
+        server
+            .requests()
+            .iter()
+            .filter(|r| r.method == "PUT")
+            .count()
+    };
+
+    let mut window = window_for(&MemoryStore::default());
+    window.source = dev.to_string_lossy().into_owned();
+    window.refresh_packs();
+    window.packs[0].ticked = true;
+    window.targets[0].address = format!("127.0.0.1:{}", server.port);
+    window.start_compare();
+    wait(&mut window);
+    window.start_push();
+    wait(&mut window);
+    let log = window.log_text();
+    assert!(
+        log.contains("Gallery / 50%4.html \u{2014} HTTP 503, trying again in 0s (1 of 2)"),
+        "{log}"
+    );
+    let first = puts();
+    assert_eq!(first, 3, "one try and two retries");
+    assert_eq!(states(&window), vec!["P/50%4.html=failed"]);
+
+    // Pressed again without a Compare: the row's retries are used up.
+    window.tick_all();
+    window.start_push();
+    wait(&mut window);
+    assert_eq!(puts() - first, 1, "{}", window.log_text());
+}
+
+// difference: push/assignments-packs-no-templates-folder
+#[test]
+fn with_no_templates_folder_assignments_offer_no_local_packs() {
+    let mut window = answering(200, "OK", "{}");
+    window.source = String::new();
+    window.refresh_packs();
+    assert!(window
+        .pack_problem
+        .as_deref()
+        .unwrap()
+        .starts_with("No templates folder is set"));
+    window.targets[0] = TargetRow {
+        send: true,
+        name: "".into(),
+        address: "https://r.example/relay.php".into(),
+        token: "t".into(),
+    };
+    window.show_assignments();
+    let (_, packs) = window
+        .assignments_request
+        .clone()
+        .expect("the dialog opens");
+    assert!(packs.is_empty(), "{packs:?}");
+}
+
+// difference: push/templates-root-refuses-every-pack-templateroot
+#[cfg(unix)]
+#[test]
+fn a_templates_root_of_slash_refuses_every_pack() {
+    use caspar_common::template_root::{pack_path, resolve};
+    let root = resolve("/");
+    assert!(root.usable);
+    assert_eq!(pack_path(&root, "tmp"), "");
+    assert_eq!(pack_path(&root, "SEVILLE"), "");
 }

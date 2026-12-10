@@ -300,6 +300,9 @@ pub struct HostedPanels {
     pub inspector: crate::host::inspector::InspectorHosting,
     /// The Live Run Sheet's view of the open rundowns.
     pub live_run_sheet: crate::host::live_run_sheet::LiveRunSheetHost,
+    /// Rescans after a Library refresh, when `RescanAfterLibraryRefresh` is
+    /// on (off by default, as the C++ has none).
+    pub rescan: crate::host::rescan::RescanAfterRefresh,
     /// Where items play instead of the window's servers: tests point this at
     /// a recorder to see the AMCP the window writes. `None` in the client.
     pub(crate) outside_override: Option<OutsideFactory>,
@@ -328,6 +331,22 @@ fn collapsed(config: &Config, id: &str) -> bool {
     config.get(&format!("PanelCollapsed_{id}")) == "true"
 }
 
+/// The Clock's settings from the configuration.
+pub fn clock_settings(config: &Config) -> ClockSettings {
+    ClockSettings::from_config(
+        config.get("ClockTimezone1"),
+        config.get("ClockTimezone2"),
+        config.get("ClockDualMode"),
+        config.get("ClockShowLabels"),
+        config.get("ClockStacked"),
+        [
+            colour(config, "ClockColor1"),
+            colour(config, "ClockColor2"),
+            colour(config, "ClockShadowColor"),
+        ],
+    )
+}
+
 fn colour(config: &Config, name: &str) -> Option<Color32> {
     color::parse(config.get(name)).map(|c| c.to_color32())
 }
@@ -349,30 +368,20 @@ impl HostedPanels {
         // `RundownTreeBaseWidget`: the stack's limit is `UndoHistoryLimit`.
         let limit = crate::host::undo::limit_from_config(config);
         rundown.model.set_undo_limit(limit);
-        rundown
-            .model
-            .set_factory_settings(crate::rundown_vm::factory_settings(config));
+        // `UseFreezeOnLoad` for rows made from the Library, read at start as
+        // the widget constructors read it (Settings refreshes it later).
+        rundown.model.set_factory_settings(
+            caspar_commands::item_factory::FactorySettings::from_config(|key| {
+                config.get(key).to_string()
+            }),
+        );
         let activity = ActivityPanel::new(ActivitySettings::from_config(
             config.get("ShowChannelHeaders"),
             config.get("ShowNoActivity"),
             config.get("BigBoldMode"),
             config.get("MinHeight_Activity"),
         ));
-        let clock = ClockPanel::new(
-            ClockSettings::from_config(
-                config.get("ClockTimezone1"),
-                config.get("ClockTimezone2"),
-                config.get("ClockDualMode"),
-                config.get("ClockShowLabels"),
-                config.get("ClockStacked"),
-                [
-                    colour(config, "ClockColor1"),
-                    colour(config, "ClockColor2"),
-                    colour(config, "ClockShadowColor"),
-                ],
-            ),
-            collapsed(config, "Clock"),
-        );
+        let clock = ClockPanel::new(clock_settings(config), collapsed(config, "Clock"));
         let drop_frame = config.get("UseDropFrameNotation") == "true";
         let http_log = HttpLogPanel::new(
             HttpLog::from_config(
@@ -419,6 +428,7 @@ impl HostedPanels {
             )),
             inspector: crate::host::inspector::InspectorHosting::new(),
             live_run_sheet,
+            rescan: crate::host::rescan::RescanAfterRefresh::new(),
             outside_override: None,
         };
         let links = crate::host::inspector::InspectorLinks {
@@ -532,19 +542,44 @@ impl HostedPanels {
         item: Option<caspar_rundown::ItemId>,
         preview_active: bool,
     ) {
+        // The rundown in front (`RundownWidget` hands the event to its
+        // current tab).
+        let tab = self.rundown.model.active_tab();
+        self.execute_playout_in(services, tab, playout, source, item, preview_active);
+    }
+
+    /// The tabs of the on-air events waiting for the panels, for tests.
+    #[cfg(test)]
+    pub(crate) fn onair_event_tabs(&self) -> Vec<Option<TabId>> {
+        self.onair_events.iter().map(|(tab, _)| *tab).collect()
+    }
+
+    /// [`HostedPanels::execute_playout`] on one tab's rundown (a time
+    /// trigger fires in whichever tab holds its row); `None` is the tab in
+    /// front.
+    pub fn execute_playout_in(
+        &mut self,
+        services: Option<&Services>,
+        tab: Option<TabId>,
+        playout: caspar_rundown::PlayoutType,
+        source: caspar_rundown::ActionSource,
+        item: Option<caspar_rundown::ItemId>,
+        preview_active: bool,
+    ) {
         // What the rundown reported before this goes first.
         self.play(services);
         let outside = outside_for(&self.outside_override, services, self.preview_redirect);
-        // The rundown in front (`RundownWidget` hands the event to its
-        // current tab).
-        let Some(tab) = self.rundown.model.active_tab() else {
+        let Some(tab) = tab.or_else(|| self.rundown.model.active_tab()) else {
             return;
         };
+        if self.rundown.model.rundown_of(tab).is_none() {
+            return;
+        }
         if let Some(item) = item {
             self.rundown.model.clear_stopped(tab, item);
         }
         let onair = self.onair.entry(tab).or_default();
-        let events = self.rundown.model.edit(|rundown| {
+        let events = self.rundown.model.edit_tab(tab, |rundown| {
             onair.execute(rundown, &outside, playout, source, item, preview_active)
         });
         self.played(tab, events);
@@ -625,23 +660,32 @@ impl HostedPanels {
         for request in self.ops.take_playout() {
             match request {
                 OpsPlayout::Item {
+                    tab,
                     item,
                     kind,
                     allow_preview_redirect,
                 } => {
                     let preview = allow_preview_redirect && self.preview_redirect;
-                    self.execute_playout(
+                    self.execute_playout_in(
                         services,
+                        tab,
                         kind,
                         ActionSource::KeyPress,
                         Some(item),
                         preview,
                     );
                 }
-                OpsPlayout::Invoke { item, function } => {
+                OpsPlayout::Invoke {
+                    tab,
+                    item,
+                    function,
+                } => {
                     // `setPendingInvokeOverride(function)` on the template
                     // row, then Invoke; playing it takes the override.
-                    self.rundown.model.edit(|r| {
+                    let Some(tab) = tab.or_else(|| self.rundown.model.active_tab()) else {
+                        continue;
+                    };
+                    self.rundown.model.edit_tab(tab, |r| {
                         if r.tree().contains(item) {
                             if let caspar_commands::Command::Template(t) =
                                 r.tree_mut().command_mut(item)
@@ -650,8 +694,9 @@ impl HostedPanels {
                             }
                         }
                     });
-                    self.execute_playout(
+                    self.execute_playout_in(
                         services,
+                        Some(tab),
                         caspar_rundown::PlayoutType::Invoke,
                         ActionSource::KeyPress,
                         Some(item),
@@ -843,6 +888,17 @@ impl HostedPanels {
         })
     }
 
+    /// Runs the rescans due after a Library refresh
+    /// ([`crate::host::rescan`]).
+    pub fn rescan(&mut self, due: crate::host::rescan::Rescan) {
+        if due.sheets_projects {
+            self.sheets.panel.model.discover_projects();
+        }
+        if due.missing_media {
+            self.rundown.model.check_missing_media_everywhere();
+        }
+    }
+
     /// Moves what the panels produced since the last frame to where it goes:
     /// the rundown's effects to the activity, log and status panels, and the
     /// Library's events back to the Library.
@@ -858,6 +914,10 @@ impl HostedPanels {
         let (channel, videolayer) = self.library.drop_target();
         self.rundown.model.set_library_drop(channel, videolayer);
         self.library_requests(requests);
+        if let Some(services) = services {
+            let due = self.rescan.pump(services, now_ms);
+            self.rescan(due);
+        }
         self.media.pump(&self.rundown.model);
         let messages = self.rundown.model.take_messages();
         let missing = crate::host::missing_media::pump(&mut self.rundown.model, services);
@@ -869,6 +929,7 @@ impl HostedPanels {
                 outputs.forget(frozen_source(tab, gone));
             }
         }
+        self.rundown.model.tick_osc_times(now_ms);
         self.shot_reports(&time, now_ms);
         let events = std::mem::take(&mut self.onair_events);
         while let Ok(response) = self.http_responses.try_recv() {
@@ -931,6 +992,12 @@ impl HostedPanels {
                     }
                 }
                 Event::Item(Output::MovieProgress { item, update }) => {
+                    // The row's own time display (`updateOscWidget`).
+                    if let Some(tab) = tab {
+                        self.rundown
+                            .model
+                            .movie_progress(tab, item, &update, now_ms);
+                    }
                     let rundown = tab.and_then(|tab| self.rundown.model.rundown_of(tab));
                     let row = rundown.and_then(|r| r.tree().get(item)).map(|node| {
                         use caspar_rundown::RundownCommand;
@@ -1568,6 +1635,19 @@ mod tests {
         }
     }
 
+    // difference: ui/server-start-stop-offered-only-real
+    #[test]
+    fn without_a_database_no_server_is_started_or_stopped() {
+        let mut s = shell();
+        let mut timed = TimedLocks::new();
+        let h = host(&mut s, &mut timed, 0);
+        let control = ServerStatusHost::process_control(&h);
+        assert!(!control.supported());
+        assert!(control.running_named("casparcg").is_empty());
+        assert!(!control.terminate(1));
+    }
+
+    // difference: ui/server-status-s-process-control-sheet
     #[test]
     fn channel_locks_are_the_shells_and_draw_its_border() {
         let mut s = shell();

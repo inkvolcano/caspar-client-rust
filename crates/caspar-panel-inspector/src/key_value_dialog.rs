@@ -263,4 +263,38 @@ mod tests {
         dialog.set_mode(42);
         assert_eq!(dialog.mode(), 2);
     }
+
+    fn enter() -> egui::Event {
+        egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    // difference: panel-inspector/keypad-enter-does-not-accept-key
+    #[test]
+    fn enter_in_the_value_box_is_a_new_line_not_accept() {
+        let ctx = egui::Context::default();
+        let mut dialog = KeyValueDialog::new("New Template Data");
+        dialog.set_key("f0");
+        // Focuses the value box, as the C++ does.
+        dialog.set_value("x");
+        for frame in 0..4 {
+            let events = if frame == 2 { vec![enter()] } else { vec![] };
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut outcome = DialogOutcome::Open;
+            let mut output = ctx.run_ui(input, |ui| outcome = dialog.show(ui.ctx()));
+            output.textures_delta.clear();
+            // egui has one Enter for Return and keypad Enter: the C++'s
+            // keypad-Enter accept (an event filter on textEditValue) is gone.
+            assert_eq!(outcome, DialogOutcome::Open, "frame {frame}");
+        }
+        assert_eq!(dialog.value(), "x\n");
+    }
 }

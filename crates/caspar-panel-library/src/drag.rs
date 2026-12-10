@@ -187,6 +187,7 @@ mod tests {
         assert_eq!(dropped, Dropped::Items(vec![a.to_model(), b.to_model()]));
     }
 
+    // difference: panel-library/drag-payloads-keep-n-names
     #[test]
     fn a_name_with_a_percent_sign_survives() {
         let a = row("50%2 off.mov", 1);
@@ -222,6 +223,7 @@ mod tests {
         assert_eq!(decode(&drag), Some(Dropped::Data("scores".into())));
     }
 
+    // difference: panel-library/malformed-drag-payload-refused
     #[test]
     fn a_malformed_payload_is_refused_rather_than_read_past_its_end() {
         let drag = LibraryDrag {

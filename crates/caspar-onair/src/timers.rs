@@ -173,6 +173,7 @@ mod tests {
         out
     }
 
+    // difference: onair/timers-due-same-moment-fire-order
     #[test]
     fn timers_due_together_fire_in_the_order_they_were_started() {
         let mut queue = TimerQueue::new();
@@ -193,6 +194,7 @@ mod tests {
         assert!(queue.is_empty());
     }
 
+    // difference: onair/timers-due-same-moment-fire-order
     #[test]
     fn restarting_moves_a_timer_behind_its_equals() {
         let mut queue = TimerQueue::new();
@@ -222,6 +224,7 @@ mod tests {
         assert_eq!(queue.next_deadline(), Some(50));
     }
 
+    // difference: onair/timer-started-another-timer-s-slot
     #[test]
     fn a_timer_started_during_a_pass_waits_for_the_next() {
         let mut queue = TimerQueue::new();

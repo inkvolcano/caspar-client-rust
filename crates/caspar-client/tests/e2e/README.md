@@ -77,7 +77,9 @@ actions; use those only where the default layout hides the control.
 
 - A clip dragged from the Library made a row with no clip in its command,
   so F2 sent `PLAY 1-10 ""`: the window built the row without the
-  `RundownItemFactory` port. Fixed in `caspar_ui::rundown_vm::library_row`.
+  `RundownItemFactory` port. Fixed in `caspar_ui::rundown_vm::library_row`
+  (main fixed it the same way at the same time; the window now also reads
+  `UseFreezeOnLoad` at start).
 - Clicking a rundown row did not give the tree the keyboard (egui took it
   back the same frame), so Ctrl+G, Delete and the other tree keys did nothing
   after a click. Fixed at the same time by item 154 (#209); a unit test for a

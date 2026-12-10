@@ -183,6 +183,8 @@ fn dialog(s: &Setup) -> ServerDownload {
     d
 }
 
+// difference: updater/release-notes-shown-plain-text
+// difference: updater/network-error-texts-close-qt-s
 #[tokio::test]
 async fn the_list_and_what_it_says() {
     let zip = zip_of(&[("casparcg.exe", b"new")]);
@@ -397,6 +399,7 @@ async fn a_download_that_fails_its_check_is_thrown_away() {
     );
 }
 
+// difference: updater/server-zips-unpacked-zip-crate-not
 #[tokio::test]
 async fn not_a_zip_and_no_server_in_it() {
     let s = setup(b"<html>an error page</html>", "");
@@ -481,6 +484,32 @@ fn installing_is_refused_off_windows_when_unsupported() {
     assert_eq!(
         d.said.text,
         "Installing a server build is only done on Windows. Download the zip from the CasparCG website instead."
+    );
+}
+
+// difference: updater/exact-decimal-ties-sizes-round-away
+// difference: updater/n-inside-names-not-re-substituted
+#[test]
+fn percent_numbers_in_names_are_shown_as_written() {
+    let s = setup(&zip_of(&[("casparcg.exe", b"x")]), "");
+    {
+        let mut devices = s.devices.devices.lock().unwrap();
+        devices[0].name = "%2 Studio".into();
+        devices[0].version = "2.4.3 %1".into();
+    }
+    let d = ServerDownload::new(
+        "%2 Studio",
+        Arc::new(MapSettings::default()),
+        s.devices.clone(),
+        Arc::new(s.http.clone()),
+    );
+    // Chained QString::arg would fill the %2 and %1 again.
+    assert_eq!(
+        d.current_text(),
+        format!(
+            "'%2 Studio' runs from {} and reports version 2.4.3 %1.",
+            s.old
+        )
     );
 }
 

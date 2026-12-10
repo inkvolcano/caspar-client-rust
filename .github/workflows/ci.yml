@@ -73,10 +73,10 @@ jobs:
       - run: cargo clippy --workspace --all-targets ${{ matrix.features }} -- -D warnings
       - name: cargo test
         if: runner.os != 'Linux'
-        run: cargo test --workspace ${{ matrix.features }}
+        run: cargo test --workspace --no-fail-fast ${{ matrix.features }}
       - name: cargo test (under Xvfb)
         if: runner.os == 'Linux'
-        run: xvfb-run -a cargo test --workspace ${{ matrix.features }}
+        run: xvfb-run -a cargo test --workspace --no-fail-fast ${{ matrix.features }}
       # Item 134: pictures the operator tests (crates/caspar-client/tests/e2e)
       # drew differently from their snapshots, with a diff of each.
       - name: Upload e2e snapshot differences
@@ -151,6 +151,25 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check ${{ matrix.checks }}
+
+  # Code behind cfg(windows) compiled and linted from Linux, on every PR, in
+  # minutes: main broke on Windows twice (missing docs, unsafe in a crate that
+  # forbade it) while every Linux check was green and the Windows runner queue
+  # was hours long. Same lints as `test`, all features, mingw-w64 toolchain.
+  windows-cross:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-cross
+      - name: mingw-w64, nasm and cmake for the C dependencies (sqlite, aws-lc)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 nasm cmake
+      - run: cargo clippy --locked --target x86_64-pc-windows-gnu --workspace --all-targets --all-features -- -D warnings
 
   # The workspace still builds on its declared MSRV (rust-version in the root
   # Cargo.toml). --locked: the MSRV is checked against the committed lockfile,

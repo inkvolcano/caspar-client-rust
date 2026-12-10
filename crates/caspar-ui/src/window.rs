@@ -389,6 +389,7 @@ mod tests {
         assert!(commands.contains(&ViewportCommand::OuterPosition(Pos2::new(100.0, 33.0))));
     }
 
+    // difference: ui/window-constrained-again-when-changes-screen
     #[test]
     fn moving_to_a_screen_at_another_scale_takes_that_screens_cap() {
         let screens = Rc::new(RefCell::new(desk(2.0, true)));
@@ -408,6 +409,7 @@ mod tests {
         assert_eq!(clamp.available_height(), Some(1440.0));
     }
 
+    // difference: ui/window-stranded-unplugged-monitor-comes-back
     #[test]
     fn a_window_on_an_unplugged_monitor_comes_back() {
         let screens = Rc::new(RefCell::new(desk(1.0, true)));
@@ -429,6 +431,7 @@ mod tests {
         );
     }
 
+    // difference: ui/wayland
     #[test]
     fn without_screen_positions_the_cap_is_the_monitor() {
         // Wayland: no screens, no outer position.

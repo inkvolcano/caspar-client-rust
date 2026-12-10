@@ -973,6 +973,7 @@ dependencies = [
  "caspar-common",
  "caspar-db",
  "caspar-panel-inspector",
+ "caspar-panel-library",
  "caspar-sheets",
  "eframe",
  "egui",
@@ -1397,6 +1398,15 @@ dependencies = [
  "egui_dock",
  "image",
  "rusqlite",
+]
+
+[[package]]
+name = "caspar-visual-text"
+version = "2.3.1"
+dependencies = [
+ "caspar-ui",
+ "eframe",
+ "image",
 ]
 
 [[package]]
