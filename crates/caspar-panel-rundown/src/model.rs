@@ -12,8 +12,37 @@ use caspar_common::drop_rules::Place;
 pub struct ItemId(pub u64);
 
 /// A rundown tab's identity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TabId(pub u64);
+
+/// One row of one open rundown tab: the key of anything the panel keeps
+/// about a row between frames (work item 337).
+///
+/// An [`ItemId`] names a row of *one* rundown: every tab counts its rows
+/// from 1, so the same number names a row in each open tab. State kept by a
+/// bare id (a flash, the last play count seen) leaked into another tab's
+/// row of the same number after a tab switch, where each C++
+/// `RundownTreeWidget` keeps its own. This is the panel's counterpart of
+/// caspar-ui's `TabItem` (item 322), over the panel's own id types.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TabRow {
+    /// The tab the row is in.
+    pub tab: TabId,
+    /// The row, within that tab's rundown.
+    pub item: ItemId,
+}
+
+impl TabRow {
+    /// The row `item` of tab `tab`.
+    pub fn new(tab: TabId, item: ItemId) -> Self {
+        TabRow { tab, item }
+    }
+
+    /// The row, when it is in `tab`; `None` for a row of another tab.
+    pub fn in_tab(self, tab: TabId) -> Option<ItemId> {
+        (self.tab == tab).then_some(self.item)
+    }
+}
 
 /// Where the row draws attention to itself, beyond being selected.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
