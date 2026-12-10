@@ -37,7 +37,35 @@ env:
   PHP_FROM: 073ece65c43ec839684cb21506ea091b814a373a
 
 jobs:
+  # FFmpeg for Windows, cross-compiled with mingw-w64 from the release pinned in
+  # packaging/ffmpeg/ffmpeg.lock (packaging/ffmpeg/build.sh), cached per
+  # release and build script.
+  ffmpeg:
+    runs-on: ubuntu-22.04
+    env:
+      FFMPEG_ALLOW_UNPINNED: "1" # TEMPORARY, for the first dry run only
+    steps:
+      - uses: actions/checkout@v4
+      - name: FFmpeg cache
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: target/ffmpeg
+          key: ffmpeg-windows-x86_64-${{ hashFiles('packaging/ffmpeg/**') }}
+      - name: Build
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gcc-mingw-w64-x86-64 nasm
+          packaging/ffmpeg/build.sh windows-x86_64 target/ffmpeg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-windows-x86_64
+          path: target/ffmpeg/*
+          if-no-files-found: error
+
   windows:
+    needs: ffmpeg
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -70,13 +98,12 @@ jobs:
           CARGO_PROFILE_RELEASE_DEBUG: full
         run: cargo build --release --locked -p caspar-client
 
-      # ffmpeg.exe and ffprobe.exe, the pinned GPL build caspar-preview runs,
-      # go beside the exe (packaging/ffmpeg/ffmpeg.lock).
-      - name: FFmpeg
-        shell: bash
-        env:
-          FFMPEG_ALLOW_UNPINNED: "1" # TEMPORARY, for the first dry run only
-        run: packaging/ffmpeg/fetch.sh windows-x86_64 "$RUNNER_TEMP/ffmpeg"
+      # ffmpeg.exe and ffprobe.exe, cross-built by the ffmpeg job, go beside
+      # the exe, where caspar-preview looks for them.
+      - uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-windows-x86_64
+          path: ${{ runner.temp }}/ffmpeg
 
       # The NDI runtime DLL ships beside the exe, as the C++ build copied it from
       # NDI_RUNTIME_DIR_V6, so NDI works where the NDI Runtime is not installed.

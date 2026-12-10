@@ -1,30 +1,11 @@
-# The FFmpeg builds every package ships beside the client (ffmpeg and ffprobe,
-# which caspar-preview runs as separate programs). Read by fetch.sh.
+# The FFmpeg release every package ships ffmpeg and ffprobe from (built by
+# build.sh, which caspar-preview runs as separate programs). Read by fetch.sh
+# and build.sh.
 #
-# All GPL builds of the same FFmpeg release, never --enable-nonfree: fetch.sh
-# refuses a binary whose embedded configure line lacks --enable-gpl or has
-# --enable-nonfree, so a non-redistributable build cannot slip in.
+# To move to a new release: change `version` and the source row's URL and
+# hash together. fetch.sh prints the SHA-256 of what it downloaded, and the
+# release workflows' dry run (any pull request touching packaging/) shows it.
 #
-# To move to a new release: change `version`, the URLs and the hashes together.
-# fetch.sh prints the SHA-256 of what it downloaded, and the upstream .sha256
-# file where the build server publishes one, so a dry run of the release
-# workflows (any pull request touching packaging/) gives the new hashes.
-#
-# Sources:
-#   windows  Gyan Doshi's "essentials" release build, GPLv3, static
-#            (https://www.gyan.dev/ffmpeg/builds/, GitHub mirror GyanD/codexffmpeg)
-#   macos    Martin Riedl's release builds, static
-#   linux    (https://ffmpeg.martin-riedl.de/, scripts at
-#            https://git.martin-riedl.de/ffmpeg/build-script)
-#   source   the FFmpeg release tarball, published with each client release
-#
-# platform      tools           sha256                                                            url
+#        name    sha256                                                            url
 version 9.1
-windows-x86_64  ffmpeg,ffprobe  unpinned  https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip
-macos-arm64     ffmpeg          unpinned  https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffmpeg.zip
-macos-arm64     ffprobe         unpinned  https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffprobe.zip
-macos-x86_64    ffmpeg          unpinned  https://ffmpeg.martin-riedl.de/download/macos/amd64/1795212433_9.1/ffmpeg.zip
-macos-x86_64    ffprobe         unpinned  https://ffmpeg.martin-riedl.de/download/macos/amd64/1795212433_9.1/ffprobe.zip
-linux-x86_64    ffmpeg          unpinned  https://ffmpeg.martin-riedl.de/download/linux/amd64/1795205506_9.1/ffmpeg.zip
-linux-x86_64    ffprobe         unpinned  https://ffmpeg.martin-riedl.de/download/linux/amd64/1795205506_9.1/ffprobe.zip
-source          source          unpinned  https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+source  source  unpinned  https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz

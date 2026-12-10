@@ -29,8 +29,8 @@ env:
   # Dry runs on a pull request get a version that sorts below every release.
   VERSION: ${{ inputs.version || 'v0.0.0-0' }}
   CARGO_TERM_COLOR: always
-  # Where packaging/ffmpeg/fetch.sh puts the pinned FFmpeg build that every
-  # package ships beside the client.
+  # Where packaging/ffmpeg/build.sh puts the ffmpeg and ffprobe every package
+  # ships beside the client, built from the release pinned in ffmpeg.lock.
   FFMPEG_DIR: ${{ github.workspace }}/target/ffmpeg
   # TEMPORARY, for the first dry run only: prints the hashes to pin.
   FFMPEG_ALLOW_UNPINNED: "1"
@@ -60,12 +60,19 @@ jobs:
           sudo apt-get install -y -q desktop-file-utils
           desktop-file-validate packaging/linux/casparcg-client.desktop
 
+      # Built once per FFmpeg release and build script, then cached.
+      - name: FFmpeg cache
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: target/ffmpeg
+          key: ffmpeg-linux-x86_64-ubuntu-22.04-${{ hashFiles('packaging/ffmpeg/**') }}
+
       - name: FFmpeg
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
         run: |
-          packaging/ffmpeg/fetch.sh linux-x86_64 "$FFMPEG_DIR"
-          # The source release.yml publishes beside the packages: checked here
-          # too, so a dry run catches a moved or changed tarball.
-          packaging/ffmpeg/fetch.sh source "$RUNNER_TEMP/ffmpeg-source"
+          sudo apt-get install -y -q nasm
+          packaging/ffmpeg/build.sh linux-x86_64 "$FFMPEG_DIR"
 
       - name: Package deb
         run: packaging/linux/make-deb.sh "$VERSION" target/release/caspar-client dist
@@ -151,8 +158,19 @@ jobs:
             security list-keychain -d user -s "$KEYCHAIN_PATH"
           fi
 
+      - name: FFmpeg cache
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: target/ffmpeg
+          key: ffmpeg-macos-${{ matrix.arch }}-${{ hashFiles('packaging/ffmpeg/**') }}
+
       - name: FFmpeg
-        run: packaging/ffmpeg/fetch.sh macos-${{ matrix.arch }} "$FFMPEG_DIR"
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          # x86 assembly for the Intel build; the arm64 one needs none.
+          if [[ "${{ matrix.arch }}" == "x86_64" ]]; then brew install nasm; fi
+          packaging/ffmpeg/build.sh macos-${{ matrix.arch }} "$FFMPEG_DIR"
 
       - name: Package dmg
         env:

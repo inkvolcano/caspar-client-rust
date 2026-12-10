@@ -15,7 +15,7 @@ one from **Help → Check for Updates**.
 | `casparcg-client-<tag>-macos-x86_64.dmg` | `packaging/macos/package.sh` | Intel Macs |
 | `casparcg-client-<tag>-linux-amd64.deb` | `packaging/linux/make-deb.sh` | Linux |
 | `casparcg-client-<tag>-linux-x86_64.AppImage` | `packaging/linux/make-appimage.sh` | nothing (for non-Debian machines) |
-| `ffmpeg-<version>-source.tar.xz` | `packaging/ffmpeg/fetch.sh source` | nothing (the FFmpeg source the packages' binaries were built from) |
+| `ffmpeg-<version>-source.tar.xz` | `packaging/ffmpeg/fetch.sh source` | nothing (the FFmpeg source the packages' ffmpeg and ffprobe were built from) |
 | `SHA256SUMS.txt` | release.yml, over all of the above | verifying each download |
 
 `<tag>` is the release tag, `v2.3.1-321` style: three numbers, then optionally
@@ -127,25 +127,32 @@ The client looks for them in this order: `CASPARCG_FFMPEG` / `CASPARCG_FFPROBE`,
 beside its executable, `../lib/casparcg-client/` from its executable (the deb),
 then the `PATH` (`FfmpegBackend::locate`).
 
-Which builds is pinned in `packaging/ffmpeg/ffmpeg.lock`: one FFmpeg release,
-a GPL build per platform (Gyan Doshi's essentials build for Windows, Martin
-Riedl's static builds for macOS and Linux), each with its SHA-256.
-`packaging/ffmpeg/fetch.sh <platform> <dir>` downloads one, refuses it if the
-hash differs or if its compiled-in configure line lacks `--enable-gpl` or has
-`--enable-nonfree`, and writes the notice (version, licence, where it came
-from, its configure line, where the source is). The packaging scripts take its
-output as `FFMPEG_DIR` (`-FFmpeg` for `package.ps1`); without it they package
-no FFmpeg and say so.
+They are built from source, not downloaded: `packaging/ffmpeg/build.sh
+<platform> <dir>` builds ffmpeg and ffprobe from the FFmpeg release pinned in
+`packaging/ffmpeg/ffmpeg.lock` (version, URL, SHA-256; `fetch.sh` downloads
+and checks it). Linux natively on Ubuntu 22.04, Windows cross-compiled with
+mingw-w64 (statically, no DLLs), macOS natively on arm64 and cross-compiled for
+x86_64. The release workflows cache the result per release and build script.
 
-Every release also carries `ffmpeg-<version>-source.tar.xz`, FFmpeg's own
-source tarball for the pinned release, so the GPL binaries go out with their
-source. The build scripts and library sources of each third-party build are at
-the addresses the notice names.
+The build is GPL version 3 (the client's own licence) with
+`--disable-autodetect`, so no external library is compiled in: FFmpeg's own
+source is the complete source of the programs. The third-party static builds
+were rejected because they bundle libraries under their own terms (one of them
+is `--enable-nonfree`, which may not be redistributed at all) and each
+library's source would have to be published with every release. The client
+only decodes (FFmpeg's native decoders cover what the server plays) and writes
+PAM pictures and raw PCM, so it needs nothing external. `build.sh` writes the
+notice (version, licence, configure line, where the source is) and the GPL
+text beside the programs. The packaging scripts take its output as
+`FFMPEG_DIR` (`-FFmpeg` for `package.ps1`); without it they package no FFmpeg
+and say so.
 
-To move to a new FFmpeg release, change the version, URLs and hashes in the
-lock together. `fetch.sh` prints the SHA-256 of each download (and the build
-server's own `.sha256`, where there is one); `FFMPEG_ALLOW_UNPINNED=1` lets a
-row marked `unpinned` through for that one dry run.
+Every release also carries `ffmpeg-<version>-source.tar.xz`, the tarball the
+programs were built from.
 
-The packages grow by the size of two static FFmpeg programs (roughly 60 to 90
-MB a platform, compressed).
+To move to a new FFmpeg release, change the version, URL and hash in the lock
+together. `fetch.sh` prints the SHA-256 of what it downloaded;
+`FFMPEG_ALLOW_UNPINNED=1` lets a row marked `unpinned` through for that one dry
+run.
+
+The packages grow by the size of two static FFmpeg programs.

@@ -8,4 +8,4 @@ Verified against SHA256SUMS.txt either way.
 
 `server-php.zip` is the relay and the sheet cache, for a web host rather than a venue machine. Only needed if you want the estate view; templates and updates work without it. Deploy every file in it, the dotfiles included.
 
-`ffmpeg-<version>-source.tar.xz` is the source of the FFmpeg programs (`ffmpeg`, `ffprobe`) that every package ships for previews and live video. They are GPL; `FFMPEG-NOTICE.txt` in each package says where they were built. Not needed to install anything.
+`ffmpeg-<version>-source.tar.xz` is the source of the FFmpeg programs (`ffmpeg`, `ffprobe`) that every package ships for previews and live video. They are GPL and built from this tarball alone; `FFMPEG-NOTICE.txt` in each package says how. Not needed to install anything.
