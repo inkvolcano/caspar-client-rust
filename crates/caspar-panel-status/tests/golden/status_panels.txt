@@ -1,0 +1,69 @@
+loglines|2026-11-15 09:38:20.246 D|09:38:20.246  D  Starting CasparCG Client 2.3.1.fc570e46a6
+loglines|2026-11-15 09:38:23.785 W|09:38:23.785  W  QObject::connect: No such slot RundownWidget::tabCloseRequested(int)\ntext before nothing
+loglines|2026-11-15 09:38:25.001 C|09:38:25.001  C  Failed to execute sql query: SELECT 1\n    second line of the same message\n[2026-11-15 09:38:27.314] [8990] [X] not a level
+loglines|2026-11-15 09:38:27.314 F|09:38:27.314  F  no space
+duration-df|0|00:00:00.00
+duration-df|990|00:00:00.99
+duration-df|2500|00:00:02.50
+duration-df|65430|00:01:05.43
+duration-df|3661010|01:01:01.01
+duration-df|86401000|00:00:01.00
+duration|0|:00
+duration|990|:00
+duration|2500|:00
+duration|65430|:00
+duration|3661010|:00
+duration|86401000|:00
+tzmenu|GMT -12|UTC-12:00 -43200
+tzmenu|GMT -11|UTC-11:00 -39600
+tzmenu|GMT -10|UTC-10:00 -36000
+tzmenu|GMT -9|UTC-9:00 -32400
+tzmenu|GMT -8|UTC-8:00 -28800
+tzmenu|GMT -7|UTC-7:00 -25200
+tzmenu|GMT -6|UTC-6:00 -21600
+tzmenu|GMT -5|UTC-5:00 -18000
+tzmenu|GMT -4|UTC-4:00 -14400
+tzmenu|GMT -3|UTC-3:00 -10800
+tzmenu|GMT -2|UTC-2:00 -7200
+tzmenu|GMT -1|UTC-1:00 -3600
+tzmenu|GMT 0|UTC+00:00 0
+tzmenu|GMT +1|UTC+01:00 3600
+tzmenu|GMT +2|UTC+02:00 7200
+tzmenu|GMT +3|UTC+03:00 10800
+tzmenu|GMT +4|UTC+04:00 14400
+tzmenu|GMT +5|UTC+05:00 18000
+tzmenu|GMT +6|UTC+06:00 21600
+tzmenu|GMT +7|UTC+07:00 25200
+tzmenu|GMT +8|UTC+08:00 28800
+tzmenu|GMT +9|UTC+09:00 32400
+tzmenu|GMT +10|UTC+10:00 36000
+tzmenu|GMT +11|UTC+11:00 39600
+tzmenu|GMT +12|UTC+12:00 43200
+tzmenu|GMT +13|UTC+13:00 46800
+tzmenu|GMT +14|UTC+14:00 50400
+tzlabel|UTC|UTC
+tzlabel|UTC+05:30|GMT+5:30
+tzlabel|Europe/Amsterdam|GMT+2
+tzlabel|America/New_York|GMT-4
+tzlabel|Asia/Kolkata|GMT+5:30
+tzlabel|Etc/GMT+5|GMT-5
+daylabel|2026-12-09|Wed 9 Dec 2026
+daylabel|2026-01-01|Thu 1 Jan 2026
+daylabel|2027-05-23|Sun 23 May 2027
+http|http://host/api|[09:00:01] GET http://host/api → 200
+http|http://host/a%3Ab|[09:00:01] GET http://host/a200Ab → %4
+http|http://host/%201|[09:00:01] GET http://host/%201 → 200
+playout|Opener|[09:00:01] PLAY: Opener on Main CH1-L20
+playout|50%2 off|[09:00:01] PLAY: 501 off on Main CH20-L%6
+percent|0|0.0%
+percent|3.2400000000000002|3.2%
+percent|3.25|3.3%
+percent|12.345000000000001|12.3%
+percent|49.950000000000003|50.0%
+percent|99.989999999999995|100.0%
+percent|100|100.0%
+lock|1|0:01
+lock|59|0:59
+lock|60|1:00
+lock|125|2:05
+lock|7199|119:59

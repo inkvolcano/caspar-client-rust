@@ -1,0 +1,20 @@
+[package]
+name = "caspar-web"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Port of src/Web: HTTP GET/POST rundown actions and the HTTP response log"
+
+[dependencies]
+base64 = "0.22"
+flate2 = "1"
+idna = "1.1"
+log = "0.4"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-native-certs = "0.8"
+sys-locale = "0.3"
+tokio = { version = "1", features = ["net", "io-util", "rt", "sync", "time", "macros"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["net", "io-util", "rt", "rt-multi-thread", "sync", "time", "macros"] }

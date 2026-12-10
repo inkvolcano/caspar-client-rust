@@ -1,2 +1,3 @@
-Open Sans, copied from src/Shell/Fonts of the C++ client, which loads the same
-files. Open Sans is by Steve Matteson and is licensed under the Apache License 2.0.
+Open Sans, all ten faces, copied from src/Shell/Fonts of the C++ client, which
+registers the same files in loadFonts(). Open Sans is by Steve Matteson and is
+licensed under the Apache License 2.0.

@@ -1,0 +1,61 @@
+# kind|arguments. \n \t \\ and \xNN are unescaped. Lines starting # are notes.
+target|10.0.0.5:3000|
+target|10.0.0.5|
+target|  10.0.0.5:3000  |Studio A
+target|studio.local:8080|
+target|10.0.0.5:abc|
+target|:3000|
+target|https://example.com/relay/relay.php|
+target|http://192.168.1.9:8080/relay.php|
+target|https://example.com/r.php?site=north|
+target|HTTPS://Example.com/relay.php|
+target|github:acme/templates|
+target|GitHub:acme/templates@rehearsal|
+target|github: acme/templates/ |
+target|github:acme/templates@ dev |
+target|github:https://github.acme.com/api/v3/acme/templates|
+target|github:https://github.acme.com/api/v3/acme/templates@dev|
+target|github:https://ghe.local/acme|
+target|github:|
+urls|10.0.0.5:3000|SEVILLE|css/site.css
+urls|10.0.0.5:3000|My Pack|images/team away.png
+urls|10.0.0.5:3000|P|caf\xc3\xa9/\xe2\x82\xac 100%#?&=+.html
+urls|https://example.com/relay.php|SEVILLE|images/team away.png
+urls|https://example.com/r.php?site=north|My Pack&co|a/b c+d.html
+urls|github:acme/templates|SEVILLE|a b/c d.html
+urls|github:acme/templates@feature/x y|P|~tilde_.-x.html
+urls|github:https://github.acme.com/api/v3/acme/templates@dev|P|a.html
+bytes|0
+bytes|1
+bytes|1023
+bytes|1024
+bytes|1048575
+bytes|1048576
+bytes|1153433
+bytes|1205862
+bytes|1572864
+bytes|10485759
+bytes|5368709120
+protected|project.js
+protected|PROJECT.JS
+protected|extensions.json
+protected|Extensions.Json
+protected|js/project.js
+protected|project.json
+protected|calendar.html
+blob|
+blob|hello\n
+blob|<h1>one</h1>
+blob|\x00\x01\x02\xff binary
+json|compact|{"message":"Add SEVILLE/a.html","content":"PGgxPm9uZTwvaDE+","branch":"dev"}
+json|compact|{"sha":"abc","message":"Update P/x \u00e9 \"q\" \\\\ / \\t\\n","content":""}
+json|compact|{"message":"ctl \u0001\u001f\u007f\u0080 \u2028 \ud83d\ude00"}
+json|compact|[{"send":true,"name":"Gallery","host":"127.0.0.1","port":3000,"token":""}]
+json|indented|{"*":["SEVILLE","ARCHIVE"],"VENUE-1":[],"OLD-BOX":["A"]}
+json|indented|{}
+json|indented|{"*":[]}
+json|indented|{"Zeta":["x"],"alpha":["y"],"Alpha":["z"],"\u00e9":["w"],"_":["v"]}
+ini|/srv/casparcg/templates|[{"host":"127.0.0.1","name":"Gallery","port":3000,"send":true,"token":""}]
+ini|C:\\CasparCG\\templates|[{"host":"https://example.com/relay.php?a=1","name":"Caf\xc3\xa9","port":3000,"send":false,"token":"t;k,=\"x\\y"}]
+ini|@weird; path, here =| spaced |[]
+ini| leading space|[{"name":"tab\there"}]
