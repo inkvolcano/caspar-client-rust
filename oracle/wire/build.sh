@@ -52,7 +52,14 @@ for scene in "${SCENES[@]}"; do
     cpp=$!
     DISPLAY=:88 python3 "$HERE/capture.py" "$RUST" "$scene" "$BUILD/$scene/rust" &
     rust=$!
-    wait $cpp $rust
+    wait $cpp; cpp_status=$?
+    wait $rust; rust_status=$?
+    if [ $cpp_status -ne 0 ] || [ $rust_status -ne 0 ]; then
+        # A capture that never recorded is a setup problem, not a difference.
+        status=1
+        echo "$scene: NOT RECORDED (capture failed: C++ $cpp_status, Rust $rust_status)" | tee -a "$BUILD/summary.txt"
+        continue
+    fi
     python3 "$HERE/compare.py" transcript "$BUILD/$scene/cpp" > "$BUILD/$scene/cpp.transcript"
     python3 "$HERE/compare.py" transcript "$BUILD/$scene/rust" > "$BUILD/$scene/rust.transcript"
     if python3 "$HERE/compare.py" "$BUILD/$scene/cpp" "$BUILD/$scene/rust" > "$BUILD/$scene/compare.txt"; then

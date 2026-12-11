@@ -204,7 +204,7 @@ enum Slot {
     Template,
     TemplateSettings,
     Invoke,
-    Http(HttpSection),
+    Http(Box<HttpSection>),
 }
 
 struct Entry {
@@ -270,7 +270,7 @@ impl InspectorPanel {
                         Slot::Boxed(Box::new(TransformSection::default()))
                     }
                     SectionId::Kind(kind @ (ItemKind::HttpGet | ItemKind::HttpPost)) => {
-                        Slot::Http(HttpSection::new(kind))
+                        Slot::Http(Box::new(HttpSection::new(kind)))
                     }
                     SectionId::Kind(kind) => Slot::Boxed(match kind {
                         ItemKind::Gateway => Box::new(GatewaySection::default()),
@@ -406,7 +406,7 @@ impl InspectorPanel {
                 Slot::Boxed(section) => f(section.as_mut(), &mut cx),
                 Slot::Template => f(template, &mut cx),
                 Slot::Invoke => f(invoke, &mut cx),
-                Slot::Http(http) => f(http, &mut cx),
+                Slot::Http(http) => f(&mut **http, &mut cx),
                 Slot::TemplateSettings => {}
             }
         }

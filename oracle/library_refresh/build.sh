@@ -9,7 +9,7 @@
 # is compiled with that target's flags and linked with its objects in place
 # of Main.cpp. Then the harness runs script.txt and its transcript is written
 # to crates/caspar-panel-library/tests/golden/library_refresh.golden, which
-# tests/refresh.rs compares the Rust panel with on every pull request.
+# src/refresh_tests.rs compares the Rust panel with on every pull request.
 #
 # Needs what the full client needs on Linux (see
 # oracle/library_differential/build.sh) and QT_QPA_PLATFORM=offscreen

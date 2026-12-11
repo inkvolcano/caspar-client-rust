@@ -27,6 +27,7 @@ mod combo_box;
 mod image_data;
 mod images;
 mod spin_box;
+pub mod spin_menu;
 mod style;
 pub mod tab_menu;
 

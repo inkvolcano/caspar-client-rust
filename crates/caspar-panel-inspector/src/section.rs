@@ -410,6 +410,7 @@ pub fn spin(
             .suffix(suffix),
     );
     probe(ui, &response);
+    // The SpinBox puts Step up / Step down in its field's context menu.
     response.changed()
 }
 
@@ -430,6 +431,7 @@ pub fn spin_named(
         )
         .accessible_name(name);
     probe(ui, &response);
+    // The SpinBox puts Step up / Step down in its field's context menu.
     response.changed()
 }
 
@@ -449,6 +451,7 @@ pub fn spin_prefixed(
             .prefix(prefix),
     );
     probe(ui, &response);
+    // The SpinBox puts Step up / Step down in its field's context menu.
     response.changed()
 }
 
@@ -469,6 +472,8 @@ pub fn double_spin(
             .decimals(decimals)
             .suffix(suffix),
     );
+    // `QDoubleSpinBox`'s menu steps by `singleStep` too (work item 423):
+    // the SpinBox's field menu does.
     probe(ui, &response);
     if response.changed() {
         *value = crate::widget_values::round_decimals(*value, decimals);

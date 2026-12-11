@@ -100,6 +100,8 @@ pub struct CasparApp {
     shell: Shell,
     menus: Vec<Menu>,
     keyboard: Keyboard,
+    /// The application shortcuts' keys, for the dialog windows.
+    application_keys: shortcuts::ApplicationKeys,
     /// Keys after a row move wait a frame ([`crate::key_order`]).
     key_order: crate::key_order::KeyOrder,
     last_modifiers: egui::Modifiers,
@@ -111,9 +113,10 @@ pub struct CasparApp {
     /// The panels, laid out as `rebuildLayout` lays them out.
     dock: dock::PanelDock,
     /// The window's minimum size from the layout (`QMainWindow`'s
-    /// `minimumSizeHint`), and the one the window was last given.
+    /// `minimumSizeHint`), and the one the window was last given with the
+    /// scale it was given at.
     min_size: egui::Vec2,
-    sent_min_size: Option<egui::Vec2>,
+    sent_min_size: Option<(egui::Vec2, f32)>,
     /// Qt's own cursor pictures and WM_CLASS on the native window.
     native_cursors: crate::native_cursor::NativeCursors,
     /// The layout rows the panels' Size Mode / Anchor / Move / Span entries read.
@@ -183,6 +186,9 @@ pub struct CasparApp {
     smoke: Option<crate::smoke::Smoke>,
     /// The rows' server names and which were connected, last frame.
     connections_seen: ConnectionsSeen,
+    /// [`caspar_db::Database::devices_revision`] when the rows' channel frame
+    /// rates and preview channels were last read.
+    fps_read_at: Option<u64>,
     /// The visual sweep harness's area hook, when its variable is set.
     visual_areas: Option<crate::visual_areas::VisualAreas>,
     /// Menu entries whose text changed since the menus were built
@@ -300,6 +306,21 @@ fn build_dock(config: &Config, available_height: i32) -> dock::PanelDock {
 
 /// The window's minimum size for the layout `dock` holds
 /// ([`crate::window_chrome::min_window_size`]).
+/// The minimum size to give the window now, if any: when it changed, or when
+/// the scale changed since it was last given (winit keeps it in physical
+/// pixels). Remembers what it returns in `sent`.
+fn min_size_to_send(
+    sent: &mut Option<(egui::Vec2, f32)>,
+    min_size: egui::Vec2,
+    pixels_per_point: f32,
+) -> Option<egui::Vec2> {
+    if *sent == Some((min_size, pixels_per_point)) {
+        return None;
+    }
+    *sent = Some((min_size, pixels_per_point));
+    Some(min_size)
+}
+
 fn min_size_for(config: &Config, dock: &dock::PanelDock) -> egui::Vec2 {
     // ClockSettings::from_config's reading of ClockDualMode/ClockStacked.
     let dual = config.get("ClockDualMode");
@@ -367,6 +388,13 @@ impl CasparApp {
         }
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
         egui_extras::install_image_loaders(&cc.egui_ctx);
+        // Context menus from the keyboard (Shift+F10 on Windows) and the
+        // text fields' standard menu (work item 423).
+        cc.egui_ctx
+            .add_plugin(caspar_common::context_key::ContextMenus::new({
+                let clipboard = crate::rundown_vm::ShellClipboard::default();
+                move || caspar_rundown_tabs::clipboard::SystemClipboard::text(&clipboard)
+            }));
         // Links open in the browser like QDesktopServices::openUrl.
         cc.egui_ctx.add_plugin(crate::open_url::OpenUrls::system());
         crate::rundown_vm::install_text_field_clipboard(&cc.egui_ctx);
@@ -398,6 +426,9 @@ impl CasparApp {
         if fullscreen {
             screen.start_fullscreen();
         }
+        // QT_SCALE_FACTOR (egui's zoom, set before the app is made) makes
+        // the screens that much smaller in points.
+        screen.set_zoom(cc.egui_ctx.zoom_factor());
         let fitted_to = screen_height(&mut screen);
         let dock = build_dock(&shell.config, fitted_to);
         let min_size = min_size_for(&shell.config, &dock);
@@ -451,6 +482,7 @@ impl CasparApp {
             shell,
             menus,
             keyboard,
+            application_keys: shortcuts::ApplicationKeys::default(),
             key_order: Default::default(),
             last_modifiers: egui::Modifiers::NONE,
             live_modifiers: egui::Modifiers::NONE,
@@ -512,6 +544,7 @@ impl CasparApp {
             preset_dialog: caspar_panel_library::PresetDialog::new(),
             smoke: crate::smoke::Smoke::from_env(),
             connections_seen: ConnectionsSeen::default(),
+            fps_read_at: None,
             visual_areas: crate::visual_areas::VisualAreas::from_env(),
             menu_labels: BTreeMap::new(),
             lit_title: None,
@@ -598,9 +631,11 @@ impl CasparApp {
         self.with_files_reading_fps(true, f)
     }
 
-    /// [`with_files`](Self::with_files); `read_fps` false skips reading the
-    /// channel rates from the database, for the every-frame call (the
-    /// auto-save and recovery timers make no rows).
+    /// [`with_files`](Self::with_files); `read_fps` false reads the channel
+    /// rates and preview channels from the database only when its devices
+    /// changed, for the every-frame call: two queries a frame cost hundreds
+    /// of allocations, but a server's INFO reply (after Settings closed, or
+    /// a server connecting) changes them while no rundown is opened.
     fn with_files_reading_fps<R>(
         &mut self,
         read_fps: bool,
@@ -615,7 +650,13 @@ impl CasparApp {
             Some(services) => &*services.core.database,
             None => &NoStore,
         };
+        let revision = self
+            .services
+            .as_ref()
+            .map(|services| services.core.database.devices_revision());
+        let read_fps = read_fps || revision != self.fps_read_at;
         if let Some(services) = self.services.as_ref().filter(|_| read_fps) {
+            self.fps_read_at = revision;
             // The rows' frame rates, read when rundowns are opened, made or
             // reloaded.
             let table = channel_fps(&services.core.database);
@@ -1680,13 +1721,16 @@ impl CasparApp {
         theme::set_font_hinting(ctx, theme::font_hinting(high_dpi));
         // Qt on Windows lays text out with GDI (whole-pixel advances) until then.
         theme::set_whole_pixel_advances(theme::whole_pixel_advances(high_dpi));
-        let library = (
-            self.shell.theme,
-            self.shell.appearance.library_section_line.clone(),
-        );
-        if self.library_styled.as_ref() != Some(&library) {
-            self.hosted.library.set_theme(library.0, &library.1);
-            self.library_styled = Some(library);
+        // Compared by reference: the section line is cloned only when it
+        // changed, not every frame.
+        let line = &self.shell.appearance.library_section_line;
+        let styled = self
+            .library_styled
+            .as_ref()
+            .is_some_and(|(theme, styled_line)| *theme == self.shell.theme && styled_line == line);
+        if !styled {
+            self.hosted.library.set_theme(self.shell.theme, line);
+            self.library_styled = Some((self.shell.theme, line.clone()));
         }
     }
 
@@ -1791,6 +1835,37 @@ impl CasparApp {
     /// Every key through [`shortcuts::Keyboard`], in the order Qt runs it:
     /// the focused field, the shortcut map, the window's filter, the widget.
     /// Keys a shortcut took are removed, so no widget sees them as well.
+    /// What the keyboard context menus need to know of the shortcuts now:
+    /// whether Shift+F10 is one (then on Windows it opens no menu), and which
+    /// standard edit keys are (a text field's menu leaves their key out).
+    fn tell_context_menus(&self, ctx: &egui::Context, context: shortcuts::map::Context) {
+        use caspar_common::context_key::{set_bound, Bound, Platform};
+        use shortcuts::keys::{key, Combo, Mods};
+        let has = |mods: Mods, k: i32| {
+            self.keyboard
+                .map()
+                .has_shortcut(Combo::new(mods, k), context)
+        };
+        let ctrl = Mods::CTRL;
+        let redo = if caspar_common::context_key::platform(ctx) == Platform::Windows {
+            has(ctrl, key::Y)
+        } else {
+            has(ctrl | Mods::SHIFT, key::Z)
+        };
+        set_bound(
+            ctx,
+            Bound {
+                shift_f10: has(Mods::SHIFT, key::F10),
+                undo: has(ctrl, key::Z),
+                redo,
+                cut: has(ctrl, key::X),
+                copy: has(ctrl, key::C),
+                paste: has(ctrl, key::V),
+                select_all: has(ctrl, key::A),
+            },
+        );
+    }
+
     fn handle_keys(&mut self, ctx: &egui::Context) {
         let shortcut_only = self.menu_keys.take_shortcut_only();
         // What the rundowns' selection reads as Qt's selection model reads
@@ -1814,10 +1889,13 @@ impl CasparApp {
         // Keys a modeless dialog window (Client Log, Presenter View) with
         // the keyboard did not use: the application shortcuts still see
         // them, as Qt's do for any of the client's windows.
+        // They go to the shortcut map only, after this window's own keys;
+        // never into this window's input, where the rundown would read them.
+        self.application_keys.sync(ctx, self.keyboard.map());
         let forwarded = caspar_common::os_window::take_forwarded_keys(ctx);
-        if !forwarded.is_empty() {
-            ctx.input_mut(|i| i.events.extend(forwarded));
-        }
+        // A modal dialog window is up over this one: Qt sends a blocked
+        // window no keys (Alt+Tab back to it, or a click under Wayland).
+        caspar_common::os_window::drop_blocked_keys(ctx);
         let focused = ctx.input(|i| i.focused);
         if self.had_focus && !focused {
             let effects = self.keyboard.focus_lost();
@@ -1888,6 +1966,11 @@ impl CasparApp {
         {
             self.last_context = Some(situation.context);
         }
+        // Qt asks `hasShortcutForKeySequence` as the menu is built, before it
+        // is up; with a menu up the window's shortcuts are off here.
+        if !popup_open {
+            self.tell_context_menus(ctx, situation.context);
+        }
         // eframe sends Ctrl+X/C/V as Cut, Copy and Paste with no key press;
         // outside a text field they are the keys the rundown and the
         // shortcut map read (found by tests/keys.rs: the rundown's Ctrl+C
@@ -1896,14 +1979,59 @@ impl CasparApp {
             let start = self.frame_modifiers;
             ctx.input_mut(|i| shortcuts::egui_input::clipboard_keys(&mut i.events, start));
         }
+        // The application shortcuts' keys a dialog window took: only the
+        // application's shortcuts may fire on them, and nothing else sees
+        // them (Qt sends the key to the active dialog, whose own widgets
+        // never pass it to this window).
+        if !forwarded.is_empty() {
+            let mut at = situation;
+            at.context.main_window_active = false;
+            at.context.application_active = !modal_open;
+            at.focus = shortcuts::field::Focus::Other;
+            for event in &forwarded {
+                // The key itself only: the modifiers it was pressed with
+                // came down in the dialog's window, so no synthetic Ctrl
+                // press may reach the preview modifier here (it would never
+                // see the release and leave the preview redirect on).
+                let egui::Event::Key { modifiers, .. } = event else {
+                    continue;
+                };
+                let mut held = *modifiers;
+                let Some(key_event) =
+                    shortcuts::key_events(std::slice::from_ref(event), &mut held).pop()
+                else {
+                    continue;
+                };
+                let ran: Vec<_> = self
+                    .keyboard
+                    .key(key_event, at)
+                    .into_iter()
+                    .filter(|e| {
+                        !matches!(
+                            e,
+                            shortcuts::Effect::ToWidget(_)
+                                | shortcuts::Effect::PreviewModifierHeld(_)
+                        )
+                    })
+                    .collect();
+                self.apply_key_effects(ctx, ran);
+            }
+        }
         // Where the next frame's clipboard presses start: the modifiers egui
         // holds at the end of this one (`ModifiersChanged` included; a
         // modifier's own key event can be stamped before its change).
         self.frame_modifiers = ctx.input(|i| i.modifiers);
         let events = ctx.input(|i| i.events.clone());
+        let replayed = caspar_common::text_menu::replayed(ctx);
         let mut taken = vec![false; events.len()];
         let mut effects = Vec::new();
         for (index, event) in events.iter().enumerate() {
+            // What a text field's context menu put in for its entry (Undo,
+            // Select All, ...): Qt calls the field, no key reaches the window,
+            // and the modifiers in them are not held (the preview modifier).
+            if replayed.contains(event) {
+                continue;
+            }
             if popup_open
                 && matches!(
                     event,
@@ -3068,6 +3196,8 @@ impl eframe::App for CasparApp {
                 true
             }
         };
+        // The text fields' standard context menu (work item 423).
+        caspar_common::context_key::end_frame(ui);
         // What this frame's keys, clicks, menus and OSC triggers played goes
         // to the servers now, as the original sends from inside the key or
         // signal handler, not at the start of the next frame, which may be
@@ -3150,7 +3280,8 @@ impl CasparApp {
             || self.preset_dialog.is_open()
             || self.show_settings
             || self.services.as_ref().is_some_and(|s| s.settings_open())
-            || self.help.any_open()
+            // Server Download and Server Config are `show()`n, not modal.
+            || self.help.modal_open()
             || self.repository.dialog_open()
             || self.as_run_export.is_open()
             // A native file dialog is up (crate::picker).
@@ -3202,8 +3333,13 @@ impl CasparApp {
         // Only when it changes: every viewport command asks egui for another
         // frame at once, so sending it each frame kept the window drawing
         // flat out (item 119).
-        let min_size = fitting_min_size(self.min_size, self.screen.max_inner());
-        if self.sent_min_size != Some(min_size) {
+        // Again when the scale changes: winit keeps the minimum in physical
+        // pixels, so a minimum sent at the old scale is wrong on the new one
+        // (Qt keeps its minimum in device-independent pixels).
+        let fitted = fitting_min_size(self.min_size, self.screen.max_inner());
+        if let Some(min_size) =
+            min_size_to_send(&mut self.sent_min_size, fitted, ctx.pixels_per_point())
+        {
             // The drawn Wayland frame sits inside the window's surface.
             let min = if caspar_common::wayland_frame::drawn() {
                 caspar_common::wayland_frame::outer_size(min_size)
@@ -3211,7 +3347,6 @@ impl CasparApp {
                 min_size
             };
             ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(min));
-            self.sent_min_size = Some(min_size);
         }
         if self.window_title.as_deref() != Some(title.as_str()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
@@ -3590,7 +3725,11 @@ pub(crate) fn settings_from(services: &Services) -> Config {
 }
 
 /// Opens the window and runs until it closes (`main` after the splash).
-pub fn run(options: Options) -> eframe::Result {
+///
+/// The window draws with OpenGL where it can and falls back to wgpu, down
+/// to a software adapter, where it cannot (Remote Desktop, VMs, basic
+/// display drivers): see `caspar-renderer`.
+pub fn run(options: Options) -> Result<(), caspar_renderer::Error> {
     let zoom = qt_scale_factor(std::env::var_os("QT_SCALE_FACTOR").as_deref());
     // On a Wayland desktop without server-side frames (GNOME) the window
     // draws Qt's own frame around the contents (caspar_common::wayland_frame).
@@ -3622,15 +3761,16 @@ pub fn run(options: Options) -> eframe::Result {
         viewport,
         ..Default::default()
     };
-    eframe::run_native(
+    caspar_renderer::run(
         crate::shell::APPLICATION_NAME,
         native,
-        Box::new(move |cc| {
+        options,
+        move |cc, options| {
             if zoom != 1.0 {
                 cc.egui_ctx.set_zoom_factor(zoom);
             }
-            Ok(Box::new(CasparApp::new(cc, options)))
-        }),
+            Box::new(CasparApp::new(cc, options))
+        },
     )
 }
 
@@ -4003,6 +4143,82 @@ mod window_prompt_tests {
             eframe::App::ui(app, ui, &mut frame)
         });
         out.textures_delta.clear();
+    }
+
+    /// Deep review batch 14: with a modeless dialog window in front (Find
+    /// and Replace, Client Log), the panic's double Esc is the
+    /// application's: the search bar's Esc is a main-window shortcut and
+    /// does not compete, so two presses clear. The keys go to the shortcut
+    /// map only, never into the main window's input where the rundown
+    /// would read them.
+    #[test]
+    fn a_double_esc_from_a_dialog_window_is_the_panic_clear() {
+        let (ctx, mut app) = panic_app();
+        frame(&ctx, &mut app);
+        let esc = |pressed| egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        caspar_common::os_window::leave_for_main_window(&ctx, vec![esc(true), esc(false)]);
+        frame(&ctx, &mut app);
+        assert!(app.shell.panic_is_armed());
+        assert!(!ctx.input(|i| i
+            .events
+            .iter()
+            .any(|e| matches!(e, egui::Event::Key { .. }))));
+    }
+
+    /// A chord a dialog window left (Ctrl+] for the next rundown tab) is
+    /// the key alone: no synthetic Ctrl press turns the preview modifier
+    /// on, which nothing would ever turn off again.
+    #[test]
+    fn a_chord_from_a_dialog_window_leaves_the_preview_modifier_alone() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut config = Config::schema_defaults();
+        config.set("PreviewModifier", "Ctrl");
+        let mut app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(config),
+                ..Default::default()
+            },
+        );
+        frame(&ctx, &mut app);
+        let chord = |pressed| egui::Event::Key {
+            key: egui::Key::CloseBracket,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        };
+        caspar_common::os_window::leave_for_main_window(&ctx, vec![chord(true), chord(false)]);
+        frame(&ctx, &mut app);
+        assert!(!app.shell.preview_modifier_held);
+    }
+
+    /// A key a dialog window left never lands in the main window's input,
+    /// where the rundown tree would read it (Delete would remove rows).
+    #[test]
+    fn a_window_key_from_a_dialog_window_runs_nothing() {
+        let (ctx, mut app) = app();
+        frame(&ctx, &mut app);
+        let delete = egui::Event::Key {
+            key: egui::Key::Delete,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        caspar_common::os_window::leave_for_main_window(&ctx, vec![delete]);
+        frame(&ctx, &mut app);
+        assert!(!ctx.input(|i| i
+            .events
+            .iter()
+            .any(|e| matches!(e, egui::Event::Key { .. }))));
     }
 
     /// The original's search bar is never hidden and its Esc is a window
@@ -5167,6 +5383,97 @@ fn mark_taken_text(events: &[egui::Event], taken: &mut [bool]) {
             }
             pending = false;
         }
+    }
+}
+
+#[cfg(test)]
+mod min_size_scale_tests {
+    //! The window's minimum size is given again when the display scale
+    //! changes: winit keeps it in physical pixels, while Qt keeps its
+    //! minimum in device-independent pixels, so a minimum given at the old
+    //! scale would be too small or too big on the new one.
+
+    use super::*;
+    use crate::config::Config;
+    use egui::{Pos2, Rect, ViewportCommand, ViewportId, ViewportInfo};
+
+    #[test]
+    fn min_size_is_given_again_only_when_it_or_the_scale_changes() {
+        let mut sent = None;
+        let min = egui::vec2(685.0, 762.0);
+        assert_eq!(min_size_to_send(&mut sent, min, 1.0), Some(min));
+        assert_eq!(min_size_to_send(&mut sent, min, 1.0), None);
+        assert_eq!(min_size_to_send(&mut sent, min, 1.5), Some(min));
+        assert_eq!(min_size_to_send(&mut sent, min, 1.5), None);
+        let simple = egui::vec2(876.0, 164.0);
+        assert_eq!(min_size_to_send(&mut sent, simple, 1.5), Some(simple));
+        assert_eq!(min_size_to_send(&mut sent, simple, 1.0), Some(simple));
+    }
+
+    /// The minimum-size commands one window frame sends at `scale`.
+    fn min_size_commands(ctx: &egui::Context, app: &mut CasparApp, scale: f32) -> Vec<egui::Vec2> {
+        let mut raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1400.0, 900.0))),
+            ..Default::default()
+        };
+        raw.viewports.insert(
+            ViewportId::ROOT,
+            ViewportInfo {
+                native_pixels_per_point: Some(scale),
+                ..Default::default()
+            },
+        );
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut out = ctx.run_ui(raw, |ui| {
+            eframe::App::logic(app, ui.ctx(), &mut frame);
+            eframe::App::ui(app, ui, &mut frame)
+        });
+        out.textures_delta.clear();
+        out.viewport_output
+            .values()
+            .flat_map(|v| v.commands.iter())
+            .filter_map(|c| {
+                if let ViewportCommand::MinInnerSize(size) = c {
+                    Some(*size)
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_window_gives_its_minimum_again_after_a_scale_change() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(Config::schema_defaults()),
+                database: Some(caspar_core::client::DatabaseSource::Memory),
+                ..Default::default()
+            },
+        );
+        let first: Vec<_> = (0..3)
+            .flat_map(|_| min_size_commands(&ctx, &mut app, 1.0))
+            .collect();
+        assert_eq!(first.len(), 1, "given once at the start: {first:?}");
+        let steady: Vec<_> = (0..3)
+            .flat_map(|_| min_size_commands(&ctx, &mut app, 1.0))
+            .collect();
+        assert!(steady.is_empty(), "not given again each frame: {steady:?}");
+        let rescaled: Vec<_> = (0..3)
+            .flat_map(|_| min_size_commands(&ctx, &mut app, 2.0))
+            .collect();
+        assert!(
+            !rescaled.is_empty(),
+            "given again after the scale changed to 200 %"
+        );
+        assert_eq!(rescaled.last(), first.last(), "same size in points");
+        let after: Vec<_> = (0..3)
+            .flat_map(|_| min_size_commands(&ctx, &mut app, 2.0))
+            .collect();
+        assert!(after.is_empty(), "once per scale change: {after:?}");
     }
 }
 

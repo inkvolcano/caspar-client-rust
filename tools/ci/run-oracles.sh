@@ -3,7 +3,9 @@
 # regenerating the golden files in place. Unlike oracle/build.sh, it keeps going
 # when an oracle fails and reports which ones did, so one broken oracle does
 # not hide what the others say. Used by the nightly workflow
-# (.github/workflows/oracle-nightly.yml); runs the same on a workstation.
+# (.github/workflows/oracle-nightly.yml); runs the same on a workstation. The
+# checkout given is not changed: the oracles build a copy of it in
+# target/oracle-client with nick's decided fixes applied (oracle/README.md).
 #
 #   tools/ci/run-oracles.sh /path/to/casparcg-client [summary.md]
 #
@@ -29,10 +31,67 @@ SUMMARY="${2:-/dev/null}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 LOGS="$ROOT/target/oracle-logs"
 mkdir -p "$LOGS"
-export CASPARCG_CLIENT="$CLIENT"
 
 failed=()
 rows=()
+
+# The summary table and failed.txt (which golden-drift-issue.py reads); also
+# written when the run stops early, so a stop is reported and not taken for
+# "nothing drifted".
+write_summary() {
+    {
+        echo "### Oracles against casparcg-client $(git -C "$CLIENT" rev-parse --short HEAD 2>/dev/null || echo '(unknown commit)')"
+        echo
+        echo "| Oracle | Result | Time |"
+        echo "|---|---|---|"
+        printf '%s\n' "${rows[@]}"
+        echo
+    } > "$LOGS/summary.md"
+    cat "$LOGS/summary.md" >> "$SUMMARY"
+    # One failed oracle name per line; empty when all ran.
+    : > "$LOGS/failed.txt"
+    for name in "${failed[@]}"; do echo "$name" >> "$LOGS/failed.txt"; done
+}
+
+# nick's "fix both" decisions (docs/decisions-for-nick.md): the golden files
+# describe the C++ client with those fixes, so they go into a scratch copy of
+# the checkout before any build. Idempotent, and a no-op once the C++ client
+# has them upstream. When an edit no longer fits the C++ source, nothing is
+# built: the goldens would describe the wrong client.
+SCRATCH="$ROOT/target/oracle-client"
+rm -rf "$SCRATCH"
+mkdir -p "$SCRATCH"
+# Every folder holding a CMakeCache.txt (build-oracle and the like, from
+# earlier runs on the checkout itself) stays behind: its cache names the
+# checkout's paths, and CMake refuses to configure the copy with it.
+# --touch: every copied file is newer than any object built from an earlier
+# copy (maybe of another checkout), so make and Ninja rebuild what changed
+# instead of keeping the earlier client's objects; ccache keeps that cheap.
+tar -C "$CLIENT" --exclude-tag-all=CMakeCache.txt -cf - . | tar -C "$SCRATCH" --touch -xf -
+# The CMake oracles that build in this tree keep their folders between runs.
+# One last configured for another source (the checkout itself, before the
+# copy existed) would fail the same way, so it starts again empty. Folders
+# configured on the copy, or on a source of their own under oracle/
+# (clone_factory's and inspector_window's copies, text_render, bidi_text,
+# lcd, emoji_fonts) are kept; anything else, including the default checkout
+# at target/oracle/casparcg-client, starts again.
+find "$ROOT/oracle" -name CMakeCache.txt -print 2>/dev/null | while read -r cache; do
+    home="$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$cache")"
+    case "$home" in
+        "$SCRATCH/src"|"$ROOT"/oracle/*) ;;
+        *) echo "oracle build folder $(dirname "$cache") was configured for $home: starting it again"
+           rm -rf "$(dirname "$cache")" ;;
+    esac
+done
+if ! python3 "$ROOT/oracle/decided_fixes/apply.py" "$SCRATCH" > >(tee "$LOGS/decided_fixes.log") 2>&1; then
+    rows+=("| \`decided_fixes\` | **failed** | 0 s |")
+    failed+=("decided_fixes")
+    echo "::error title=oracle decided_fixes failed::see $LOGS/decided_fixes.log"
+    write_summary
+    exit 1
+fi
+CLIENT="$SCRATCH"
+export CASPARCG_CLIENT="$CLIENT"
 
 run() {
     local name="$1"; shift
@@ -84,18 +143,7 @@ run osc_differential env CASPAR_OSC_DIFF_CASES="${OSC_DIFF_CASES:-5000}" \
 # transcript oracle/smoke/build.sh just captured from the C++ one.
 run smoke_rust "$ROOT/oracle/smoke/rust.sh"
 
-{
-    echo "### Oracles against casparcg-client $(git -C "$CLIENT" rev-parse --short HEAD 2>/dev/null || echo '(unknown commit)')"
-    echo
-    echo "| Oracle | Result | Time |"
-    echo "|---|---|---|"
-    printf '%s\n' "${rows[@]}"
-    echo
-} > "$LOGS/summary.md"
-cat "$LOGS/summary.md" >> "$SUMMARY"
-# One failed oracle name per line; empty when all ran.
-: > "$LOGS/failed.txt"
-for name in "${failed[@]}"; do echo "$name" >> "$LOGS/failed.txt"; done
+write_summary
 
 if [ ${#failed[@]} -gt 0 ]; then
     echo "oracles failed: ${failed[*]}" >&2

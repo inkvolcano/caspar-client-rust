@@ -445,56 +445,73 @@ impl App {
                         }
                     });
                 });
+                assignment_boxes(ui.ctx(), &mut self.machine_name, dialog);
             });
-        open &= !window.close_requested;
-
-        // The machine name, asked as QInputDialog asked it.
-        if let Some(name) = self.machine_name.as_mut() {
-            // QInputDialog::getText: Enter is OK, Esc cancels.
-            let done = caspar_common::dialog::input_box(
-                ctx,
-                egui::Id::unique("add_machine"),
-                "Add machine",
-                "Machine name, exactly as that computer reports it:",
-                |ui| {
-                    ui.add(
-                        caspar_common::text_field::TextField::singleline(name)
-                            .desired_width(f32::INFINITY),
-                    )
-                },
-            );
-            match done {
-                Some(true) => {
-                    let typed = name.clone();
-                    self.machine_name = None;
-                    dialog.add_machine(&typed);
-                }
-                Some(false) => self.machine_name = None,
-                None => {}
-            }
-        }
-
-        if let Some(question) = dialog.save_question.clone() {
-            // QMessageBox::question(Yes | No, No).
-            use caspar_common::button_box::{MessageSpec, StandardButton};
-            let answer =
-                caspar_common::dialog::message_box(ctx, egui::Id::unique("save_question"), || {
-                    MessageSpec::question(
-                        question.title.clone(),
-                        question.text.clone(),
-                        &[StandardButton::Yes, StandardButton::No],
-                        Some(StandardButton::No),
-                    )
-                })
-                .map(|a| a.is(StandardButton::Yes));
-            if let Some(yes) = answer {
-                dialog.answer_save(yes);
-            }
-        }
+        // A window a modal box blocks takes no close (Qt drops the close
+        // event of a blocked window).
+        let boxed = self.machine_name.is_some()
+            || self
+                .assignments
+                .as_ref()
+                .is_some_and(|d| d.save_question.is_some());
+        open &= !(window.close_requested && !boxed);
 
         if close || !open {
             self.assignments = None;
             self.machine_name = None;
+        }
+    }
+}
+
+/// The boxes the Assignments dialog `exec()`s over itself (QInputDialog
+/// "Add machine", the save question), drawn from its window so they block
+/// it rather than the main window behind it.
+fn assignment_boxes(
+    ctx: &egui::Context,
+    machine_name: &mut Option<String>,
+    dialog: &mut AssignmentsDialog,
+) {
+    // The machine name, asked as QInputDialog asked it.
+    if let Some(name) = machine_name.as_mut() {
+        // QInputDialog::getText: Enter is OK, Esc cancels.
+        let done = caspar_common::dialog::input_box(
+            ctx,
+            egui::Id::unique("add_machine"),
+            "Add machine",
+            "Machine name, exactly as that computer reports it:",
+            |ui| {
+                ui.add(
+                    caspar_common::text_field::TextField::singleline(name)
+                        .desired_width(f32::INFINITY),
+                )
+            },
+        );
+        match done {
+            Some(true) => {
+                let typed = name.clone();
+                *machine_name = None;
+                dialog.add_machine(&typed);
+            }
+            Some(false) => *machine_name = None,
+            None => {}
+        }
+    }
+
+    if let Some(question) = dialog.save_question.clone() {
+        // QMessageBox::question(Yes | No, No).
+        use caspar_common::button_box::{MessageSpec, StandardButton};
+        let answer =
+            caspar_common::dialog::message_box(ctx, egui::Id::unique("save_question"), || {
+                MessageSpec::question(
+                    question.title.clone(),
+                    question.text.clone(),
+                    &[StandardButton::Yes, StandardButton::No],
+                    Some(StandardButton::No),
+                )
+            })
+            .map(|a| a.is(StandardButton::Yes));
+        if let Some(yes) = answer {
+            dialog.answer_save(yes);
         }
     }
 }
@@ -552,16 +569,24 @@ impl eframe::App for App {
     }
 }
 
-fn main() -> eframe::Result {
+fn main() -> Result<(), caspar_renderer::Error> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("CasparCG Template Push")
             .with_inner_size([1000.0, 700.0]),
         ..Default::default()
     };
-    eframe::run_native(
-        "TemplatePush",
-        options,
-        Box::new(|_| Ok(Box::new(App::new()))),
-    )
+    // OpenGL, or wgpu down to a software adapter over Remote Desktop and in VMs.
+    let result = caspar_renderer::run("TemplatePush", options, (), |_, ()| Box::new(App::new()));
+    if let Err(error) = &result {
+        // Template Push has no console on Windows and no log file: say it on
+        // screen, or nothing would show why no window appeared.
+        rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Error)
+            .set_title("CasparCG Template Push")
+            .set_description(error.to_string())
+            .set_buttons(rfd::MessageButtons::Ok)
+            .show();
+    }
+    result
 }

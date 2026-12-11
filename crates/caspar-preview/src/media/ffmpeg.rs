@@ -38,8 +38,9 @@ pub struct FfmpegBackend {
 
 impl FfmpegBackend {
     /// `CASPARCG_FFMPEG` and `CASPARCG_FFPROBE` when set; otherwise the copies
-    /// beside the client's own executable, which is where the installer puts
-    /// them; otherwise whatever the PATH has.
+    /// the packages ship (the deb's in `/usr/lib/casparcg-client`, the others
+    /// beside the client's executable, see [`bundled_candidates`]); otherwise
+    /// whatever the PATH has.
     pub fn locate() -> Self {
         Self {
             ffmpeg: locate_tool("ffmpeg", "CASPARCG_FFMPEG"),
@@ -155,15 +156,45 @@ fn locate_tool(name: &str, variable: &str) -> PathBuf {
         return PathBuf::from(path);
     }
     let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
-    if let Some(beside) = std::env::current_exe()
+    if let Some(dir) = std::env::current_exe()
         .ok()
-        .and_then(|exe| exe.parent().map(|dir| dir.join(&file)))
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
     {
-        if beside.is_file() {
-            return beside;
+        if let Some(found) = bundled_candidates(&dir, &file)
+            .into_iter()
+            .find(|p| p.is_file())
+        {
+            return found;
         }
     }
     PathBuf::from(file)
+}
+
+/// Where the packages put their own copies of `file`, given the folder the
+/// client's executable is in, first choice first:
+///
+/// - on Linux, `../lib/casparcg-client/`: the deb, whose executable is
+///   `/usr/bin/casparcg-client` and which keeps its FFmpeg in
+///   `/usr/lib/casparcg-client`. First, because `/usr/bin` beside the deb's
+///   executable is the distribution's own `ffmpeg` package's, which may be
+///   too old for the options the client passes; only the deb owns this folder.
+///   Not on Windows or macOS, where that folder lies outside the client's own
+///   and anyone may have put an `ffmpeg` there.
+/// - beside the executable: the Windows zip, the macOS app bundle
+///   (`Contents/MacOS`) and the AppImage (`usr/bin`).
+fn bundled_candidates(exe_dir: &Path, file: &str) -> Vec<PathBuf> {
+    let mut candidates = Vec::with_capacity(2);
+    if cfg!(target_os = "linux") {
+        candidates.push(
+            exe_dir
+                .join("..")
+                .join("lib")
+                .join("casparcg-client")
+                .join(file),
+        );
+    }
+    candidates.push(exe_dir.join(file));
+    candidates
 }
 
 fn command(program: &Path) -> Command {
@@ -1419,6 +1450,49 @@ fn read_full(reader: &mut impl Read, buffer: &mut [u8]) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bundled_copies_the_debs_lib_folder_first_on_linux_then_beside_the_exe() {
+        let dir = std::env::temp_dir().join(format!("caspar-ffmpeg-locate-{}", std::process::id()));
+        let bin = dir.join("usr").join("bin");
+        let lib = dir.join("usr").join("lib").join("casparcg-client");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(&lib).unwrap();
+        let first = |exe_dir: &Path| {
+            bundled_candidates(exe_dir, "ffprobe")
+                .into_iter()
+                .find(|p| p.is_file())
+        };
+
+        // Only beside the exe (the zip, the bundle, the AppImage).
+        std::fs::write(bin.join("ffprobe"), b"").unwrap();
+        assert_eq!(first(&bin), Some(bin.join("ffprobe")));
+
+        // The deb's own copy as well: on Linux it wins over /usr/bin, which is
+        // the distribution's ffmpeg package's. Elsewhere it is never looked at.
+        std::fs::write(lib.join("ffprobe"), b"").unwrap();
+        let found = first(&bin).unwrap();
+        if cfg!(target_os = "linux") {
+            assert!(
+                found.ends_with("lib/casparcg-client/ffprobe"),
+                "{}",
+                found.display()
+            );
+        } else {
+            assert_eq!(found, bin.join("ffprobe"));
+            assert_eq!(bundled_candidates(&bin, "ffprobe").len(), 1);
+        }
+
+        // The deb with no distribution ffmpeg beside it.
+        std::fs::remove_file(bin.join("ffprobe")).unwrap();
+        let found = first(&bin);
+        if cfg!(target_os = "linux") {
+            assert!(found.is_some());
+        } else {
+            assert_eq!(found, None);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn ffprobes_answer_is_read() {

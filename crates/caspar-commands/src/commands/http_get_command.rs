@@ -78,8 +78,11 @@ impl HttpGetCommand {
         self.set_trigger_on_next(
             pt.get_bool("triggeronnext", defaults::http::DEFAULT_TRIGGER_ON_NEXT),
         );
-        // Appended to what is there, every child whatever its name: reading
-        // into a command that already has rows (a clone-group sync) repeats them.
+        // Read in place of the rows already there (nick's decision Q2a; the
+        // original appends, so a clone-group sync repeated them, known issue
+        // 29). Every child counts whatever its name. A source with no rows
+        // writes no `httpdata`, so the clear also empties a synced sibling.
+        self.models.clear();
         if let Some(data) = pt.child("httpdata") {
             for (_, value) in &data.children {
                 self.models.push(KeyValueModel::new(

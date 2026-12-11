@@ -351,7 +351,16 @@ impl Library {
             }
             (Library::Mock(panel), _) => {
                 let fired = MockViewModel::deliver(panel);
-                let changed = !fired.is_empty();
+                // Only the events the panel rebuilds a list for.
+                let changed = fired.iter().any(|e| {
+                    matches!(
+                        e,
+                        caspar_panel_library::LibraryEvent::MediaChanged
+                            | caspar_panel_library::LibraryEvent::TemplateChanged
+                            | caspar_panel_library::LibraryEvent::DataChanged
+                            | caspar_panel_library::LibraryEvent::PresetChanged
+                    )
+                });
                 let requests = fired
                     .iter()
                     .filter_map(LibraryRequest::from_panel)
