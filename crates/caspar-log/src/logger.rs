@@ -94,11 +94,14 @@ impl Logger {
     /// open as an error, but caspar-renderer then opens it with wgpu (and
     /// logs an error of its own if that fails too, as `main` does for any
     /// other end of the window): written as a warning so a fallback that
-    /// worked leaves no error in the log.
+    /// worked leaves no error in the log. The same for a see-through window
+    /// (the splash, the drawn frame) on an X server without a compositor:
+    /// eframe opens it opaque, as Qt draws `WA_TranslucentBackground` there.
     pub fn level_of(target: &str, level: log::Level, message: &str) -> log::Level {
         if level == log::Level::Error
             && target.starts_with("eframe")
-            && message.starts_with("Exiting because of error")
+            && (message.starts_with("Exiting because of error")
+                || message.starts_with("Cannot create transparent window"))
         {
             log::Level::Warn
         } else {
@@ -198,6 +201,15 @@ mod tests {
         let gl_failed = "Exiting because of error: OpenGL error: egui_glow requires opengl 2.0+. ";
         assert_eq!(
             Logger::level_of("eframe::native::run", log::Level::Error, gl_failed),
+            log::Level::Warn
+        );
+        let opaque = "Cannot create transparent window: the GL config does not support it";
+        assert_eq!(
+            Logger::level_of(
+                "eframe::native::glow_integration",
+                log::Level::Error,
+                opaque
+            ),
             log::Level::Warn
         );
         assert_eq!(
