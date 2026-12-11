@@ -178,11 +178,11 @@ pub struct NativeCursors {
 }
 
 impl NativeCursors {
-    /// Takes the window from eframe's creation context.
-    pub fn install(cc: &eframe::CreationContext<'_>) -> Self {
-        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    /// Takes the window from eframe (its creation context or a frame).
+    pub fn install(window: &dyn raw_window_handle::HasWindowHandle) -> Self {
+        use raw_window_handle::RawWindowHandle;
         let mut out = Self::default();
-        let Ok(handle) = cc.window_handle() else {
+        let Ok(handle) = window.window_handle() else {
             return out;
         };
         match handle.as_raw() {

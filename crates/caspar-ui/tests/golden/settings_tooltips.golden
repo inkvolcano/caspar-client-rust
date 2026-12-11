@@ -1,0 +1,259 @@
+# section | part | group | label | kind | enabled | tooltip | label tooltip
+General | General |  | Start in fullscreen | check | enabled |  | -
+General | General |  | Theme | combo | enabled | Takes effect when the client starts again. | 
+General | General |  | Font size | int | enabled |  | 
+General | General |  | Use drop frame notation | check | enabled |  | -
+General | General |  | Refresh library automatically | check | enabled |  | -
+General | General |  | Interval | int | disabled |  | 
+General | General |  | Show thumbnail tooltip | check | enabled |  | -
+General | General |  | Store thumbnails in database | check | enabled |  | -
+General | General |  | Keep this machine awake while the client runs | check | enabled | Windows does not sleep, start the screen saver or switch the display off while the client runs.\nNothing in Windows' power settings is changed; it ends when the client closes. | -
+Rundown | Rundown |  | Count video progress down | check | enabled |  | -
+Rundown | Rundown |  | Disable in and out points in video progress | check | enabled |  | -
+Rundown | Rundown |  | Mark used items (Windows and Linux only) | check | enabled |  | -
+Rundown | Rundown |  | Use freeze on load for video items | check | enabled |  | -
+Rundown | Rundown |  | Duration format | combo | enabled |  | 
+Rundown | Rundown |  | Delay in | combo | enabled | The unit delays and durations are typed and shown in. The Inspector's fr/ms button switches it too. | 
+Rundown | Rundown |  | Duration in | combo | enabled | The unit delays and durations are typed and shown in. The Inspector's fr/ms button switches it too. | 
+Rundown | Rundown |  | OSC update rate | int | enabled | How often OSC readings from the servers are passed on: the audio meters, clip progress and countdowns.\nLower values give smoother audio meters and faster progress updates. Warning: values below 100ms can cause performance issues on low-performance devices. | 
+Rundown | Rundown |  | Undo history limit | int | enabled |  | 
+Rundown | Rundown |  | Repository URL | text | enabled | http://<host>:<port>/urllist/<profile> | 
+Rundown | Rundown |  | Repository port | text | enabled |  | 
+Rundown | Rundown |  | Keep a recovery copy of unsaved rundowns | check | enabled | Writes a copy of any rundown with unsaved changes, and offers it back if the client did not shut down cleanly.\nYour own rundown files are never written to by this. | -
+Rundown | Rundown |  | Recovery copy every | int | enabled |  | 
+Rundown | Rundown |  | Mark items whose media is missing when a rundown opens | check | enabled | Checks each item against the server's library and the configured media and template folders.\nNothing is marked when neither source could have known. | -
+Rundown | Rundown |  | Reference picture from preview | combo | enabled | Automatic uses the channel's NDI output when the server's casparcg.config declares one, else asks the server for a still and reads it from its media folder (Settings > Servers), else says why it cannot. | The Inspector's From Preview button takes an item's reference picture from the server's preview channel.
+Rundown | Rundown |  | Allow Shell Command items to run | check | enabled | Shell Command items run a program on this machine.\nLeave this off unless you trust every rundown you open here. | -
+Rundown | Rundown |  | Rundown versions kept | int | enabled | How many earlier saves of each rundown File > Rundown Versions keeps. | How many earlier saves of each rundown File > Rundown Versions keeps.
+Rundown | Rundown |  | As-run log kept | int | enabled | As-run CSV files older than this are deleted when a new day's file starts. | As-run CSV files older than this are deleted when a new day's file starts.
+Rundown | Rundown |  | As-run folder | text | enabled | Where the daily as-run CSV files are written - a NAS or a traffic system's drop folder.\nA full path. Takes effect with the next line written. | Where the daily as-run CSV files are written - a NAS or a traffic system's drop folder.\nA full path. Takes effect with the next line written.
+Rundown | Rundown |  | Client logs kept | int | enabled | The client's own daily logs older than this are deleted. Takes effect at the next start.\nTakes effect when the client starts again. | The client's own daily logs older than this are deleted. Takes effect at the next start.
+Rundown | Rundown |  | Frozen clip alarm after | int | enabled | A playing clip whose time has not moved for this long is marked FROZEN. | A playing clip whose time has not moved for this long is marked FROZEN.
+Rundown | Rundown |  | Watch folders check every | int | enabled | How often a server with a watched folder is asked for its media list (Inspector > Watch Folder on a group). | How often a server with a watched folder is asked for its media list (Inspector > Watch Folder on a group).
+Rundown | Rundown |  | Gateway re-check every | int | enabled | How often gateway items look at their conditions again. Gateways already open keep the\nold interval until the rundown is opened again. | How often gateway items look at their conditions again. Gateways already open keep the\nold interval until the rundown is opened again.
+Hotkeys | Hotkeys |  | Stop | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Stop | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Play | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Play | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Play Now | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Play Now | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Load | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Load | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Pause / Resume | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Pause / Resume | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Next | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Next | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Update | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Update | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Invoke | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Invoke | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Preview | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Preview | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Clear | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Clear | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Clear Video Layer | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Clear Video Layer | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Clear Channel | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Clear Channel | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 1 | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 1 | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 2 | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 2 | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 3 | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 3 | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 4 | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 4 | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 5 | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 5 | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 6 | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 6 | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 7 | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 7 | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 8 | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 8 | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 9 | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Trigger Bank 9 | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Toggle Preview Mode | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Toggle Preview Mode | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Toggle Autostep Mode | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Toggle Autostep Mode | hotkey | enabled |  | 
+Hotkeys | Hotkeys |  | Preview Modifier Key (hold) | combo | enabled |  | 
+Hotkeys | Hotkeys |  | Fire playout hotkeys when the key is let go | check | enabled |  | -
+Hotkeys | Hotkeys |  | Esc twice clears every output (panic) | check | enabled |  | -
+Hotkeys | Hotkeys |  | Second Esc within | int | enabled | How quickly the second Esc must follow the first (build 314). | 
+Preview | Preview |  | Show preview mode border | check | enabled |  | -
+Preview | Preview |  | Previewing a template loads it without playing it | check | enabled |  | -
+Preview | Preview |  | Legacy preview: server thumbnails only, nothing opened | check | enabled | The thumbnail the server made, for stills and movies, and nothing else.\nNo file is opened, no clip is decoded and no page is rendered, so selecting\nan item costs nothing. Untick it to choose, below, what the panel opens. | -
+Preview | Preview |  | Stills: the real image from the media folder | check | enabled | The full picture rather than the server's small thumbnail. Needs the\nserver's Media path to be a folder this machine can reach. | -
+Preview | Preview |  | Movies: the clip itself, with transport controls | check | enabled | Opens the clip in a player on selection. Needs the server's Media path. | -
+Preview | Preview |  | Start playing a video as soon as it is selected | check | enabled | Off by default: selecting an item during a show should not start making noise on its own. | -
+Preview | Preview |  | Audio meters over the picture (decodes the clip's audio) | check | enabled | Levels are read from the file itself, so they follow scrubbing and hold while paused. | -
+Preview | Preview |  | Render templates in the Preview panel (needs Qt WebEngine) | check | disabled | This client was built without Qt WebEngine, so it cannot render a template. Everything else in the panel works. | -
+Preview | Preview |  | Enable OGraf graphics support (rendering needs Qt WebEngine) | check | enabled | This client was built without Qt WebEngine, so a graphic cannot be rendered.\nThe Library and the Inspector still read manifests when this is on. | -
+Audio | Audio |  | Clip light at | double | enabled | The audio meters latch their clip light at this level. -1 or -2 for a true-peak delivery limit. | The audio meters latch their clip light at this level. -1 or -2 for a true-peak delivery limit.
+Audio | Audio |  | Loudness standard | combo | enabled |  | 
+Audio | Audio |  | Loudness target | double | enabled | The level the loudness readout beside the audio meters is judged against. | The level the loudness readout beside the audio meters is judged against.
+Audio | Audio |  | Amber beyond | double | enabled | The readout turns amber when short-term loudness is this far from the target. | The readout turns amber when short-term loudness is this far from the target.
+Audio | Audio |  | Red beyond | double | enabled | The readout turns red when short-term loudness is this far from the target. | The readout turns red when short-term loudness is this far from the target.
+Audio | Audio |  | Hold the peak on the audio meters | check | enabled | Marks the highest recent level and holds it for a moment.\n\nWithout it a transient is drawn for one refresh and gone, so a brief\noverload between two quiet readings leaves nothing on screen. | -
+Audio | Audio |  | Latch the clip light until clicked | check | enabled | Lights a lamp above the meter when a channel reaches full scale, and\nleaves it lit until you click the meter to clear it.\n\nThe question after a show is "did it clip", not "is it clipping". | -
+Panels | Layout | Saved Layouts | [Saved Layouts] | combo | enabled | Layouts you have saved for this mode. | -
+Panels | Layout | Panel Sizing | Audio Levels | combo | enabled |  | 
+Panels | Layout | Panel Sizing | Preview | combo | enabled |  | 
+Panels | Layout | Panel Sizing | Library | combo | enabled |  | 
+Panels | Layout | Panel Sizing | Status Bar | combo | enabled |  | 
+Panels | Layout | Panel Sizing | Clock | combo | enabled |  | 
+Panels | Layout | Panel Sizing | Server Status | combo | enabled |  | 
+Panels | Layout | Panel Sizing | Activity | combo | enabled |  | 
+Panels | Layout | Panel Sizing | Trigger Banks | combo | enabled |  | 
+Panels | Layout | Panel Sizing | Live | combo | enabled |  | 
+Panels | Layout | Panel Sizing | NDI | combo | enabled |  | 
+Panels | Layout | Panel Sizing | Performance | combo | enabled |  | 
+Panels | Layout | Panel Sizing | Http Log | combo | enabled |  | 
+Panels | Layout | Panel Sizing | Google Sheets | combo | enabled |  | 
+Panels | Layout | Panel Sizing | Shotbox | combo | enabled |  | 
+Panels | Layout | Panel Sizing | Inspector | combo | enabled |  | 
+Panels | Layout | Panel Sizing | Simple Inspector | combo | enabled |  | 
+Panels | Layout |  | Show empty panel columns | check | enabled |  | -
+Panels | Layout |  | Show legacy panels (iNews) | check | enabled | Adds panels kept only for compatibility back to the list above.\n\nThey are hidden, not removed: a layout that already uses one keeps it,\nkeeps its sizing, and is still saved by a named layout. | -
+Panels | Panels |  | Show STEP button in Server Status | check | enabled | Takes effect when the client starts again. | -
+Panels | Panels |  | Show PVW button in Server Status | check | enabled | Takes effect when the client starts again. | -
+Panels | Panels |  | Show Servers in Server Status | check | enabled | Takes effect when the client starts again. | -
+Panels | Panels |  | Show Channel Locks in Server Status | check | enabled | Takes effect when the client starts again. | -
+Panels | Panels |  | Show Channel Headers in Activity | check | enabled |  | -
+Panels | Panels |  | Show Bank Icons in Trigger Banks | check | enabled |  | -
+Panels | Panels |  | Show only last response in Http Log | check | enabled |  | -
+Panels | Panels |  | Show last action in statusbar | check | enabled |  | -
+Panels | Panels |  | Mark the last item fired on each channel | check | enabled | On: every channel keeps its own active marker, on the item last fired there.\nOff: one marker for the whole rundown, on the item fired last. | -
+Panels | Panels |  | Server connect button | combo | enabled | The connect/disconnect button beside each server in Server Status:\nask first, disconnect with one click, or not shown at all. | 
+Panels | Panels |  | Activity panel grows to fill available space | check | enabled |  | -
+Panels | Panels |  | NDI Outputs | int | enabled | Number of NDI viewer outputs in the NDI panel (1-9) | 
+Panels | Panels |  | Reconnect NDI sources on startup | check | enabled | Puts each tile back on the source it was showing when the client last closed.\nSources are reconnected as discovery finds them, and a tile filled by hand is left alone. | -
+Panels | Panels |  | NDI Bandwidth | combo | enabled | Low bandwidth reduces resolution and CPU usage significantly | 
+Panels | Panels |  | NDI Frame Rate Limit | combo | enabled | Limit received frame rate to reduce CPU usage | 
+Panels | Panels |  | NDI Scaling | combo | enabled | Fast scaling uses less CPU but lower visual quality | 
+Panels | Panels |  | Show second clock | check | enabled |  | -
+Panels | Panels |  | Clock Timezone 1 | combo | enabled |  | 
+Panels | Panels |  | Clock Timezone 2 | combo | enabled |  | 
+Panels | Panels |  | Time zone name under each clock | check | enabled |  | -
+Panels | Panels |  | One clock above the other | check | enabled |  | -
+Look | Look |  | Color spacing | slider | enabled |  | 
+Look | Look |  | Color offset | slider | enabled |  | 
+Look | Look |  | Saturation | slider | enabled |  | 
+Look | Look |  | Lightness | slider | enabled |  | 
+Look | Look |  | Customize individually | check | enabled |  | -
+Servers | Server Settings |  | Scanner port | int | enabled | The media scanner's port for the Inspector's Media line, when a server's own casparcg.config\ncannot be read (amcp/media-server/port there wins). | The media scanner's port for the Inspector's Media line, when a server's own casparcg.config\ncannot be read (amcp/media-server/port there wins).
+Servers | Server Settings |  | Server releases from | text | enabled | Where Download Server Build and the new-release notice list server releases. Empty is GitHub.\nA mirror must answer in the GitHub releases API format. | Where Download Server Build and the new-release notice list server releases. Empty is GitHub.\nA mirror must answer in the GitHub releases API format.
+Servers | Server Settings |  | Nightly builds from | text | enabled | Where Download Server Build lists nightly builds, one folder per branch. Empty is casparcg.com. | Where Download Server Build lists nightly builds, one folder per branch. Empty is casparcg.com.
+Servers | Server Settings |  | Tell me about new stable server releases | check | enabled | Once a day the server menu in Server Status is marked when a newer stable CasparCG Server\nrelease is out. Nothing is downloaded. | -
+Control | Live Stream |  | Quality | int | enabled |  | 
+Control | Live Stream |  | Player log level | combo | enabled |  | 
+Control | Live Stream |  | Disable audio in live stream | check | enabled |  | -
+Control | Live Stream |  | Port | text | enabled |  | 
+Control | Live Stream |  | Network cache | int | enabled |  | 
+Control | Live Stream |  | Parameters | text | enabled | Everything after the URL in the ADD STREAM command sent to the server.\n\nEmpty means exactly what this client has always sent, so leave it alone\nif the Live panel already works.\n\n{quality}, {width}, {height} and {key} are filled in from the settings above. | 
+Control | Live Stream |  | Try | combo | enabled |  | 
+Control | GPI |  | GPI Input 1 | combo | enabled |  | 
+Control | GPI |  | GPI Input 2 | combo | enabled |  | 
+Control | GPI |  | GPI Input 3 | combo | enabled |  | 
+Control | GPI |  | GPI Input 4 | combo | enabled |  | 
+Control | GPI |  | GPI Input 5 | combo | enabled |  | 
+Control | GPI |  | GPI Input 6 | combo | enabled |  | 
+Control | GPI |  | GPI Input 7 | combo | enabled |  | 
+Control | GPI |  | GPI Input 8 | combo | enabled |  | 
+Control | GPI |  | GPI Input 1 | combo | enabled |  | 
+Control | GPI |  | GPI Input 2 | combo | enabled |  | 
+Control | GPI |  | GPI Input 3 | combo | enabled |  | 
+Control | GPI |  | GPI Input 4 | combo | enabled |  | 
+Control | GPI |  | GPI Input 5 | combo | enabled |  | 
+Control | GPI |  | GPI Input 6 | combo | enabled |  | 
+Control | GPI |  | GPI Input 7 | combo | enabled |  | 
+Control | GPI |  | GPI Input 8 | combo | enabled |  | 
+Control | GPI |  | GPI Output 3 | combo | enabled |  | 
+Control | GPI |  | GPI Output 8 | combo | enabled |  | 
+Control | GPI |  | GPI Output 2 | combo | enabled |  | 
+Control | GPI |  | GPI Output 1 | combo | enabled |  | 
+Control | GPI |  | GPI Output 6 | combo | enabled |  | 
+Control | GPI |  | GPI Output 7 | combo | enabled |  | 
+Control | GPI |  | GPI Output 5 | combo | enabled |  | 
+Control | GPI |  | GPI Output 4 | combo | enabled |  | 
+Control | GPI |  | Pulse Length | int | enabled |  | 
+Control | GPI |  | Pulse Length | int | enabled |  | 
+Control | GPI |  | Pulse Length | int | enabled |  | 
+Control | GPI |  | Pulse Length | int | enabled |  | 
+Control | GPI |  | Pulse Length | int | enabled |  | 
+Control | GPI |  | Pulse Length | int | enabled |  | 
+Control | GPI |  | Pulse Length | int | enabled |  | 
+Control | GPI |  | Pulse Length | int | enabled |  | 
+Control | GPI |  | Baud Rate | combo | enabled |  | 
+Control | GPI |  | Serial Port | text | enabled |  | 
+Control | OSC |  | UDP Port | text | enabled | Takes effect when the client starts again. | 
+Control | OSC |  | Enable OSC Control | check | enabled | Takes effect when the client starts again. | -
+Control | OSC |  | UDP Port | text | enabled | Takes effect when the client starts again. | 
+Control | OSC |  | Enable OSC Monitor | check | enabled | Takes effect when the client starts again. | -
+Control | OSC |  | Enable OSC Control through Web Socket | check | enabled | Takes effect when the client starts again. | -
+Control | OSC |  | Web Socket Port | text | enabled | Takes effect when the client starts again. | 
+Sharing | Sheets | Cache Service | Service URL | text | enabled | The cache the client reads before it spends a call on the sheet API.\nA 404 from here simply means a live read follows, which is what bypass mode does. | 
+Sharing | Sheets | Cache Service | Reads per minute | int | enabled | The budget the strain meter is drawn against. Google allows sixty a minute per key. | 
+Sharing | Sheets | Host The Cache In This Client | Serve the sheet cache from this client | check | enabled | Answers the same spreadsheetId and sheetNumber parameters the PHP service answers,\nso a template pointed at this port needs no change. Takes effect on restart. | -
+Sharing | Sheets | Host The Cache In This Client | Port | int | enabled |  | 
+Sharing | Sheets | Host The Cache In This Client | Cache folder | text | enabled | File names match the PHP service, so an existing sheets_data folder can be used as it stands. | 
+Sharing | Sheets | Host The Cache In This Client | Bypass — answer nothing, keep writing | check | enabled | Reads answer 404 so graphics go live to the sheet, while writes still land.\nThe cache stays warm for the moment it is switched back on.\nAlso reachable at /bypass?on=1 and /bypass?on=0 while the client is hosting. | -
+Sharing | Sheets | Warming | Treat a tab as stale after | int | enabled | A tab asked for again within this window is left alone; past it, the next demand refreshes it. | 
+Sharing | Sheets | Warming | Space refreshes by | int | enabled | A rundown full of sheet templates should trickle rather than arrive as a burst. | 
+Sharing | Sheets | Strain Reporting | Report to URL | text | enabled | A JSON body is POSTed here every ten seconds while sheets are in use.\nNothing is sent when this is empty, or when no sheet has been read in the last minute. | 
+Sharing | Templates | Accept Template Pushes | Let a dev machine install template packs on this client | check | enabled | A template is HTML that CasparCG runs, so this stays off until it is wanted.\nIt uses the same port as the sheet cache, and turning it on starts that server\neven when the cache itself is not being hosted. | -
+Sharing | Templates | Accept Template Pushes | Token | text | enabled | The pusher has to send this. An empty token never matches, so switching the\nfeature on without setting one leaves the endpoint shut rather than open. | 
+Sharing | Templates | Accept Template Pushes | Install into | text | enabled | Left empty, packs go to the template path of the first device that has one,\nwhich on an ordinary setup is the right answer and needs nothing filled in. | 
+Sharing | Templates | Pull Packs From A Relay Or GitHub | Check for new template packs | check | enabled | This client asks what is there and fetches only the files that differ.\nIt works from behind any firewall, because nothing has to reach in to this machine.\nFiles removed at the far end are never removed from here. | -
+Sharing | Templates | Pull Packs From A Relay Or GitHub | Source | text | enabled | A relay: the full address of its relay.php.\n\nA private GitHub repository: github:owner/repo, or github:owner/repo@branch\nfor a branch other than the default. Each folder at the root of the repository\nis one pack. GitHub costs nothing to run and keeps the history of every\ntemplate as a side effect. | 
+Sharing | Templates | Pull Packs From A Relay Or GitHub | Token | text | enabled | For a relay: its DOWNLOAD_TOKEN, the one that can only read. The upload token\nbelongs on the dev machine and should never be put here.\n\nFor GitHub: a fine-grained personal access token with read-only access to that\nrepository's contents. Give it nothing else, and nothing on any other repository. | 
+Sharing | Templates | Pull Packs From A Relay Or GitHub | Check every | int | enabled |  | 
+Sharing | Templates | Pull Packs From A Relay Or GitHub | Files per check | int | enabled | At most this many files are fetched per check; the rest follow on the next. | 
+Sharing | Templates | Pull Packs From A Relay Or GitHub | GitHub API | text | enabled | Empty for github.com. A GitHub Enterprise Server: https://<host>/api/v3.\nAlso used to look for client updates. | 
+Sharing | Templates | Pull Packs From A Relay Or GitHub | Ignore what this machine is assigned and use the list above | check | enabled | Normally the source decides which packs this machine takes, so one\nperson can run the whole estate from one place. Tick this and the\nfield above wins here instead, for the one machine that has to differ. | -
+Sharing | Templates | Push From This Client (Master) | This client is a master: it may push its own template edits to the source | check | enabled | Edits made to the packs on this machine can be sent back to the GitHub\nrepository every venue pulls from. Only from the button below, never on\nits own. Leave this off on a venue that only plays. | -
+Sharing | Templates | Push From This Client (Master) | Write token | text | enabled | A fine-grained token for this one repository with Contents: read and write.\nThe pull token above is read-only on purpose and cannot be used here. | 
+Sharing | Templates | Report Back To A Relay | Report to | text | enabled | Where this machine says what it holds, so one person can see the whole\nestate instead of visiting every venue.\n\nA relay you pull from is its own logbook and needs nothing here. A GitHub\nrepository is not one at all - reading is what a repository does, and a\ncheck-in is a write - so a venue on that route reports to a relay instead\nwhile still pulling its templates from GitHub.\n\nA relay used only for this holds no packs. Deploy it and leave it empty. | 
+Sharing | Templates | Report Back To A Relay | Download token | text | enabled | The relay's DOWNLOAD_TOKEN - the second of the two defined at the top of\nrelay.php, line 60. Not the UPLOAD_TOKEN above it: that one can write\ntemplates to every venue, and a venue machine must never hold it.\n\nNot the GitHub token either. That is a repository credential and is\nnever sent to a relay, so a client with nothing here reports nowhere\nand says so.\n\nPress Test: it says which token the relay recognised. | 
+Sharing | Templates | Report Back To A Relay | Report at least every | int | enabled | How long this machine may stay quiet before it reports anyway.\n\nA check-in goes out as soon as anything changes - a template installed, or\na poll that started failing - so this is not how quickly you hear about a\nproblem. It is what separates a venue that is fine and idle from one that\nfell off the internet a fortnight ago.\n\nZero reports only on change, and leaves that question unanswered. | 
+Sharing | Templates | Update This Client | Update source | combo | enabled | Where builds of the client itself come from: one of the sources this build accepts.\n\nA template is a file the server reads. A build is a program that runs on\nthis machine, so where one may come from is not a setting - a text field\nhere would let anyone who can open this dialog point the client at any\nrepository, and the checksum would not catch it: it proves the download\narrived intact, not who built it. | 
+Sharing | Templates | Update This Client | Update token | text | enabled | Only needed if that repository is private. A public one - which is the\nordinary case for builds - needs nothing here.\n\nRead-only is enough. This never writes to the repository. | 
+Sharing | Live Run Sheet |  | Serve a live run sheet on the network | check | enabled | Every open rundown, with what is on air and countdowns to the end of each playing clip, as a page for any phone or laptop on the network. Read-only, and open to anyone on the network.\n\nOpen it at:\nhttp://192.0.2.2:3000/runsheet | -
+Sharing | Live Run Sheet |  | Countdown amber at | int | enabled | The presenter view's countdown turns amber this many seconds before the end. | The presenter view's countdown turns amber this many seconds before the end.
+Sharing | Live Run Sheet |  | Countdown red at | int | enabled | The presenter view's countdown turns red this many seconds before the end. | The presenter view's countdown turns red this many seconds before the end.
+Sharing | Live Run Sheet |  | Run sheet token | text | enabled | When set, the run sheet opens only with ?token=<this> in its link, and the presenter view\nput on a channel carries it. Letters and digits are simplest to type on a phone. | When set, the run sheet opens only with ?token=<this> in its link, and the presenter view\nput on a channel carries it. Letters and digits are simplest to type on a phone.
+Sharing | Live Run Sheet |  | Web server listens on | combo | enabled | The client's web server: the live run sheet, the sheet cache templates read, and template pushes.\n"This machine only" keeps servers and phones on other machines out - including a server\nthat plays the presenter view or reads sheets through this client. | 
+Simple Mode | Simple Mode | Saved Layouts | [Saved Layouts] | combo | enabled | Layouts you have saved for this mode. | -
+Simple Mode | Simple Mode | Button Grid | Show play/stop controls on buttons | check | enabled |  | -
+Simple Mode | Simple Mode | Button Grid | Show preview (PVW) control on buttons | check | enabled | Adds a PVW control to each button that plays the item on the device's preview channel | -
+General | General |  | Delete Now! | button | enabled |  | -
+Hotkeys | Hotkeys |  | Restore Defaults | button | enabled |  | -
+Panels | Layout | Saved Layouts | Apply | button | disabled | Put the selected layout back. | -
+Panels | Layout | Saved Layouts | Save As... | button | enabled | Save the current arrangement under a name. | -
+Panels | Layout | Saved Layouts | Rename... | button | disabled | Rename the selected layout. | -
+Panels | Layout | Saved Layouts | Delete | button | disabled | Delete the selected layout. | -
+Panels | Layout |  | Reset Default | button | enabled |  | -
+Panels | Panels |  | ... | button | enabled |  | -
+Panels | Panels |  | ... | button | enabled |  | -
+Panels | Panels |  | ... | button | enabled |  | -
+Look | Look |  | ... | button | enabled |  | -
+Look | Look |  | ... | button | enabled |  | -
+Look | Look |  | ... | button | enabled |  | -
+Look | Look |  | ... | button | enabled |  | -
+Look | Look |  | ... | button | enabled |  | -
+Look | Look |  | ... | button | enabled |  | -
+Sharing | Sheets | Host The Cache In This Client | Clear cache (empty) | button | disabled | Deletes the cached sheet files. Nothing is lost that a read will not fetch again —\nthe next request for each tab goes to the sheet and warms it back up. | -
+Sharing | Sheets | Template Projects | Rescan | button | enabled |  | -
+Sharing | Templates | Accept Template Pushes | Generate | button | enabled |  | -
+Sharing | Templates | Pull Packs From A Relay Or GitHub | Get packs | button | enabled | Ask the source which packs it has. Installs nothing. | -
+Sharing | Templates | Pull Packs From A Relay Or GitHub | Test | button | enabled | Reach the source and say what it is. Writes nothing. | -
+Sharing | Templates | Pull Packs From A Relay Or GitHub | Check now | button | enabled | Check now and install anything that differs. | -
+Sharing | Templates | Push From This Client (Master) | Push my changes... | button | enabled | Read the repository, show what differs, ask for a commit message, then send. | -
+Sharing | Templates | Report Back To A Relay | Test | button | enabled | Reach the address above with the token above and say what answered.\nWrites nothing, and tells you if the token is the wrong one of the two. | -
+Sharing | Templates | Update This Client | Check for Updates... | button | enabled | The same as Help -> Check for Updates. | -
+Simple Mode | Simple Mode | Saved Layouts | Apply | button | disabled | Put the selected layout back. | -
+Simple Mode | Simple Mode | Saved Layouts | Save As... | button | enabled | Save the current arrangement under a name. | -
+Simple Mode | Simple Mode | Saved Layouts | Rename... | button | disabled | Rename the selected layout. | -
+Simple Mode | Simple Mode | Saved Layouts | Delete | button | disabled | Delete the selected layout. | -
+Simple Mode | Simple Mode |  | Reset Default | button | enabled |  | -

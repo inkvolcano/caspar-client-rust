@@ -43,8 +43,9 @@ window, modality at the OS level) are item EL-2 in
   area of that window's screen (right and bottom edge first, then left and
   top, so a dialog taller than the screen sits at the top). Rust:
   `os_window::adjust_position`, a line-for-line port, checked against all 28
-  recorded placements; the work area comes from the main window's screen
-  (`window::ScreenClamp` sets it each pass). **FIXED**: the Rust window was
+  recorded placements; the work area is the opener's own screen's
+  (`os_window::desk_of` over the screens `window::ScreenClamp` sets each
+  pass), so a dialog opened from Settings on another monitor stays there. **FIXED**: the Rust window was
   centred on the opener's outer frame and kept inside the opener, not the
   screen.
 - **Nothing is remembered.** Every opening builds a new `QDialog`: it is

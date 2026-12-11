@@ -3,6 +3,7 @@
 
 mod common;
 
+mod command_states;
 mod group_autoplay;
 mod inspector_edit;
 mod library_drop;

@@ -42,6 +42,21 @@ pub trait XmlCodec<C> {
     /// rows.
     fn write_items(&self, items: &[ItemData<C>]) -> String;
 
+    /// `pasteItemsAsLinkedClones` writing the clipboard back: `text`, the
+    /// clipboard as it was read, with `ids[n]` put into the n-th copied row
+    /// where it is `Some` (top-level rows in order, each followed by the rows
+    /// directly inside it). `items` are those rows with the ids in. The
+    /// default writes `items` in the copy format.
+    fn relink_clipboard(
+        &self,
+        text: &str,
+        items: &[ItemData<C>],
+        ids: &[Option<String>],
+    ) -> String {
+        let _ = (text, ids);
+        self.write_items(items)
+    }
+
     /// `RundownTreeWidget::serialiseRundown`: the bytes File > Save writes.
     fn write_rundown(
         &self,

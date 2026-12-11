@@ -196,6 +196,7 @@ impl Http for MockGitHub {
                     .unwrap_or("")
                     .to_string(),
                 content_length: Some(bytes.len() as u64),
+                url: None,
                 body: futures_util::stream::iter(vec![Ok(bytes)]).boxed(),
             })
         })

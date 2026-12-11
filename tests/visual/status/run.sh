@@ -11,6 +11,9 @@
 # boost, libvlc), plus xvfb, imagemagick and faketime (Debian/Ubuntu
 # packages). The C++ build is cached in target/visual/cpp.
 #
+# THEMES, SCALES and FIXTURES (a glob) narrow the sweep, e.g.
+#   THEMES=Curve SCALES=2.5 FIXTURES='server-*' tests/visual/status/run.sh ...
+#
 # VISUAL_STATUS_CPP_ONLY=1 renders only the C++ side into golden/ (no Rust
 # build, no side-by-side pictures): oracle/visual_status/build.sh, which the
 # oracle nightly runs, uses that.
@@ -43,28 +46,73 @@ trap 'kill $SERVER $XVFB 2> /dev/null || true' EXIT
 sleep 1
 
 FAKETIME_LIB=$(find /usr/lib -name libfaketime.so.1 | head -n 1)
-for fixture in "$HERE"/fixtures/*.fixture; do
+# The sweep: every fixture in each theme and at each scale. Flat at 100 % is
+# the golden capture and docs/visual/status/<fixture>-side.png; the rest go to
+# docs/visual/status/sweep/<fixture>-<theme>-<scale>.png, with a summary table
+# (docs/visual/status/sweep.md). THEMES="Flat" SCALES="1" keeps it to one.
+# The C++-only run (the oracle nightly's goldens) needs Flat at 100 % only.
+if [ -n "$CPP_ONLY" ]; then
+    THEMES="${THEMES:-Flat}"
+    SCALES="${SCALES:-1}"
+fi
+THEMES="${THEMES:-Flat Curve Light}"
+SCALES="${SCALES:-1 2.5}"
+FIXTURES="${FIXTURES:-*}"
+# The CMake build leaves Light out of the C++ resources (known issue 54).
+export STYLESHEETS="$CLIENT/src/Widgets/Stylesheets"
+mkdir -p "$DOCS/sweep"
+SUMMARY="$OUT/sweep.tsv"
+: > "$SUMMARY"
+for fixture in "$HERE"/fixtures/$FIXTURES.fixture; do
     name=$(basename "$fixture" .fixture)
     now=$(sed -n 's/^now *| *\([0-9-]*\)T\([0-9:]*\)Z.*/\1 \2/p' "$fixture")
-    # The C++ panels read the wall clock: frozen at the fixture's time, while
-    # Qt's timers (monotonic) keep running.
-    HOME="$OUT/home" TZ=UTC QT_QPA_PLATFORM=offscreen FAKE_SERVER_PORT="$PORT" \
-        LD_PRELOAD="$FAKETIME_LIB" FAKETIME="$now" FAKETIME_DONT_FAKE_MONOTONIC=1 \
-        "$BUILD/visual_status" "$fixture" "$OUT/$name-cpp.png" "$OUT/$name-cpp.txt" 2> "$OUT/$name-cpp.log"
-    mkdir -p "$HERE/golden"
-    cp "$OUT/$name-cpp.png" "$HERE/golden/$name.png"
-    cp "$OUT/$name-cpp.txt" "$HERE/golden/$name.txt"
-    if [ -n "$CPP_ONLY" ]; then
-        echo "$name: $HERE/golden/$name.png"
-        continue
-    fi
-    DISPLAY="$DISPLAY_NUMBER" TZ=UTC "$ROOT/target/debug/examples/visual_status" "$fixture" "$OUT/$name-rust.ppm" \
-        2> "$OUT/$name-rust.log"
-    convert "$OUT/$name-rust.ppm" "$OUT/$name-rust.png"
-    compare -fuzz 10% "$OUT/$name-cpp.png" "$OUT/$name-rust.png" -highlight-color red -lowlight-color '#222' \
-        "$OUT/$name-diff.png" 2> /dev/null || true
-    montage -background '#666' -fill white -pointsize 11 -label '%t' \
-        "$OUT/$name-cpp.png" "$OUT/$name-rust.png" "$OUT/$name-diff.png" -tile 3x -geometry +6+6 "$DOCS/$name-side.png"
-    echo "$name: $DOCS/$name-side.png"
+    for theme in $THEMES; do
+        for scale in $SCALES; do
+            if [ "$theme" = Flat ] && [ "$scale" = 1 ]; then
+                tag="$name"
+            else
+                tag="$name-$theme-$scale"
+            fi
+            # The C++ panels read the wall clock: frozen at the fixture's time,
+            # while Qt's timers (monotonic) keep running. QT_SCALE_FACTOR is
+            # Windows' display scaling for Qt; WINIT_X11_SCALE_FACTOR the same
+            # for the Rust window.
+            HOME="$OUT/home" TZ=UTC QT_QPA_PLATFORM=offscreen FAKE_SERVER_PORT="$PORT" \
+                VISUAL_THEME="$theme" QT_SCALE_FACTOR="$scale" VISUAL_HEIGHT_OUT="$OUT/$tag.height" \
+                LD_PRELOAD="$FAKETIME_LIB" FAKETIME="$now" FAKETIME_DONT_FAKE_MONOTONIC=1 \
+                "$BUILD/visual_status" "$fixture" "$OUT/$tag-cpp.png" "$OUT/$tag-cpp.txt" 2> "$OUT/$tag-cpp.log"
+            if [ "$tag" = "$name" ]; then
+                mkdir -p "$HERE/golden"
+                cp "$OUT/$tag-cpp.png" "$HERE/golden/$name.png"
+                cp "$OUT/$tag-cpp.txt" "$HERE/golden/$name.txt"
+            fi
+            if [ -n "$CPP_ONLY" ]; then
+                echo "$tag: $OUT/$tag-cpp.png"
+                continue
+            fi
+            # `size | <w> | hint`: the height the C++ panel asked for.
+            height=$(cat "$OUT/$tag.height" 2> /dev/null || true)
+            rm -f "$OUT/$tag.height"
+            HOME="$OUT/home" DISPLAY="$DISPLAY_NUMBER" TZ=UTC VISUAL_THEME="$theme" WINIT_X11_SCALE_FACTOR="$scale" \
+                VISUAL_HEIGHT="$height" \
+                "$ROOT/target/debug/examples/visual_status" "$fixture" "$OUT/$tag-rust.ppm" 2> "$OUT/$tag-rust.log"
+            convert "$OUT/$tag-rust.ppm" "$OUT/$tag-rust.png"
+            differing=$(compare -metric AE -fuzz 10% "$OUT/$tag-cpp.png" "$OUT/$tag-rust.png" \
+                -highlight-color red -lowlight-color '#222' "$OUT/$tag-diff.png" 2>&1 > /dev/null | cut -d' ' -f1 || true)
+            total=$(identify -format '%[fx:w*h]' "$OUT/$tag-cpp.png")
+            side="$DOCS/sweep/$tag.png"
+            [ "$tag" = "$name" ] && side="$DOCS/$name-side.png"
+            montage -background '#666' -fill white -pointsize 11 -label '%t' \
+                "$OUT/$tag-cpp.png" "$OUT/$tag-rust.png" "$OUT/$tag-diff.png" -tile 3x -geometry +6+6 "$side"
+            # The sweep's pictures in 256 colours: a third of the size.
+            [ "$tag" = "$name" ] || convert "$side" -colors 256 "PNG8:$side"
+            printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$theme" "$scale" "$differing" "$total" \
+                "${side#"$ROOT/docs/visual/"}" >> "$SUMMARY"
+            echo "$tag: $side"
+        done
+    done
 done
+if [ -z "$CPP_ONLY" ]; then
+    python3 -I "$HERE/summary.py" "$SUMMARY" > "$DOCS/../status-sweep.md"
+fi
 git -C "$CLIENT" rev-parse HEAD > "$HERE/golden/ORIGINAL_COMMIT" 2> /dev/null || echo unknown > "$HERE/golden/ORIGINAL_COMMIT"

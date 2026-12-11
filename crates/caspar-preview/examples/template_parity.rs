@@ -245,6 +245,9 @@ fn main() -> eframe::Result {
             .with_position([0.0, 0.0])
             .with_decorations(false)
             .with_title("template parity"),
+        // glow, as the visual parity pictures expect: with wgpu also
+        // enabled, eframe would default to wgpu (docs/software-rendering.md).
+        renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
     eframe::run_native(

@@ -17,6 +17,9 @@ use tokio::time::Instant;
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs a CasparCG server; see tests/real_server/README.md"]
 async fn the_servers_osc_drives_progress_and_the_autoplay_hand_over() {
+    if skip_without_clips("the_servers_osc_drives_progress_and_the_autoplay_hand_over") {
+        return;
+    }
     let mut probe = Probe::connect().await;
     probe.reset().await;
 
@@ -41,8 +44,8 @@ async fn the_servers_osc_drives_progress_and_the_autoplay_hand_over() {
             }
         })
     };
-    let (_p, mut producer) = client.subscribe(&format!(
-        "{}/channel/1/stage/layer/10/foreground/producer",
+    let (_p, mut path) = client.subscribe(&format!(
+        "{}/channel/1/stage/layer/10/foreground/file/path",
         client.osc_address()
     ));
 
@@ -54,14 +57,14 @@ async fn the_servers_osc_drives_progress_and_the_autoplay_hand_over() {
         Some(group),
         false,
     );
-    osc_text(&mut producer, "OSC: the clip on layer 10", |p| {
-        p == "ffmpeg"
+    osc_text(&mut path, "OSC: the clip on layer 10", |p| {
+        p == "media/AMB.mp4"
     })
     .await;
 
     // Then, with nothing but the server's OSC to go on, the still.
-    osc_text(&mut producer, "OSC: the still after the clip", |p| {
-        p == "image"
+    osc_text(&mut path, "OSC: the still after the clip", |p| {
+        p == "media/CARD.png"
     })
     .await;
     let handed_over = pressed.elapsed();

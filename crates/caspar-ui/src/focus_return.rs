@@ -32,6 +32,8 @@ pub struct FocusReturn {
     pending: u8,
     /// What had the keys while the dialog or menu was open.
     cover_focus: Option<Id>,
+    /// The windows (`Order::Middle` layers) drawn last pass.
+    windows: Vec<egui::LayerId>,
 }
 
 /// Whether `id` is a widget drawn on the main window itself (not in a
@@ -53,6 +55,20 @@ fn layer_order(ctx: &egui::Context, id: Id) -> Option<Order> {
     })
 }
 
+/// Marks the `Order::Middle` area `id` as part of the main window (a tab
+/// bar's ≡ corner button), not a window that opens: its first control does
+/// not take the keys when it appears.
+pub fn not_a_window(ctx: &egui::Context, id: Id) {
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<egui::IdSet>(not_a_window_key())
+            .insert(id);
+    });
+}
+
+fn not_a_window_key() -> Id {
+    Id::unique("caspar_ui::focus_return::not_a_window")
+}
+
 impl FocusReturn {
     /// The main window's focus widget as last seen.
     pub fn main_focus(&self) -> Option<Id> {
@@ -63,6 +79,7 @@ impl FocusReturn {
     /// message box is open over the main window. `menu`: a menu or other
     /// popup is open.
     pub fn frame(&mut self, ctx: &egui::Context, dialog: bool, menu: bool) {
+        self.focus_new_window(ctx, menu);
         let focused = ctx.memory(|m| m.focused());
         let was_covered = std::mem::replace(&mut self.covered, dialog || menu);
         // A widget of a dialog, a popup or another window of the client's
@@ -149,6 +166,66 @@ impl FocusReturn {
     }
 }
 
+impl FocusReturn {
+    /// A window of the client's that has just opened (Find and Replace,
+    /// Rundown Versions, Client Log, ...) is the active window in Qt, with
+    /// its first control focused: the keys go to it, not to the rundown
+    /// under it (item 387). Its first enabled, focusable widget takes them.
+    fn focus_new_window(&mut self, ctx: &egui::Context, menu: bool) {
+        let furniture = ctx.data(|d| {
+            d.get_temp::<egui::IdSet>(not_a_window_key())
+                .unwrap_or_default()
+        });
+        let (windows, first) = ctx.viewport(|v| {
+            let mut windows = Vec::new();
+            let mut first = Vec::new();
+            for (layer, widgets) in v.this_pass.widgets.layers() {
+                if layer.order != Order::Middle || furniture.contains(&layer.id) {
+                    continue;
+                }
+                // A window's first pass sizes it unseen: it opens on the
+                // first pass it is seen.
+                if !widgets.iter().any(|w| w.visible) {
+                    continue;
+                }
+                windows.push(*layer);
+                // Not egui's own window furniture: the area's move handle,
+                // the title bar (its click area, collapse and close
+                // buttons) and the thin resize strips along the edges.
+                let title = widgets
+                    .iter()
+                    .find(|w| w.id == layer.id.with("__title_click"))
+                    .map(|w| w.rect);
+                let focusable = widgets.iter().find(|w| {
+                    w.enabled
+                        && w.visible
+                        && w.sense.is_focusable()
+                        && w.id != layer.id
+                        && !title.is_some_and(|t| t.y_range().contains(w.rect.center().y))
+                        && w.rect.width().min(w.rect.height()) >= 6.0
+                });
+                if let Some(w) = focusable {
+                    first.push((*layer, w.id));
+                }
+            }
+            (windows, first)
+        });
+        if !menu {
+            let opened = first
+                .iter()
+                .rfind(|(layer, _)| !self.windows.contains(layer));
+            let focused = ctx.memory(|m| m.focused());
+            let in_window = focused
+                .and_then(|id| layer_order(ctx, id))
+                .is_some_and(|o| o != Order::Background);
+            if let (Some((_, id)), false) = (opened, in_window) {
+                ctx.memory_mut(|m| m.request_focus(*id));
+            }
+        }
+        self.windows = windows;
+    }
+}
+
 /// Whether `id` was drawn in the pass that is ending (its window is open).
 fn drawn_this_pass(ctx: &egui::Context, id: Id) -> bool {
     ctx.viewport(|v| v.this_pass.widgets.get(id).is_some())
@@ -191,6 +268,56 @@ mod tests {
             }
         });
         (rundown, field)
+    }
+
+    /// A window of the client's that opens (Find and Replace, Client Log)
+    /// takes the keys with its first control, as Qt activates it; when it
+    /// closes the rundown has them again (item 387).
+    #[test]
+    fn a_window_that_opens_takes_the_keys() {
+        let ctx = egui::Context::default();
+        let mut keeper = FocusReturn::default();
+        let (rundown, field) = draw(&ctx, false);
+        ctx.memory_mut(|m| m.request_focus(rundown));
+        step(&ctx, &mut keeper, false, false, false);
+        // Two passes: egui sizes a new window unseen first.
+        step(&ctx, &mut keeper, true, false, false);
+        step(&ctx, &mut keeper, true, false, false);
+        assert_eq!(ctx.memory(|m| m.focused()), Some(field));
+        // Still open: it keeps them.
+        step(&ctx, &mut keeper, true, false, false);
+        assert_eq!(ctx.memory(|m| m.focused()), Some(field));
+        draw(&ctx, false);
+        step(&ctx, &mut keeper, false, false, false);
+        step(&ctx, &mut keeper, false, false, false);
+        assert_eq!(ctx.memory(|m| m.focused()), Some(rundown));
+    }
+
+    /// A tab bar's ≡ corner button is an `Order::Middle` area of the main
+    /// window, not a window that opens: at start it must not take the keys
+    /// from the rundown (deep review batch 17, Trigger Banks ≡).
+    #[test]
+    fn a_tab_bar_corner_button_does_not_take_the_keys() {
+        let ctx = egui::Context::default();
+        let mut keeper = FocusReturn::default();
+        let rundown = Id::NULL.with("rundown");
+        let corner = Id::NULL.with("corner");
+        for _ in 0..3 {
+            run(&ctx, |ui| {
+                let _ = ui.interact(ui.max_rect(), rundown, egui::Sense::click());
+                not_a_window(ui.ctx(), corner);
+                egui::Area::new(corner)
+                    .order(Order::Middle)
+                    .show(ui.ctx(), |ui| {
+                        let _ = ui.button("\u{2261}");
+                    });
+                if ui.ctx().memory(|m| m.focused()).is_none() {
+                    ui.ctx().memory_mut(|m| m.request_focus(rundown));
+                }
+                keeper.frame(ui.ctx(), false, false);
+            });
+        }
+        assert_eq!(ctx.memory(|m| m.focused()), Some(rundown));
     }
 
     #[test]
