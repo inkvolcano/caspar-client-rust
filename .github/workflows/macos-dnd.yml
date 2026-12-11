@@ -59,6 +59,8 @@ jobs:
 
       - name: Drags with Qt
         run: cargo test -p caspar-dnd --test macos_qt
+        env:
+          CASPAR_DND_TRACE: "1"
 
       - name: Screen at the end
         if: failure()
