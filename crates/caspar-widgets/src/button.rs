@@ -2,7 +2,7 @@
 
 use egui::{Rect, Response, Role, Sense, TextStyle, Ui, Vec2, Widget, WidgetInfo, WidgetText};
 
-use crate::style::{border, style};
+use crate::style::{border, qt_painter, style, text_colour};
 
 /// A push button with the theme's fill (Curve and Light: a gradient), border,
 /// padding and height (Flat: 23 px, its `min-height`/`max-height: 14px` plus
@@ -80,7 +80,7 @@ impl Widget for Button {
         response.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), &accessible));
         if ui.is_rect_visible(rect) {
             let enabled = ui.is_enabled();
-            let painter = ui.painter();
+            let painter = &qt_painter(ui);
             let brush = if !enabled {
                 b.disabled_background
             } else if response.is_pointer_button_down_on() {
@@ -116,13 +116,13 @@ impl Widget for Button {
                 .galley(
                     crate::style::snap(ui.pixels_per_point(), pos),
                     galley,
-                    crate::style::control_text(ui),
+                    text_colour(ui, &s),
                 );
             if response.has_focus() {
                 painter.rect_stroke(
                     rect,
                     0.0,
-                    ui.visuals().selection.stroke,
+                    crate::style::focus_stroke(ui, &s),
                     egui::StrokeKind::Inside,
                 );
             }

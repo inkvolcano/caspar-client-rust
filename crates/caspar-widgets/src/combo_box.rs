@@ -115,7 +115,7 @@ impl ComboBox {
 
         if ui.is_rect_visible(rect) {
             let enabled = ui.is_enabled();
-            let painter = ui.painter();
+            let painter = &crate::style::qt_painter(ui);
             let inner = rect.shrink(1.0);
             let drop_down = Rect::from_min_max(
                 egui::pos2(inner.right() - DROP_DOWN_WIDTH, inner.top()),
@@ -170,13 +170,13 @@ impl ComboBox {
             painter.with_clip_rect(clip).galley(
                 crate::style::snap(ui.pixels_per_point(), pos),
                 galley,
-                crate::style::control_text(ui),
+                crate::style::text_colour(ui, &s),
             );
             if response.has_focus() {
                 painter.rect_stroke(
                     rect,
                     0.0,
-                    ui.visuals().selection.stroke,
+                    crate::style::focus_stroke(ui, &s),
                     egui::StrokeKind::Inside,
                 );
             }
@@ -236,7 +236,7 @@ pub fn editable_combo<R>(
     button.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, ""));
     let open = Popup::is_id_open(ui.ctx(), popup_id);
     if ui.is_rect_visible(rect) {
-        let painter = ui.painter();
+        let painter = &crate::style::qt_painter(ui);
         let background = if enabled {
             s.spin.background
         } else {

@@ -13,6 +13,7 @@ use eframe::egui::Color32;
 use crate::color::ToColor32;
 
 use super::qss::{Fill, Stylesheet};
+use super::states::{look, Kind, State};
 use super::Theme;
 
 /// The brush a `background-color` paints: `None` for transparent. A
@@ -57,12 +58,26 @@ fn px(sheet: &Stylesheet, selectors: &[&str], property: &str) -> Option<f32> {
     selectors.iter().find_map(|s| sheet.px(s, property))
 }
 
-/// A field (`QSpinBox`, `QComboBox`).
-fn field(sheet: &Stylesheet, widget: &str) -> FieldStyle {
+/// `fill`, or `None` where it is what the control already has (the style
+/// keeps `None` for "no rule of its own").
+fn changed(fill: Option<Brush>, already: Option<Brush>) -> Option<Brush> {
+    (fill != already).then_some(fill).flatten()
+}
+
+/// The fill of `kind` in `state` by Qt's cascade; `None` is transparent.
+fn state_fill(sheet: &Stylesheet, kind: Kind, state: State) -> Option<Brush> {
+    look(sheet, kind, state).background.as_ref().and_then(brush)
+}
+
+/// A field (`QSpinBox`, `QComboBox`). The state fills come from the
+/// cascade: Curve's spin box has no `:disabled` rule, so it keeps its fill.
+fn field(sheet: &Stylesheet, widget: &str, kind: Kind) -> FieldStyle {
+    let n = State::NORMAL;
+    let background = state_fill(sheet, kind, n);
     FieldStyle {
-        background: fill_of(sheet, widget),
-        hover_background: fill_of(sheet, &format!("{widget}:hover")),
-        disabled_background: fill_of(sheet, &format!("{widget}:disabled")),
+        background,
+        hover_background: changed(state_fill(sheet, kind, n.hovered()), background),
+        disabled_background: state_fill(sheet, kind, n.disabled()),
         border: colour(
             sheet,
             &[widget, "QWidget"],
@@ -79,10 +94,48 @@ pub fn control_style(theme: Theme) -> ControlStyle {
     from_stylesheet(theme.stylesheet(), theme)
 }
 
+/// The controls under Windows high contrast: every colour from the system
+/// palette, as `theme::apply` does for the rest of the window (fills the
+/// window colour, borders and arrows the text colour, hover the highlight,
+/// disabled text GrayText), so their text stays readable whatever theme is
+/// chosen (ui/windows-high-contrast-followed). Geometry stays the theme's.
+pub fn from_palette(theme: Theme, palette: &super::Palette) -> ControlStyle {
+    let fill = Some(Brush::Solid(palette.window.to_color32()));
+    let face = Some(Brush::Solid(palette.button.to_color32()));
+    let text = palette.text.to_color32();
+    let highlight = palette.selection.to_color32();
+    let mut style = control_style(theme);
+    for field in [&mut style.spin, &mut style.combo] {
+        field.background = fill;
+        field.hover_background = None;
+        field.disabled_background = None;
+        field.border = text;
+    }
+    for sub in [&mut style.spin_buttons, &mut style.drop_down] {
+        sub.background = None;
+        sub.hover_background = None;
+        sub.border = text;
+    }
+    style.indicator.background = palette.window.to_color32();
+    style.indicator.border = text;
+    style.indicator.hover_border = Some(highlight);
+    style.indicator.tick = text;
+    style.button.background = face;
+    style.button.hover_background = None;
+    style.button.pressed_background = None;
+    style.button.disabled_background = None;
+    style.button.border = text;
+    style.button.hover_border = Some(highlight);
+    style.arrow = text;
+    style.disabled_text = palette.disabled.to_color32();
+    style.focus = Some(highlight);
+    style
+}
+
 /// The controls a style sheet describes. `theme` only decides the arrow and
 /// tick colour on Light (see DIFFERENCES.md).
 pub fn from_stylesheet(sheet: &Stylesheet, theme: Theme) -> ControlStyle {
-    let spin = field(sheet, "QSpinBox");
+    let spin = field(sheet, "QSpinBox", Kind::SpinBox);
     let up = "QSpinBox::up-button";
     let down = "QSpinBox::down-button";
     let spin_buttons = SubButtonStyle {
@@ -98,7 +151,7 @@ pub fn from_stylesheet(sheet: &Stylesheet, theme: Theme) -> ControlStyle {
         middle_line: px(sheet, &[up], "border-bottom-width").unwrap_or(0.0) > 0.0
             || px(sheet, &[down], "border-top-width").unwrap_or(0.0) > 0.0,
     };
-    let combo = field(sheet, "QComboBox");
+    let combo = field(sheet, "QComboBox", Kind::ComboBox);
     let dd = "QComboBox::drop-down";
     let drop_down = SubButtonStyle {
         background: fill_of(sheet, dd),
@@ -132,13 +185,21 @@ pub fn from_stylesheet(sheet: &Stylesheet, theme: Theme) -> ControlStyle {
         tick: image_tint,
     };
     let pb = "QPushButton";
+    let push_fill = state_fill(sheet, Kind::PushButton, State::NORMAL);
+    let push_hover = changed(
+        state_fill(sheet, Kind::PushButton, State::NORMAL.hovered()),
+        push_fill,
+    );
     let min_h = px(sheet, &[pb], "min-height");
     let max_h = px(sheet, &[pb], "max-height");
     let button = ButtonStyle {
-        background: fill_of(sheet, pb),
-        hover_background: fill_of(sheet, "QPushButton:hover"),
-        pressed_background: fill_of(sheet, "QPushButton:pressed"),
-        disabled_background: fill_of(sheet, "QPushButton:disabled"),
+        background: push_fill,
+        hover_background: push_hover,
+        pressed_background: changed(
+            state_fill(sheet, Kind::PushButton, State::NORMAL.pressed()),
+            push_hover.or(push_fill),
+        ),
+        disabled_background: state_fill(sheet, Kind::PushButton, State::NORMAL.disabled()),
         border: colour(
             sheet,
             &[pb, "QWidget"],
@@ -158,6 +219,9 @@ pub fn from_stylesheet(sheet: &Stylesheet, theme: Theme) -> ControlStyle {
         },
         min_width: px(sheet, &[pb], "min-width").unwrap_or(0.0),
     };
+    let disabled_text = look(sheet, Kind::PushButton, State::NORMAL.disabled())
+        .text
+        .to_color32();
     let slider = SliderStyle {
         groove: fill_of(sheet, "QSlider::groove"),
         groove_border: colour(
@@ -199,11 +263,48 @@ pub fn from_stylesheet(sheet: &Stylesheet, theme: Theme) -> ControlStyle {
         button,
         slider,
         arrow: image_tint,
+        disabled_text,
+        focus: None,
     }
 }
 
 #[cfg(test)]
 mod tests {
+    /// The combo box paints its open list state (`:on`) with the hover fill:
+    /// in every sheet the cascade gives the two the same fill.
+    #[test]
+    fn an_open_combo_box_is_filled_as_a_hovered_one() {
+        for theme in [Theme::Flat, Theme::Curve, Theme::Light] {
+            let sheet = theme.stylesheet();
+            let open = look(sheet, Kind::ComboBox, State::NORMAL.on()).background;
+            let hover = look(sheet, Kind::ComboBox, State::NORMAL.hovered()).background;
+            assert_eq!(open, hover, "{theme:?}");
+        }
+    }
+
+    // difference: ui/windows-high-contrast-followed
+    #[test]
+    fn high_contrast_controls_take_the_system_colours() {
+        use super::super::high_contrast::{BLACK, WHITE};
+        for theme in [Theme::Flat, Theme::Curve, Theme::Light] {
+            for system in [WHITE, BLACK] {
+                let palette = system.palette();
+                let style = from_palette(theme, &palette);
+                let window = palette.window.to_color32();
+                let text = palette.text.to_color32();
+                for field in [&style.spin, &style.combo] {
+                    assert_eq!(field.background, Some(Brush::Solid(window)), "{theme:?}");
+                    assert_eq!(field.border, text);
+                }
+                assert_eq!(style.disabled_text, palette.disabled.to_color32());
+                assert_eq!(style.focus, Some(palette.selection.to_color32()));
+                assert_eq!(style.arrow, text);
+                assert_eq!(style.indicator.tick, text);
+                assert_eq!(palette.disabled_alpha(), 0.5);
+            }
+        }
+    }
+
     use super::*;
 
     #[test]
@@ -228,6 +329,98 @@ mod tests {
         assert_eq!(c.indicator.background, Color32::from_rgb(55, 55, 55));
         assert_eq!(c.indicator.hover_border, None);
         assert_eq!(c.button.content_height, None);
+    }
+
+    /// Every state the controls paint is what Qt's cascade gives
+    /// (`states::look`, checked against Qt by tests/control_states.rs).
+    #[test]
+    fn every_state_is_the_cascades() {
+        use crate::theme::states::{look, Kind, State};
+        let n = State::NORMAL;
+        let fill = |f: Option<Fill>| f.as_ref().and_then(brush);
+        let border = |b: Option<crate::color::Rgba>| b.map(|c| c.to_color32());
+        for theme in [Theme::Curve, Theme::Flat, Theme::Light] {
+            let sheet = theme.stylesheet();
+            let c = control_style(theme);
+            let name = theme.name();
+            let push = |s| look(sheet, Kind::PushButton, s);
+            assert_eq!(c.button.background, fill(push(n).background), "{name}");
+            assert_eq!(
+                c.button.hover_background.or(c.button.background),
+                fill(push(n.hovered()).background),
+                "{name} hover"
+            );
+            assert_eq!(
+                c.button
+                    .pressed_background
+                    .or(c.button.hover_background)
+                    .or(c.button.background),
+                fill(push(n.pressed()).background),
+                "{name} pressed"
+            );
+            assert_eq!(
+                c.button.disabled_background,
+                fill(push(n.disabled()).background)
+            );
+            assert_eq!(Some(c.button.border), border(push(n).border), "{name}");
+            assert_eq!(
+                Some(c.button.hover_border.unwrap_or(c.button.border)),
+                border(push(n.hovered()).border),
+                "{name} hover border"
+            );
+            assert_eq!(Some(c.button.border), border(push(n.disabled()).border));
+            assert_eq!(c.disabled_text, push(n.disabled()).text.to_color32());
+
+            let combo = |s| look(sheet, Kind::ComboBox, s);
+            assert_eq!(c.combo.background, fill(combo(n).background), "{name}");
+            assert_eq!(
+                c.combo.hover_background.or(c.combo.background),
+                fill(combo(n.hovered()).background),
+                "{name} combo hover"
+            );
+            assert_eq!(
+                c.combo.disabled_background,
+                fill(combo(n.disabled()).background)
+            );
+            assert_eq!(Some(c.combo.border), border(combo(n).border), "{name}");
+
+            let spin = |s| look(sheet, Kind::SpinBox, s);
+            assert_eq!(c.spin.background, fill(spin(n).background), "{name}");
+            assert_eq!(
+                c.spin.disabled_background,
+                fill(spin(n.disabled()).background)
+            );
+            let button = |s| look(sheet, Kind::SpinButton, s);
+            assert_eq!(
+                c.spin_buttons.background,
+                fill(button(n).background),
+                "{name}"
+            );
+            assert_eq!(
+                c.spin_buttons
+                    .hover_background
+                    .or(c.spin_buttons.background),
+                fill(button(n.hovered()).background),
+                "{name} spin button hover"
+            );
+            // Pressed is the hover look in every theme (the pointer is on it).
+            assert_eq!(
+                fill(button(n.pressed()).background),
+                fill(button(n.hovered()).background),
+                "{name} spin button pressed"
+            );
+
+            let ind = |s| look(sheet, Kind::CheckIndicator, s);
+            assert_eq!(Some(c.indicator.border), border(ind(n).border), "{name}");
+            for s in [n.hovered(), n.pressed(), n.on().hovered()] {
+                assert_eq!(
+                    Some(c.indicator.hover_border.unwrap_or(c.indicator.border)),
+                    border(ind(s).border),
+                    "{name} indicator {s:?}"
+                );
+            }
+            assert_eq!(None, fill(ind(n.disabled()).background), "{name}");
+        }
     }
 
     #[test]
