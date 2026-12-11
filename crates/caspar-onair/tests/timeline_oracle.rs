@@ -760,9 +760,21 @@ fn replay_with(
             Line::State { server, up, .. } => {
                 run.studio.down.insert(server.clone(), !up);
             }
-            Line::Do { action, .. } if action == "down" || action == "up" => {
+            Line::Do { at, action, row } if action == "down" || action == "up" => {
                 // The server itself; what the client saw of it is the
-                // `state` line that follows.
+                // `state` line that follows. A server that goes down reads
+                // nothing more: what the client wrote to it in this same
+                // moment is still in the client's socket buffer (Qt and
+                // the port write when the event loop next runs), so it
+                // never arrives.
+                if action == "down" {
+                    let server = if row == "backup" { BACKUP } else { MAIN };
+                    if let Some(sent) = run.sent.get_mut(server) {
+                        while sent.last().is_some_and(|(when, _)| when == at) {
+                            sent.pop();
+                        }
+                    }
+                }
             }
             Line::Do { at, action, row } if edits::is_edit(action) => {
                 edits::apply(&mut run, case, *at, action, row);
@@ -1318,6 +1330,66 @@ const RECONNECT_MS: u64 = 5_000;
 /// The restart golden cases: this many, from this seed.
 const RESTART_SEED: u64 = 325;
 const RESTART_CASES: usize = 40;
+
+/// Restart cases a random run found differing, kept as fixed cases:
+/// (DIFF_SEED, DIFF_CASES, case name). Their cases and the oracle's
+/// transcripts are in golden/restart-regressions.*.
+const RESTART_REGRESSIONS: &[(u64, usize, &str)] = &[
+    // A row stopped in the moment its server goes down: the STOP never
+    // reaches that server, only the shadow.
+    (1797002390846541721, 60, "restart-47"),
+];
+
+fn restart_regression_cases() -> Vec<Case> {
+    RESTART_REGRESSIONS
+        .iter()
+        .map(|&(seed, count, name)| {
+            let mut case = restart_cases(seed, count)
+                .into_iter()
+                .find(|case| case.name == name)
+                .expect("the regression's case");
+            case.name = format!("{name}-seed-{seed}");
+            case
+        })
+        .collect()
+}
+
+#[test]
+fn golden_restart_regressions_match_the_original() {
+    let cases = parse_cases(&std::fs::read_to_string(golden("restart-regressions.cases")).unwrap());
+    let transcripts = parse_transcripts(
+        &std::fs::read_to_string(golden("restart-regressions.transcript")).unwrap(),
+    );
+    let mut text = String::new();
+    for case in restart_regression_cases() {
+        case.write(&mut text);
+    }
+    assert_eq!(
+        text,
+        std::fs::read_to_string(golden("restart-regressions.cases")).unwrap(),
+        "the generator changed: run regenerate_restart_regressions"
+    );
+    for case in &cases {
+        check_reconnects(case, &transcripts[&case.name]);
+    }
+    check_all(&cases, &transcripts, None);
+}
+
+/// Writes golden/restart-regressions.* with the oracle
+/// (`AUTOPLAY_ORACLE=... cargo test -- --ignored regenerate_restart_regressions`).
+#[test]
+#[ignore = "needs the compiled oracle"]
+fn regenerate_restart_regressions() {
+    let oracle = oracle().expect("AUTOPLAY_ORACLE names the compiled oracle");
+    let cases = restart_regression_cases();
+    let mut text = String::new();
+    for case in &cases {
+        case.write(&mut text);
+    }
+    let transcript = run_oracle(&oracle, &cases);
+    std::fs::write(golden("restart-regressions.cases"), text).unwrap();
+    std::fs::write(golden("restart-regressions.transcript"), transcript).unwrap();
+}
 
 /// The golden cases: this many, from this seed.
 const GOLDEN_SEED: u64 = 205;
