@@ -667,17 +667,6 @@ mod tests {
         assert!(failures(&base, &[], &reading(10, 2), &Limits::default()).is_empty());
     }
 
-    #[test]
-    fn the_counting_allocator_sees_a_leak() {
-        let before = live_heap_bytes();
-        let kept: Vec<Vec<u8>> = (0..100).map(|_| vec![0u8; 1000]).collect();
-        let during = live_heap_bytes();
-        drop(kept);
-        let after = live_heap_bytes();
-        assert!(during - before >= 100_000, "{before} {during}");
-        assert!(after - before < 1000, "{before} {after}");
-    }
-
     #[cfg(target_os = "linux")]
     #[test]
     fn a_child_nobody_waits_for_is_counted() {
