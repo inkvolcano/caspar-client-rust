@@ -308,7 +308,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: tests/smoke
+          sparse-checkout: |
+            tests/smoke
+            packaging/linux/appimage-runtime.txt
       - uses: actions/download-artifact@v8
         with:
           name: release-linux
@@ -323,6 +325,9 @@ jobs:
             sudo apt-get install -y -q ./dist/*.deb
             echo "client=/usr/bin/casparcg-client" >> "$GITHUB_OUTPUT"
           else
+            # What a venue machine has for the AppImage, which carries only
+            # the client (docs/releasing.md): WebKitGTK 4.1, ALSA, GL.
+            sudo apt-get install -y -q $(sed -n 's/^#apt: //p' packaging/linux/appimage-runtime.txt)
             chmod +x dist/*.AppImage
             echo "client=$(ls "$PWD"/dist/*.AppImage)" >> "$GITHUB_OUTPUT"
           fi

@@ -121,7 +121,9 @@ or WebKit libraries.
 Building with `release` on Linux needs `libasound2-dev` and
 `libwebkit2gtk-4.1-dev`. The deb's Depends picks up their runtime packages
 (`dpkg-shlibdeps`). The AppImage does not bundle them: it needs WebKitGTK 4.1
-and ALSA on the machine, which desktop distributions have. Windows uses the
+and ALSA on the machine, which desktop distributions have
+(`packaging/linux/appimage-runtime.txt` lists them; the AppImage smoke job
+installs that list first). Windows uses the
 WebView2 runtime that Windows 10 and 11 carry; macOS uses WKWebView.
 
 Try a release build locally with
