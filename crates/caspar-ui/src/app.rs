@@ -379,29 +379,40 @@ impl CasparApp {
 
     /// Builds the window from `options`.
     pub fn new(cc: &eframe::CreationContext<'_>, options: Options) -> Self {
+        Self::build(&cc.egui_ctx, cc.gl.as_deref(), cc, options)
+    }
+
+    /// [`Self::new`] from the window's context: [`run`] builds the window in
+    /// its first pass, behind the splash screen.
+    /// `window` is eframe's window (the creation context, or a frame).
+    pub fn build(
+        ctx: &egui::Context,
+        gl: Option<&eframe::glow::Context>,
+        window: &dyn raw_window_handle::HasWindowHandle,
+        options: Options,
+    ) -> Self {
         let building = Instant::now();
-        let waker = crate::repaint::RepaintWaker::new(cc.egui_ctx.clone());
+        let waker = crate::repaint::RepaintWaker::new(ctx.clone());
         waker.install();
-        cc.egui_ctx.set_fonts(theme::fonts());
+        ctx.set_fonts(theme::fonts());
         // ClearType like Qt on Windows, where the OpenGL context can blend it.
-        theme::cleartype::allow(cc.gl.as_deref());
+        theme::cleartype::allow(gl);
         if !options.no_system_emoji {
-            crate::emoji_font::install(&cc.egui_ctx);
+            crate::emoji_font::install(ctx);
         }
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
-        egui_extras::install_image_loaders(&cc.egui_ctx);
+        egui_extras::install_image_loaders(ctx);
         // Spin boxes show numbers as Qt's system locale does (item 277).
-        caspar_widgets::set_number_locale(&cc.egui_ctx, crate::number_locale::system());
+        caspar_widgets::set_number_locale(ctx, crate::number_locale::system());
         // Context menus from the keyboard (Shift+F10 on Windows) and the
         // text fields' standard menu (work item 423).
-        cc.egui_ctx
-            .add_plugin(caspar_common::context_key::ContextMenus::new({
+        ctx.add_plugin(caspar_common::context_key::ContextMenus::new({
                 let clipboard = crate::rundown_vm::ShellClipboard::default();
                 move || caspar_rundown_tabs::clipboard::SystemClipboard::text(&clipboard)
             }));
         // Links open in the browser like QDesktopServices::openUrl.
-        cc.egui_ctx.add_plugin(crate::open_url::OpenUrls::system());
-        crate::rundown_vm::install_text_field_clipboard(&cc.egui_ctx);
+        ctx.add_plugin(crate::open_url::OpenUrls::system());
+        crate::rundown_vm::install_text_field_clipboard(ctx);
         let mut opened = None;
         let mut database_error = None;
         if let Some(source) = &options.database {
@@ -432,14 +443,14 @@ impl CasparApp {
         }
         // QT_SCALE_FACTOR (egui's zoom, set before the app is made) makes
         // the screens that much smaller in points.
-        screen.set_zoom(cc.egui_ctx.zoom_factor());
+        screen.set_zoom(ctx.zoom_factor());
         let fitted_to = screen_height(&mut screen);
         let dock = build_dock(&shell.config, fitted_to);
         let min_size = min_size_for(&shell.config, &dock);
         let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
         if let Some(services) = opened.as_mut() {
             // An OSC trigger takes the next frame now, not the next timed one.
-            let ctx = cc.egui_ctx.clone();
+            let ctx = ctx.clone();
             services
                 .remote_triggers()
                 .set_waker(move || ctx.request_repaint());
@@ -496,7 +507,7 @@ impl CasparApp {
             dock,
             min_size,
             sent_min_size: None,
-            native_cursors: crate::native_cursor::NativeCursors::install(cc),
+            native_cursors: crate::native_cursor::NativeCursors::install(window),
             layout_menu_rows: crate::panel_menu::LayoutMenuRows::default(),
             places: Vec::new(),
             chrome: crate::dock::Chrome::DEFAULT,
@@ -556,11 +567,11 @@ impl CasparApp {
             focus_return: Default::default(),
             habits: {
                 let habits = crate::pointer::Habits::from_os();
-                habits.apply(&cc.egui_ctx);
+                habits.apply(ctx);
                 habits
             },
             #[cfg(target_os = "macos")]
-            native_menu: native_menu(&cc.egui_ctx),
+            native_menu: native_menu(ctx),
             #[cfg(target_os = "macos")]
             recent_read: None,
             menu_keys: Default::default(),
@@ -3808,9 +3819,90 @@ pub fn run(options: Options) -> Result<(), caspar_renderer::Error> {
             if zoom != 1.0 {
                 cc.egui_ctx.set_zoom_factor(zoom);
             }
-            Box::new(CasparApp::new(cc, options))
+            Box::new(Boot::new(options))
         },
     )
+}
+
+/// The window behind the splash screen (`main`'s `QSplashScreen` ...
+/// `MainWindow window;` ... `splashScreen.finish(&window); window.show();`).
+///
+/// eframe keeps the main window hidden until its first pass has painted.
+/// That first pass shows the splash (an immediate viewport, painted before
+/// [`crate::splash::Splash::show`] returns), then builds [`CasparApp`] - the
+/// database, the services and every panel, the work the original does under
+/// its splash - and draws it, so the window appears already built. The
+/// splash is not asked for again, so eframe closes it in the next pass.
+struct Boot {
+    options: Option<Options>,
+    splash: crate::splash::Splash,
+    app: Option<CasparApp>,
+    /// The pass the splash was shown in, for its see-through clear colour.
+    splash_up: bool,
+}
+
+impl Boot {
+    fn new(options: Options) -> Self {
+        Boot {
+            options: Some(options),
+            splash: crate::splash::Splash::default(),
+            app: None,
+            splash_up: false,
+        }
+    }
+}
+
+impl eframe::App for Boot {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        // The window's menu keys, wheel habits and OS drags see every
+        // event from its first pass on.
+        if let Some(app) = self.app.as_mut() {
+            eframe::App::raw_input_hook(app, ctx, raw_input);
+        }
+    }
+
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if let Some(app) = self.app.as_mut() {
+            eframe::App::logic(app, ctx, frame);
+        }
+    }
+
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        if self.app.is_none() {
+            let ctx = ui.ctx().clone();
+            self.splash_up = true;
+            self.splash.show(&ctx);
+            if let Some(options) = self.options.take() {
+                let gl = frame.gl().cloned();
+                self.app = Some(CasparApp::build(&ctx, gl.as_deref(), &*frame, options));
+            }
+            // The window's own first frame, as if it had been built before
+            // the pass began.
+            if let Some(app) = self.app.as_mut() {
+                eframe::App::logic(app, &ctx, frame);
+            }
+        } else {
+            self.splash_up = false;
+        }
+        if let Some(app) = self.app.as_mut() {
+            eframe::App::ui(app, ui, frame);
+        }
+    }
+
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        match self.app.as_ref() {
+            // The window's own (see-through round Qt's drawn Wayland frame).
+            Some(app) if !self.splash_up => eframe::App::clear_color(app, visuals),
+            // The splash is see-through around its picture.
+            _ => [0.0; 4],
+        }
+    }
+
+    fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
+        if let Some(app) = self.app.as_mut() {
+            eframe::App::on_exit(app, gl);
+        }
+    }
 }
 
 /// The `QT_SCALE_FACTOR` environment variable, which the C++ client (Qt)
@@ -3825,6 +3917,78 @@ pub(crate) fn qt_scale_factor(value: Option<&std::ffi::OsStr>) -> f32 {
         .and_then(|v| v.trim().parse::<f64>().ok())
         .filter(|f| f.is_finite() && *f > 0.0)
         .map_or(1.0, |f| f as f32)
+}
+
+#[cfg(test)]
+mod boot_tests {
+    use super::*;
+    use crate::config::Config;
+
+    fn wheel() -> egui::RawInput {
+        egui::RawInput {
+            events: vec![egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Line,
+                delta: egui::vec2(0.0, 1.0),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::NONE,
+                source: egui::MouseWheelSource::Wheel,
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_window_built_behind_the_splash_keeps_its_wheel_and_alt_keys() {
+        let ctx = egui::Context::default();
+        let mut boot = Boot::new(Options {
+            config: Some(Config::schema_defaults()),
+            ..Default::default()
+        });
+        // Before the window is built, input passes as it is.
+        let mut raw = wheel();
+        eframe::App::raw_input_hook(&mut boot, &ctx, &mut raw);
+        assert_eq!(raw.events, wheel().events);
+        // The first pass shows the splash and builds the window behind it.
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            eframe::App::logic(&mut boot, ui.ctx(), &mut frame);
+            eframe::App::ui(&mut boot, ui, &mut frame);
+        });
+        out.textures_delta.clear();
+        assert!(boot.app.is_some() && boot.options.is_none());
+        // From then on the window's own hook sees every event: a wheel
+        // notch becomes Qt's scroll (item 282), as without the splash.
+        let mut raw = wheel();
+        eframe::App::raw_input_hook(&mut boot, &ctx, &mut raw);
+        assert_ne!(raw.events, wheel().events);
+        // And a tap of Alt alone gives the menu bar the keyboard, as
+        // QMenuBar does (not on macOS, whose bar is the system's).
+        if !cfg!(target_os = "macos") {
+            let mut raw = egui::RawInput {
+                focused: true,
+                events: vec![
+                    egui::Event::ModifiersChanged(egui::Modifiers::ALT),
+                    egui::Event::ModifiersChanged(egui::Modifiers::NONE),
+                ],
+                ..Default::default()
+            };
+            eframe::App::raw_input_hook(&mut boot, &ctx, &mut raw);
+            assert!(boot.app.as_ref().is_some_and(|app| app.menu_keys.active()));
+        }
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            eframe::App::logic(&mut boot, ui.ctx(), &mut frame);
+            eframe::App::ui(&mut boot, ui, &mut frame);
+        });
+        out.textures_delta.clear();
+        assert!(!boot.splash_up);
+        // Once the splash is gone the window clears as it would on its own.
+        let visuals = egui::Visuals::dark();
+        let window = boot.app.as_ref().expect("built");
+        assert_eq!(
+            eframe::App::clear_color(&boot, &visuals),
+            eframe::App::clear_color(window, &visuals)
+        );
+    }
 }
 
 #[cfg(test)]
