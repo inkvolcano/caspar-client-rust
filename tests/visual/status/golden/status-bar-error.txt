@@ -1,0 +1,1 @@
+<span style='color: rgba(100,100,100,180);'>12:34:56</span>  Could not load <b>Opening titles</b>: the file C:/media/clips/opening_titles_final_v3.mov is missing on Studio A and Backup	4	0	376	20

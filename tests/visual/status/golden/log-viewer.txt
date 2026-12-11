@@ -1,0 +1,14 @@
+Day	11	11	23	22
+Show	118	11	32	22
+Follow	912	13	57	18
+12:30:01.120  I  CasparCG Client 2.5.0 build 321 starting	11	39	0	0
+12:30:01.480  I  Database: /home/user/.CasparCG/Client/Database.s3db	11	40	0	0
+12:30:02.010  I  Connected to Studio A (127.0.0.1:5250)	11	41	0	0
+12:30:02.015  W  Backup (127.0.0.1:1): connection refused, retrying in 5 s	11	42	0	0
+12:31:10.700  I  PLAY 1-10 "OPENING_TITLES" sent to Studio A	11	43	0	0
+[2026-12-10 12:33:42.031] [1] [E] Studio A replied 404 MEDIAFILE NOT FOUND to LOADBG 1-20 "MISSING_CLIP"	11	44	0	0
+second line of the reply	11	45	0	0
+12:34:50.000  I  Rundown saved: /home/user/Shows/Evening.xml	11	46	0	0
+6 matching entries, of 6 in this log.	11	566	777	23
+Open Folder	794	566	92	23
+Close	892	566	77	23
