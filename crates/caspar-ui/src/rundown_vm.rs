@@ -243,6 +243,11 @@ pub struct CoreRundownVm {
     built_at: Option<std::time::Instant>,
     /// Counts the times the view was built.
     revision: u64,
+    /// The last `scrollToItem` each tab's rundown asked for
+    /// (`Effect::ScrollTo`), handed to its tree with the view.
+    scroll_requests: HashMap<TabId, caspar_panel_rundown::model::ScrollRequest>,
+    /// Numbers the scroll requests.
+    scroll_serial: u64,
     /// Whether the view shows a gateway entrance, whose exit can change
     /// with the time of day alone.
     timed_rows: bool,
@@ -284,6 +289,9 @@ pub struct CoreRundownVm {
     /// Open Recent entries of the rundown's own menu, by path, for the
     /// window's file host to open.
     recent_opens: Vec<String>,
+    /// Tabs to read from their files again (Rundown Versions' Put Back for
+    /// a tab not in front), oldest first.
+    tab_reloads: Vec<TabId>,
     /// The rundown's Open Recent submenu opened: the window reads the list
     /// from the database again.
     recent_shown: bool,
@@ -408,6 +416,8 @@ impl CoreRundownVm {
             clones_due: true,
             built_from: Vec::new(),
             built_at: None,
+            scroll_requests: HashMap::new(),
+            scroll_serial: 0,
             revision: 0,
             timed_rows: false,
             stopped: HashMap::new(),
@@ -431,6 +441,7 @@ impl CoreRundownVm {
             anchors: HashMap::new(),
             shell_commands: Vec::new(),
             recent_opens: Vec::new(),
+            tab_reloads: Vec::new(),
             recent_shown: false,
             fired: Vec::new(),
             effects: Vec::new(),
@@ -556,6 +567,9 @@ impl CoreRundownVm {
         } else {
             self.workspace.previous_tab();
         }
+        // Qt hides the old page's tree, and the focus goes to the new
+        // page's (item 387: the C++ client's rundown keeps the keys).
+        self.focus_active_tree();
         self.settle();
     }
 
@@ -1710,7 +1724,10 @@ impl CoreRundownVm {
                 }
                 Out::Save { tab, save_as } => self.files.push(FileRequest::Save { tab, save_as }),
                 Out::CloseRequested { tab } => self.files.push(FileRequest::Close { tab }),
-                Out::Closed { tab } => self.closed.push(tab),
+                Out::Closed { tab } => {
+                    self.scroll_requests.remove(&tab);
+                    self.closed.push(tab)
+                }
                 Out::ShowPresetDialog { tab } => self.preset_dialog = Some(tab),
                 Out::FocusTree { tab } => self.focus = Some(tab),
                 Out::Rundown { tab, effect } => {
@@ -1786,6 +1803,17 @@ impl CoreRundownVm {
         self.shell_commands.push(command);
     }
 
+    /// Asks the shell to read `tab` from its file again, whichever tab is in
+    /// front (`RundownTreeWidget::reloadRundown` on that tab).
+    pub fn push_tab_reload(&mut self, tab: TabId) {
+        self.tab_reloads.push(tab);
+    }
+
+    /// The tabs [`push_tab_reload`](Self::push_tab_reload) asked for.
+    pub fn take_tab_reloads(&mut self) -> Vec<TabId> {
+        std::mem::take(&mut self.tab_reloads)
+    }
+
     /// The paths chosen under Open Recent in the rundown's own menu, oldest
     /// first, for the file host to open as File > Open Recent does.
     pub fn take_recent_opens(&mut self) -> Vec<String> {
@@ -1820,6 +1848,26 @@ impl CoreRundownVm {
     /// order they happened.
     pub fn take_effects(&mut self) -> Vec<(TabId, Effect)> {
         std::mem::take(&mut self.effects)
+    }
+
+    /// `QTreeWidget::scrollToItem(item, hint)` on a tab's tree, as the
+    /// rundown asked (`Effect::ScrollTo`); the tree acts on it once, at its
+    /// next frame. Takes effect at the next settle.
+    pub fn request_scroll(&mut self, tab: TabId, item: ItemId, hint: caspar_rundown::ScrollHint) {
+        self.scroll_serial += 1;
+        let current = self
+            .rundown_of(tab)
+            .and_then(|r| r.current())
+            .map(|c| ViewId(c.raw()));
+        self.scroll_requests.insert(
+            tab,
+            caspar_panel_rundown::model::ScrollRequest {
+                serial: self.scroll_serial,
+                item: ViewId(item.raw()),
+                hint,
+                current,
+            },
+        );
     }
 
     /// Effects for the panels that somebody else produced for a tab (the
@@ -2081,6 +2129,7 @@ impl CoreRundownVm {
                 .collect(),
         };
         tab.current = rundown.current().map(|row| ViewId(row.raw()));
+        tab.scroll_request = self.scroll_requests.get(&id).copied();
         // In pick order (`selectedItems()`): a row drag copies the rows in
         // this order, and the context menu takes its first Auto-Loop row
         // from it, as the original does.
@@ -2856,7 +2905,16 @@ impl RundownViewModel for CoreRundownVm {
                             RevealSelect::Toggle => SelectionCommand::Toggle,
                             RevealSelect::Current => SelectionCommand::SelectCurrent,
                         };
-                        self.workspace.reveal_with(pane, tab, id, command);
+                        // `scrollToItem` opens a collapsed group above the
+                        // row: then the tab's rows are drawn again.
+                        let opens = self.rundown_of(tab).is_some_and(|r| {
+                            let tree = r.tree();
+                            std::iter::successors(tree.parent(id), |&g| tree.parent(g))
+                                .any(|g| !tree.node(g).expanded)
+                        });
+                        if self.workspace.reveal_with(pane, tab, id, command) && opens {
+                            self.stale.insert(tab);
+                        }
                     }
                 }
             }
@@ -3105,6 +3163,48 @@ mod tests {
         assert_eq!(picked, ["r3", "r0", "r2"]);
     }
 
+    fn labels(vm: &CoreRundownVm) -> (Option<String>, Vec<String>) {
+        let r = vm.rundown();
+        let label = |id| r.tree().item(id).label.clone();
+        (
+            r.current().map(label),
+            r.selected().iter().map(|&id| label(id)).collect(),
+        )
+    }
+
+    /// Shift+click selects from the anchor (the last plain click) to the
+    /// row, and the clicked row becomes the current one, as Qt's
+    /// ExtendedSelection does; a second Shift+click extends from the same
+    /// anchor (found by the command matrix, item 387; an extra check on the
+    /// selection model of `caspar_rundown::mouse`).
+    #[test]
+    fn shift_click_extends_from_the_anchor_and_moves_the_current_row() {
+        let mut vm = vm_with(&["r0", "r1", "r2", "r3", "r4"]);
+        select(&mut vm, "r1");
+        let shift = |vm: &mut CoreRundownVm, label: &str| {
+            let (tab, item) = (view_tab(vm), view_id(vm, label));
+            vm.apply(RundownAction::Select {
+                tab,
+                item,
+                toggle: false,
+                extend: true,
+            });
+        };
+        shift(&mut vm, "r3");
+        assert_eq!(
+            labels(&vm),
+            (
+                Some("r3".into()),
+                vec!["r1".into(), "r2".into(), "r3".into()]
+            )
+        );
+        shift(&mut vm, "r0");
+        assert_eq!(
+            labels(&vm),
+            (Some("r0".into()), vec!["r0".into(), "r1".into()])
+        );
+    }
+
     /// The view lists the selection in pick order: the panel's row drag
     /// carries `tab.selected` and the context menu takes its first
     /// Auto-Loop row from it, both `selectedItems()` in the original.
@@ -3288,6 +3388,76 @@ mod tests {
             ),
             before
         );
+    }
+
+    /// `scrollToItem` opens a collapsed group around the match, and the
+    /// panel draws it open (not only the rundown behind it).
+    #[test]
+    fn a_search_landing_in_a_collapsed_group_opens_it_in_the_view() {
+        let mut vm = CoreRundownVm::in_memory();
+        let tab = vm.active_tab().unwrap();
+        vm.load_xml(
+            tab,
+            r#"<items><item><type>GROUP</type><label>Opening</label><expanded>false</expanded><items><item><type>MOVIE</type><label>Intro</label><name>AMB</name></item></items></item></items>"#,
+        )
+        .unwrap();
+        vm.settle();
+        let intro = view_id_in(&vm, tab, "Intro");
+        let group_open = |vm: &CoreRundownVm| {
+            vm.view().panes[0].tabs[0].items[0]
+                .group
+                .as_ref()
+                .unwrap()
+                .expanded
+        };
+        assert!(!group_open(&vm));
+        vm.apply(RundownAction::Reveal {
+            pane: 0,
+            tab: ViewTab(tab.0),
+            item: intro,
+            select: Default::default(),
+        });
+        vm.refresh();
+        assert!(group_open(&vm), "the group opened in the view");
+        assert_eq!(vm.view().panes[0].tabs[0].current, Some(intro));
+    }
+
+    /// `setFocusedPane` focuses the other pane's tree, but
+    /// `navigateToSearchResult` gives the focus back to the search field:
+    /// a landing in the other pane asks for no tree focus.
+    #[test]
+    fn a_search_landing_in_the_other_pane_leaves_the_focus_in_the_field() {
+        let mut vm = vm_with(&["Intro"]);
+        let first = vm.active_tab().unwrap();
+        vm.apply(RundownAction::Rundown(MenuCommand::SplitHorizontal));
+        vm.refresh();
+        let second = vm
+            .workspace()
+            .current_tab(PaneId::Secondary)
+            .expect("the split's tab");
+        assert_ne!(first, second);
+        vm.edit_tab(second, |r| {
+            let item = new_item("MOVIE", "Logo", "LOGO", "Studio").unwrap();
+            r.insert_item(item, Place::AfterCurrent);
+        });
+        vm.settle();
+        vm.take_focus();
+        let logo = view_id_in(&vm, second, "Logo");
+        let pane = vm
+            .view()
+            .panes
+            .iter()
+            .position(|p| p.tabs.iter().any(|t| t.id.0 == second.0))
+            .unwrap();
+        vm.apply(RundownAction::Reveal {
+            pane,
+            tab: ViewTab(second.0),
+            item: logo,
+            select: Default::default(),
+        });
+        vm.refresh();
+        assert_eq!(vm.workspace().focused_pane(), PaneId::Secondary);
+        assert_eq!(vm.take_focus(), None, "no tree takes the focus");
     }
 
     #[test]

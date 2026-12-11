@@ -1,21 +1,21 @@
-# script sha256 210b07de5158f6ee5842327f2d75c97be9b75b6d78841d6d0309c70c7da6a68f
+# script sha256 2811c8ce7ca20d360092b9a800739f505c95259b4f584ea66e740e3d44e4cac9
 initialize
-db 2a88a1e6ef54656adddf14e878ea241b698417adcdfadcbfe7122698b8dfe8e2
+db be1c7e7f56625bcfcb89c3da13b162b2e93dbf842e880fe8a2e356d1dd31836a
 [1] device-insert
 insertDevice -> 
-db 736bd6509fa013be06b7433dc77f450d05581db1545b43172f923b4ac5c9f994
+db f40702033ab2a8fcc4e656a7cac9eca4a45b792f49b5b1f68c8895884cec9b81
 [2] device-insert
 insertDevice -> 
-db 01d5b9e68d155eb2fc15ac471ae5c242657a0228e9d1556b99a719671cb32958
+db a8dad9d36b7f21c7eb20751fd7f31c4d9e839600839c53624807541bff864de2
 [3] device-insert
 insertDevice -> 
-db d8e01766299667d408ce23d3ccc46694e072a841943ea1830a3e1cc8b71d1b61
+db 5719baff87dfffd9d3e6e05410edf0698a7cb54f337fb7d5040f37bb09907672
 [4] device-name
 Device{0|||0||||||0||0|0|||}
 [5] library-template
-db 324cbe7a26504dca8b7102ce3ae6b456708e7779e5dcbc102a03ae4d688e628b
+db 1a4881d8854f6632da097580b648c6eaf499e26a32e14224913b3106a5688f24
 [6] library-media
-db f27c15e6c599ee97ada213140753d34f0f2f205c0e9f77e14cad41dd0d560bb6
+db 6832d5fde829834957566db4758f3349d47fbe51cc416e53ddc747aa468cd365
 [7] lib-data-filter
 getLibraryDataByFilter -> 0
 [8] preset
@@ -25,16 +25,16 @@ Configuration{0||}
 [10] get-config
 Configuration{129|ShowLastAction|false}
 [11] library-data
-db 16b17261191a09048efd06e4bd633ec09b11fe71842e57679860d553d6174a74
+db 42faa05dfd6282443432679ebedc8c26c66e0308aafc19d76135162aa0668e7c
 [12] device-channel-formats
-db 16b17261191a09048efd06e4bd633ec09b11fe71842e57679860d553d6174a74
+db 42faa05dfd6282443432679ebedc8c26c66e0308aafc19d76135162aa0668e7c
 [13] thumbnail
-db 16b17261191a09048efd06e4bd633ec09b11fe71842e57679860d553d6174a74
+db 42faa05dfd6282443432679ebedc8c26c66e0308aafc19d76135162aa0668e7c
 [14] osc-update
-db 16b17261191a09048efd06e4bd633ec09b11fe71842e57679860d553d6174a74
+db 42faa05dfd6282443432679ebedc8c26c66e0308aafc19d76135162aa0668e7c
 [15] sql
 sql -> ok
-db f362fda201eceec8485efa6e1dda2aa51f5d62231ad6aa34e7fdeda5ffcffdcb
+db 47a9ebc8b1ca0eed71cd320ee2f50af002c360ee250d2727a7ccb196b4d4b126
 [16] lib-data-filter
 getLibraryDataByFilter -> 0
 [17] preset-filter
@@ -42,7 +42,7 @@ getPresetByFilter -> 0
 [18] device-address
 Device{3|Main 'A'|10.1.0.1|5250||s3cr;et	||||3|1080I5000|3|3|C:/server/template|C:/server/media|C:\\server\\casparcg.exe}
 [19] all-config
-getAllConfigurations -> 131
+getAllConfigurations -> 132
   ActiveIndicatorPerChannel=true
   ActivityGrowMode=grow
   AllowShellCommands=false
@@ -56,6 +56,7 @@ getAllConfigurations -> 131
   DisableAudioInStream=true
   DisableInAndOutPoints=true
   DisconnectMode=ask
+  DurationUnit=Milliseconds
   EnableOscInputControl=true
   EnableOscInputMonitor=true
   EnableOscInputWebSocket=true
@@ -175,49 +176,49 @@ getAllConfigurations -> 131
   UseFreezeOnLoad=false
   WarnMissingMedia=true
 [20] library-data
-db fd84f65e0788d3cde57546e963ac274801c83d81ffa74c91be22972579580851
+db d99dd167938722cbad08b648567bc62653bdcca0a659d1b403168cd9de12ee1c
 [21] layout-save
-db fd84f65e0788d3cde57546e963ac274801c83d81ffa74c91be22972579580851
+db d99dd167938722cbad08b648567bc62653bdcca0a659d1b403168cd9de12ee1c
 [22] preset-delete
-db fd84f65e0788d3cde57546e963ac274801c83d81ffa74c91be22972579580851
+db d99dd167938722cbad08b648567bc62653bdcca0a659d1b403168cd9de12ee1c
 [23] gpi
-db f6854d8df779be5e832c88b8e9619237e2bba44dfe5711377765684e0ee2a118
+db 67961e11005294ec2c01e847d49a14ccc24f11298471f6caa81083d0e3b4a9e1
 [24] lib-device
 getLibraryByDeviceId -> 0
 [25] recent-insert
-db 7d93aa447f159a49d7b08f5cba27aca35967ceab7d79fae0e30e3cfdb71c8d10
+db d9e4225d542086707469dadb3e9668e13935a54c162c1cd85a7ad94397b3d17b
 [26] gpi
-db 50ac1fd5d1524d47696c20f54431a2de2dec017ccb6ebe5da1133fc2b04a7525
+db 54986bd30c211101dfeb91372a810b875ab6ce3d8fb323ac3ced413d21b1fb98
 [27] lib-media-address
 getLibraryMediaByDeviceAddress -> 0
 [28] layout-save
-db 50ac1fd5d1524d47696c20f54431a2de2dec017ccb6ebe5da1133fc2b04a7525
+db 54986bd30c211101dfeb91372a810b875ab6ce3d8fb323ac3ced413d21b1fb98
 [29] library-details
-db 50ac1fd5d1524d47696c20f54431a2de2dec017ccb6ebe5da1133fc2b04a7525
+db 54986bd30c211101dfeb91372a810b875ab6ce3d8fb323ac3ced413d21b1fb98
 [30] layouts
 getLayoutPresets -> 0
 [31] layout-delete
-db 50ac1fd5d1524d47696c20f54431a2de2dec017ccb6ebe5da1133fc2b04a7525
+db 54986bd30c211101dfeb91372a810b875ab6ce3d8fb323ac3ced413d21b1fb98
 [32] layout-save
-db 50ac1fd5d1524d47696c20f54431a2de2dec017ccb6ebe5da1133fc2b04a7525
+db 54986bd30c211101dfeb91372a810b875ab6ce3d8fb323ac3ced413d21b1fb98
 [33] osc-insert
-db 9bc91c8d953e9eb08ec64a02c122f9efb27651491c0339d4a4887623478d5f58
+db b68960d130722be85f3d5907b2d97fd3c07eae478657dfb5842600b2694f4989
 [34] library-media
-db e9d951b6d2eb0ce8930ca544f29648f9cd9ef186bacc4a7b1389dd10c61e0bc2
+db c2ad5e779b07f5f1bd45718c911abb1055a2738cb1f2a0b538a6556322d299df
 [35] gpo
-db 121cd5908233792f1430fbb2301681485616e4f7cc5fa16bc83082c3b7fd81de
+db ea23e265aaacf1aa2c4e423ed4da5f5b81244352b06d7f93f0802dc724e9faef
 [36] get-config
 Configuration{17|Theme|Flat}
 [37] preset-insert
-db ddf9376cff329004b20f7ed6536e9b421ccf7a92f4078addc06a68036d68ee39
+db f4aebfe351399821758593e005276f2ca3128e7f2a4ef4cc09debd59e8c85e43
 [38] device-name
 Device{1|Main|10.1.0.2|-1|admin||Studio 1|2.4.0 a5e0f4c Stable|No|2|PAL|0|0|C:/server/template|C:/server/media|C:\\server\\casparcg.exe}
 [39] library-media
-db fc735bd85690a1e2aca301fb4baee0f97f6aeb78620e4d1f64e59a4bfb718c9d
+db a4e559e94dbbe24723307e3023d4f3a706e3372361440b5d207ec40fa6a73b14
 [40] layouts
 getLayoutPresets -> 0
 [41] library-details
-db fc735bd85690a1e2aca301fb4baee0f97f6aeb78620e4d1f64e59a4bfb718c9d
+db a4e559e94dbbe24723307e3023d4f3a706e3372361440b5d207ec40fa6a73b14
 [42] device-name
 Device{1|Main|10.1.0.2|-1|admin||Studio 1|2.4.0 a5e0f4c Stable|No|2|PAL|0|0|C:/server/template|C:/server/media|C:\\server\\casparcg.exe}
 [43] devices
@@ -230,50 +231,50 @@ getOscOutput -> 2
   OscOutput{2|Lights|10.1.0.1|0|}
   OscOutput{1|Localhost|127.0.0.1|3250|}
 [45] config
-db cb4c73bdfb0c468f4e3e3eeb7b5c5026862983ad75fcbe3ae6fd441c98135472
+db ac89292a7a12baf6ca9a51678df54487bd9af0043561a4927f38b074f4c51af0
 [46] get-config
 Configuration{0||}
 [47] device-insert
 insertDevice -> 
-db 780e7acfa2ca2d5b8345a139048df9bafacee4c75bb749dec550361842b5ff31
+db b422c26f5df2a72a8fbe3b47cf9c9833aa7fbddfdd60487dddd0468800b2cd87
 [48] type-by-value
 Type{5|}
 [49] config
-db 77b051eace65d6bc17bbb4776b3131abdf0fb75fb23747c89fb876eadfd01634
+db d3e32c1dbdfd7123d171b28daef2c7be061a574655746af101b42836059b65af
 [50] lib-template-filter
 getLibraryTemplateByFilter -> 0
 [51] preset-insert
-db d164a04102ba6a146c891d01ee6a28f7784e0e9297dd27316ca93198c3492a85
+db 1294860054c7df827040c5a8210010cb099b337fe131df67c25a72f30e36f884
 [52] device-channel-formats
-db d164a04102ba6a146c891d01ee6a28f7784e0e9297dd27316ca93198c3492a85
+db 1294860054c7df827040c5a8210010cb099b337fe131df67c25a72f30e36f884
 [53] config
-db 02089dd2ff5a6ea48d120d808361007c1fcd9ab16fd30c3d7b5a0f9b230c1a46
+db eefe4be2019d01b77195877ddd8ac290fbe494542c35e19b7ee26c74662a8171
 [54] thumb-name-device
 Thumbnail{0|||||}
 [55] osc-name
 OscOutput{0|||0|}
 [56] recent-insert
-db e6aa62792afc3806bdf4694e9838b44d03534d56f7e7d80cdec9b855312799a0
+db 3a329b217327a6b27d9b93f1f56073529ef407b14a30f3c51bcdbec8ed16f868
 [57] type-by-value
 Type{0|}
 [58] preset
 Preset{0||}
 [59] thumbnail
-db e6aa62792afc3806bdf4694e9838b44d03534d56f7e7d80cdec9b855312799a0
+db 3a329b217327a6b27d9b93f1f56073529ef407b14a30f3c51bcdbec8ed16f868
 [60] osc
 getOscOutput -> 2
   OscOutput{2|Lights|10.1.0.1|0|}
   OscOutput{1|Localhost|127.0.0.1|3250|}
 [61] recent-insert
-db c68eec683f7f1f11bbcf37564c44d4fd4ecfb9d88e05aeb8ae94d3edaaa01ffa
+db 73fbb340b1a03493aa9b4ad89e6ceb31e58a45a43e8fb058d1dcb8fe5607ad2b
 [62] device-name
 Device{0|||0||||||0||0|0|||}
 [63] layouts
 getLayoutPresets -> 0
 [64] library-details
-db c68eec683f7f1f11bbcf37564c44d4fd4ecfb9d88e05aeb8ae94d3edaaa01ffa
+db 1b8fc7f73edb8cb1304eab39b44667a7e77f78e64e42812cb298bd113927c45f
 [65] thumbnail
-db c68eec683f7f1f11bbcf37564c44d4fd4ecfb9d88e05aeb8ae94d3edaaa01ffa
+db 1b8fc7f73edb8cb1304eab39b44667a7e77f78e64e42812cb298bd113927c45f
 [66] layouts
 getLayoutPresets -> 0
 [67] preset
@@ -283,32 +284,32 @@ getLayoutPresets -> 0
 [69] get-format
 Format{1|PAL|720|576|25}
 [70] preset-insert
-db 14372c1714e3d34f5bf80e00733ccbc7afded01dc366c1beea7c26f26a7394a8
+db aa8a284c6d72d1a84f3e5ab5f066ce09d09d164cad92dbdfc5b67dcefb48e95f
 [71] thumbnail
-db 14372c1714e3d34f5bf80e00733ccbc7afded01dc366c1beea7c26f26a7394a8
+db aa8a284c6d72d1a84f3e5ab5f066ce09d09d164cad92dbdfc5b67dcefb48e95f
 [72] sql
 sql -> ok
-db 6a85dde4abdfff7e6aba2e7155032884a811e7b44d4f7a1397c43d8bf2684b60
+db 4c3821bf0490aaa926fea6b4c4f9e3202a1a76daa51c057980ffff7d671c4800
 [73] thumb-name-device
 Thumbnail{0|||||}
 [74] recent-insert
-db cca58aa239f330df2319e0b4b85efcc9c629a1f197395073f2c851a1c4837c43
+db 3a8c9a65200d473c97930c243c68d5e138954a552f89601f02e5ffe41669ba5f
 [75] lib-media-filter
 getLibraryMediaByFilter -> 0
 [76] thumbnail
-db cca58aa239f330df2319e0b4b85efcc9c629a1f197395073f2c851a1c4837c43
+db 3a8c9a65200d473c97930c243c68d5e138954a552f89601f02e5ffe41669ba5f
 [77] config
-db d633700069d1bcb8ec6b145f759c4d4eeb16b688fb48b8ee7d78d48ad719b2d6
+db c2f6c99741e1ef585077f0cea27e8e0cb7a460d12445ee6830c708ba96f60571
 [78] library-media
-db 2ad3e0cfd772f198223c16b67d49ee706b9741198f52e5a1ca16bcdb9bfed24c
+db ba39d5402f1f517ce7eea185211eb47ffae86863331fca30ab09a75b3236c899
 [79] device-insert
 insertDevice -> 
-db 42271f5e79b576a52e0a54df984e33fc127850ab7a072ba72fc5b50cf324c8c7
+db da9d4eb20991557e8c7a3fb0e9ce53ac0bc7e828a1987fc77afa44f3a649ddf7
 [80] sql
 sql -> ok
-db 42271f5e79b576a52e0a54df984e33fc127850ab7a072ba72fc5b50cf324c8c7
+db da9d4eb20991557e8c7a3fb0e9ce53ac0bc7e828a1987fc77afa44f3a649ddf7
 [81] library-media
-db 643997889682143db95c266608508f554dada78eb82e5293bda81f9e356f37b9
+db 5b92b5bc306b9719335f1cf4d7ce52dc1edb47955141fca205baebc225be519b
 [82] device-name
 Device{0|||0||||||0||0|0|||}
 [83] layouts
@@ -321,13 +322,13 @@ getDevice -> 5
   Device{3|Main 'A'|10.1.0.1|5250||s3cr;et	||||3|1080I5000|3|3|C:/server/template|C:/server/media|C:\\server\\casparcg.exe}
   Device{4|Main 'A'|TRUCK.local|-1||s3cr;et	|Studio 1|2.4.0 a5e0f4c Stable||3||2|1|C:/server/template||}
 [85] preset-insert
-db d9136d1aba3b05f07018968d2c74806a4019a62ccfce9d0febb318e99625a142
+db a1be14d7b2f7228fda1513ec09e046f15b56d4f1991b5553551e2616848f1e31
 [86] osc
 getOscOutput -> 2
   OscOutput{2|Lights|10.1.0.1|0|}
   OscOutput{1|Localhost|127.0.0.1|3250|}
 [87] config
-db 7584c8903be1f40043a0fc46502b3fe93d97bff3233afa0a0dc2272e0b4f6e95
+db 4b6d110e95f34ef0c9afb32b7f661b794ecbc4fba205a0ecd1961be60311e9d7
 [88] recent
 getOpenRecent -> 4
   /shows/rundown-12.xml
@@ -335,13 +336,13 @@ getOpenRecent -> 4
   /shows/rundown-8.xml
   /SHOWS/A.XML
 [89] config
-db 8523abfdcca304e4e6d83e34a9773eb21dc834a60fd4a2299de008adec97c405
+db 5eace66af00602a314b3122436a8a2a90abfeb2a0b3e051a6bd4648e29a24ef2
 [90] device-delete
-db 9622568bc1c2d31099495e09bf4dc188c2cea67430b022e7d93de02a8778f2e2
+db c053e92cfcde48e12edcc90cf6a5ade9f70a75df250da8abd8427100898ab580
 [91] config
-db 3e9e22fe42de3ffef44f51a0ccfd65134a923f943914b6721fdaf37875701cbc
+db b92b42c953aaeaa1f8043c28e3830f0607c770aa1e03afceb8a729f27aed9e24
 [92] all-config
-getAllConfigurations -> 135
+getAllConfigurations -> 136
   ActiveIndicatorPerChannel=true
   ActivityGrowMode=grow
   AllowShellCommands=false
@@ -355,6 +356,7 @@ getAllConfigurations -> 135
   DisableAudioInStream=true
   DisableInAndOutPoints=true
   DisconnectMode=ask
+  DurationUnit=Milliseconds
   EnableOscInputControl=true
   EnableOscInputMonitor=true
   EnableOscInputWebSocket=true
@@ -439,7 +441,7 @@ getAllConfigurations -> 135
   PreviewLegacyMode=false
   PreviewModifier=Shift
   PreviewTemplates=true
-  Quote'Name=~
+  Quote'Name=12
   RefreshLibraryInterval=60
   RelayCheckInToken=
   RelayCheckInUrl=
@@ -452,11 +454,11 @@ getAllConfigurations -> 135
   RelayUrl=
   RepositoryPort=8250
   ReverseOscTime=true
-  RundownRepository=false
+  RundownRepository=x\ny
   ShowBankIcons=true
   ShowChannelHeaders=true
   ShowChannelLocks=true
-  ShowLastAction=~
+  ShowLastAction=
   ShowPVWButton=true
   ShowPreviewBorder=true
   ShowSTEPButton=true
@@ -474,9 +476,9 @@ getAllConfigurations -> 135
   UseDropFrameNotation=false
   UseFreezeOnLoad=false
   WarnMissingMedia=true
-  fontsize=true
-  ~=
-  Ü=Bühne — 演播室 🎬
+  fontsize=
+  ~=~
+  Ü= 
 [93] device-insert
 insertDevice -> 
-db b00e7b510bcd595e2fe3b57b0e6671ff4c08cf6920917a0bf3e84fbfe3ef2ec4
+db c348625e19de870d644ecfcd375276ed5a849f427252d1cdb96d8e8a8433ab13

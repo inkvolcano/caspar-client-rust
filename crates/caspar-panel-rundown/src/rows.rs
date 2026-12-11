@@ -161,10 +161,10 @@ pub fn bottom_columns(item: &RundownItem, settings: &DisplaySettings) -> Vec<Opt
 pub fn duration_text(item: &RundownItem, settings: &DisplaySettings) -> String {
     if item.item_type == "MOVIE" {
         if let Some(playback) = &item.playback {
-            return format::duration_label(format::format_seconds(
+            return format::seconds_duration_label(
                 playback.length_seconds,
                 &settings.duration_format,
-            ));
+            );
         }
         let timecode = item.clip.as_ref().map_or("", |c| c.timecode.as_str());
         return format::clip_duration_label(timecode, &settings.duration_format);

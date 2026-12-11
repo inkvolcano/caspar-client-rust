@@ -273,7 +273,10 @@ mod child {
     struct DialogApp {
         view: view::DialogView,
         answer: std::sync::Arc<Mutex<Option<Option<PathBuf>>>>,
+        // Read only on Linux (X11 transient-for).
+        #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
         own_window: Option<u32>,
+        #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
         parent: Option<u32>,
         placed: bool,
     }
@@ -333,6 +336,7 @@ mod child {
             dialog.set_places(places);
         }
         let size = view::initial_size(theme);
+        #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
         let mut viewport = egui::ViewportBuilder::default()
             .with_title(&request.title)
             .with_app_id(

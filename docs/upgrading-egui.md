@@ -36,9 +36,13 @@ What we already know is fragile, from the code as it is:
   errors.
 - **eframe's App trait and the backend.** 0.38 calls `App::ui(&mut self, ui,
   frame)`; earlier versions had `update(ctx, frame)`. Every example
-  (`crates/*/examples`) and the shell implement it. eframe stays on
-  `glow`: wgpu is banned (see [dependencies.md](dependencies.md)), so check
-  the new eframe still offers the glow backend with the features we list.
+  (`crates/*/examples`) and the shell implement it. eframe draws with
+  `glow`, and `caspar-renderer` falls back to wgpu (eframe's
+  `wgpu_no_default_features` plus one wgpu API per OS, see
+  [software-rendering.md](software-rendering.md)): check the new eframe
+  still offers both, that `caspar-renderer`'s `wgpu` version matches the one
+  the new egui-wgpu uses, and that egui-wgpu from crates.io builds against
+  the workspace's patched epaint. Run the `software-rendering` workflow.
 - **Native windows.** caspar-preview's `webview` feature hands eframe's
   window to wry through `raw-window-handle`. A winit or raw-window-handle
   bump under eframe has to match what wry wants.

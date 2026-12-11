@@ -1,5 +1,5 @@
 // What the original client's Library keeps across a refresh (work item 427,
-// crates/caspar-panel-library/tests/refresh.rs).
+// crates/caspar-panel-library/src/refresh_tests.rs).
 //
 //   library_refresh > crates/caspar-panel-library/tests/golden/library_refresh.golden
 //

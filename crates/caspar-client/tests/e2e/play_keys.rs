@@ -65,7 +65,11 @@ fn with_hotkeys_on_release_a_held_f2_sends_when_let_go_and_esc_cancels() {
     op.frames(3);
     op.press(Modifiers::NONE, Key::Escape);
     op.wait_for("the cancel notice", |op| {
-        op.text_rect("Hotkey cancelled: nothing was sent").is_some()
+        // The status line is one painted line, its time then the message,
+        // as the C++ client's single QLabel shows it.
+        op.texts()
+            .iter()
+            .any(|(t, _)| t.ends_with("Hotkey cancelled: nothing was sent"))
     });
     op.key(Modifiers::NONE, Key::F2, false);
     op.expect_no_more_amcp(mark, &[]);

@@ -162,18 +162,24 @@ pub fn display_settings(config: &Config) -> DisplaySettings {
             _ => 30,
         },
         tree: crate::theme::Theme::from_config(config.get("Theme")).rundown_tree_colors(),
+        tab_row: crate::theme::Theme::from_config(config.get("Theme")).rundown_tab_row(),
     }
 }
 
 /// The rundown's settings read again; what the window sets per frame
-/// (the preview redirect) is kept.
-fn refresh_rundown(config: &Config, hosted: &mut HostedPanels) {
+/// (the preview redirect) is kept. With `keep_theme` the rows keep the
+/// running theme's colours and tab row: a stored Theme shows only after a
+/// restart, like the rest of the window
+/// (ui/window-follows-database-after-ok). At startup the stored Theme is
+/// the running one.
+fn refresh_rundown(config: &Config, hosted: &mut HostedPanels, keep_theme: bool) {
     let vm = hosted.rundown_vm_mut();
     let mut settings = display_settings(config);
     settings.preview_redirect = vm.view().settings.preview_redirect;
-    // The rows keep the running theme's colours: a stored Theme shows only
-    // after a restart, like the rest of the window (ui/window-follows-database-after-ok).
-    settings.tree = vm.view().settings.tree;
+    if keep_theme {
+        settings.tree = vm.view().settings.tree;
+        settings.tab_row = vm.view().settings.tab_row;
+    }
     vm.set_settings(settings);
     vm.set_factory_settings(caspar_commands::item_factory::FactorySettings::from_config(
         |key| config.get(key).to_string(),
@@ -206,13 +212,7 @@ pub fn startup(config: &Config, hosted: &mut HostedPanels) {
         meter_ballistics::set_clip_db(clip);
     }
     load_globals(config);
-    refresh_rundown(config, hosted);
-    // At start the rows take the stored theme's colours: only a Theme
-    // changed while running waits for the restart.
-    let vm = hosted.rundown_vm_mut();
-    let mut settings = vm.view().settings.clone();
-    settings.tree = display_settings(config).tree;
-    vm.set_settings(settings);
+    refresh_rundown(config, hosted, false);
 }
 
 /// Puts what Settings changed into the window. `shell.config` must already
@@ -230,14 +230,14 @@ pub fn apply(changes: &AppearanceChanges, shell: &mut Shell, hosted: &mut Hosted
         shell.font_px = px as f32;
     }
     if changes.rundown_config {
-        refresh_rundown(&shell.config, hosted);
+        refresh_rundown(&shell.config, hosted, true);
     }
 }
 
 /// `unitSettingsChanged` -> `RundownTreeWidget::refreshUnitLabels`: every row's
 /// delay and duration labels again, in the units now stored.
 pub fn unit_settings_changed(config: &Config, hosted: &mut HostedPanels) {
-    refresh_rundown(config, hosted);
+    refresh_rundown(config, hosted, true);
 }
 
 #[cfg(test)]

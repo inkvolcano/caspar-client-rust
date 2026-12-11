@@ -1,0 +1,13 @@
+# Help > Show Log...: today's log with info, a warning, an error and a
+# two-line entry; Everything shown, following.
+panel | LogViewer
+size | 980 | 600
+now | 2026-12-10T12:34:56Z
+log | [2026-12-10 12:30:01.120] [1] [I] CasparCG Client 2.5.0 build 321 starting
+log | [2026-12-10 12:30:01.480] [1] [I] Database: /home/user/.CasparCG/Client/Database.s3db
+log | [2026-12-10 12:30:02.010] [1] [I] Connected to Studio A (127.0.0.1:5250)
+log | [2026-12-10 12:30:02.015] [1] [W] Backup (127.0.0.1:1): connection refused, retrying in 5 s
+log | [2026-12-10 12:31:10.700] [1] [I] PLAY 1-10 "OPENING_TITLES" sent to Studio A
+log | [2026-12-10 12:33:42.031] [1] [E] Studio A replied 404 MEDIAFILE NOT FOUND to LOADBG 1-20 "MISSING_CLIP"
+log | second line of the reply
+log | [2026-12-10 12:34:50.000] [1] [I] Rundown saved: /home/user/Shows/Evening.xml

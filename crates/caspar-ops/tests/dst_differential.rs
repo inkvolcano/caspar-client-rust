@@ -333,7 +333,7 @@ fn check_versions(case: usize, tz: &Tz, args: &[&str], want: &[String]) {
 }
 
 // difference: ops/fire-time-inside-repeated-autumn-hour
-// difference: ops/kept-original-does-time-inside-skipped
+// difference: ops/time-in-skipped-spring-hour-fires-at-gap-end
 #[test]
 fn time_triggers_as_run_and_versions_match_the_original_across_dst() {
     let golden = golden();

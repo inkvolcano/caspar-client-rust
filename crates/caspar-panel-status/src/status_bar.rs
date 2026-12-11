@@ -3,10 +3,26 @@
 
 use std::collections::VecDeque;
 
-use egui::{Color32, RichText};
+use egui::Color32;
 
 use crate::style::rgba;
 use caspar_core::events::StatusbarEvent as Statusbar;
+
+/// Qt's arrow for a `QToolButton` with an arrow type (Fusion's
+/// `PE_IndicatorArrowUp`/`Down`): an open chevron 8 px wide and 4 px high,
+/// centred in `rect`.
+fn paint_chevron(painter: &egui::Painter, rect: egui::Rect, up: bool, colour: Color32) {
+    let c = rect.center();
+    let (tip, ends) = if up { (-2.0, 2.0) } else { (2.0, -2.0) };
+    painter.line(
+        vec![
+            egui::pos2(c.x - 3.5, c.y + ends),
+            egui::pos2(c.x, c.y + tip),
+            egui::pos2(c.x + 3.5, c.y + ends),
+        ],
+        egui::Stroke::new(1.5, colour),
+    );
+}
 
 /// The status bar keeps this many messages.
 pub const MAX_MESSAGES: usize = 10;
@@ -29,6 +45,8 @@ pub struct StatusBarModel {
     /// When the line clears; `None` while the newest message has no timeout.
     clear_at: Option<i64>,
     cleared: bool,
+    /// How many messages ever arrived, the ones dropped from the log included.
+    received: u64,
     /// Whether the history is shown.
     pub expanded: bool,
 }
@@ -42,6 +60,7 @@ impl StatusBarModel {
             is_error: event.is_error,
         });
         self.log.truncate(MAX_MESSAGES);
+        self.received += 1;
         self.cleared = false;
         // The newest message decides: its own timeout restarts the clock, and
         // one with no timeout stays until something replaces it.
@@ -64,6 +83,12 @@ impl StatusBarModel {
     /// Every message kept, newest first.
     pub fn history(&self) -> impl Iterator<Item = &LogEntry> {
         self.log.iter()
+    }
+
+    /// How many messages ever arrived (the log keeps the newest only), so
+    /// that a caller can tell which of [`history`](Self::history) are new.
+    pub fn received(&self) -> u64 {
+        self.received
     }
 
     /// When the line clears, if it will.
@@ -264,25 +289,30 @@ impl StatusBar {
             ui.set_height(LINE_HEIGHT);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
-                let arrow = ui
-                    .add(
-                        egui::Button::new("")
-                            .frame(false)
-                            .min_size(egui::vec2(20.0, 20.0)),
-                    )
-                    // The arrow is painted, so the button has no text to read out.
-                    .accessible_name(if expanded { "Collapse" } else { "Expand" });
-                let icon = if expanded {
-                    crate::icons::Icon::Down
+                // An auto-raise QToolButton, but the theme's QToolButton
+                // rule gives it a frame anyway: a 20 px square with a 1 px
+                // border and Qt's chevron arrow.
+                let colors = caspar_common::panel_tabs::colors(ui.ctx());
+                let (rect, arrow) =
+                    ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::click());
+                // The arrow is painted, so the button has no text to read out:
+                // a button (the QToolButton) named for what it does.
+                let name = if expanded { "Collapse" } else { "Expand" };
+                arrow.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+                let border = if arrow.hovered() {
+                    colors.button_hover_border
                 } else {
-                    crate::icons::Icon::Up
+                    colors.button_border
                 };
-                crate::icons::paint(
-                    ui.painter(),
-                    arrow.rect.shrink(6.0),
-                    icon,
-                    ui.visuals().text_color(),
+                let painter = ui.painter();
+                painter.rect_filled(rect, 0.0, colors.button_fill);
+                painter.rect_stroke(
+                    rect,
+                    0.0,
+                    egui::Stroke::new(1.0, border),
+                    egui::StrokeKind::Inside,
                 );
+                paint_chevron(painter, rect, !expanded, ui.visuals().text_color());
                 if arrow.clicked() {
                     self.model.expanded = !expanded;
                 }
@@ -299,10 +329,30 @@ impl StatusBar {
                             egui::FontId::proportional(10.0)
                         };
                         let colour = if entry.is_error { ERROR } else { LINE };
-                        let time = RichText::new(entry.time).font(font.clone()).color(TIME);
-                        let text = RichText::new(message).font(font).color(colour);
-                        ui.label(time);
-                        ui.add(egui::Label::new(text).truncate());
+                        // QLabel neither wraps nor elides here: the line is
+                        // cut at the label's padding, mid-letter.
+                        let mut job = egui::text::LayoutJob::default();
+                        job.append(
+                            &entry.time,
+                            0.0,
+                            egui::TextFormat::simple(font.clone(), TIME),
+                        );
+                        job.append(&message, 0.0, egui::TextFormat::simple(font, colour));
+                        let galley = ui.fonts_mut(|f| f.layout_job(job));
+                        let room = (ui.available_width() - 4.0).max(0.0);
+                        let (rect, line) = ui.allocate_exact_size(
+                            egui::vec2(room, LINE_HEIGHT),
+                            egui::Sense::hover(),
+                        );
+                        // Painted, so named for screen readers as the QLabel is.
+                        let spoken = format!("{}  {}", entry.time, message);
+                        line.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::Role::Label, true, &spoken)
+                        });
+                        let at = egui::pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
+                        ui.painter()
+                            .with_clip_rect(rect.intersect(ui.clip_rect()))
+                            .galley(at, galley, colour);
                     }
                 });
             });

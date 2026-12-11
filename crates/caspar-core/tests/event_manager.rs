@@ -316,6 +316,7 @@ fn a_new_item_of_each_type_has_the_label_the_original_gives_it() {
                 r#type: kind.to_string(),
                 thumbnail_id: 0,
                 timecode: String::new(),
+                timecode_null: false,
                 size: -1,
                 timestamp: None,
             }

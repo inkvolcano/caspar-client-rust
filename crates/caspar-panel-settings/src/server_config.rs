@@ -13,6 +13,8 @@
 //!
 //! Source: src/Widgets/ServerConfigDialog.{h,cpp}, ServerConfigFile.{h,cpp}.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::tool_tip::QtToolTip;
 use egui::{Color32, RichText, Ui};
 
 use crate::modal::{Answer, Buttons, Prompt};
@@ -1392,17 +1394,20 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             ui.add(egui::Label::new(&self.file_label).selectable(true));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let before = self.version;
-                // The version combo box has the focus when the window opens.
-                let combo = egui::ComboBox::from_id_salt("server version")
+                let mut index = Version::ALL
+                    .iter()
+                    .position(|v| *v == self.version)
+                    .unwrap_or(usize::MAX);
+                let response = caspar_widgets::ComboBox::from_id_salt("server version")
                     .selected_text(self.version.text())
-                    .show_ui(ui, |ui| {
-                        for v in Version::ALL {
-                            ui.selectable_value(&mut self.version, v, v.text());
-                        }
-                    })
-                    .response
-                    .on_hover_text(self.version_tip());
-                caspar_common::os_window::focus_on_open(combo);
+                    .show_index(ui, &mut index, Version::ALL.len(), |i| {
+                        Version::ALL[i].text()
+                    });
+                if response.changed() {
+                    self.version = Version::ALL[index];
+                }
+                // The version combo box has the focus when the window opens.
+                caspar_common::os_window::focus_on_open(response.qt_tooltip(self.version_tip()));
                 ui.label("Settings of server version");
                 if before != self.version {
                     self.refresh(api, host);
@@ -1419,7 +1424,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 egui::ScrollArea::vertical()
                     .id_salt("config tree")
                     .max_height((available - bottom - 40.0).max(150.0))
-                    .show(ui, |ui| {
+                    .show_qt(ui, |ui| {
                         // A QTreeWidget's rows: no gap between them, so the
                         // whole tree of a usual config fits without scrolling.
                         ui.spacing_mut().item_spacing.y = 0.0;
@@ -1457,7 +1462,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                             let entries = self.add_menu(api);
                             for (sub, label, kind, owner) in &entries {
                                 if label.is_empty() {
-                                    ui.separator();
+                                    caspar_common::menu::separator(ui);
                                     continue;
                                 }
                                 match sub {
@@ -1470,7 +1475,9 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                                                 .collect();
                                             caspar_common::menu::menu_button(ui, name, |ui| {
                                                 for (_, label, kind, owner) in subs {
-                                                    if ui.button(label).clicked() {
+                                                    if caspar_common::menu::entry(ui, label)
+                                                        .clicked()
+                                                    {
                                                         chosen =
                                                             Some((kind.clone(), owner.clone()));
                                                         ui.close();
@@ -1480,7 +1487,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                                         }
                                     }
                                     None => {
-                                        if ui.button(label).clicked() {
+                                        if caspar_common::menu::entry(ui, label).clicked() {
                                             chosen = Some((kind.clone(), owner.clone()));
                                             ui.close();
                                         }
@@ -1506,13 +1513,13 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                     }
                 });
             });
-            ui.separator();
+            caspar_common::menu::separator(ui);
             // In a column of its own: inside the row the form's fields were
             // laid out side by side, and the window grew off the screen.
             ui.vertical(|ui| {
                 egui::ScrollArea::vertical()
                     .id_salt("config form")
-                    .show(ui, |ui| {
+                    .show_qt(ui, |ui| {
                         if let Some(r) = self.form_ui(ui, api) {
                             request = r;
                         }
@@ -1520,7 +1527,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             });
         });
 
-        ui.separator();
+        caspar_common::menu::separator(ui);
         let title = problems_title(&self.problems);
         egui::CollapsingHeader::new(title)
             .default_open(true)
@@ -1528,7 +1535,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 egui::ScrollArea::vertical()
                     .id_salt("problems")
                     .max_height(90.0)
-                    .show(ui, |ui| {
+                    .show_qt(ui, |ui| {
                         if self.problems.is_empty() && self.document.ok {
                             ui.label("Nothing found that would stop the server or lose an output.");
                         }
@@ -1546,7 +1553,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             egui::ScrollArea::both()
                 .id_salt("source")
                 .max_height(160.0)
-                .show(ui, |ui| {
+                .show_qt(ui, |ui| {
                     ui.add(
                         caspar_common::text_field::TextField::multiline_read_only(&self.source)
                             .code_editor()
@@ -1582,7 +1589,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             }
             if ui
                 .button("Reload")
-                .on_hover_text("Read the file again, dropping changes not saved.")
+                .qt_tooltip("Read the file again, dropping changes not saved.")
                 .clicked()
             {
                 if self.dirty {
@@ -1605,7 +1612,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 let can_restart = self.document.ok && self.can_restart(host) && !self.busy;
                 if ui
                     .add_enabled(can_restart, egui::Button::new("Save and Restart Server"))
-                    .on_hover_text("The server reads its config only when it starts.")
+                    .qt_tooltip("The server reads its config only when it starts.")
                     .clicked()
                 {
                     self.press_save(api, host, true);
@@ -1651,14 +1658,14 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             }
             ui.horizontal(|ui| {
                 ui.add_sized([200.0, 20.0], egui::Label::new(&row.label))
-                    .on_hover_text(&row.tip);
+                    .qt_tooltip(&row.tip);
                 ui.vertical(|ui| {
                     match &row.editor {
                         Editor::Presence(on) => {
                             let mut checked = *on;
                             if ui
-                                .checkbox(&mut checked, "On")
-                                .on_hover_text(&row.tip)
+                                .add(caspar_widgets::CheckBox::new(&mut checked, "On"))
+                                .qt_tooltip(&row.tip)
                                 .changed()
                             {
                                 self.set_presence(api, &row.field, checked);
@@ -1666,14 +1673,9 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                         }
                         Editor::Combo(items, at) => {
                             let mut index = *at;
-                            egui::ComboBox::from_id_salt(("field", i, &row.field.path))
-                                .selected_text(items.get(index).map(|i| i.0.as_str()).unwrap_or(""))
+                            caspar_widgets::ComboBox::from_id_salt(("field", i, &row.field.path))
                                 .width(260.0)
-                                .show_ui(ui, |ui| {
-                                    for (n, (shown, _)) in items.iter().enumerate() {
-                                        ui.selectable_value(&mut index, n, shown);
-                                    }
-                                });
+                                .show_index(ui, &mut index, items.len(), |n| items[n].0.as_str());
                             if index != *at {
                                 let stored = items[index].1.clone();
                                 self.set_field(api, &row.field, &stored);
@@ -1694,7 +1696,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                                         .hint_text(placeholder)
                                         .desired_width(260.0),
                                     )
-                                    .on_hover_text(&row.tip)
+                                    .qt_tooltip(&row.tip)
                                     .changed()
                                 {
                                     self.set_field(api, &row.field, &value);

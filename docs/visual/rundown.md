@@ -12,7 +12,7 @@ rundown and are shot after the same key presses. Item 181.
   and a hard out of 21:00:00 for the timing bar.
 - Shots: `tests/visual/rundown/shoot.sh <C++ binary> [Rust binary]` (C++ built as
   in `oracle/smoke/build.sh`, original at 073ece65; its CMake build leaves the
-  Light stylesheets out, known issue 51, so for these shots
+  Light stylesheets out, known issue 54, so for these shots
   `Stylesheets/Light/{Default,Extended,Windows}.css` were added to
   `Widgets1_resource_files` in `src/Widgets/CMakeLists.txt`). One server,
   "Server", on `oracle/smoke/fake_server.py` (one 1080i5000 channel, so

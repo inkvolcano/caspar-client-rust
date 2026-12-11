@@ -4,6 +4,10 @@
 //! calls [`Shotbox::drop_items`](crate::shotbox::Shotbox::drop_items).
 
 use caspar_common::drag_look;
+use caspar_common::tool_tip::QtToolTip;
+
+/// The row's own tooltip (`row.frame->setToolTip`).
+const ROW_HINT: &str = "Drag to reorder. Right-click to remove.";
 use egui::{Align, Button, Frame, Layout, RichText, Sense, Stroke, Ui, Vec2};
 
 use super::{badge_text, channel_color, chip, rgba};
@@ -81,32 +85,24 @@ impl ShotboxPanel {
 
     /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut Ui, cx: &mut ShotboxContext<'_>) {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Shotbox").strong());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                caspar_common::menu::menu_button(ui, "\u{2261}", |ui| {
-                    caspar_common::panel_layout_menu::ui::entries(ui, "Shotbox");
-                    if ui.button("Clear Shotbox...").clicked() {
-                        self.confirm_clear = self.shotbox.clear_question().is_some();
-                        ui.close();
-                    }
-                    ui.separator();
-                    if ui
-                        .button(if self.collapsed { "Expand" } else { "Collapse" })
-                        .clicked()
-                    {
-                        // toggleExpandCollapse: PanelHelper::setPanelCollapsed.
-                        self.collapsed = !self.collapsed;
-                        cx.config.set(
-                            "PanelCollapsed_Shotbox",
-                            if self.collapsed { "true" } else { "" },
-                        );
-                        ui.close();
-                    }
-                })
-                .response
-                .accessible_name("Menu");
-            });
+        caspar_widgets::panel_header(ui, "Shotbox", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "Shotbox");
+            if caspar_common::menu::entry(ui, "Clear Shotbox...").clicked() {
+                self.confirm_clear = self.shotbox.clear_question().is_some();
+                ui.close();
+            }
+            caspar_common::menu::separator(ui);
+            if caspar_common::menu::entry(ui, if self.collapsed { "Expand" } else { "Collapse" })
+                .clicked()
+            {
+                // toggleExpandCollapse: PanelHelper::setPanelCollapsed.
+                self.collapsed = !self.collapsed;
+                cx.config.set(
+                    "PanelCollapsed_Shotbox",
+                    if self.collapsed { "true" } else { "" },
+                );
+                ui.close();
+            }
         });
         if self.confirm_clear {
             if let Some(question) = self.shotbox.clear_question() {
@@ -195,8 +191,10 @@ impl ShotboxPanel {
                             Layout::left_to_right(Align::Center),
                             |ui| {
                                 ui.set_width(width);
-                                ui.add(egui::Label::new(shown).truncate())
-                                    .on_hover_text(format!("{} on {}", row.data.item_type, row.data.device_name));
+                                // The C++ label's "<type> on <server>" tooltip is
+                                // never shown: the label is transparent for the
+                                // mouse, so the row's hover shows instead.
+                                ui.add(egui::Label::new(shown).truncate());
                             },
                         );
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -214,7 +212,7 @@ impl ShotboxPanel {
                                             .stroke(Stroke::new(1.0, rgba(80, 80, 80, 200)))
                                             .corner_radius(3.0)
                                             .min_size(button),
-                                    ).on_hover_text(tip);
+                                    ).qt_tooltip(tip);
                                 over_button |= pressed.contains_pointer();
                                 if pressed.clicked() {
                                     fire = Some((i, kind));
@@ -229,7 +227,11 @@ impl ShotboxPanel {
                     ui.scope_id().with(("shotbox-row", i)),
                     Sense::click_and_drag(),
                 )
-                .on_hover_text("Drag to reorder. Right-click to remove.");
+                // `HoverNote::attach(row.frame, ..., hint)`: the note above the hint.
+                .qt_tooltip_ui(
+                    &caspar_common::reference_image::hover_with_hint("", &row.data.note, ROW_HINT),
+                    |ui| caspar_common::tool_tip::note_hover(ui, &row.data.note, ROW_HINT),
+                );
             // `QApplication::startDragDistance()`, and the row's own picture
             // (`frame->grab()`) at Qt's default hot spot: its top left 10 px
             // right of and below the cursor.
@@ -264,8 +266,8 @@ impl ShotboxPanel {
             if let Some(from) = response.dnd_release_payload::<RowDrag>() {
                 moved = Some((from.0, i));
             }
-            response.context_menu(|ui| {
-                if ui.button(format!("Remove \"{label}\"")).clicked() {
+            caspar_common::menu::context_menu(&response, |ui| {
+                if caspar_common::menu::entry(ui, format!("Remove \"{label}\"")).clicked() {
                     remove = Some(i);
                     ui.close();
                 }
