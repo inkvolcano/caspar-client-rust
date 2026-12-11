@@ -119,6 +119,14 @@ case tab from the field to the arrows
   key Tab: text="amb" count="2 of 2" focus=prev tab=A current=Three selected=[Three] groups=[Opening-]
   key Space: text="amb" count="1 of 2" focus=field tab=A current=One selected=[One] groups=[Opening-]
   key Tab: text="amb" count="1 of 2" focus=prev tab=A current=One selected=[One] groups=[Opening-]
+case return on a focused arrow does nothing
+  start: text="" count="" focus=tree:A tab=A current=One selected=[One] groups=[Opening-]
+  key Ctrl+F: text="" count="" focus=field tab=A current=One selected=[One] groups=[Opening-]
+  type amb: text="amb" count="1 of 2" focus=field tab=A current=One selected=[One] groups=[Opening-]
+  key Tab: text="amb" count="1 of 2" focus=prev tab=A current=One selected=[One] groups=[Opening-]
+  key Return: text="amb" count="1 of 2" focus=prev tab=A current=One selected=[One] groups=[Opening-]
+  key KP_Enter: text="amb" count="1 of 2" focus=prev tab=A current=One selected=[One] groups=[Opening-]
+  key Space: text="amb" count="2 of 2" focus=field tab=A current=Three selected=[Three] groups=[Opening-]
 case typing after a match goes back to the first
   start: text="" count="" focus=tree:A tab=A current=One selected=[One] groups=[Opening-]
   key Ctrl+F: text="" count="" focus=field tab=A current=One selected=[One] groups=[Opening-]

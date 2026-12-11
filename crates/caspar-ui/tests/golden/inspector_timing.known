@@ -1,0 +1,2 @@
+# The rotation slider spans 72,000 hundredths of a degree over a couple of hundred pixels, so where a drag lands is set by the slider's width in pixels and Qt's integer rounding (the original's handle at 50 % reads 1.52 degrees); the window's slider is another width. The value lands on the same steps (each move, nothing on the press or on letting go).
+ROTATION | Rotation | Rotation | slider-drag |

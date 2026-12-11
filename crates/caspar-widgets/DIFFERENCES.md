@@ -37,6 +37,11 @@ they differ:
   which reports it as Qt does. <!-- difference: widgets/only-changes-reported -->
 - **Gradient fills have square corners** (Curve and Light buttons, 2 px
   radius in the sheet). <!-- difference: widgets/gradient-fills-have-square-corners -->
+- **With macOS natural scrolling on, the wheel moves a slider the other
+  way.** `QAbstractSlider::wheelEvent` undoes the system's natural-scrolling
+  flip (`QWheelEvent::inverted()`), so a slider moves with the finger's
+  physical direction; winit hands egui the flipped delta without saying it
+  was flipped. Other systems have no such setting. <!-- difference: widgets/slider-wheel-natural-scrolling-macos -->
 - **Focus is a ring around the control** in the selection colour; Qt's
   Fusion draws its own focus frame. <!-- difference: widgets/focus-ring-around-control -->
 

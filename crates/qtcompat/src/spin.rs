@@ -203,13 +203,13 @@ impl SpinConfig {
     ) -> (State, f64) {
         let (min, max) = (self.min as i64, self.max as i64);
         let copy = self.stripped(input, pos);
-        let state;
         let mut num = min;
-        if max != min && (copy.is_empty() || (min < 0 && copy == "-") || (max >= 0 && copy == "+"))
+        let state = if max != min
+            && (copy.is_empty() || (min < 0 && copy == "-") || (max >= 0 && copy == "+"))
         {
-            state = State::Intermediate;
+            State::Intermediate
         } else if copy.starts_with('-') && min >= 0 {
-            state = State::Invalid;
+            State::Invalid
         } else {
             let mut parsed = locale.to_int(&copy);
             if parsed.is_none() && (max >= 1000 || min <= -1000) {
@@ -218,7 +218,7 @@ impl SpinConfig {
                     parsed = locale.to_int(&copy.replace(sep, ""));
                 }
             }
-            state = match parsed {
+            match parsed {
                 None => State::Invalid,
                 Some(n) => {
                     let n = i64::from(n);
@@ -231,8 +231,8 @@ impl SpinConfig {
                         State::Intermediate
                     }
                 }
-            };
-        }
+            }
+        };
         self.finish(input, &copy, state, num as f64)
     }
 
