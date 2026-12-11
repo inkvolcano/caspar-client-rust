@@ -198,11 +198,9 @@ pub fn show(
         let dy = ui.input(|i| i.smooth_scroll_delta.y);
         if dy != 0.0 {
             ui.input_mut(|i| i.smooth_scroll_delta.y = 0.0);
-            let wheel = caspar_common::wheel::multiplier(
-                ui.ctx(),
-                caspar_common::wheel::list_factor(row),
-            )
-            .y;
+            let wheel =
+                caspar_common::wheel::multiplier(ui.ctx(), caspar_common::wheel::list_factor(row))
+                    .y;
             let range = (content - viewport).max(0.0);
             let next = input.offset.unwrap_or(offset) - dy * wheel;
             input.offset = Some(next.clamp(0.0, range));
