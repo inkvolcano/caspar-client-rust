@@ -81,7 +81,7 @@ pub fn builder(monitor: Option<Vec2>) -> ViewportBuilder {
     }
 }
 
-/// The splash while the window is built: shown by [`show`] for one pass.
+/// The splash while the window is built: shown by `show` for one pass.
 #[derive(Default)]
 pub struct Splash {
     texture: Option<TextureHandle>,

@@ -39,7 +39,7 @@ pub struct FfmpegBackend {
 impl FfmpegBackend {
     /// `CASPARCG_FFMPEG` and `CASPARCG_FFPROBE` when set; otherwise the copies
     /// the packages ship (the deb's in `/usr/lib/casparcg-client`, the others
-    /// beside the client's executable, see [`bundled_candidates`]); otherwise
+    /// beside the client's executable, see `bundled_candidates`); otherwise
     /// whatever the PATH has.
     pub fn locate() -> Self {
         Self {

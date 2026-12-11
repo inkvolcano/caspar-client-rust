@@ -183,7 +183,7 @@ impl SystemClipboard for ShellClipboard {
 /// Gives every text field the system clipboard, as Qt's fields use
 /// `QGuiApplication::clipboard()`: Copy and Cut write it, and the context
 /// menu's Paste is enabled while it holds text and pastes from it. One
-/// handle for the life of the window (see [`ShellClipboard`]).
+/// handle for the life of the window (see `ShellClipboard`).
 pub fn install_text_field_clipboard(ctx: &eframe::egui::Context) {
     static CLIPBOARD: std::sync::OnceLock<std::sync::Mutex<ShellClipboard>> =
         std::sync::OnceLock::new();

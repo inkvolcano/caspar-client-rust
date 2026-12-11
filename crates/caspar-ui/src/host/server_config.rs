@@ -252,7 +252,7 @@ impl ServerConfigWindow {
 
     /// Carries out what the dialog asked for. Returns whether it closed. A
     /// request whose dialog is still up is kept and carried out once it
-    /// was answered ([`Self::handle_picking`]).
+    /// was answered (`Self::handle_picking`).
     pub fn handle(&mut self, request: Request, pickers: &mut dyn Pickers) -> bool {
         let api = CommonServerConfig;
         let asked = request.clone();

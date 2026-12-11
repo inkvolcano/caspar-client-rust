@@ -26,7 +26,7 @@ impl TriggerBanksPanel {
         }
     }
 
-    /// Whether the panel draws its own title row ([`TriggerBanksPanel::own_header`]).
+    /// Whether the panel draws its own title row (`own_header`).
     pub fn set_own_header(&mut self, own: bool) {
         self.own_header = own;
     }

@@ -192,7 +192,7 @@ mod os {
 }
 
 /// Windows' "Underline access keys" setting (always false elsewhere), read
-/// again every [`RECHECK`]: with it on, Qt underlines mnemonics without
+/// again every `RECHECK`: with it on, Qt underlines mnemonics without
 /// waiting for Alt (caspar_common::mnemonic).
 pub fn keyboard_cues() -> bool {
     static CACHE: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
