@@ -831,6 +831,95 @@ fn ok_alone_writes_what_the_original_writes() {
     }
 }
 
+// ── Item 278: every spin box against the original's ─────────────────────────
+
+/// `golden/number_fields/settings.txt` (written by
+/// `oracle/settings_window/build.sh`): every `QSpinBox`/`QDoubleSpinBox` of
+/// the original's Settings dialog with its range, step, decimals, prefix,
+/// suffix, special value text and the text it shows. Each must be the same
+/// in the window: range and step as its AccessKit node gives them, the rest
+/// by the text it shows (in the C locale here).
+#[test]
+fn every_spin_box_has_the_original_range_step_and_text() {
+    let golden = include_str!("golden/number_fields/settings.txt");
+    let mut w = Window::open();
+    w.services().open_settings("");
+    w.frames(2);
+    let mut seen: BTreeMap<(String, String, String), usize> = BTreeMap::new();
+    let mut problems = Vec::new();
+    let mut checked = 0;
+    for line in golden
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+    {
+        let f: Vec<String> = line.split(" | ").map(|s| s.trim().to_string()).collect();
+        let context: Vec<&str> = f[0]
+            .trim_start_matches("Settings ")
+            .split('>')
+            .map(str::trim)
+            .collect();
+        let config: Vec<&str> = f[2].split(' ').collect();
+        let kind = config[0].to_string();
+        let slot = (context[1].to_string(), f[1].clone(), kind.clone());
+        let occurrence = *seen.entry(slot).and_modify(|n| *n += 1).or_insert(0);
+        let case = Case {
+            section: context[0].to_string(),
+            part: context[1].to_string(),
+            group: context.get(2).unwrap_or(&"").to_string(),
+            label: f[1].clone(),
+            kind,
+            key: String::new(),
+            change: String::new(),
+            writes: String::new(),
+            signals: String::new(),
+            prompts: String::new(),
+            effects: String::new(),
+            occurrence,
+        };
+        if let Err(why) = w.go_to(&case) {
+            problems.push(format!("{}: {why}", case.id()));
+            continue;
+        }
+        w.settle(&case);
+        let node = match w.editor(&case) {
+            Ok(n) => n,
+            Err(why) => {
+                problems.push(format!("{}: {why}", case.id()));
+                continue;
+            }
+        };
+        let n = node.accesskit_node();
+        let num = |s: &str| s.parse::<f64>().expect("number");
+        let (min, max, step) = (num(config[1]), num(config[2]), num(config[3]));
+        let shown = unescape_spin(f.last().expect("shown"));
+        let got = (
+            n.min_numeric_value(),
+            n.max_numeric_value(),
+            n.numeric_value_step(),
+            n.value(),
+        );
+        let want = (Some(min), Some(max), Some(step), Some(shown));
+        checked += 1;
+        if got != want {
+            problems.push(format!("{}: window {got:?}, original {want:?}", case.id()));
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "{} of the original's spin boxes differ:\n{}",
+        problems.len(),
+        problems.join("\n")
+    );
+    assert!(checked >= 30, "only {checked} spin boxes checked");
+}
+
+/// The oracle writes spaces and bars in spin box texts as   and |.
+fn unescape_spin(s: &str) -> String {
+    s.replace("\\u0020", " ")
+        .replace("\\u007c", "|")
+        .replace("\\\\", "\\")
+}
+
 // ── Tooltips (work item 402) ────────────────────────────────────────────────
 //
 // `oracle/tooltips/build.sh` opens the original dialog on a new database and

@@ -10,6 +10,9 @@ repository.workspace = true
 
 [dependencies]
 egui = { workspace = true }
+qtcompat = { path = "../qtcompat" }
+# Grapheme clusters, so elided text never cuts a character apart.
+unicode-segmentation = { workspace = true }
 
 [dev-dependencies]
 eframe = { workspace = true }

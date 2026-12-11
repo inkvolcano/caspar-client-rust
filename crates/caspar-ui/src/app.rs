@@ -105,6 +105,8 @@ pub struct CasparApp {
     /// Keys after a row move wait a frame ([`crate::key_order`]).
     key_order: crate::key_order::KeyOrder,
     last_modifiers: egui::Modifiers,
+    /// An input method's open pre-edit: its keys reach no shortcut.
+    composition: shortcuts::egui_input::Composition,
     /// The modifiers last seen in the Live window's keys.
     live_modifiers: egui::Modifiers,
     /// The modifiers egui held at the end of the last frame.
@@ -388,6 +390,8 @@ impl CasparApp {
         }
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
         egui_extras::install_image_loaders(&cc.egui_ctx);
+        // Spin boxes show numbers as Qt's system locale does (item 277).
+        caspar_widgets::set_number_locale(&cc.egui_ctx, crate::number_locale::system());
         // Context menus from the keyboard (Shift+F10 on Windows) and the
         // text fields' standard menu (work item 423).
         cc.egui_ctx
@@ -485,6 +489,7 @@ impl CasparApp {
             application_keys: shortcuts::ApplicationKeys::default(),
             key_order: Default::default(),
             last_modifiers: egui::Modifiers::NONE,
+            composition: Default::default(),
             live_modifiers: egui::Modifiers::NONE,
             frame_modifiers: egui::Modifiers::NONE,
             had_focus: true,
@@ -2056,8 +2061,13 @@ impl CasparApp {
                 None
             };
             let count = key_events.len();
+            let also = shortcuts::egui_input::possible_keys(event);
             for (n, key_event) in key_events.into_iter().enumerate() {
-                let out = self.keyboard.key(key_event, situation);
+                let out = if n + 1 == count {
+                    self.keyboard.key_with(key_event, &also, situation)
+                } else {
+                    self.keyboard.key(key_event, situation)
+                };
                 if n + 1 == count
                     && own == Some(key_event.key)
                     && !out
@@ -3142,8 +3152,18 @@ impl eframe::App for CasparApp {
         }
     }
 
+    /// While an input method composes in a text field, the keys are its own
+    /// (Qt's `QInputMethod` sees them before the shortcut map and the field).
+    /// Taken out before egui reads them: egui already drops the focus on
+    /// Esc when the frame begins.
+    ///
     /// Item 282: wheel notches scroll as Qt's lists do.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        let field = ctx
+            .text_edit_focused()
+            .then(|| ctx.memory(|m| m.focused()))
+            .flatten();
+        self.composition.filter(field, &mut raw_input.events);
         self.menu_raw_input(ctx, raw_input);
         let notches = self.habits.rewrite_wheel(raw_input);
         caspar_common::wheel::mark_notches(ctx, notches);
