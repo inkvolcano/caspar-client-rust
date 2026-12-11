@@ -1979,7 +1979,8 @@ impl CasparApp {
         self.was_modal = modal_open;
         // An open menu takes Esc, the arrows and Enter itself (QMenu accepts
         // their `ShortcutOverride`), so no shortcut sees them.
-        let popup_open = egui::Popup::is_any_open(ctx);
+        // So does an open combo box list (its own, not an egui popup).
+        let popup_open = egui::Popup::is_any_open(ctx) || caspar_widgets::combo_list_open(ctx);
         // A modeless dialog (Find and Replace, Check Before Going Live,
         // Rundown Versions; `show()`n in the original) with the keys is the
         // active window: the main window's window shortcuts stop, the
@@ -2807,18 +2808,19 @@ impl CasparApp {
                         .show(ui, |ui| {
                             ui.label("Theme:");
                             let current = self.shell.theme;
-                            caspar_widgets::ComboBox::from_id_salt("theme")
+                            let themes = theme::Theme::ALL;
+                            let mut index = themes
+                                .iter()
+                                .position(|t| *t == current)
+                                .unwrap_or(usize::MAX);
+                            if caspar_widgets::ComboBox::from_id_salt("theme")
                                 .selected_text(current.name())
-                                .show_ui(ui, |ui| {
-                                    for t in theme::Theme::ALL {
-                                        if ui.selectable_label(t == current, t.name()).clicked()
-                                            && t != current
-                                        {
-                                            self.shell.config.set("Theme", t.name());
-                                            changed = true;
-                                        }
-                                    }
-                                });
+                                .show_index(ui, &mut index, themes.len(), |i| themes[i].name())
+                                .changed()
+                            {
+                                self.shell.config.set("Theme", themes[index].name());
+                                changed = true;
+                            }
                             ui.end_row();
                             ui.label("Font size:");
                             let mut size = self.shell.font_px as i32;
@@ -3165,7 +3167,7 @@ impl eframe::App for CasparApp {
     /// While an input method composes in a text field, the keys are its own
     /// (Qt's `QInputMethod` sees them before the shortcut map and the field).
     /// Taken out before egui reads them: egui already drops the focus on
-    /// Esc when the frame begins.
+    /// Esc when the frame begins. Then the menu bar's own keys.
     ///
     /// Item 282: wheel notches scroll as Qt's lists do.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
@@ -3175,7 +3177,51 @@ impl eframe::App for CasparApp {
             .flatten();
         self.composition.filter(field, &mut raw_input.events);
         self.menu_raw_input(ctx, raw_input);
-        let notches = self.habits.rewrite_wheel(raw_input);
+        // A combo or spin box under the mouse steps once a notch (ten with
+        // Ctrl): it gets the notches as they came, not as pixels.
+        let pointer = raw_input
+            .events
+            .iter()
+            .rev()
+            .find_map(|e| {
+                if let egui::Event::PointerMoved(p) = e {
+                    Some(*p)
+                } else {
+                    None
+                }
+            })
+            .or_else(|| ctx.input(|i| i.pointer.latest_pos()));
+        let notches = if caspar_widgets::take_wheel_claim(ctx, pointer) {
+            caspar_widgets::set_frame_notches(ctx, &[]);
+            false
+        } else {
+            // The notches as they came, for a combo or spin box the wheel
+            // lands on before it could claim it.
+            let mut raw_notches = [caspar_widgets::Notch {
+                lines: 0.0,
+                ctrl: false,
+            }; 8];
+            let mut count = 0;
+            for event in &raw_input.events {
+                if let egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Line,
+                    delta,
+                    modifiers,
+                    ..
+                } = event
+                {
+                    if delta.y != 0.0 && !modifiers.alt && count < raw_notches.len() {
+                        raw_notches[count] = caspar_widgets::Notch {
+                            lines: delta.y,
+                            ctrl: modifiers.ctrl || modifiers.command,
+                        };
+                        count += 1;
+                    }
+                }
+            }
+            caspar_widgets::set_frame_notches(ctx, &raw_notches[..count]);
+            self.habits.rewrite_wheel(raw_input)
+        };
         caspar_common::wheel::mark_notches(ctx, notches);
         self.os_drags.raw_input(ctx, raw_input);
     }
@@ -3417,6 +3463,7 @@ impl CasparApp {
         let main_keys = !self.modal_open(&ctx)
             && !caspar_common::dialog::modeless_active(&ctx)
             && !egui::Popup::is_any_open(&ctx)
+            && !caspar_widgets::combo_list_open(&ctx)
             && !self.menu_keys.active();
         mnemonic::set_main_window_keys(&ctx, main_keys);
         mnemonic::begin_pass(&ctx);
@@ -4525,6 +4572,24 @@ mod window_prompt_tests {
                 ..
             }
         ))));
+        assert!(!app.shell.panic_is_armed());
+        assert!(app.keyboard.armed_action().is_none());
+    }
+
+    /// An open combo box list has the keys (QComboBoxPrivateContainer):
+    /// Esc closes it and never counts toward the panic's double Esc.
+    #[test]
+    fn esc_on_an_open_combo_list_is_the_lists() {
+        let (ctx, mut app) = panic_app();
+        frame(&ctx, &mut app);
+        for _ in 0..2 {
+            caspar_widgets::note_combo_list_open(&ctx);
+            assert!(caspar_widgets::combo_list_open(&ctx));
+            key_frame(&ctx, &mut app, egui::Key::Escape, true);
+            let context = app.last_context.unwrap();
+            assert!(!context.main_window_active, "{context:?}");
+            key_frame(&ctx, &mut app, egui::Key::Escape, false);
+        }
         assert!(!app.shell.panic_is_armed());
         assert!(app.keyboard.armed_action().is_none());
     }

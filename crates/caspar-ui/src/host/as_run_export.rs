@@ -192,13 +192,7 @@ impl AsRunExport {
                         let width = ui.available_width();
                         caspar_widgets::ComboBox::from_id_salt("as-run-day")
                             .width(width)
-                            .selected_text(days.get(*chosen).cloned().unwrap_or_default())
-                            .show_ui(ui, |ui| {
-                                for (i, day) in days.iter().enumerate() {
-                                    ui.selectable_value(chosen, i, day);
-                                }
-                            })
-                            .response
+                            .show_index(ui, chosen, days.len(), |i| days[i].as_str())
                     },
                 );
                 accepted = answer == Some(true);

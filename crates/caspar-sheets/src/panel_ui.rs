@@ -100,23 +100,16 @@ impl SheetsPanel {
         ui.horizontal(|ui| {
             let projects: Vec<String> =
                 self.model.projects.iter().map(|p| p.name.clone()).collect();
-            let mut picked = None;
             // The combo boxes at their Qt size: as wide as their empty text
-            // and arrow, the poll box as wide as "30s".
-            caspar_widgets::ComboBox::from_id_salt("sheets-project")
+            // and arrow, the poll box as wide as "30s". Each acts on
+            // currentIndexChanged, as SheetsPanelWidget connects them.
+            let mut index = self.model.project_index.unwrap_or(usize::MAX);
+            let response = caspar_widgets::ComboBox::from_id_salt("sheets-project")
                 .selected_text(self.model.project_name())
                 .width(56.0)
-                .show_ui(ui, |ui| {
-                    for (i, name) in projects.iter().enumerate() {
-                        if ui
-                            .selectable_label(self.model.project_index == Some(i), name)
-                            .clicked()
-                        {
-                            picked = Some(i);
-                        }
-                    }
-                })
-                .response
+                .show_index(ui, &mut index, projects.len(), |i| projects[i].as_str());
+            let picked = response.changed().then_some(index);
+            response
                 .qt_tooltip("Project (folder with project.js in a device template path)")
                 .accessible_name("Project (folder with project.js in a device template path)");
             if let Some(i) = picked {
@@ -124,21 +117,13 @@ impl SheetsPanel {
             }
 
             let tabs = self.model.tabs.clone();
-            let mut picked = None;
-            caspar_widgets::ComboBox::from_id_salt("sheets-tab")
+            let mut index = self.model.tab_index.unwrap_or(usize::MAX);
+            let response = caspar_widgets::ComboBox::from_id_salt("sheets-tab")
                 .selected_text(self.model.current_tab())
                 .width(56.0)
-                .show_ui(ui, |ui| {
-                    for (i, name) in tabs.iter().enumerate() {
-                        if ui
-                            .selectable_label(self.model.tab_index == Some(i), name)
-                            .clicked()
-                        {
-                            picked = Some(i);
-                        }
-                    }
-                })
-                .response
+                .show_index(ui, &mut index, tabs.len(), |i| tabs[i].as_str());
+            let picked = response.changed().then_some(index);
+            response
                 .qt_tooltip("Sheet tab")
                 .accessible_name("Sheet tab");
             if let Some(i) = picked {
@@ -161,21 +146,16 @@ impl SheetsPanel {
                 .find(|(_, s)| *s == self.model.poll_seconds)
                 .map(|(l, _)| *l)
                 .unwrap_or("30s");
-            let mut poll = None;
-            caspar_widgets::ComboBox::from_id_salt("sheets-poll")
+            let mut index = POLL_CHOICES
+                .iter()
+                .position(|(_, s)| *s == self.model.poll_seconds)
+                .unwrap_or(usize::MAX);
+            let response = caspar_widgets::ComboBox::from_id_salt("sheets-poll")
                 .selected_text(current)
                 .width(50.0)
-                .show_ui(ui, |ui| {
-                    for (label, seconds) in POLL_CHOICES {
-                        if ui
-                            .selectable_label(self.model.poll_seconds == seconds, label)
-                            .clicked()
-                        {
-                            poll = Some(seconds);
-                        }
-                    }
-                })
-                .response
+                .show_index(ui, &mut index, POLL_CHOICES.len(), |i| POLL_CHOICES[i].0);
+            let poll = response.changed().then(|| POLL_CHOICES[index].1);
+            response
                 .qt_tooltip("Auto-refresh interval")
                 .accessible_name("Auto-refresh interval");
             if let Some(seconds) = poll {

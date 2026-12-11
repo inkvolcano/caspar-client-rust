@@ -526,11 +526,22 @@ impl SimpleModePanel {
                             )
                             .qt_tooltip(&choices[chosen]);
                             let mut index = chosen;
-                            caspar_widgets::ComboBox::from_id_salt(("dropdown", item))
-                                .width(body.width())
-                                .show_index(ui, &mut index, choices.len(), |i| choices[i].clone())
-                                .qt_tooltip("Choose which item in this group Play/F2 fires");
-                            if index != chosen {
+                            let (combo, activated) =
+                                caspar_widgets::ComboBox::from_id_salt(("dropdown", item))
+                                    .width(body.width())
+                                    // WheelGuard::apply(chooser): the wheel
+                                    // only after a click.
+                                    .wheel_needs_focus(true)
+                                    // setFocusPolicy(Qt::ClickFocus): Tab
+                                    // passes the chooser by.
+                                    .click_focus_only(true)
+                                    .show_index_activated(ui, &mut index, choices.len(), |i| {
+                                        choices[i].clone()
+                                    });
+                            combo.qt_tooltip("Choose which item in this group Play/F2 fires");
+                            // QComboBox::activated: also a pick of the same
+                            // entry, which makes this key the current row.
+                            if let Some(index) = activated {
                                 acts.push(Act::Dropdown(item, index as i32));
                             }
                         }

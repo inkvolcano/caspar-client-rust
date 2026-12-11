@@ -1394,17 +1394,20 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             ui.add(egui::Label::new(&self.file_label).selectable(true));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let before = self.version;
-                // The version combo box has the focus when the window opens.
-                let combo = caspar_widgets::ComboBox::from_id_salt("server version")
+                let mut index = Version::ALL
+                    .iter()
+                    .position(|v| *v == self.version)
+                    .unwrap_or(usize::MAX);
+                let response = caspar_widgets::ComboBox::from_id_salt("server version")
                     .selected_text(self.version.text())
-                    .show_ui(ui, |ui| {
-                        for v in Version::ALL {
-                            ui.selectable_value(&mut self.version, v, v.text());
-                        }
-                    })
-                    .response
-                    .qt_tooltip(self.version_tip());
-                caspar_common::os_window::focus_on_open(combo);
+                    .show_index(ui, &mut index, Version::ALL.len(), |i| {
+                        Version::ALL[i].text()
+                    });
+                if response.changed() {
+                    self.version = Version::ALL[index];
+                }
+                // The version combo box has the focus when the window opens.
+                caspar_common::os_window::focus_on_open(response.qt_tooltip(self.version_tip()));
                 ui.label("Settings of server version");
                 if before != self.version {
                     self.refresh(api, host);
@@ -1671,13 +1674,8 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                         Editor::Combo(items, at) => {
                             let mut index = *at;
                             caspar_widgets::ComboBox::from_id_salt(("field", i, &row.field.path))
-                                .selected_text(items.get(index).map(|i| i.0.as_str()).unwrap_or(""))
                                 .width(260.0)
-                                .show_ui(ui, |ui| {
-                                    for (n, (shown, _)) in items.iter().enumerate() {
-                                        ui.selectable_value(&mut index, n, shown);
-                                    }
-                                });
+                                .show_index(ui, &mut index, items.len(), |n| items[n].0.as_str());
                             if index != *at {
                                 let stored = items[index].1.clone();
                                 self.set_field(api, &row.field, &stored);

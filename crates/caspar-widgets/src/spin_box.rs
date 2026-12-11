@@ -13,8 +13,8 @@
 //! * Up/Down step once (ten times with Ctrl), Page Up/Page Down ten times;
 //!   after a step the number is selected;
 //! * the wheel over the box steps once per notch (120 eighths of a degree,
-//!   half notches add up), ten times with Ctrl, and does not scroll what is
-//!   behind;
+//!   half notches add up), ten times with Ctrl, does not scroll what is
+//!   behind, and gives the box the focus (`Qt::WheelFocus`);
 //! * a key that makes the text something that can never be a value in range
 //!   is refused (`QValidator::Invalid`); a text that is a value in range
 //!   becomes the value at once (keyboard tracking); Enter or leaving the
@@ -45,8 +45,6 @@ const TEXT_LEFT: f32 = 5.0;
 const REPEAT_THRESHOLD: f64 = 0.5;
 /// Then repeat this often (ms).
 const REPEAT_RATE: f64 = 0.15;
-/// egui points of a pixel-precise wheel (a touchpad) that make one notch.
-const POINTS_PER_NOTCH: f32 = 50.0;
 
 type GetSet<'a> = Box<dyn 'a + FnMut(Option<f64>) -> f64>;
 
@@ -527,28 +525,73 @@ impl Widget for SpinBox<'_> {
         let swallow_id = id.with("wheel-swallow");
         let mut swallow = ui.data(|d| d.get_temp::<bool>(swallow_id)).unwrap_or(false);
         if enabled && over && (focused || !self.wheel_needs_focus) {
-            let notches: Vec<(i32, bool)> = ui.input(|i| {
-                i.events
+            crate::wheel::claim(ui.ctx(), rect);
+            // Angle deltas as Qt's QWheelEvent has them, 120 a notch. A
+            // touchpad's pixel deltas are 2 angle units a point, as Qt's
+            // Cocoa plugin makes them, added up over the frame.
+            let notch = crate::wheel::TOUCHPAD_POINTS_PER_NOTCH;
+            let frame_notches = crate::wheel::frame_notches(ui.ctx());
+            let notches: Vec<(i32, bool)> = if let Some(notches) = &frame_notches {
+                // The window cut these notches into pixels before the box
+                // could claim the wheel (its first frame under the pointer):
+                // each counts as it came, Ctrl as the step modifier.
+                notches
                     .iter()
-                    .filter_map(|e| match e {
-                        egui::Event::MouseWheel {
+                    .map(|n| ((n.lines * 120.0).round() as i32, n.ctrl))
+                    .collect()
+            } else {
+                ui.input(|i| {
+                    let mut out: Vec<(i32, bool)> = Vec::new();
+                    let mut points: Option<(f32, bool)> = None;
+                    for e in &i.events {
+                        if let egui::Event::MouseWheel {
                             delta,
                             modifiers,
                             unit,
                             ..
-                        } if delta.y != 0.0 => {
-                            let angle = match unit {
-                                egui::MouseWheelUnit::Line => delta.y * 120.0,
-                                egui::MouseWheelUnit::Page => delta.y * 120.0 * 3.0,
-                                egui::MouseWheelUnit::Point => delta.y * 120.0 / POINTS_PER_NOTCH,
-                            };
-                            Some((angle.round() as i32, modifiers.ctrl || modifiers.command))
+                        } = e
+                        {
+                            if delta.y == 0.0 {
+                                continue;
+                            }
+                            let ctrl = modifiers.ctrl || modifiers.command;
+                            match unit {
+                                egui::MouseWheelUnit::Point => {
+                                    let angle = delta.y * 120.0 / notch;
+                                    points = match points {
+                                        Some((a, c)) if c == ctrl => Some((a + angle, c)),
+                                        Some((a, c)) => {
+                                            out.push((a.round() as i32, c));
+                                            Some((angle, ctrl))
+                                        }
+                                        None => Some((angle, ctrl)),
+                                    };
+                                }
+                                egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => {
+                                    if let Some((a, c)) = points.take() {
+                                        out.push((a.round() as i32, c));
+                                    }
+                                    let per = if *unit == egui::MouseWheelUnit::Page {
+                                        120.0 * 3.0
+                                    } else {
+                                        120.0
+                                    };
+                                    out.push(((delta.y * per).round() as i32, ctrl));
+                                }
+                            }
                         }
-                        _ => None,
-                    })
-                    .collect()
-            });
+                    }
+                    if let Some((a, c)) = points {
+                        out.push((a.round() as i32, c));
+                    }
+                    out
+                })
+            };
             if !notches.is_empty() {
+                if !self.wheel_needs_focus && !focused {
+                    // Qt::WheelFocus: the wheel gives the box the focus.
+                    ui.memory_mut(|m| m.request_focus(edit_id));
+                }
                 for (angle, ctrl) in notches {
                     stepped |= editing.edit.wheel(&config, &locale, angle, ctrl);
                 }
@@ -1045,6 +1088,10 @@ mod tests {
         frame(&ctx, vec![egui::Event::PointerMoved(over)], &mut v);
         frame(&ctx, vec![wheel(false)], &mut v);
         assert_eq!(v, 6);
+        assert!(
+            ctx.memory(|m| m.focused().is_some()),
+            "Qt::WheelFocus: the wheel focused the box"
+        );
         frame(&ctx, vec![wheel(true)], &mut v);
         assert_eq!(v, 16, "ten steps");
         frame(&ctx, vec![wheel(true); 9], &mut v);
@@ -1126,6 +1173,48 @@ mod tests {
             frame(&ctx, vec![click(down, false)], &mut v);
         }
         assert_eq!(v, 0);
+    }
+
+    /// A notch the window cut into pixels before the box claimed the wheel
+    /// is one step.
+    #[test]
+    fn a_notch_cut_into_pixels_is_one_step() {
+        let ctx = egui::Context::default();
+        let mut v = 5;
+        let r = frame(&ctx, vec![], &mut v);
+        let over = r.rect.center();
+        let pixels = |n: usize| {
+            let mut events = vec![egui::Event::PointerMoved(over)];
+            events.extend((0..n).map(|_| egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: Vec2::new(0.0, 7.0),
+                modifiers: Modifiers::NONE,
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+            }));
+            events
+        };
+        crate::set_frame_notches(
+            &ctx,
+            &[crate::Notch {
+                lines: 1.0,
+                ctrl: false,
+            }],
+        );
+        frame(&ctx, pixels(15), &mut v);
+        assert_eq!(v, 6);
+        // A Ctrl notch the window made a page of pixels: ten steps, as
+        // QAbstractSpinBox's step modifier.
+        crate::set_frame_notches(
+            &ctx,
+            &[crate::Notch {
+                lines: 1.0,
+                ctrl: true,
+            }],
+        );
+        frame(&ctx, pixels(140), &mut v);
+        assert_eq!(v, 16);
+        crate::set_frame_notches(&ctx, &[]);
     }
 
     fn key(key: Key, modifiers: Modifiers) -> egui::Event {
@@ -1230,7 +1319,7 @@ mod tests {
             vec![egui::Event::PointerMoved(r.rect.center())],
             &mut v,
         );
-        let small = POINTS_PER_NOTCH / 10.0;
+        let small = crate::TOUCHPAD_POINTS_PER_NOTCH / 10.0;
         for _ in 0..9 {
             frame(&ctx, vec![points(small)], &mut v);
         }

@@ -1869,13 +1869,7 @@ impl SettingsDialog {
                 let mut index = combo_index(items, &stored, row.tag);
                 let before = index;
                 caspar_widgets::ComboBox::from_id_salt(row.id)
-                    .selected_text(items[index].0)
-                    .show_ui(ui, |ui| {
-                        for (i, (shown, _)) in items.iter().enumerate() {
-                            ui.selectable_value(&mut index, i, *shown);
-                        }
-                    })
-                    .response
+                    .show_index(ui, &mut index, items.len(), |i| items[i].0)
                     .qt_tooltip(self.styled(env, row, String::new()).1);
                 if index != before {
                     self.write(env, row.id, items[index].1);
@@ -1991,13 +1985,7 @@ impl SettingsDialog {
                 );
                 let before = index;
                 caspar_widgets::ComboBox::from_id_salt("WebServerAddress")
-                    .selected_text(items[index].0.clone())
-                    .show_ui(ui, |ui| {
-                        for (i, (shown, _)) in items.iter().enumerate() {
-                            ui.selectable_value(&mut index, i, shown);
-                        }
-                    })
-                    .response
+                    .show_index(ui, &mut index, items.len(), |i| items[i].0.as_str())
                     .qt_tooltip(catalog::tip(row));
                 if index != before {
                     let value = items[index].1.clone();
@@ -2009,13 +1997,12 @@ impl SettingsDialog {
                     double_value(&env.backend.config("LoudnessTarget"), -40.0, -5.0, -23.0);
                 let mut index = catalog::loudness_preset_index(target);
                 let before = index;
-                caspar_widgets::ComboBox::from_id_salt("LoudnessPreset")
-                    .selected_text(catalog::LOUDNESS_PRESETS[index].0)
-                    .show_ui(ui, |ui| {
-                        for (i, (shown, _)) in catalog::LOUDNESS_PRESETS.iter().enumerate() {
-                            ui.selectable_value(&mut index, i, *shown);
-                        }
-                    });
+                caspar_widgets::ComboBox::from_id_salt("LoudnessPreset").show_index(
+                    ui,
+                    &mut index,
+                    catalog::LOUDNESS_PRESETS.len(),
+                    |i| catalog::LOUDNESS_PRESETS[i].0,
+                );
                 if index != before {
                     let value = catalog::LOUDNESS_PRESETS[index].1;
                     if !value.is_nan() {
@@ -2248,13 +2235,18 @@ impl SettingsDialog {
             } else {
                 stored.clone()
             };
-            caspar_widgets::ComboBox::from_id_salt("PreviewModifier")
+            let modifiers = catalog::PREVIEW_MODIFIERS;
+            let mut index = modifiers
+                .iter()
+                .position(|m| *m == current)
+                .unwrap_or(usize::MAX);
+            if caspar_widgets::ComboBox::from_id_salt("PreviewModifier")
                 .selected_text(current.clone())
-                .show_ui(ui, |ui| {
-                    for m in catalog::PREVIEW_MODIFIERS {
-                        ui.selectable_value(&mut current, m.to_string(), *m);
-                    }
-                });
+                .show_index(ui, &mut index, modifiers.len(), |i| modifiers[i])
+                .changed()
+            {
+                current = modifiers[index].to_string();
+            }
             if current != stored && !(stored.is_empty() && current == "Shift") {
                 env.backend.set_config("PreviewModifier", &current);
                 env.services.hotkeys_changed();

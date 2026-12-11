@@ -226,12 +226,7 @@ impl KeyValueDialog {
                 r.cell(1, 1, |ui| {
                     caspar_widgets::ComboBox::from_id_salt("key-value-mode")
                         .width(ui.available_width())
-                        .selected_text(MODES[self.mode_index].0)
-                        .show_ui(ui, |ui| {
-                            for (index, (text, _)) in MODES.iter().enumerate() {
-                                ui.selectable_value(&mut self.mode_index, index, *text);
-                            }
-                        });
+                        .show_index(ui, &mut self.mode_index, MODES.len(), |i| MODES[i].0);
                 });
             });
             if cycle {

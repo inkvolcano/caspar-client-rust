@@ -375,23 +375,13 @@ impl LogViewer {
             // LogViewerDialog's QHBoxLayout: Qt's 6 px between widgets.
             ui.spacing_mut().item_spacing.x = caspar_common::dialog::QT_LAYOUT_SPACING;
             ui.label("Day");
-            let current = self
-                .days
-                .get(self.day)
-                .map(|(l, _)| l.clone())
-                .unwrap_or_default();
             let mut chosen = self.day;
             let day_width =
                 caspar_common::qt_grid::combo_width(ui, self.days.iter().map(|(l, _)| l.as_str()));
-            let day = egui::ComboBox::from_id_salt("log-day")
+            let day = caspar_widgets::ComboBox::from_id_salt("log-day")
                 .width(day_width)
-                .selected_text(current)
-                .show_ui(ui, |ui| {
-                    for (index, (label, _)) in self.days.iter().enumerate() {
-                        ui.selectable_value(&mut chosen, index, label);
-                    }
-                });
-            caspar_common::os_window::focus_on_open(day.response);
+                .show_index(ui, &mut chosen, self.days.len(), |i| self.days[i].0.as_str());
+            caspar_common::os_window::focus_on_open(day);
             if chosen != self.day {
                 self.day = chosen;
                 self.load(today);
@@ -404,16 +394,12 @@ impl LogViewer {
                 Filter::WarningsAndErrors,
                 Filter::Errors,
             ];
-            let mut filter = self.filter;
+            let mut index = filters.iter().position(|f| *f == self.filter).unwrap_or(0);
             let filter_width = caspar_common::qt_grid::combo_width(ui, names);
-            egui::ComboBox::from_id_salt("log-filter")
+            caspar_widgets::ComboBox::from_id_salt("log-filter")
                 .width(filter_width)
-                .selected_text(names[filters.iter().position(|f| *f == filter).unwrap_or(0)])
-                .show_ui(ui, |ui| {
-                    for (name, f) in names.iter().zip(filters) {
-                        ui.selectable_value(&mut filter, f, *name);
-                    }
-                });
+                .show_index(ui, &mut index, names.len(), |i| names[i]);
+            let filter = filters[index];
             if filter != self.filter {
                 self.filter = filter;
                 self.refresh();
@@ -429,7 +415,7 @@ impl LogViewer {
             {
                 self.search_changed_at = Some(now);
             }
-            ui.checkbox(&mut self.following, "Follow")
+            caspar_widgets::checkbox(ui, &mut self.following, "Follow")
                 .qt_tooltip("Add new lines as the client writes them (today's log only).");
         });
 

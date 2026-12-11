@@ -99,8 +99,8 @@ pub fn menu_button<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> R
 /// panel draws its own header row.
 pub fn corner_menu<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> Option<Response> {
     let bar = tab_bar(ui)?;
-    // Right-aligned, centred on the bar and a pixel lower, as the corner
-    // widget is (the C++ ≡ is at y 28 on a 27..49 bar in Flat, 29 on
+    // The corner widget is 22x22, right-aligned, centred on the bar and a
+    // pixel lower (the C++ ≡ is at y 28 on a 27..49 bar in Flat, 29 on
     // Curve's 27..51; tools/visual/geometry, item 407).
     let rect = Rect::from_min_size(
         egui::pos2(
@@ -170,7 +170,7 @@ mod tests {
             in_tab(ui, bar, |ui| {
                 let r = panel_header(ui, "Clock", |_| ());
                 assert_eq!(r.rect.right(), 300.0);
-                assert_eq!(r.rect.center().y, 13.0, "a pixel under the bar's centre");
+                assert_eq!(r.rect.center().y, 13.0, "a pixel below the middle");
                 assert_eq!(ui.cursor().top(), top, "no row was laid out");
             });
             assert!(tab_bar(ui).is_none(), "the bar is forgotten after the tab");

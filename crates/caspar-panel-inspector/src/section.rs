@@ -334,33 +334,21 @@ pub fn combo_with_border(
     enabled: bool,
     warn: Option<egui::Color32>,
 ) -> Option<i32> {
-    let selected = usize::try_from(*index)
-        .ok()
-        .and_then(|i| items.get(i))
-        .cloned()
-        .unwrap_or_default();
-    let mut picked = None;
+    // -1 (none) is past the end: the box shows nothing.
+    let mut current = usize::try_from(*index).unwrap_or(usize::MAX);
     let response = ui
         .add_enabled_ui(enabled, |ui| {
+            // InspectorWidget runs WheelGuard::applyToInputs over the panel:
+            // the wheel changes a combo box only once it has the focus.
             caspar_widgets::ComboBox::from_id_salt(id)
                 .border(warn)
-                .selected_text(selected)
+                .wheel_needs_focus(true)
                 .width(field_width(ui).unwrap_or(ui.available_width().max(80.0)))
-                .show_ui(ui, |ui| {
-                    for (i, item) in items.iter().enumerate() {
-                        if ui.selectable_label(*index == i as i32, item).clicked()
-                            && *index != i as i32
-                        {
-                            picked = Some(i as i32);
-                        }
-                    }
-                })
+                .show_index(ui, &mut current, items.len(), |i| items[i].as_str())
         })
         .inner;
-    probe(ui, &response.response);
-    if picked.is_none() && enabled {
-        picked = combo_keys(ui, &response.response, items.len(), *index);
-    }
+    probe(ui, &response);
+    let picked = response.changed().then_some(current as i32);
     if let Some(i) = picked {
         *index = i;
     }

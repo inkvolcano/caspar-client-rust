@@ -202,7 +202,7 @@ impl MenuKeys {
         match self.mode {
             Mode::Off => {
                 // A popup of a widget (a combo box list) is not the bar's.
-                if egui::Popup::is_any_open(ctx) {
+                if egui::Popup::is_any_open(ctx) || caspar_widgets::combo_list_open(ctx) {
                     return;
                 }
                 self.return_focus = ctx.memory(|m| m.focused());

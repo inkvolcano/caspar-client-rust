@@ -998,7 +998,7 @@ mod tests {
         }
         let n = sizes.len();
         assert!(n >= 4, "{sizes:?}");
-        assert_eq!(spins[n - 4..n - 2], [true, true], "{sizes:?}");
+        assert_eq!(spins[n - 4..], [true, true, false, false], "{sizes:?}");
         assert!(sizes[n - 4].x < CHANNEL_SPIN_SIZE.x, "{sizes:?}");
         assert!(sizes[n - 3].x < LAYER_SPIN_SIZE.x, "{sizes:?}");
         assert!(sizes[n - 4].x < sizes[n - 3].x, "{sizes:?}");

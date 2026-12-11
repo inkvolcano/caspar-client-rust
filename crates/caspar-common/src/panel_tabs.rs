@@ -12,10 +12,6 @@
 //!
 //! The colours come from the window's theme, which stores them in the egui
 //! context with [`set_colors`]; without one, Flat's are used.
-//!
-//! Under a dock tab (`caspar_widgets::in_tab`) a bar with one tab is not
-//! drawn: the dock's tab carries the title and the ≡ goes in its corner.
-//! Audio Levels' channel tabs are content and stay.
 
 use egui::{Color32, Rect, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
 
@@ -375,13 +371,6 @@ impl<'a> TabBar<'a> {
     /// Draws the bar across the width of `ui`, the line under it, and the
     /// corner button, whose menu `menu` fills.
     pub fn show(self, ui: &mut Ui, menu: impl FnOnce(&mut Ui)) -> TabBarResponse {
-        // In the window the dock's tab already is this one tab (it names the
-        // panel), so the bar would show the title twice: only the menu is
-        // drawn, in the dock tab bar's corner (`caspar_widgets::in_tab`).
-        if self.labels.len() == 1 && caspar_widgets::tab_menu::tab_bar(ui).is_some() {
-            let _ = caspar_widgets::corner_menu(ui, menu);
-            return TabBarResponse::default();
-        }
         let colors = colors(ui.ctx());
         if let Some(boxed) = colors.boxed {
             return self.show_boxed(ui, &colors, &boxed, menu);

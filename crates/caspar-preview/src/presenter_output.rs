@@ -459,10 +459,8 @@ impl PresenterOutputDialog {
                 caspar_widgets::ComboBox::from_id_salt("presenter-output-server")
                     .selected_text(self.current_server().to_string())
                     .width(field_width)
-                    .show_ui(ui, |ui| {
-                        for (i, name) in self.servers.iter().enumerate() {
-                            ui.selectable_value(&mut index, i, name);
-                        }
+                    .show_index(ui, &mut index, self.servers.len(), |i| {
+                        self.servers[i].as_str()
                     });
                 self.choose_server(index);
                 ui.end_row();
