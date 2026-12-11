@@ -156,20 +156,21 @@ fn child_processes() -> Option<i64> {
 
 /// How far each metric may end above the baseline.
 ///
-/// The second half of the run is read every tenth (500, 600, ... 1,000),
-/// and a metric still climbing there fails even inside its limit, when
-/// either
-/// - two or more readings rise by more than an eighth of the limit over
-///   the reading before, to a level not within an eighth of any earlier
-///   second-half reading (a leak that starts late, or a staircase), or
-/// - the median of the five tenths grew by more than a sixteenth of the
-///   limit (a steady leak, from about 41 heap bytes a cycle; one noisy
-///   reading does not move the median). Not for RSS, which swings by a
-///   megabyte a tenth; the heap reading is the exact one.
+/// The second half of the run is read every tenth (500, 600, ... 1,000,
+/// then the settled reading), and a metric still climbing there fails even
+/// inside its limit. Climbing is judged on the floor: at each reading, the
+/// lowest level from there to the end, which only memory kept for good
+/// raises. It fails when either
+/// - the floor rises by more than an eighth of the limit at two or more
+///   readings (a leak that starts late, or a staircase), or
+/// - the median rise of the floor is more than a sixteenth of the limit (a
+///   steady leak, from about 41 heap bytes a cycle). Not for RSS, which
+///   swings by a megabyte a tenth; the heap reading is the exact one.
 ///
 /// A single step, such as a timer firing once part way through, is not a
-/// climb, even with a little creep around it; nor is a transient that
-/// comes back to a level already seen.
+/// climb, even with a little creep around it; nor is a buffer that comes
+/// and goes, however often (preview_live holds a megabyte at every other
+/// reading).
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
     /// Live heap, bytes.
@@ -284,26 +285,26 @@ fn failures(baseline: &Reading, late: &[Reading], last: &Reading, limits: &Limit
             continue;
         }
         let values: Option<Vec<i64>> = late.iter().map(|r| r.metrics()[i].1).collect();
-        let Some(values) = values else { continue };
-        let steps: Vec<i64> = values.windows(2).map(|w| w[1] - w[0]).collect();
-        if steps.is_empty() {
+        let Some(mut values) = values else { continue };
+        if values.len() < 2 {
             continue;
         }
-        // Rises to a level not seen before: a reading more than an eighth
-        // of the limit above the one before it and not within an eighth of
-        // any earlier second-half reading. A transient that comes back to
-        // a level already seen does not count; one that comes and goes
-        // does not hide a later climb.
+        values.push(end);
+        // The floor at each reading: the lowest level from there to the
+        // end. Memory a leak keeps raises every later reading, so the floor
+        // climbs with it; a buffer that comes and goes (a transient, or a
+        // megabyte that is there at every other reading) never raises the
+        // floor, as the readings after it go back below.
+        let floors: Vec<i64> = (0..values.len())
+            .map(|k| *values[k..].iter().min().unwrap())
+            .collect();
+        let steps: Vec<i64> = floors.windows(2).map(|w| w[1] - w[0]).collect();
+        // A staircase or a leak that starts late: the floor rises by more
+        // than an eighth of the limit at two or more readings.
         let eighth = limit / 8;
-        let big = (1..values.len())
-            .filter(|&k| {
-                values[k] - values[k - 1] > eighth
-                    && values[..k].iter().all(|v| (values[k] - v).abs() > eighth)
-            })
-            .count();
-        // A steady leak raises every tenth alike: the median tenth. One
-        // noisy reading moves two tenths in opposite directions, and a
-        // single step moves one, so neither shifts the median.
+        let big = steps.iter().filter(|&&g| g > eighth).count();
+        // A steady leak raises the floor every tenth alike: the median
+        // step. A single step moves one, so it does not shift the median.
         let mut sorted = steps.clone();
         sorted.sort_unstable();
         // Not for RSS: glibc takes and gives back pages in lumps, so its
@@ -311,11 +312,14 @@ fn failures(baseline: &Reading, late: &[Reading], last: &Reading, limits: &Limit
         // the exact check for a steady leak.
         let steady = metric != "RSS KiB" && sorted[sorted.len() / 2] > limit / 16;
         if big >= 2 || steady {
-            let list: Vec<String> = steps.iter().map(|g| format!("{g:+}")).collect();
+            let list: Vec<String> = values
+                .windows(2)
+                .map(|w| format!("{:+}", w[1] - w[0]))
+                .collect();
             out.push(format!(
-                "{metric}: still climbing, {} over the last {} tenths (limit +{})",
+                "{metric}: still climbing, {} over the last {} readings (limit +{})",
                 list.join(", "),
-                steps.len(),
+                list.len(),
                 limit
             ));
         }
@@ -603,6 +607,26 @@ mod tests {
             let f = report.failures();
             assert_eq!(f.len(), 1, "{rate} B/cycle: {f:?}");
             assert!(f[0].contains("still climbing"), "{f:?}");
+        }
+    }
+
+    #[test]
+    fn a_megabyte_that_comes_and_goes_is_not_a_climb() {
+        // preview_live, locally: a frame buffer alive at every other reading.
+        for steps in [
+            [996_410, -995_074, 1_060_610, -1_061_946, 0],
+            [1_060_610, -1_060_610, 1_061_946, -1_132_106, 71_496],
+        ] {
+            let mut table = vec![0i64; 6];
+            for (k, g) in steps.iter().enumerate() {
+                table.push(table[5 + k] + g);
+            }
+            let report = run(|n| table[n / 100]);
+            assert!(
+                report.failures().is_empty(),
+                "{steps:?}: {:?}",
+                report.failures()
+            );
         }
     }
 

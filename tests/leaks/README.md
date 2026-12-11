@@ -17,14 +17,15 @@ The run warms up for 50 cycles first (caches, fonts, the first allocation
 of every pool), then reads a baseline, runs the cycles with a reading every
 tenth of the way, and reads again once threads and sockets have had up to
 ten seconds to go. Within its limit a reading still fails as "still
-climbing" when, over the second half (the 500 to 1,000 readings), two or
-more readings rise by more than an eighth of the limit to a level not seen
-earlier in the second half (a leak that starts late, a staircase), or the
-median of the five tenths grew by more than a sixteenth of the limit (a
-steady leak: about 41 heap bytes a cycle or more; not applied to RSS,
-which swings by a megabyte a tenth). A single step part way
-through, a little creep around it, or a transient that comes back to a level
-already seen, passes.
+climbing" when its floor rises over the second half (the 500 to 1,000
+readings and the settled one). The floor at a reading is the lowest level
+from there to the end, so only memory kept for good raises it. It fails
+when the floor rises by more than an eighth of the limit at two or more
+readings (a leak that starts late, a staircase), or its median rise is
+more than a sixteenth of the limit (a steady leak: about 41 heap bytes a
+cycle or more; not applied to RSS, which swings by a megabyte a tenth). A
+single step part way through, a little creep around it, or a buffer that
+comes and goes, even at every other reading, passes.
 
 The window runs with What's New's start-up offer off and the daily server
 release check off (`ServerReleaseCheck=false`): both fire on timers (10 s,
