@@ -55,7 +55,7 @@ pub use style::{
     control_text, set_style, style, Brush, ButtonStyle, ControlStyle, FieldStyle, IndicatorStyle,
     SliderStyle, SubButtonStyle,
 };
-pub use tab_menu::{corner_menu, in_tab, menu_button, panel_header};
+pub use tab_menu::{corner_menu, in_tab, install_menu_config, menu_button, panel_header, MenuConfig};
 pub use wheel::{set_frame_notches, take_wheel_claim, Notch, TOUCHPAD_POINTS_PER_NOTCH};
 
 /// The height of a spin box or combo box: the style sheets' `min-height:

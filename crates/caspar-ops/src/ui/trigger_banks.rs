@@ -46,14 +46,16 @@ impl TriggerBanksPanel {
                 } else {
                     format!("{h} px")
                 };
-                if ui.radio(self.banks.min_height == h, text).clicked() {
+                if caspar_common::menu::radio_entry(ui, self.banks.min_height == h, text)
+                    .clicked()
+                {
                     self.banks.set_min_height(config, h);
                     ui.close();
                 }
             }
         });
-        ui.separator();
-        if ui.button(self.banks.collapse_action_text()).clicked() {
+        caspar_common::menu::separator(ui);
+        if caspar_common::menu::entry(ui, self.banks.collapse_action_text()).clicked() {
             self.banks.toggle_collapse();
             ui.close();
         }

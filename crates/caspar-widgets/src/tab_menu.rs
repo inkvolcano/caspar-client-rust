@@ -52,11 +52,29 @@ pub fn tab_bar(ui: &Ui) -> Option<Rect> {
     ui.ctx().data(|d| d.get_temp::<Rect>(tab_bar_id()))
 }
 
+/// Gives a menu's popup its look. caspar-common's `qt_chrome::install` sets
+/// it to `menu::config` (QMenu's look; this crate sits below caspar-common);
+/// without it the ≡ menus keep egui's popup.
+pub type MenuConfig = fn(&egui::Context) -> egui::containers::menu::MenuConfig;
+
+fn menu_config_id() -> egui::Id {
+    egui::Id::unique("caspar_widgets::tab_menu::menu_config")
+}
+
+/// Has every ≡ menu drawn by [`menu_button`] take its look from `config`.
+pub fn install_menu_config(ctx: &egui::Context, config: MenuConfig) {
+    ctx.data_mut(|d| d.insert_temp(menu_config_id(), config));
+}
+
 /// The ≡ menu button: a 22 px button with the three bars painted (egui's
 /// fonts have no U+2261), named "Menu" for screen readers.
 pub fn menu_button<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> Response {
     let button = egui::Button::new("").min_size(egui::vec2(MENU_BUTTON, MENU_BUTTON));
-    let response = egui::containers::menu::MenuButton::from_button(button)
+    let mut menu = egui::containers::menu::MenuButton::from_button(button);
+    if let Some(config) = ui.ctx().data(|d| d.get_temp::<MenuConfig>(menu_config_id())) {
+        menu = menu.config(config(ui.ctx()));
+    }
+    let response = menu
         .ui(ui, add_contents)
         .0
         .accessible_name("Menu");

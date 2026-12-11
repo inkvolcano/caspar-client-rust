@@ -1526,6 +1526,7 @@ impl ServerStatusPanel {
                         .fill(rgba(60, 60, 60, 200))
                         .stroke(egui::Stroke::new(1.0, border));
                     let response = egui::containers::menu::MenuButton::from_button(button)
+                        .config(caspar_common::menu::config(ui.ctx()))
                         .ui(ui, |ui| {
                             let items = process_menu(
                                 host.process_control(),
@@ -1536,18 +1537,19 @@ impl ServerStatusPanel {
                             for item in items {
                                 match item {
                                     MenuItem::Note(text) => {
-                                        ui.add_enabled(false, egui::Button::new(text));
+                                        caspar_common::menu::Item::new(&text).enabled(false).ui(ui);
                                     }
                                     MenuItem::Separator => {
-                                        ui.separator();
+                                        caspar_common::menu::separator(ui);
                                     }
                                     MenuItem::Action {
                                         label,
                                         action,
                                         enabled,
                                     } => {
-                                        if ui
-                                            .add_enabled(enabled, egui::Button::new(label))
+                                        if caspar_common::menu::Item::new(label)
+                                            .enabled(enabled)
+                                            .ui(ui)
                                             .clicked()
                                         {
                                             self.ask(host, &server.name, action);
@@ -1556,15 +1558,18 @@ impl ServerStatusPanel {
                                     MenuItem::EditConfig => {
                                         // QMenu shows no action tooltips: the C++ one
                                         // ("Every setting in this server's casparcg.config.") never appears.
-                                        if ui.button("Edit Server Config...").clicked() {
+                                        if caspar_common::menu::entry(ui, "Edit Server Config...")
+                                            .clicked()
+                                        {
                                             host.open_server_config(&server.name);
                                         }
                                     }
                                     MenuItem::Download { enabled } => {
-                                        let response = ui.add_enabled(
-                                            enabled,
-                                            egui::Button::new("Download Server Build..."),
-                                        );
+                                        let response = caspar_common::menu::Item::new(
+                                            "Download Server Build...",
+                                        )
+                                        .enabled(enabled)
+                                        .ui(ui);
                                         // The C++ tooltip ("Installing a server build is only
                                         // done on Windows.") is on a QMenu action: never shown.
                                         if response.clicked() {

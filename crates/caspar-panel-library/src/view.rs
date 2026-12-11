@@ -189,7 +189,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     fn menu_entries(&mut self, ui: &mut Ui) {
         caspar_common::panel_layout_menu::ui::entries(ui, "Library");
         let text = if self.collapsed { "Expand" } else { "Collapse" };
-        if ui.button(text).clicked() {
+        if caspar_common::menu::entry(ui, text).clicked() {
             self.toggle_collapsed();
             ui.close();
         }
@@ -358,7 +358,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         // presses of a double click can arrive in one frame).
         let mut pressed: Option<(usize, usize)> = None;
         let mut chosen: Option<MenuAction> = None;
-        let menu = self.context_menu(page);
+        let mut menu = self.context_menu(page);
         // The Menu key (Shift+F10 on Windows) on the focused tree: Qt sends
         // the tree a keyboard QContextMenuEvent, and
         // `customContextMenuRequested` shows the right-click menu for the
@@ -479,6 +479,16 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 }
                 if response.secondary_clicked() {
                     secondary = Some(row);
+                    // Qt selects the row under a right click before the
+                    // menu opens, so the menu is the one for that row. A
+                    // refresh between the press and the release leaves no
+                    // selection for the menu (see `press_before_refresh`).
+                    if self.press_current(page, 1) {
+                        self.secondary_click(page, row);
+                    } else {
+                        self.press_before_refresh(false);
+                    }
+                    menu = self.context_menu(page);
                 }
                 // Qt's 10 px, not egui's 6 px or a long press.
                 if caspar_common::drag_look::drag_started(&response) {
@@ -507,7 +517,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 }
                 if let Some(entries) = &menu {
                     if self.tree(page).is_selected(row) {
-                        response.context_menu(|ui| menu_ui(ui, entries, &mut chosen));
+                        caspar_common::menu::context_menu(&response, |ui| {
+                            menu_ui(ui, entries, &mut chosen)
+                        });
                     }
                 }
             }
@@ -598,13 +610,6 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             } else {
                 let double = self.presses_same_rows(page);
                 self.press_before_refresh(double);
-            }
-        }
-        if let Some(row) = secondary {
-            if pressed_current {
-                self.secondary_click(page, row);
-            } else {
-                self.press_before_refresh(false);
             }
         }
         if let Some(action) = chosen {
@@ -867,12 +872,12 @@ fn menu_ui(ui: &mut Ui, entries: &[MenuEntry], chosen: &mut Option<MenuAction>) 
     for entry in entries {
         match entry {
             MenuEntry::Separator => {
-                ui.separator();
+                caspar_common::menu::separator(ui);
             }
             MenuEntry::Action(action) => {
-                if ui.button(action.text()).clicked() {
+                // Drawn as QMenu draws a QAction; a click closes the menu.
+                if caspar_common::menu::entry(ui, action.text()).clicked() {
                     *chosen = Some(*action);
-                    ui.close();
                 }
             }
         }

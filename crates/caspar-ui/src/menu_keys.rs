@@ -47,6 +47,9 @@ pub struct MenuKeys {
     submenus: Vec<Id>,
     /// Where the focus was before the bar took it.
     return_focus: Option<Id>,
+    /// The main window's focus widget (crate::focus_return), for a bar
+    /// that takes the keys after a menu opened with the mouse.
+    main_focus: Option<Id>,
     /// A menu to open before the titles are drawn.
     open_request: Option<usize>,
     /// The menu was opened this frame or the last: egui needs a frame to
@@ -71,6 +74,7 @@ impl Default for MenuKeys {
             titles: Vec::new(),
             submenus: Vec::new(),
             return_focus: None,
+            main_focus: None,
             open_request: None,
             opened_at: 0,
             pending_down: None,
@@ -209,6 +213,18 @@ impl MenuKeys {
         }
     }
 
+    /// The main window's focus widget as last seen: where the keys go back
+    /// to when the bar lets go of a menu opened with the mouse.
+    pub fn set_main_focus(&mut self, id: Option<Id>) {
+        self.main_focus = id;
+    }
+
+    /// The widget the bar gives the keys back to when it lets go: what Qt
+    /// calls the focus widget while the bar has the keyboard.
+    pub fn return_focus(&self) -> Option<Id> {
+        self.return_focus
+    }
+
     /// One key press while the bar may have the keyboard. True: the key is
     /// the bar's, egui does not see it.
     fn key(
@@ -224,7 +240,33 @@ impl MenuKeys {
             return false;
         }
         match self.mode {
-            Mode::Off => false,
+            Mode::Off => {
+                // Esc in a menu bar menu opened with the mouse: QMenu puts
+                // the bar into keyboard mode (`setCurrentAction(menuAction)`,
+                // `setKeyboardMode(true)`), so the title stays lit with the
+                // keys and the next Esc is the bar's (a ShortcutOverride),
+                // not the window's. A submenu's Esc is the submenu's own.
+                if key != Key::Escape || modifiers.any() {
+                    return false;
+                }
+                let Some(i) = self.titles.iter().position(|t| {
+                    let popup = popup_of(*t);
+                    egui::Popup::is_id_open(ctx, popup)
+                        && egui::containers::menu::MenuState::from_id(ctx, popup, |s| {
+                            s.open_item.is_none()
+                        })
+                }) else {
+                    return false;
+                };
+                egui::Popup::close_all(ctx);
+                self.return_focus = ctx
+                    .memory(|m| m.focused())
+                    .filter(|f| !self.titles.contains(f))
+                    .or(self.main_focus);
+                self.mode = Mode::Bar(i);
+                self.focus_title(ctx, i);
+                true
+            }
             Mode::Bar(i) => {
                 if modifiers.any() && !modifiers.shift_only() {
                     self.leave(ctx, true);
