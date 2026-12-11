@@ -377,6 +377,9 @@ mod child {
         Some(result.unwrap_or(None))
     }
 
+    // Xlib's window is a c_ulong: u64 on Linux, u32 on Windows, where the
+    // cast is a no-op that clippy flags.
+    #[allow(clippy::unnecessary_cast)]
     fn own_x11_window(cc: &eframe::CreationContext<'_>) -> Option<u32> {
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
         match cc.window_handle().ok()?.as_raw() {
