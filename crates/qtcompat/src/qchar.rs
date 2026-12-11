@@ -22,6 +22,15 @@ fn in_ranges(ranges: &[(u32, u32)], code: u32) -> bool {
         .is_ok()
 }
 
+/// Whether Qt's own UTS #46 table (from the Unicode version Qt was built
+/// with) makes a host name holding `c` invalid. The `idna` crate follows a
+/// newer Unicode, so it maps or keeps some of these (Georgian capitals, code
+/// points Qt's Unicode had not assigned, such as U+13600).
+#[cfg(feature = "url")]
+pub(crate) fn idna_rejected(c: char) -> bool {
+    in_ranges(tables::IDNA_REJECTED, c as u32)
+}
+
 /// `QChar::isLetterOrNumber(char32_t)`: general category L* or N*.
 pub fn is_letter_or_number(c: char) -> bool {
     in_ranges(tables::LETTER_OR_NUMBER, c as u32)

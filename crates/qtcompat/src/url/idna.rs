@@ -5,7 +5,9 @@
 //! are Qt's. For host names with non-ASCII characters the UTS #46 mapping and
 //! the label validity checks come from the `idna` crate instead of Qt's own
 //! Unicode tables; both implement UTS #46 non-transitional processing, so
-//! they agree on ordinary names.
+//! they agree on ordinary names. The crate follows a newer Unicode than Qt
+//! 6.4, so the code points Qt's table rejects (`qchar::idna_rejected`,
+//! generated from Qt) are rejected first.
 
 use idna::uts46::{AsciiDenyList, DnsLength, Hyphens, Uts46};
 
@@ -172,6 +174,10 @@ fn non_ascii_to_ace(domain: &str, dot: AceLeadingDot) -> Option<String> {
         if c.is_ascii() && !is_valid_in_normalized_ascii_name(c.to_ascii_lowercase()) {
             return None;
         }
+        // Qt's table is its own Unicode version's, older than the crate's.
+        if crate::qchar::idna_rejected(c) {
+            return None;
+        }
     }
     // A disallowed character maps to U+FFFD, which is itself disallowed;
     // the second pass marks what the first lets through unmapped but Qt's
@@ -245,6 +251,9 @@ fn label_is_valid_unicode(decoded: &str, ace_label: &str) -> bool {
         return false;
     }
     if decoded.starts_with('-') || decoded.ends_with('-') || decoded.contains('.') {
+        return false;
+    }
+    if decoded.chars().any(crate::qchar::idna_rejected) {
         return false;
     }
     match Uts46::new().to_ascii(
