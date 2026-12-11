@@ -169,6 +169,12 @@ impl Backend {
         self.shared.dragging.load(Ordering::Acquire)
     }
 
+    /// The window hears the button go up during a drag out (DoDragDrop has
+    /// the capture).
+    pub fn hears_release(&self) -> bool {
+        false
+    }
+
     /// `WindowFromPoint` at the cursor, up to its top-level window: ours
     /// only if no other program's window covers the spot.
     pub fn pointer_over_own_window(&self) -> Option<bool> {

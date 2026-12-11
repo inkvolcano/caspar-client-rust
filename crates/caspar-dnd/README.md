@@ -18,6 +18,23 @@ the crate docs for how each OS is done, and `DIFFERENCES.md`.
   manager, and checks rows between windows, out and back, Library entries and
   a picture onto a row; with the C++ binary it adds C++ <-> Rust and
   C++ <-> C++ (`docs/parity/wayland.md`).
+- `src/qt_mac.rs`: Qt's macOS pasteboard type names.
+- `src/platform/macos.rs` `pasteboard_round_trip`: the drag layout through a
+  real `NSPasteboard` (macOS CI).
+- `tests/macos_qt.rs`: real drags between a Qt 6.5.3 window
+  (`oracle/dnd_mac`, `dnd_peer`) and a window with the macOS backend, both
+  ways, rows and Library entries, out and back into its own window, and a
+  file that must still reach the window's own (winit's) file drop, the
+  mouse driven with posted Quartz events; and the general pasteboard read
+  and written by Qt's own code. `.github/workflows/macos-dnd.yml` runs it:
+
+  ```sh
+  cmake -S oracle/dnd_mac -B oracle/build/dnd_mac && cmake --build oracle/build/dnd_mac
+  CASPAR_QT_DND_PEER=$PWD/oracle/build/dnd_mac/dnd_peer cargo test -p caspar-dnd --test macos_qt
+  ```
+
+  The terminal it runs from needs the Accessibility permission (System
+  Settings, Privacy & Security), or the posted mouse events go nowhere.
 
 ## Against the C++ client by hand (Linux)
 
@@ -38,4 +55,6 @@ Library entries both ways, Ctrl drags, a Rust drag out and back into its own
 window, and a move inside the Rust window. The C++ client deleted its
 selected row when rows were dropped on it (C++ KI 100).
 
-On Windows, the same with the two clients side by side and a real mouse.
+On Windows and macOS, the same with the two clients side by side and a real
+mouse. On macOS the drag leaves the Rust window as a Cocoa drag only once the
+pointer is outside it.

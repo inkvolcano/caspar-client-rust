@@ -13,7 +13,7 @@
 //! | X11 | XDND 5 on a proxy window (`XdndProxy` on winit's window) | XDND 5, following the pointer | one atom per MIME type, raw bytes (`QXcbMime`) |
 //! | Windows | `IDropTarget` in place of winit's | `DoDragDrop` on its own thread | `RegisterClipboardFormat(mime)`, raw bytes in an `HGLOBAL` (`QLastResortMimes`) |
 //! | Wayland | `wl_data_device` on winit's surface, from a data device of its own on winit's `wl_display` | `wl_data_device.start_drag` with the press serial its own `wl_pointer` heard | MIME types as they are, raw bytes through a pipe (`QWaylandMimeData`) |
-//! | macOS | not yet: [`OsDnd::attach`] returns `None` | | |
+//! | macOS | `NSDraggingDestination` on winit's `NSView` (a run-time subclass) | `NSDraggingSession` from the last drag event | `com.trolltech.anymime.<type with / as -->`, raw bytes, plus `com.trolltech.qt.MimeTypeName` ([`qt_mac`]) |
 //!
 //! The crate knows nothing of rundowns: it moves [`DragData`] (MIME type and
 //! bytes, in the order Qt lists them) and reports what happens over the
@@ -33,11 +33,20 @@
 use std::sync::Arc;
 
 mod platform;
+pub mod qt_mac;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod uri;
 #[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) use uri::uri_list_paths;
 pub mod xdnd;
+
+/// The general pasteboard in the drag layout, for the tests against Qt
+/// (`tests/macos_qt.rs`).
+#[cfg(target_os = "macos")]
+#[doc(hidden)]
+pub mod macos_pasteboard {
+    pub use crate::platform::macos::{general_types, read_general, write_general};
+}
 
 /// `application/rundown-item`: rundown rows, the rundown XML that
 /// `RundownTreeBaseWidget::copySelectedItems` writes (`<items>...`).
@@ -178,7 +187,8 @@ pub struct OsDnd {
 
 impl OsDnd {
     /// Starts drag and drop for the window, or `None` where this crate has
-    /// no backend (macOS) or the window system refused.
+    /// no backend or the window system refused. On macOS it must be called
+    /// on the main thread.
     ///
     /// On Windows this takes over winit's drop target; files still arrive,
     /// as [`TargetEvent::Files`] and [`TargetEvent::Drop`].
@@ -192,8 +202,8 @@ impl OsDnd {
     }
 
     /// [`OsDnd::attach`] for a window known by its raw handle: an X11
-    /// window id (Xlib or XCB) or a Win32 `HWND`. The window must outlive
-    /// the returned value.
+    /// window id (Xlib or XCB), a Win32 `HWND` or an AppKit `NSView`. The
+    /// window must outlive the returned value.
     ///
     /// A Wayland window needs its display too: see [`OsDnd::attach`].
     pub fn attach_raw(window: raw_window_handle::RawWindowHandle, waker: Waker) -> Option<Self> {
@@ -223,6 +233,13 @@ impl OsDnd {
     /// goes on; it hears how this ended from [`OsDnd::take_source_end`].
     pub fn start_drag(&mut self, data: DragData) -> bool {
         self.inner.start_drag(data)
+    }
+
+    /// Whether the window still hears the pointer's button during a drag
+    /// out (X11: winit keeps the grab). Where it does not (Windows, macOS),
+    /// the window has to be told the button went up when the drag ends.
+    pub fn hears_release(&self) -> bool {
+        self.inner.hears_release()
     }
 
     /// A drag started by [`OsDnd::start_drag`] is still going.

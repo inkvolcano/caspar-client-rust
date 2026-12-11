@@ -1,0 +1,72 @@
+# Drags between the C++ client's Qt and the Rust window on macOS (work item
+# 420): crates/caspar-dnd/tests/macos_qt.rs against oracle/dnd_mac (Qt 6.5.3,
+# the C++ client's macOS Qt), with real mouse events posted on the runner's
+# desktop. Rows and Library entries both ways, out and back into the Rust
+# window, and the pasteboard through Qt's own code.
+
+name: macOS drag and drop
+
+on:
+  pull_request:
+    paths:
+      - "crates/caspar-dnd/**"
+      - "oracle/dnd_mac/**"
+      - ".github/workflows/macos-dnd.yml"
+  push:
+    branches: [main]
+    paths:
+      - "crates/caspar-dnd/**"
+      - "oracle/dnd_mac/**"
+      - ".github/workflows/macos-dnd.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-dnd-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  drags:
+    # Not macos-latest: that is macOS 26 with Xcode 26, whose SDK has no AGL
+    # framework, and Qt 6.5.3's Qt6::OpenGL link line still names it
+    # ("ld: framework 'AGL' not found"). macos-15 has Xcode 16.
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.5.3"
+          cache: true
+
+      - name: Build the Qt peer
+        run: |
+          cmake -S oracle/dnd_mac -B oracle/build/dnd_mac -DCMAKE_BUILD_TYPE=Release
+          cmake --build oracle/build/dnd_mac --config Release
+          echo "CASPAR_QT_DND_PEER=$PWD/oracle/build/dnd_mac/dnd_peer" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos-dnd
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Pasteboard layout
+        run: cargo test -p caspar-dnd --lib
+
+      - name: Drags with Qt
+        run: cargo test -p caspar-dnd --test macos_qt
+
+      - name: Screen at the end
+        if: failure()
+        run: screencapture -x macos-dnd.png || true
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: macos-dnd-screen
+          path: macos-dnd.png
+          if-no-files-found: ignore

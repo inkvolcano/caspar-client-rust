@@ -224,6 +224,79 @@ fn escape_cancels_a_drag() {
 }
 
 #[test]
+fn an_x_error_from_another_program_does_not_end_drag_and_drop() {
+    let _one = POINTER.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(s) = screen() else { return };
+    let (a, b) = (s.window(0), s.window(400));
+    let (mut target, mut source) = (attach(a), attach(b));
+    std::thread::sleep(Duration::from_millis(100));
+
+    // An XdndEnter whose type list lives on a window that is gone: reading
+    // it is a BadWindow, which used to stop the worker for good.
+    let atom = |n: &str| {
+        s.conn
+            .intern_atom(false, n.as_bytes())
+            .unwrap()
+            .reply()
+            .unwrap()
+            .atom
+    };
+    let proxy = s
+        .conn
+        .get_property(
+            false,
+            a,
+            atom("XdndProxy"),
+            x11rb::protocol::xproto::AtomEnum::WINDOW,
+            0,
+            1,
+        )
+        .unwrap()
+        .reply()
+        .unwrap()
+        .value32()
+        .and_then(|mut v| v.next())
+        .expect("the target has a proxy");
+    let gone = s.window(900);
+    s.conn.destroy_window(gone).unwrap();
+    let enter = x11rb::protocol::xproto::ClientMessageEvent::new(
+        32,
+        a,
+        atom("XdndEnter"),
+        [gone, (5 << 24) | 1, 0, 0, 0],
+    );
+    s.conn
+        .send_event(
+            false,
+            proxy,
+            x11rb::protocol::xproto::EventMask::NO_EVENT,
+            enter,
+        )
+        .unwrap();
+    s.conn.flush().unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+
+    // A real drag still gets through.
+    let data = DragData::new(caspar_dnd::LIBRARY_ITEM, "<treeWidgetTool>,,x");
+    s.pointer(450, 50);
+    s.button(true);
+    assert!(source.start_drag(data.clone()));
+    for x in [400, 300, 200, 150, 120] {
+        s.pointer(x, 60);
+    }
+    std::thread::sleep(Duration::from_millis(200));
+    s.button(false);
+    let dropped = wait(|| {
+        target.take_events().into_iter().find_map(|e| match e {
+            TargetEvent::Drop { data, .. } => Some(data),
+            _ => None,
+        })
+    });
+    assert_eq!(dropped, Some(data));
+    assert_eq!(wait(|| source.take_source_end()), Some(SourceEnd::Dropped));
+}
+
+#[test]
 fn a_window_on_top_is_not_its_own() {
     let _one = POINTER.lock().unwrap_or_else(|e| e.into_inner());
     let Some(s) = screen() else { return };

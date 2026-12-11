@@ -297,6 +297,24 @@ impl Source {
         self.phase == Phase::Dropped
     }
 
+    /// Let go, waiting for the target's answer to the last position.
+    pub fn releasing(&self) -> bool {
+        self.phase == Phase::Releasing
+    }
+
+    /// The target never answered the last position: drop if its last
+    /// answer took the drag, leave if not.
+    pub fn release_now(&mut self) -> Vec<Out> {
+        if self.phase != Phase::Releasing {
+            return Vec::new();
+        }
+        if let Some(t) = self.target.as_mut() {
+            t.waiting = false;
+            t.pending = None;
+        }
+        self.release(false)
+    }
+
     fn enter(&self, under: Under) -> Out {
         Out::Send {
             to: under.send_to,
@@ -665,6 +683,36 @@ mod tests {
         let out = s.message(&status, &ATOMS);
         assert!(matches!(sent(&out)[..], [Message::Drop { .. }]));
         assert!(s.dropped());
+    }
+
+    #[test]
+    fn a_target_that_never_answers_the_last_position_is_not_waited_for() {
+        let mut s = Source::new(9, 1, vec![201]);
+        s.pointer(Some(QT), 10, 10, true, &ATOMS);
+        let yes = Message::Status {
+            target: 500,
+            accept: true,
+            action: 107,
+        };
+        s.message(&yes, &ATOMS);
+        s.pointer(Some(QT), 20, 10, true, &ATOMS);
+        // Let go while 20 is unanswered, and no answer ever comes.
+        assert!(s.pointer(Some(QT), 30, 10, false, &ATOMS).is_empty());
+        assert!(s.releasing());
+        // The last answer took the drag: it drops.
+        let out = s.release_now();
+        assert!(matches!(sent(&out)[..], [Message::Drop { .. }]));
+        assert!(s.dropped());
+        assert!(s.release_now().is_empty());
+
+        // The last answer refused: it leaves and ends.
+        let mut s = Source::new(9, 1, vec![201]);
+        s.pointer(Some(QT), 10, 10, true, &ATOMS);
+        assert!(s.pointer(Some(QT), 30, 10, false, &ATOMS).is_empty());
+        let out = s.release_now();
+        assert!(matches!(sent(&out)[..], [Message::Leave { .. }]));
+        assert!(out.contains(&Out::End(SourceEnd::Cancelled)));
+        assert!(s.done());
     }
 
     #[test]

@@ -59,6 +59,12 @@ impl Backend {
         }
     }
 
+    /// X11: winit keeps the implicit grab and hears the release. Wayland:
+    /// the compositor's drag has the pointer.
+    pub fn hears_release(&self) -> bool {
+        matches!(self, Self::X11(_))
+    }
+
     pub fn pointer_over_own_window(&self) -> Option<bool> {
         match self {
             Self::X11(b) => b.pointer_over_own_window(),

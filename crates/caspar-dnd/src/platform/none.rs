@@ -1,5 +1,5 @@
-//! macOS (and anything else): no backend yet. `NSDraggingSession` /
-//! `NSDraggingDestination` on winit's `NSView` would be the way (EL-14b).
+//! Anything without a backend (not Windows, X11, Wayland or macOS): drags
+//! stay in the window.
 
 use crate::{DragData, SourceEnd, TargetEvent, Waker};
 
@@ -21,6 +21,11 @@ impl Backend {
     pub fn start_drag(&mut self, _data: DragData) -> bool {
         false
     }
+    /// The window hears the button go up during a drag out (no drags out).
+    pub fn hears_release(&self) -> bool {
+        false
+    }
+
     pub fn dragging(&self) -> bool {
         false
     }
