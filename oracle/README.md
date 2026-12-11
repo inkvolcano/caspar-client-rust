@@ -7,8 +7,23 @@ Qt 6 and print what it does. The Rust tests compare against their output, so
 ```
 sudo apt install qt6-base-dev qt6-5compat-dev
 git clone https://github.com/inkvolcano/casparcg-client /tmp/casparcg-client
+python3 oracle/decided_fixes/apply.py /tmp/casparcg-client
 oracle/build.sh /tmp/casparcg-client
 ```
+
+**Decided fixes.** Where nick answered "fix both" in
+`docs/decisions-for-nick.md`, the Rust client already behaves the fixed way
+and the C++ client is to be fixed the same way. Until that is on the C++
+client's main branch, `oracle/decided_fixes/apply.py` makes those edits in the
+checkout (in place: use a scratch clone), so the golden files describe the
+fixed C++ client. `tools/ci/run-oracles.sh` copies the checkout it is given
+to `target/oracle-client` and applies them there, leaving yours alone, and
+reports a failed apply as the `decided_fixes` row without building anything;
+run it by hand on a scratch clone before any single `build.sh`. It is idempotent, stops when a C++ file changed
+so that neither the original nor the fixed text is there, and its edits are
+the reference for the C++ fix itself. So far: Q2a (template/HTTP rows
+replaced on read), Q4 a/b/c (shadows), Q7 (skipped spring hour), Q12
+(`DurationUnit`).
 
 `build.sh` regenerates every `*.golden` file and records the original's commit
 in `ORIGINAL_COMMIT` beside them. Commit the regenerated files with the change
@@ -48,6 +63,9 @@ there with a new one.
 | `undo_stack/undo_stack_oracle` (`oracle/undo_stack/build.sh`, needs only qt6-base-dev) | Qt's `QUndoStack` holding commands built like `TreeSnapshotCommand` (first redo skipped), on random push/undo/redo/`setUndoLimit`/clear scripts from `crates/caspar-rundown/tests/undo_stack_vs_qt.rs`; then fresh scripts live (item 354) | `crates/caspar-rundown/tests/golden/undo_stack_vs_qt.*` |
 | `settings/settings_oracle` (`oracle/settings/build.sh`) | Qt's `QSettings` INI format, `QJsonDocument` compact output, `Common/LayoutPreset.h`, `PushWindow::loadSettings` | `crates/caspar-settings/tests/golden/` |
 | `playout-control/control_oracle` | `Caspar/CasparDevice` as the mixer rundown widgets call it, `QProcess::splitCommand`, the OSC item's `QString` conversions | `crates/caspar-playout/tests/golden/control.*` |
+| `network/probe` (`oracle/network/run.sh`) | `QNetworkAccessManager` as the updater and Template Push use it (transfer timeout, no `sslErrors` handler) against the local servers of `network/servers.py`, one per case of `network/cases.txt`: refused, closed and reset connections, non-HTTP answers, short bodies, 50 and 51 redirects, `https` to `http`, and certificates self-signed, untrusted, expired, not yet valid and for another host (`network/make_certs.py` wrote the fixed ones in `crates/qtcompat/tests/data/tls`). The Rust tests run the same servers (`qtcompat::network::testing`) | `crates/qtcompat/tests/golden/network.golden` |
+| `ptree_write/ptree_write_oracle` (`oracle/ptree_write/build.sh`, needs `libboost-dev`) | Boost 1.83 `write_xml` (default settings) of what `read_xml` read, for every document of `ptree.cases` and `ptree_write.cases`, and `pasteItemsAsLinkedClones`'s clipboard rewrite (clone group ids put into each copied `<item>`, then `write_xml`) | `crates/caspar-commands/tests/golden/ptree_write.golden` |
+| `locale_names/` (`oracle/locale_names/build.sh`) | `QLocale(name).name()` and Linux `QLocale::system().name()` (`LC_ALL`/`LC_MESSAGES`/`LANG`/`LANGUAGE`): writes `crates/caspar-web/src/qt_locales.rs` (the locales Qt has data for) after checking caspar-web's lookup rule against every language, script and territory code, then 550 seeded cases (`cases.py`) | `crates/caspar-web/tests/golden/locale_names.golden` |
 | `ndi_layout_oracle` | NDI SDK headers in `lib/ndi/include`: struct, field and function-table layout | `crates/caspar-ndi/tests/golden/` |
 | `preview/preview_differential` (`preview/differential.sh`, also run by `preview/build.sh`) | Random cases from `crates/caspar-preview/tests/differential.rs` through `StreamCommand.h`, `PresenterOutputRules.h`, `ReferenceCaptureRules.h`, `NdiInputRules.h`, `LoudnessMeter.h` (random audio from a shared splitmix64 stream, readings compared bit for bit) and `MeterBallistics.h`; then fresh random cases straight against the oracle | `crates/caspar-preview/tests/golden/differential.golden.gz` |
 | `template_view/template_view` (`template_view/compare.sh`, needs Qt WebEngine, WebKitGTK and Xvfb) | Template preview in Qt WebEngine driven by copies of PreviewWidget's template functions (`mirror.py` checks they are current) and `TemplatePreviewData.h`, against the Rust Preview panel with wry: scripts, template calls, markup and pictures ([docs/visual/template-preview.md](../docs/visual/template-preview.md)) | `crates/caspar-preview/tests/golden/template_view/*.json` |

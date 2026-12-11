@@ -620,6 +620,7 @@ impl caspar_updater::http::Http for OddZip {
                 status,
                 reason: if status == 404 { "Not Found" } else { "OK" }.into(),
                 content_length: announced,
+                url: None,
                 body: futures_util::stream::iter(vec![Ok(body)]).boxed(),
             })
         }

@@ -37,6 +37,18 @@ impl XmlCodec<Command> for CommandCodec {
         rundown_xml::copy_items(&file_rows(items))
     }
 
+    /// The original edits the clipboard's own XML through Boost and writes
+    /// it back with `write_xml`: one line, no indentation.
+    fn relink_clipboard(
+        &self,
+        text: &str,
+        items: &[ItemData<Command>],
+        ids: &[Option<String>],
+    ) -> String {
+        rundown_xml::relink_clipboard(text, |n| ids.get(n).cloned().flatten())
+            .unwrap_or_else(|_| self.write_items(items))
+    }
+
     fn write_rundown(
         &self,
         items: &[ItemData<Command>],
@@ -98,5 +110,29 @@ mod tests {
         let expected =
             rundown_xml::serialise_rundown(&rundown_xml::read_items(TWO).items, true, "12:00:00");
         assert_eq!(saved, expected);
+    }
+
+    // Paste as Linked Clones writes the clipboard as the original does (Boost).
+    #[test]
+    fn paste_as_linked_clones_writes_the_clipboard_back_through_boost() {
+        let rows = CommandCodec.read(TWO).unwrap().items;
+        let ids = [Some("g1".to_string()), None];
+        let written = CommandCodec.relink_clipboard(TWO, &rows, &ids);
+        // Boost's write_xml: its own declaration, then no indentation.
+        assert!(written.starts_with("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<items>"));
+        assert!(!written.contains("\n        <type>"));
+        assert_eq!(
+            written.matches("<clonegroupid>g1</clonegroupid>").count(),
+            1
+        );
+        assert_eq!(written.matches("<clonegroupid>").count(), 1);
+        let back = CommandCodec.read(&written).unwrap().items;
+        assert_eq!(back.len(), 2);
+        assert_eq!(back[0].item.command.clone_group_id(), "g1");
+        // Text that Boost cannot read falls back to the copy format.
+        assert_eq!(
+            CommandCodec.relink_clipboard("<items>", &rows, &ids),
+            CommandCodec.write_items(&rows)
+        );
     }
 }

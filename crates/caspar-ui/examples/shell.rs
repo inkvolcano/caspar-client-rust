@@ -22,7 +22,7 @@ fn commands(entries: &[Entry], out: &mut Vec<Command>) {
     }
 }
 
-fn main() -> eframe::Result {
+fn main() -> Result<(), caspar_renderer::Error> {
     let mut config = caspar_ui::config::Config::schema_defaults();
     let mut all = Vec::new();
     for menu in menu_bar() {
