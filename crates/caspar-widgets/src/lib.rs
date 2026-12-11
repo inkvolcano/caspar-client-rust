@@ -38,7 +38,7 @@ pub mod tab_menu;
 
 pub use button::{button, Button};
 pub use check_box::{checkbox, CheckBox};
-pub use combo_box::{editable_combo, ComboBox, EditableCombo};
+pub use combo_box::{editable_combo, install_scroll_bars, ComboBox, EditableCombo, ScrollBars};
 pub use elide::{elide_right, elide_right_with, ELLIPSIS};
 pub use slider::{Slider, SliderResponse};
 pub use spin_box::{

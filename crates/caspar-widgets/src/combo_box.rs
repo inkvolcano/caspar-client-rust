@@ -189,13 +189,10 @@ impl ComboBox {
             .close_behavior(PopupCloseBehavior::CloseOnClick)
             .show(|ui| {
                 ui.set_min_width(ui.available_width());
-                ScrollArea::vertical()
-                    .max_height(max_height)
-                    .show(ui, |ui| {
-                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                        menu(ui)
-                    })
-                    .inner
+                show_list(ui, ScrollArea::vertical().max_height(max_height), |ui| {
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                    menu(ui)
+                })
             })
             .map(|r| r.inner);
         InnerResponse { inner, response }
@@ -309,13 +306,10 @@ pub fn editable_combo<R>(
         .close_behavior(PopupCloseBehavior::CloseOnClick)
         .show(|ui| {
             ui.set_min_width(ui.available_width());
-            ScrollArea::vertical()
-                .max_height(max_height)
-                .show(ui, |ui| {
-                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                    menu(ui)
-                })
-                .inner
+            show_list(ui, ScrollArea::vertical().max_height(max_height), |ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                menu(ui)
+            })
         })
         .map(|r| r.inner);
     if inner.is_some() {
@@ -328,6 +322,39 @@ pub fn editable_combo<R>(
         button,
         inner,
     }
+}
+
+/// Paints Qt's scroll bars over a list's scroll area. caspar-common's
+/// `qt_chrome::install` sets it (this crate sits below caspar-common, so it
+/// cannot call `show_qt` itself); without it the lists keep egui's bars.
+pub type ScrollBars = fn(&mut Ui, &mut egui::scroll_area::ScrollAreaOutput<()>);
+
+fn scroll_bars_id() -> egui::Id {
+    egui::Id::unique("caspar_widgets::combo_box::scroll_bars")
+}
+
+/// Has every combo box list draw its scroll bars with `bars`.
+pub fn install_scroll_bars(ctx: &egui::Context, bars: ScrollBars) {
+    ctx.data_mut(|d| d.insert_temp(scroll_bars_id(), bars));
+}
+
+/// A combo box list's scroll area, with Qt's bars once installed.
+fn show_list<R>(ui: &mut Ui, area: ScrollArea, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let bars = ui
+        .ctx()
+        .data(|d| d.get_temp::<ScrollBars>(scroll_bars_id()));
+    let Some(bars) = bars else {
+        return area.show(ui, add).inner;
+    };
+    let mut inner = None;
+    let mut out = area
+        .scroll_source(egui::scroll_area::ScrollSource {
+            scroll_bar: false,
+            ..Default::default()
+        })
+        .show(ui, |ui| inner = Some(add(ui)));
+    bars(ui, &mut out);
+    inner.expect("the list's contents were added")
 }
 
 #[cfg(test)]
