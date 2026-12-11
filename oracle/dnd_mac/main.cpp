@@ -19,7 +19,6 @@
 //   ready                         the window is shown
 //   drop MIME=HEX [MIME=HEX ...]  a drop, client formats in the order offered
 //   dragged ACTION                QDrag::exec returned (0 ignore, 1 copy)
-#include <QDateTime>
 #include <QApplication>
 #include <QClipboard>
 #include <QDrag>
@@ -95,25 +94,7 @@ protected:
             drag->setMimeData(mimeFrom(next));
         }
         next.clear();
-        // CASPAR_DND_TRACE: what Qt negotiated, on the clock the Rust side uses.
-        const bool tracing = qEnvironmentVariableIsSet("CASPAR_DND_TRACE");
-        auto trace = [](const QString &what) {
-            std::fprintf(stderr, "trace %lld qt %s\n", QDateTime::currentMSecsSinceEpoch(),
-                         what.toUtf8().constData());
-            std::fflush(stderr);
-        };
-        if (tracing) {
-            trace("exec start");
-            QObject::connect(drag, &QDrag::actionChanged, drag, [trace](Qt::DropAction a) {
-                trace(QString("action %1").arg(int(a)));
-            });
-            QObject::connect(drag, &QDrag::targetChanged, drag, [trace](QObject *t) {
-                trace(QString("target %1").arg(t ? "set" : "none"));
-            });
-        }
         const Qt::DropAction action = drag->exec(Qt::CopyAction);
-        if (tracing)
-            trace(QString("exec returned %1").arg(int(action)));
         say(QString("dragged %1").arg(int(action)));
     }
 

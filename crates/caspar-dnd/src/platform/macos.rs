@@ -434,17 +434,6 @@ pub fn read_general() -> DragData {
     read_pasteboard(&NSPasteboard::generalPasteboard())
 }
 
-/// Drag tracing for the macOS CI job (`CASPAR_DND_TRACE=1`), on stderr with
-/// a millisecond clock the Qt peer shares.
-fn trace(what: impl FnOnce() -> String) {
-    if std::env::var_os("CASPAR_DND_TRACE").is_some() {
-        let ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis());
-        eprintln!("trace {ms} {}", what());
-    }
-}
-
 fn guarded<R>(default: R, f: impl FnOnce() -> R) -> R {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or(default)
 }
@@ -467,17 +456,7 @@ fn enter_or_update(this: &AnyObject, sender: &Info, enter: bool) -> NSDragOperat
         shared.push(&waker, TargetEvent::Enter { formats, own });
     }
     shared.push(&waker, TargetEvent::Over(at));
-    let op = answer(&shared, sender);
-    trace(|| {
-        format!(
-            "rust {} mask={:?} takes={} accepting={} -> {op:?}",
-            if enter { "entered" } else { "updated" },
-            sender.draggingSourceOperationMask(),
-            shared.takes.load(Ordering::Relaxed),
-            shared.accepting.load(Ordering::Relaxed),
-        )
-    });
-    op
+    answer(&shared, sender)
 }
 
 extern "C-unwind" fn dragging_entered(this: &AnyObject, _: Sel, sender: &Info) -> NSDragOperation {
@@ -494,7 +473,6 @@ extern "C-unwind" fn dragging_updated(this: &AnyObject, _: Sel, sender: &Info) -
 
 extern "C-unwind" fn dragging_exited(this: &AnyObject, _: Sel, _sender: Option<&Info>) {
     guarded((), || {
-        trace(|| "rust exited".to_string());
         if let Some((shared, waker)) = state(this) {
             shared.takes.store(false, Ordering::Relaxed);
             shared.push(&waker, TargetEvent::Leave);
@@ -503,10 +481,7 @@ extern "C-unwind" fn dragging_exited(this: &AnyObject, _: Sel, _sender: Option<&
 }
 
 extern "C-unwind" fn prepare_for_drag_operation(this: &AnyObject, _: Sel, _sender: &Info) -> Bool {
-    guarded(Bool::NO, || {
-        trace(|| format!("rust prepare {}", state(this).is_some()));
-        Bool::new(state(this).is_some())
-    })
+    guarded(Bool::NO, || Bool::new(state(this).is_some()))
 }
 
 extern "C-unwind" fn perform_drag_operation(this: &AnyObject, _: Sel, sender: &Info) -> Bool {
@@ -530,12 +505,6 @@ extern "C-unwind" fn perform_drag_operation(this: &AnyObject, _: Sel, sender: &I
         }
         let data = read_pasteboard(&sender.draggingPasteboard());
         let takes = !data.formats.is_empty();
-        trace(|| {
-            format!(
-                "rust perform mask={:?} -> {takes}",
-                sender.draggingSourceOperationMask()
-            )
-        });
         shared.push(
             &waker,
             TargetEvent::Drop {
@@ -548,9 +517,7 @@ extern "C-unwind" fn perform_drag_operation(this: &AnyObject, _: Sel, sender: &I
     })
 }
 
-extern "C-unwind" fn conclude_drag_operation(_this: &AnyObject, _: Sel, _sender: Option<&Info>) {
-    trace(|| "rust conclude".to_string());
-}
+extern "C-unwind" fn conclude_drag_operation(_this: &AnyObject, _: Sel, _sender: Option<&Info>) {}
 
 /// Qt's answer: updates only when the pointer or a modifier moves.
 extern "C-unwind" fn wants_periodic_dragging_updates(_this: &AnyObject, _: Sel) -> Bool {
