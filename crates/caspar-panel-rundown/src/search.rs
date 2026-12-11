@@ -69,6 +69,10 @@ pub struct SearchState {
     /// How many panes there were at the last search: opening or closing
     /// the split searches again (`splitView`, `closeSplitView`).
     pub panes: usize,
+    /// The count label as last set: `navigateToSearchResult` writes it only
+    /// once it has shown the match ([`SearchState::landed`]), so a match in
+    /// a tab that has gone moves the index but not the label.
+    pub label: String,
 }
 
 impl SearchState {
@@ -77,7 +81,27 @@ impl SearchState {
         self.panes = panes.len();
         self.hits = find(panes, &self.text);
         self.current = if self.hits.is_empty() { None } else { Some(0) };
+        if self.text.is_empty() {
+            self.label.clear();
+        } else if self.hits.is_empty() {
+            self.label = "0 of 0".to_string();
+        }
         self.current.map(|i| self.hits[i])
+    }
+
+    /// Whether `hit`'s tab is still in its pane: the only check
+    /// `navigateToSearchResult` makes before it shows a match.
+    pub fn shown_in(panes: &[Pane], hit: &SearchHit) -> bool {
+        panes
+            .get(hit.pane)
+            .is_some_and(|pane| pane.tabs.iter().any(|tab| tab.id == hit.tab))
+    }
+
+    /// The current match was shown: the label says which it is.
+    pub fn landed(&mut self) {
+        if let Some(i) = self.current {
+            self.label = format!("{} of {}", i + 1, self.hits.len());
+        }
     }
 
     #[allow(clippy::should_implement_trait)]
@@ -119,13 +143,7 @@ impl SearchState {
 
     /// "2 of 5", "0 of 0", or nothing with an empty field.
     pub fn count_label(&self) -> String {
-        if self.text.is_empty() {
-            return String::new();
-        }
-        match self.current {
-            Some(i) => format!("{} of {}", i + 1, self.hits.len()),
-            None => "0 of 0".to_string(),
-        }
+        self.label.clone()
     }
 }
 
@@ -177,8 +195,10 @@ mod tests {
         };
         let first = s.update(&panes()).unwrap();
         assert_eq!(first.item, ItemId(1));
+        s.landed();
         assert_eq!(s.count_label(), "1 of 4");
         assert_eq!(s.prev().unwrap().item, ItemId(2));
+        s.landed();
         assert_eq!(s.count_label(), "4 of 4");
         assert_eq!(s.next().unwrap().item, ItemId(1));
 
@@ -187,5 +207,30 @@ mod tests {
         assert_eq!(s.count_label(), "0 of 0");
         s.clear();
         assert_eq!(s.count_label(), "");
+    }
+
+    /// `navigateToSearchResult` returns before the label and the field's
+    /// focus when the match's tab has left its pane.
+    #[test]
+    fn a_match_whose_tab_has_gone_moves_the_index_not_the_label() {
+        let mut s = SearchState {
+            text: "o".into(),
+            ..Default::default()
+        };
+        let mut shown = panes();
+        let first = s.update(&shown).unwrap();
+        assert!(SearchState::shown_in(&shown, &first));
+        s.landed();
+        assert_eq!(s.count_label(), "1 of 4");
+        // The second match's tab closes.
+        let second = s.hits[1];
+        for pane in &mut shown {
+            pane.tabs.retain(|t| t.id != second.tab);
+        }
+        let hit = s.next().unwrap();
+        assert_eq!(hit, second);
+        assert!(!SearchState::shown_in(&shown, &hit));
+        assert_eq!(s.current, Some(1));
+        assert_eq!(s.count_label(), "1 of 4");
     }
 }

@@ -1,7 +1,8 @@
-//! No `WheelGuard` (DIFFERENCES.md): the original stopped a wheel over an
-//! unfocused spin box, combo box or slider from changing it and passed the
-//! wheel to the scroll area. egui's own widgets take no wheel input, so the
-//! page scrolls and the value stays, without a guard.
+//! The original's `WheelGuard` stops a wheel over an unfocused spin box,
+//! combo box or slider from changing it and passes the wheel to the scroll
+//! area. egui's sliders, drag values and combo boxes take no wheel input, so
+//! the page scrolls and the value stays; guarded spin boxes are
+//! `caspar_widgets::SpinBox::wheel_needs_focus` (tested there).
 
 use eframe::egui::{
     self, pos2, vec2, Event, Modifiers, MouseWheelSource, MouseWheelUnit, RawInput, Rect,
@@ -44,7 +45,6 @@ fn frame(ctx: &egui::Context, page: &mut Page, events: Vec<Event>) {
     out.textures_delta.clear();
 }
 
-// difference: ui/no-wheelguard
 #[test]
 fn a_wheel_over_a_slider_drag_value_or_combo_box_scrolls_the_page() {
     for which in 0..3 {

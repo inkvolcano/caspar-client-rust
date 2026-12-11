@@ -1,0 +1,81 @@
+# Every main-menu command and every hotkey without a menu entry (item 387).
+# One per line: a menu path (Menu>Entry, Menu>Submenu>Entry; a trailing *
+# matches the start of the entry's text) or "keys:" and the keys pressed one
+# after the other in the window. Shared by the C++ driver (run.py) and the
+# Rust test (crates/caspar-client/tests/e2e/command_states.rs).
+File>New Rundown
+File>Open Rundown...
+File>Open Rundown from repository...
+File>Open Recent Rundown>Clear Menu
+File>Import Preset...
+File>Export Preset...
+File>Save as Preset...
+File>Save
+File>Save As...
+File>Rundown Versions...
+File>Export Run Sheet...
+File>Export As-Run Log...
+File>Quit
+Edit>Undo*
+Edit>Redo*
+Edit>Find and Replace...
+Edit>Settings...
+View>Compact View
+View>Simple Mode
+View>Split Horizontal
+View>Split Vertical
+View>Toggle Fullscreen
+Library>Refresh Library
+Rundown>Mark Item>As Used
+Rundown>Mark Item>As Unused
+Rundown>Mark Item>All as Used
+Rundown>Mark Item>All as Unused
+Rundown>Copy Item Properties
+Rundown>Paste Item Properties
+Rundown>Go to Top
+Rundown>Go to Bottom
+Rundown>Allow Remote Triggering
+Rundown>Lock Rundown
+Rundown>Arm Time Triggers
+Rundown>Check Before Going Live...
+Rundown>Presenter View On A Channel...
+Rundown>Insert Repository Changes
+Rundown>Reload Rundown
+Rundown>Close Rundown
+Playout>Stop
+Playout>Play
+Playout>Load
+Playout>Pause / Resume
+Playout>Next
+Playout>Update
+Playout>Invoke
+Playout>Preview
+Playout>Clear
+Playout>Clear Video Layer
+Playout>Clear Channel
+Playout>Play Now
+Other>Disable Commands
+Other>Disconnect Stream
+Other>Sheet Cache Bypass
+Help>View Help
+Help>What's New...
+Help>Check for Updates...
+Help>Show Log...
+Help>Bug Report>Collect a Bug Report...
+Help>About CasparCG Client...
+keys:Ctrl+1
+keys:Ctrl+2
+keys:Ctrl+3
+keys:Ctrl+4
+keys:Ctrl+5
+keys:Ctrl+6
+keys:Ctrl+7
+keys:Ctrl+8
+keys:Ctrl+9
+keys:Ctrl+P
+keys:Ctrl+Shift+N
+keys:Ctrl+]
+keys:Ctrl+[
+keys:Ctrl+F
+keys:Ctrl+F Esc
+keys:Esc Esc
