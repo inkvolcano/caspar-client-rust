@@ -40,7 +40,7 @@ with an open PR. Estimates include re-running the oracle.
 | `settings/ini-files-windows` | Case-insensitive keys and file order for INI on Windows. Nothing uses an INI file on Windows. | 2 h | Keep. |
 | `settings/dates`, `settings/datetime-types-crate-does-not-decode` | Decode plist dates and `@DateTime`/QtGui `@Variant` types instead of keeping bytes. Same bytes for anything Qt wrote. | 3-4 h | Keep. |
 | `updater/operating-system-line-about-txt-approximated` | Port `QSysInfo::prettyProductName()` fully (rare Windows editions, macOS names). Bug report text only. | 2 h | Keep. |
-| `web/unicode-host-names`, `qtcompat/georgian-capitals-unassigned-code-points-host` | Ship Qt 6.4's Unicode 14 UTS #46 table instead of the `idna` crate's newer one. | 3 h | Keep: only Georgian capitals and unassigned code points differ. |
+| `web/unicode-host-names`, `qtcompat/georgian-capitals-unassigned-code-points-host` | Ship Qt 6.4's Unicode 14 UTS #46 table instead of the `idna` crate's newer one. | 3 h | Fixed: qtcompat rejects what Qt's table rejects (list generated from Qt into `qchar_tables.rs`). |
 | `web/http-1-1-over-tls` | Negotiate HTTP/2 by ALPN for `https`, as Qt 6 does. Request content is the same. | 4 h | Keep. |
 | `common/config-reader-re-implementation-qxmlstreamreader-not`, `common/server-config-error-wording` | Port Qt's generated LALR XML grammar so every malformed server config gets Qt's message and line (47 of 2,000 random documents differ today). | 1-2 days | Keep: both refuse the same files. |
 
@@ -106,7 +106,7 @@ feature) and Q4 (also changes the C++ client).
 |---|---|---|
 | [`qtcompat/double-returns-none-overflow`](../crates/qtcompat/DIFFERENCES.md#L8) `to_double` returns `None` on overflow. | N |  |
 | [`qtcompat/qurl-resolved-whole-or-path`](../crates/qtcompat/DIFFERENCES.md#L13) `QUrl::resolved` with a whole "./" or "../" path. | B | Qt bug (reads past the string's end) |
-| [`qtcompat/georgian-capitals-unassigned-code-points-host`](../crates/qtcompat/DIFFERENCES.md#L19) Georgian capitals and unassigned code points in a host name. | F |  |
+| `qtcompat/georgian-capitals-unassigned-code-points-host` Georgian capitals and unassigned code points in a host name. | F | Fixed (now `qtcompat/host-name-qt-s-unicode-14-rejects`). |
 | [`qtcompat/toint-tolonglong-skip-only-ascii-whitespace`](../crates/qtcompat/DIFFERENCES.md#L25) `toInt`/`toLongLong` skip only ASCII whitespace (C `isspace`), and stop at a NUL: "5\0x... | K |  |
 | [`qtcompat/qhostaddress-url-s-ipv4-host-reject`](../crates/qtcompat/DIFFERENCES.md#L26) `QHostAddress` and a URL's IPv4 host reject non-ASCII text after an embedded NUL as Qt... | K |  |
 | [`qtcompat/ipvfuture-host-qt-cannot-parse-leaves`](../crates/qtcompat/DIFFERENCES.md#L27) An IPvFuture host Qt cannot parse leaves what it parsed so far in `host()`. | K |  |
