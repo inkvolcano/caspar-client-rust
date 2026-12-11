@@ -46,7 +46,11 @@ fuzz_target!(|data: &[u8]| {
     let Ok(value) = qt_json::parse(data) else {
         return;
     };
-    if has_leading_bom(&value) {
+    // A raw BOM opening a string in the input is dropped as it is read, yet
+    // still sorts its key (Qt sorts the stored bytes): the order of keys
+    // read back can differ, in Qt as here.
+    let raw_bom = data.windows(3).any(|w| w == [0xEF, 0xBB, 0xBF]);
+    if raw_bom || has_leading_bom(&value) {
         // Written and parsed again for "no panic", not compared.
         let _ = qt_json::parse(qt_json::to_compact(&value).as_bytes());
         return;
