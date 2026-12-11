@@ -54,22 +54,28 @@ Mixer and control items (`src/control/`, item 14).
 
 Nothing on the wire differs. Where the original crashes, the port does nothing:
 
-- **Commit, Preview, item's server unknown.** `RundownCommitWidget::executePlayPreview`
-  reads the item's server's preview channel through a null `DeviceModel`
-  pointer for each shadow. The port sends nothing to the shadows. <!-- difference: playout/commit-preview-item-s-server-unknown -->
-- **Grid, Stop/Clear, item's server unknown.** `RundownGridWidget::executeClearVideolayer`
-  clears through the item's server's null `CasparDevice` pointer inside the shadow
-  loop. The port sends nothing. <!-- difference: playout/grid-stop-clear-item-s-server -->
 - **Channel below 1.** The widgets index `channelFormats[channel - 1]`; the
   port schedules nothing. <!-- difference: playout/channel-below-1 -->
 
+Shadow servers, fixed in both clients (nick's decision Q4 a/b/c; the C++
+fixes are known issues 17 and 8):
+
+- **Clip and Crop send shadows the transition duration**, as the item's own
+  server gets. The original sends shadows the item's *duration*
+  (`getDuration()`), so the shadow animated over a different time or
+  snapped. <!-- difference: playout/shadows-get-transition-duration-clip-crop -->
+- **Grid's Stop/Clear clears the grid's layers on every connected server,
+  shadows included.** The original clears through `device` inside the
+  shadow loop: the item's server once more per connected shadow, the shadows
+  never, and a crash through a null pointer when the item's server is
+  unknown and a shadow is connected. <!-- difference: playout/grid-clear-reaches-shadows -->
+- **Commit's Preview sends each server its own preview channel.** The
+  original sends each shadow the item's server's preview channel, and
+  crashes through a null `DeviceModel` when the item's server is unknown;
+  the shadows now commit even then. <!-- difference: playout/commit-preview-each-shadow-own-preview-channel -->
+
 Kept on purpose, though odd (each commented where it is implemented):
 
-- Clip and Crop send shadow servers the item's *duration* where the item's own
-  server gets the transition duration. <!-- difference: playout/clip-crop-send-shadow-servers-item -->
-- Grid's clear goes to the item's own server once more for every connected
-  shadow, and never to the shadows. <!-- difference: playout/grid-s-clear-goes-item-s -->
-- Commit's preview sends each shadow the item's server's preview channel. <!-- difference: playout/commit-s-preview-sends-each-shadow -->
 - GPI, OSC, HTTP, shell and playout-command items schedule with no frame rate,
   so with the `DelayType` setting on frames they fire at once. <!-- difference: playout/gpi-osc-http-shell-playout-command -->
 - The scheduler's frame rate is an `int`: 29.97 is used as 29. <!-- difference: playout/scheduler-s-frame-rate-int-29 -->

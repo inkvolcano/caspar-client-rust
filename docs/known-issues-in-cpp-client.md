@@ -62,7 +62,7 @@ Severity:
 | 34 | Rundown | On-air | On a full disk, File > Save marks the rundown saved and leaves an empty file, and auto-save replaces the last good recovery copy with an empty one | a full disk or quota |
 | 40 | DB | Minor | Reopening a rundown already in Open Recent logs a critical SQL error every time | daily use: any recent rundown opened again |
 | 45 | Time triggers | On-air | In the repeated autumn hour a "Fire at" time fires twice, an hour apart, or once, depending on hidden C library state | a Fire at time inside the hour the clock shows twice |
-| 46 | Time triggers | Degraded | A "Fire at" time inside the skipped spring hour does not fire that night (kept in the port) | a Fire at time inside the hour the clock skips |
+| 46 | Time triggers | Degraded | A "Fire at" time inside the skipped spring hour does not fire that night | a Fire at time inside the hour the clock skips |
 | 47 | Versions | Minor | Rundown versions saved in the repeated autumn hour are ordered by wall clock, so Keep N can delete the version just saved | saves in the hour the clock shows twice |
 | 51 | Activity | Minor | "No Activity" stays on screen above the rows that are playing | playing anything after a start or a clear |
 | 52 | Duration | Degraded | The Duration (iNews) counter never counts down; its total reads `:00` | any item with a duration |
@@ -222,8 +222,9 @@ Severity:
 - **Reproduce:** a Grid item with one shadow server, play, then Clear Video
   Layer: the shadow still shows the grid.
 - **Fix in C++:** `deviceShadow->clearMixerVideolayer(...)`.
-- **Rust (in progress):** keeps the C++ behaviour on purpose (what goes on
-  air stays the same) but sends nothing when the server is unknown.
+- **Decided (Q4b, fix both):** the Rust client clears the grid's layers on
+  every connected server, shadows included, also when the item's server is
+  unknown. `oracle/decided_fixes/apply.py` holds the C++ fix (the oracles build with it).
 
 ## 9. OSC: a long outgoing OSC message ends the client
 
@@ -324,8 +325,10 @@ Severity:
 - **Effect:** on shadow servers the clip/crop animates over a different time
   (or snaps when the duration is 0).
 - **Fix in C++:** use `getTransitionDuration()` in the shadow calls.
-- **Rust (in progress):** kept, so the on-air output stays the same until
-  nick decides.
+- **Decided (Q4a, fix both):** the Rust client sends shadows the transition
+  duration. Commit's Preview, which sent every shadow the main server's
+  preview channel (`RundownCommitWidget::executePlayPreview`), is fixed with
+  it (Q4c). `oracle/decided_fixes/apply.py` holds the C++ fix (the oracles build with it).
 
 ## 18. OSC: an unresolvable output host sends to 0.0.0.0
 
@@ -438,10 +441,11 @@ Severity:
   `readProperties` runs), so opening a rundown with two linked Template clones
   holding one data row each leaves them with three and two rows
   (`oracle/clone_sync`, case `opening-two-template-clones`).
-- **Rust:** kept as the original does it (caspar-commands DIFFERENCES.md;
-  `caspar_rundown::clone_sync` runs the syncs at the same moments), so files
-  and behaviour match. Fixing it means clearing the models before reading, in
-  both clients; nick to decide.
+- **Decided (Q2a, fix both):** reading `<templatedata>` / `<httpdata>` now
+  replaces the rows a command has (caspar-commands DIFFERENCES.md), so a sync
+  no longer repeats them; Paste Item Properties with data gets the source's
+  rows instead of both. Rundowns already saved with copies keep them until
+  edited. `oracle/decided_fixes/apply.py` holds the C++ fix (the oracles build with it).
 
 ## 30. Rundown: a carriage return inside a value does not survive save and open
 
@@ -629,7 +633,7 @@ Severity:
   `crates/caspar-ops/DIFFERENCES.md`, "Daylight saving"). nick decided
   (2026-12-10) to keep firing at both moments.
 
-## 46. Time triggers: the skipped spring hour waits a day (kept)
+## 46. Time triggers: the skipped spring hour waits a day
 
 - **Where:** `src/Common/TimeTriggerRules.h` (`next`, `due`).
 - **Effect:** a time inside the hour the clock skips (02:00-02:59 in
@@ -640,8 +644,10 @@ Severity:
   the gap and it fires there.
 - **Reproduce:** `oracle/dst_triggers/build.sh` and `oracle/locale_time/build.sh`.
 - **Fix in C++:** fire at the end of the gap (03:00) when the time is in it.
-- **Rust:** does the same as the C++ client, on purpose, until nick decides
-  otherwise.
+- **Decided (Q7, fix both):** the Rust client fires a time in the gap at the
+  first moment after it (03:00:00 in Amsterdam), once; a midnight change fires
+  at the end of that gap too. `oracle/decided_fixes/apply.py` holds the C++ fix (the oracles build with it) (`TimeTriggerRules::onDay`, which
+  also covers Qt 6.7+, where the gap moment is valid but moved on).
 
 ## 47. Versions: the repeated autumn hour is ordered by wall clock
 
@@ -957,8 +963,12 @@ Severity:
 - **Fix in C++:** add `INSERT INTO Configuration (Name, Value)
   VALUES('DurationUnit', 'Milliseconds');` to `Schema.sql`, or have
   `formatDuration` treat an empty unit as milliseconds as the scheduler does.
-- **Rust:** kept, to match the C++ database and display (rule 3); the
-  operator tests save "Milliseconds" first.
+- **Decided (Q12, fix both):** a new database gets `DurationUnit =
+  Milliseconds` (written by `createDatabase` after `Schema.sql`, no change
+  script), and the row texts, the timing bar and the Inspector's unit button
+  take only `Frames` as frames, as the scheduler does. Existing databases
+  that never chose a unit show milliseconds where they showed frames.
+  `oracle/decided_fixes/apply.py` holds the C++ fix (the oracles build with it).
 
 ## 55. Auto-Loop: an item starts looping as soon as the rundown opens
 

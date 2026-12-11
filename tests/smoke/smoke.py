@@ -217,7 +217,8 @@ def run_client(args, home, work, label, server, extra_args, min_up, connect):
         if process.poll() is not None:
             fail(f"[{label}] the client exited with {process.returncode} on its own")
             return None
-        quit_file.write_text("quit\n")
+        # Empty: any words in it are menu commands to run before closing.
+        quit_file.write_text("")
         try:
             code = process.wait(timeout=args.timeout)
         except subprocess.TimeoutExpired:
@@ -239,6 +240,15 @@ def run_client(args, home, work, label, server, extra_args, min_up, connect):
             note(f"[{label}] other output:\n" + "\n".join(output))
     after, _ = read_logs(home)
     return after[len(before):] if after.startswith(before) else after
+
+
+def check_expected(label, text, patterns):
+    """Every `--expect-log` pattern matches a line this run logged."""
+    if text is None:
+        return
+    for pattern in patterns:
+        if not any(re.search(pattern, line) for line in text.splitlines()):
+            fail(f"[{label}] no log line matches {pattern!r}")
 
 
 def check_log(label, text, expect_report, connected):
@@ -348,6 +358,9 @@ def main():
     parser.add_argument("--work", help="folder for the home folder and outputs (default: a new temporary one)")
     parser.add_argument("--timeout", type=float, default=90, help="seconds to wait for each step")
     parser.add_argument("--min-up", type=float, default=8, help="seconds the first run stays open")
+    parser.add_argument("--expect-log", action="append", default=[], metavar="REGEX",
+                        help="a line every run must log, e.g. the renderer it drew with "
+                             "(software-rendering.yml); may be given more than once")
     args = parser.parse_args()
 
     if not Path(args.client).is_file():
@@ -379,6 +392,7 @@ def main():
         first = run_client(args, home, work, "first-start", server,
                            ["--rundown", str(rundown)], args.min_up, connect=windows)
         check_log("first-start", first, (RUNDOWN.name, items), connected=windows)
+        check_expected("first-start", first, args.expect_log)
         check_locations(home, "first-start")
         if failures:
             return 1
@@ -395,6 +409,7 @@ def main():
         second = run_client(args, home, work, "second-start", server,
                             ["--rundown", str(rundown)], 6, connect=True)
         check_log("second-start", second, (RUNDOWN.name, items), connected=True)
+        check_expected("second-start", second, args.expect_log)
         if second is not None and "did not close normally" in second:
             fail("[second-start] the first run's close was not recorded as normal")
         check_locations(home, "second-start")

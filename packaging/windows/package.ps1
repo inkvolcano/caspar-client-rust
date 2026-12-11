@@ -18,6 +18,9 @@
 #                                            tools/php), versioned with the build because the
 #                                            relay protocol moves with the client.
 #
+# -FFmpeg is packaging/ffmpeg/build.sh's output for windows-x86_64: ffmpeg.exe and
+# ffprobe.exe go beside casparcg-client.exe, where caspar-preview looks for them,
+# with FFMPEG-NOTICE.txt and the GPL text (FFMPEG-LICENSE.txt) they are shipped under.
 # -PushExe puts CasparCG Template Push beside the exe, as "CasparCG Template Push.exe"
 # (packaging/push/stage.ps1).
 #
@@ -40,6 +43,7 @@ param(
     [Parameter(Mandatory)] [string] $Notices,
     [string] $Pdb = "",
     [string] $NdiDll = "",
+    [string] $FFmpeg = "",
     [string] $PushExe = "",
     [string] $Php = "",
     [string] $OutDir = "dist"
@@ -125,6 +129,11 @@ if ($Pdb -ne "" -and -not (Test-Path $Pdb -PathType Leaf)) { Fail "No .pdb at '$
 if (-not (Test-Path $Notices -PathType Leaf)) { Fail "No notices at '$Notices'. Run packaging/notices/generate.sh first." }
 if (-not ((Get-Content $Notices -TotalCount 10) -contains "CasparCG Client $tag")) { Fail "'$Notices' is not for $tag; regenerate it with packaging/notices/generate.sh." }
 if ($NdiDll -ne "" -and -not (Test-Path $NdiDll -PathType Leaf)) { Fail "No NDI runtime DLL at '$NdiDll'." }
+if ($FFmpeg -ne "") {
+    foreach ($f in "ffmpeg.exe", "ffprobe.exe", "FFMPEG-NOTICE.txt", "FFMPEG-LICENSE.txt") {
+        if (-not (Test-Path (Join-Path $FFmpeg $f) -PathType Leaf)) { Fail "No $f in '$FFmpeg' (run packaging/ffmpeg/build.sh windows-x86_64 <dir> first)." }
+    }
+}
 if ($Php -ne "" -and -not (Test-Path $Php -PathType Container)) { Fail "No PHP folder at '$Php'." }
 
 Write-Host "  tag    $tag"
@@ -158,9 +167,34 @@ try {
         & (Join-Path $PSScriptRoot "..\push\stage.ps1") -Exe $PushExe -Folder $inner
     }
 
+    if ($FFmpeg -ne "") {
+        Copy-Item (Join-Path $FFmpeg "ffmpeg.exe") (Join-Path $inner "ffmpeg.exe")
+        Copy-Item (Join-Path $FFmpeg "ffprobe.exe") (Join-Path $inner "ffprobe.exe")
+        Copy-Item (Join-Path $FFmpeg "FFMPEG-NOTICE.txt") (Join-Path $inner "FFMPEG-NOTICE.txt")
+        Copy-Item (Join-Path $FFmpeg "FFMPEG-LICENSE.txt") (Join-Path $inner "FFMPEG-LICENSE.txt")
+        # Does it start on this machine: a build that needs a DLL Windows does
+        # not have fails here rather than as a black preview at a venue.
+        # The whole output first: cutting the pipeline short (Select-Object
+        # -First) stops the program before it sets $LASTEXITCODE.
+        $probeOut = @(& (Join-Path $inner "ffprobe.exe") -hide_banner -version 2>&1)
+        $probeExit = $LASTEXITCODE
+        $probe = "$($probeOut | Select-Object -First 1)"
+        if ($probeExit -ne 0) { Fail "ffprobe.exe -version exited with ${probeExit}: $probe" }
+        Write-Host "  ffmpeg $probe"
+    } else {
+        Write-Host "  note   no -FFmpeg: the package has no ffmpeg.exe, so previews need one on the PATH"
+    }
+
     # ---- signing hook -------------------------------------------------------
 
     & (Join-Path $PSScriptRoot "sign.ps1") -Path $staged
+    # The FFmpeg programs too: where a publisher rule (AppLocker, WDAC, Smart
+    # App Control) lets the signed client run, an unsigned program it starts
+    # would still be blocked.
+    if ($FFmpeg -ne "") {
+        & (Join-Path $PSScriptRoot "sign.ps1") -Path (Join-Path $inner "ffmpeg.exe")
+        & (Join-Path $PSScriptRoot "sign.ps1") -Path (Join-Path $inner "ffprobe.exe")
+    }
 
     # ---- does it start ------------------------------------------------------
     #
@@ -199,6 +233,11 @@ try {
         if (-not (Test-Path (Join-Path $top[0].FullName $f))) { Fail "$assetName has no $f beside the exe." }
     }
     if ($NdiDll -ne "" -and -not (Test-Path (Join-Path $top[0].FullName "Processing.NDI.Lib.x64.dll"))) { Fail "$assetName has no NDI runtime DLL beside the exe." }
+    if ($FFmpeg -ne "") {
+        foreach ($f in "ffmpeg.exe", "ffprobe.exe", "FFMPEG-NOTICE.txt") {
+            if (-not (Test-Path (Join-Path $top[0].FullName $f))) { Fail "$assetName has no $f beside the exe." }
+        }
+    }
     if ($PushExe -ne "" -and -not (Test-Path -LiteralPath (Join-Path $top[0].FullName "CasparCG Template Push.exe"))) { Fail "$assetName has no CasparCG Template Push.exe beside the client." }
     Get-ChildItem $top[0].FullName | ForEach-Object { Write-Host "         $($_.Name)" }
 

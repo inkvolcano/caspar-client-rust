@@ -2,6 +2,8 @@
 //! expected-result box, and the option rows the inspector mounts as a
 //! separate "Template Settings" section.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::tool_tip::QtToolTip;
 use std::collections::HashMap;
 
 use crate::host::{
@@ -23,6 +25,8 @@ pub const NEWLINE_BEHAVIOURS: [&str; 3] = ["Ignore", "innerText", "innerHTML"];
 const OGRAF_CYCLE: i32 = template_logic::mode::CYCLE;
 /// Past this a taller table stops helping and it scrolls within itself.
 const MAXIMUM_VISIBLE_ROWS: usize = 20;
+/// The data table's egui id salt.
+pub const TABLE_ID: &str = "inspector-template-data";
 
 /// `QDir(dir).filePath(name)`: a trailing slash on the folder is dropped
 /// first, and an absolute name is returned as it is.
@@ -273,6 +277,21 @@ impl TemplateSection {
     /// The template field rows.
     pub fn rows(&self) -> &[KeyValue] {
         &self.table.rows
+    }
+
+    /// The data table (rows, current row and its Qt view).
+    pub fn table(&self) -> &KeyValueTable {
+        &self.table
+    }
+
+    /// The title of the open add or edit dialog, if one is open.
+    pub fn dialog_title(&self) -> Option<&str> {
+        self.dialog.as_ref().map(|(d, _)| d.title())
+    }
+
+    /// Closes the open add or edit dialog as Cancel (Esc) does.
+    pub fn reject_dialog(&mut self) {
+        self.dialog = None;
     }
 
     /// The number the next new field is named with.
@@ -604,12 +623,12 @@ impl TemplateSection {
         let mut refresh = false;
         ui.horizontal(|ui| {
             ui.label(small(&self.expected.heading, Tone::Blue.colour(ui)).strong())
-                .on_hover_text(&self.expected.heading_tooltip);
+                .qt_tooltip(&self.expected.heading_tooltip);
             ui.label(small(&status, status_tone.colour(ui)));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 refresh = ui
                     .button(small("Refresh", egui::Color32::WHITE))
-                    .on_hover_text("Read the tab again now")
+                    .qt_tooltip("Read the tab again now")
                     .clicked();
                 if self.expected.has_origin {
                     let (text, tone) = template_logic::freshness(&self.expected.origin);
@@ -625,7 +644,7 @@ impl TemplateSection {
                     } else {
                         "Read from the sheet just now".to_string()
                     };
-                    ui.label(small(&text, colour)).on_hover_text(tooltip);
+                    ui.label(small(&text, colour)).qt_tooltip(tooltip);
                 }
             });
         });
@@ -639,7 +658,7 @@ impl TemplateSection {
                     egui::ScrollArea::vertical()
                         .id_salt("inspector-template-expected")
                         .max_height(18.0 * 18.0)
-                        .show(ui, |ui| {
+                        .show_qt(ui, |ui| {
                             egui::Grid::new("inspector-template-expected-grid")
                                 .num_columns(2)
                                 .striped(true)
@@ -825,7 +844,9 @@ impl TemplateSection {
         };
         match dialog.show(ctx) {
             DialogOutcome::Open => {}
-            DialogOutcome::Rejected => self.dialog = None,
+            DialogOutcome::Rejected => {
+                self.dialog = None;
+            }
             DialogOutcome::Accepted(result) => {
                 let editing = *editing;
                 self.dialog = None;
@@ -879,10 +900,8 @@ impl Section for TemplateSection {
             if (0..NEWLINE_BEHAVIOURS.len() as i32).contains(&newline) {
                 self.newline_behaviour = newline;
             }
-            self.table = KeyValueTable {
-                rows: cx.get(item, "templateDataModels").as_key_values(),
-                current: None,
-            };
+            self.table
+                .replace_rows(cx.get(item, "templateDataModels").as_key_values());
             self.tooltips.clear();
             self.field_counter = self.table.rows.len();
         }
@@ -916,13 +935,7 @@ impl Section for TemplateSection {
                 }
             },
         );
-        let table = key_value_table(
-            ui,
-            "inspector-template-data",
-            &mut self.table,
-            true,
-            MAXIMUM_VISIBLE_ROWS,
-        );
+        let table = key_value_table(ui, TABLE_ID, &mut self.table, true, MAXIMUM_VISIBLE_ROWS);
         actions = TableActions {
             add: actions.add || table.add,
             remove: actions.remove || table.remove,
@@ -937,7 +950,7 @@ impl Section for TemplateSection {
         ui.horizontal(|ui| {
             let update = egui::Button::new(egui::RichText::new("Update").size(10.0).strong().color(egui::Color32::WHITE))
                 .fill(egui::Color32::from_rgba_unmultiplied(50, 80, 120, 220));
-            let response = ui.add(update).on_hover_text("Send the template data below to the on-air template");
+            let response = ui.add(update).qt_tooltip("Send the template data below to the on-air template");
             crate::undo::probe(ui, &response);
             if response.clicked() && cx.alive(self.item).is_some() {
                 self.update_models(cx);
@@ -947,10 +960,10 @@ impl Section for TemplateSection {
                 ui.add_space(6.0);
                 let import_tip = "When checked, import both keys and values. When unchecked, import only field names with empty values.";
                 section::check(ui, &mut self.import_values, "+ values", true);
-                ui.label("").on_hover_text(import_tip);
+                ui.label("").qt_tooltip(import_tip);
                 let import = ui
                     .button("Import Fields")
-                    .on_hover_text("Import field names (and optionally values) from window.debugData in the HTML template");
+                    .qt_tooltip("Import field names (and optionally values) from window.debugData in the HTML template");
                 crate::undo::probe(ui, &import);
                 if import.clicked() {
                     self.load_debug_data(cx);

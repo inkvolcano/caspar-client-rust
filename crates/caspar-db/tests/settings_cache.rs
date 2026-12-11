@@ -326,3 +326,40 @@ fn devices_and_formats() {
         "a deleted device is gone"
     );
 }
+
+/// The window reads the channel frame rates again only when this moves, so
+/// it must move with every device write: a server's INFO reply stores its
+/// channel formats long after Settings closed.
+#[test]
+fn every_device_write_moves_the_devices_revision() {
+    let path = std::env::temp_dir().join(format!("devices-revision-{}.s3db", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let db = Database::open(&path).unwrap();
+    db.initialize().unwrap();
+    let mut seen = db.devices_revision();
+    let mut moved = |db: &Database, what: &str| {
+        let now = db.devices_revision();
+        assert_ne!(now, seen, "{what} did not move the revision");
+        seen = now;
+    };
+    db.insert_device(&device(0, "A", "127.0.0.2", "", 2, "1080i5000,720p5000"))
+        .unwrap();
+    moved(&db, "insert_device");
+    let stored = db.get_device_by_name("A");
+    db.update_device_channel_formats(&device(0, "A", "127.0.0.2", "", 2, "1080p5000,720p5000"));
+    moved(&db, "update_device_channel_formats");
+    db.update_device_channels(&device(0, "A", "127.0.0.2", "", 3, ""));
+    moved(&db, "update_device_channels");
+    db.update_device_version(&device(0, "A", "127.0.0.2", "2.4.3", 3, ""));
+    moved(&db, "update_device_version");
+    db.update_device(&device(stored.id, "A", "127.0.0.3", "2.4.3", 3, ""));
+    moved(&db, "update_device");
+    let reads = db.devices_revision();
+    let _ = db.get_devices();
+    let _ = db.get_device_by_name("A");
+    assert_eq!(db.devices_revision(), reads, "a read moved the revision");
+    db.delete_device(stored.id);
+    moved(&db, "delete_device");
+    drop(db);
+    let _ = std::fs::remove_file(&path);
+}

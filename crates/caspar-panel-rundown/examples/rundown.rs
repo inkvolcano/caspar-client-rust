@@ -327,7 +327,10 @@ fn main() -> eframe::Result<()> {
     let mut panel = RundownPanel::new(mock());
     eframe::run_ui_native(
         "Rundown",
-        eframe::NativeOptions::default(),
+        eframe::NativeOptions {
+            renderer: eframe::Renderer::Glow,
+            ..Default::default()
+        },
         move |ui, _frame| {
             install_symbol_font(ui.ctx());
             panel.ui(ui);

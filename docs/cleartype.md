@@ -57,8 +57,10 @@ is at most a couple of levels.
 - Font smoothing type is not ClearType (standard or none): grey text, as Qt.
 - macOS and Linux: grey, as Qt (Qt's ClearType path is Windows only).
 - No OpenGL 3.3 context: grey, with `Sub-pixel text is off: ...` in the log.
-  Remote Desktop sessions are this case when the client falls back to
-  software rendering.
+- Drawn with wgpu (OpenGL could not be used at all: Remote Desktop without a
+  GPU, the Basic Display Adapter; docs/software-rendering.md): grey. The
+  sub-pixel path is in the patched egui_glow painter only, so there is no
+  `Sub-pixel text is off` line; the log says `Drawing the window with wgpu`.
 - Changing the ClearType setting while the client runs takes effect on the
   next start, as in Qt (which reads it once).
 

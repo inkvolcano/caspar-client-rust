@@ -32,6 +32,7 @@ mod image_data;
 mod images;
 mod slider;
 mod spin_box;
+pub mod spin_menu;
 mod style;
 pub mod tab_menu;
 
