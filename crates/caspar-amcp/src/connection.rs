@@ -68,14 +68,38 @@ pub type Lookup = Arc<
 >;
 
 /// The system's resolver, off the calling thread (tokio's `lookup_host`).
+///
+/// A scoped IPv6 literal (`fe80::1%eth0`, `::1%lo`) is taken as Qt's
+/// `connectToHost` takes it, as an address with its scope, without asking
+/// the resolver: glibc's takes a scope only on link-local addresses.
 pub fn system_lookup() -> Lookup {
     Arc::new(|host: String, port: u16| {
         Box::pin(async move {
+            if let Some(address) = scoped_ipv6(&host, port) {
+                return Ok(vec![address]);
+            }
             Ok(tokio::net::lookup_host((host.as_str(), port))
                 .await?
                 .collect())
         })
     })
+}
+
+/// `host` as a scoped IPv6 address (`QHostAddress` with a scope id), if it
+/// is one.
+fn scoped_ipv6(host: &str, port: u16) -> Option<SocketAddr> {
+    let address = qtcompat::ip::HostAddress::parse(host)?;
+    match address.ip() {
+        std::net::IpAddr::V6(ip) if !address.scope_id().is_empty() => {
+            Some(SocketAddr::V6(std::net::SocketAddrV6::new(
+                ip,
+                port,
+                0,
+                qtcompat::net::scope_index(address.scope_id()),
+            )))
+        }
+        _ => None,
+    }
 }
 
 /// TCP keepalive on each connection, so a server that is gone without a word
@@ -617,6 +641,22 @@ async fn wait_until(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scoped_ipv6_literals_skip_the_resolver() {
+        let scope = |host: &str| match scoped_ipv6(host, 5250) {
+            Some(SocketAddr::V6(v6)) => Some((v6.ip().to_string(), v6.port(), v6.scope_id())),
+            _ => None,
+        };
+        assert_eq!(scope("fe80::1%7"), Some(("fe80::1".into(), 5250, 7)));
+        #[cfg(target_os = "linux")]
+        assert!(matches!(scope("::1%lo"), Some((ip, 5250, index)) if ip == "::1" && index != 0));
+        // Without a scope the system resolver answers, as before.
+        assert_eq!(scope("::1"), None);
+        assert_eq!(scope("127.0.0.1"), None);
+        assert_eq!(scope("localhost"), None);
+        assert_eq!(scope("[::1]"), None);
+    }
 
     #[test]
     fn with_interval_also_bounds_each_attempt() {

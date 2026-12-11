@@ -122,7 +122,7 @@ pub trait LibraryViewModel {
 /// filter box took as long).
 pub trait MediaReader: Send + Sync {
     /// Roughly how many rows the library holds: reads below
-    /// [`MediaReader::BACKGROUND_FROM`] stay on the window's thread, so a
+    /// `MediaReader::BACKGROUND_FROM` stay on the window's thread, so a
     /// small library fills in the same frame, as before.
     fn size(&self) -> usize;
     /// `getLibraryMedia()`, or `getLibraryMediaByFilter(filter, devices)`

@@ -26,6 +26,9 @@ fn main() {
     let caught = caspar_log::crash::catch("the crash-report example", || {
         deliberately_crash(std::hint::black_box(&[]))
     });
+    // The report is written on the reporter thread: wait for it, as the
+    // client does before it quits.
+    caspar_log::crash::flush();
     println!(
         "{}",
         caught.expect_err("deliberately_crash returned instead of panicking")

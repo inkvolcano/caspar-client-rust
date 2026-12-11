@@ -65,7 +65,7 @@ struct DbMediaReader {
 
 impl MediaReader for DbMediaReader {
     /// What the last read found, so a library that grows past
-    /// [`MediaReader::BACKGROUND_FROM`] moves its reads off the window's
+    /// `MediaReader::BACKGROUND_FROM` moves its reads off the window's
     /// thread at the next refresh (the first count was kept for good
     /// before). The connection is queried only for the very first answer,
     /// when nothing has been read yet and no read is running, so the

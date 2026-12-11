@@ -203,6 +203,16 @@ def check_keys():
     clear()
 
 
+def wait_wire(log, pattern, timeout=30):
+    """Whether a request shows up in the client's WAYLAND_DEBUG trace in time."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if re.search(pattern, open(log, errors="replace").read()):
+            return True
+        time.sleep(0.25)
+    return False
+
+
 def check_ime(home, db, label, extra_env):
     if not shutil.which("fcitx5"):
         record(f"input method ({label})", None, "fcitx5 not installed: skipped")
@@ -219,12 +229,24 @@ def check_ime(home, db, label, extra_env):
     im = subprocess.Popen(["fcitx5", "--disable=notificationitem"], env=dict(os.environ, HOME=im_home),
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(3)
-    proc = start(home, db, os.path.join(OUT, f"{KIND}-ime-{label}.log"), extra_env)
+    log = os.path.join(OUT, f"{KIND}-ime-{label}.log")
+    proc = start(home, db, log, extra_env)
     try:
         wait_window()
         target = field(FILTER)
         target.queryComponent().grabFocus()
         time.sleep(1)
+        if KIND == "rust":
+            # Type only once the focused field has turned text-input on: a
+            # slow runner can still be drawing its first frames a second after
+            # the focus, and keys before the enable reach the field as plain
+            # letters.
+            if not wait_wire(log, r"-> zwp_text_input_v3@\d+\.enable\(\)"):
+                record(f"input method, Pinyin 'nihao' + Space ({label})", False,
+                       "no zwp_text_input_v3.enable() from the client within 30 s of focusing "
+                       "the field: text-input never turned on")
+                return
+            time.sleep(0.5)
         keys("nihao")
         subprocess.run(["grim", os.path.join(OUT, f"{KIND}-ime-{label}.png")], check=False)
         keys("-k", "space")
