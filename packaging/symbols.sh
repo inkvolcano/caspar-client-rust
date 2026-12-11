@@ -20,9 +20,11 @@
 # carry none (make-deb.sh and make-appimage.sh strip the symbol table too).
 #
 # macOS: the binary must be built with debug info and
-# CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=unpacked, which leaves the DWARF in the
-# object files; dsymutil gathers it into casparcg-client.dSYM. <binary> is
-# not changed.
+# CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=packed, which has rustc gather the
+# DWARF into <binary>.dSYM with dsymutil when it links; that becomes
+# casparcg-client.dSYM. (With unpacked and fat LTO the dSYM dsymutil makes
+# afterwards has no line tables.) Without <binary>.dSYM dsymutil runs here over
+# the object files. <binary> is not changed.
 set -euo pipefail
 umask 022
 
@@ -79,12 +81,23 @@ case "$PLATFORM" in
         ;;
     macos-*)
         DSYM="$WORK/casparcg-client.dSYM"
-        # From the checkout: reproducible-env.sh links with -oso_prefix, so
-        # the binary names its object files relative to it.
-        (cd "$ROOT" && dsymutil "$BINARY" -o "$DSYM")
+        if [ -d "$BINARY.dSYM" ]; then
+            # split-debuginfo=packed: rustc ran dsymutil itself, at link
+            # time, while the object files it read still existed.
+            cp -R "$BINARY.dSYM" "$DSYM"
+        else
+            # From the checkout: reproducible-env.sh links with -oso_prefix,
+            # so the binary names its object files relative to it.
+            (cd "$ROOT" && dsymutil "$BINARY" -o "$DSYM")
+        fi
         DWARF="$(find "$DSYM/Contents/Resources/DWARF" -type f | head -n1)"
         if ! dwarfdump --debug-line "$DWARF" | grep -q 'include_directories\|file_names\|Line table'; then
-            echo "$DSYM has no line tables: build with debug info and split-debuginfo=unpacked" >&2
+            echo "$DSYM has no line tables: build with debug info and split-debuginfo=packed" >&2
+            # What there was to read: the object files the binary names
+            # (N_OSO) and the start of what dwarfdump found.
+            echo "object files named by $BINARY: $(nm -ap "$BINARY" | grep -c ' OSO ' || true)" >&2
+            nm -ap "$BINARY" | grep ' OSO ' | head -n 5 >&2 || true
+            dwarfdump --debug-line "$DWARF" | head -n 20 >&2 || true
             exit 1
         fi
         # The UUIDs tie the two together; atos and lldb match on them.

@@ -192,12 +192,13 @@ jobs:
       - name: Reproducible environment
         run: packaging/reproducible-env.sh >> "$GITHUB_ENV"
 
-      # Line tables left in the object files (unpacked), which the Symbols
-      # step gathers into a dSYM with dsymutil.
+      # Line tables gathered into caspar-client.dSYM by rustc when it links
+      # (packed), which the Symbols step packs. (Unpacked, with fat LTO,
+      # left dsymutil nothing to read.)
       - name: Build
         env:
           CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
-          CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: unpacked
+          CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: packed
         run: cargo build --release --locked -p caspar-client --features release --target ${{ matrix.target }}
 
       - name: Symbols
