@@ -724,7 +724,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ui/mac-menu-playout-hotkeys-unbound` [macOS: the playout entries show no hotkey in the global menu bar.](../crates/caspar-ui/DIFFERENCES.md#L731) | [`states_follow_the_window`](../crates/caspar-ui/src/native_menu.rs#L539) |
 | `ui/mac-open-recent-read-every-2s` [macOS: Open Recent Rundown is read every 2 s, not as it opens.](../crates/caspar-ui/DIFFERENCES.md#L737) | no test: a timer around a database read; the list itself is the in-window menu's |
 | `ui/no-drag-between-clients` [Rows do not drag between the two clients.](../crates/caspar-ui/DIFFERENCES.md#L739) | no test: winit has no cross-program drag |
-| `ui/shift-wheel-pages-window-height` [Shift+wheel and Ctrl+wheel page by the window's height.](../crates/caspar-ui/DIFFERENCES.md#L745) | [`shift_wheel_pages_a_list`](../crates/caspar-ui/src/pointer.rs#L522) |
+| `ui/shift-wheel-pages-window-height` [Shift+wheel and Ctrl+wheel page by the window's height.](../crates/caspar-ui/DIFFERENCES.md#L745) | [`shift_wheel_pages_a_list`](../crates/caspar-ui/src/pointer.rs#L525) |
 | `ui/one-click-and-drag-distance` [One click distance for clicks and drags.](../crates/caspar-ui/DIFFERENCES.md#L748) | no test: egui setting |
 | `ui/menu-opens-on-release` [A menu bar title opens its menu when the button is released.](../crates/caspar-ui/DIFFERENCES.md#L754) | no test: egui MenuButton behaviour; item 382 replaces it |
 
@@ -755,9 +755,9 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `web/basic-authentication-follows-qt-s-per` [Basic authentication follows Qt's per-connection rules.](../crates/caspar-web/DIFFERENCES.md#L17) | [`random_requests_match_the_original`](../crates/caspar-web/tests/differential.rs#L294) |
-| `web/credentials-sent-latin-1` [Credentials are sent as Latin-1](../crates/caspar-web/DIFFERENCES.md#L31) | [`random_requests_match_the_original`](../crates/caspar-web/tests/differential.rs#L295) |
-| `web/redirect-whose-next-hop-fails-keeps` [A redirect whose next hop fails keeps the redirect's status.](../crates/caspar-web/DIFFERENCES.md#L34) | [`random_requests_match_the_original`](../crates/caspar-web/tests/differential.rs#L296) |
+| `web/basic-authentication-follows-qt-s-per` [Basic authentication follows Qt's per-connection rules.](../crates/caspar-web/DIFFERENCES.md#L17) | [`random_requests_match_the_original`](../crates/caspar-web/tests/differential.rs#L301) |
+| `web/credentials-sent-latin-1` [Credentials are sent as Latin-1](../crates/caspar-web/DIFFERENCES.md#L31) | [`random_requests_match_the_original`](../crates/caspar-web/tests/differential.rs#L302) |
+| `web/redirect-whose-next-hop-fails-keeps` [A redirect whose next hop fails keeps the redirect's status.](../crates/caspar-web/DIFFERENCES.md#L34) | [`random_requests_match_the_original`](../crates/caspar-web/tests/differential.rs#L303) |
 | `web/accept-encoding-gzip-deflate` [Accept-Encoding is `gzip, deflate`.](../crates/caspar-web/DIFFERENCES.md#L62) | [`get_request_bytes_match_qt`](../crates/caspar-web/src/http.rs#L695) |
 | `web/http-1-1-over-tls` [HTTP/1.1 over TLS.](../crates/caspar-web/DIFFERENCES.md#L66) | [`tls_offers_no_alpn_so_https_stays_http_1_1`](../crates/caspar-web/src/client.rs#L1230) |
 | `web/control-characters-host-header-percent-encoded` [Control characters in the Host header are percent-encoded](../crates/caspar-web/DIFFERENCES.md#L70) | [`zone_id_cannot_inject_headers`](../crates/caspar-web/src/http.rs#L957) |
