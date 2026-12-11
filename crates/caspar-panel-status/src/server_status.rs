@@ -1155,14 +1155,132 @@ enum Dialog {
 pub struct ServerStatusPanel {
     /// The panel's state.
     pub model: ServerStatusModel,
+    /// The lock grid's button sizes, as the theme leaves them.
+    pub lock_sizes: LockSizes,
+    /// The width the lock grid needs, as last drawn (0 without one): the
+    /// grid's minimum size, which the C++ column never goes below.
+    grid_min_width: f32,
     dialog: Option<Dialog>,
 }
 
+/// The lock grid's buttons: the code fixes them at 28 x 20 (lock) and 28 x 16
+/// (stopwatch), but the theme's `QPushButton` rule, applied when the button
+/// is polished, wins over a fixed size (Flat: `min-width: 55px`,
+/// `min-height` = `max-height` = `14px`, 10/10/3/4 px padding and a 1 px
+/// border make both 77 x 23; Curve and Light set none and keep 28 x 20 and
+/// 28 x 16; measured in docs/visual/status).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LockSizes {
+    /// The lock button.
+    pub lock: egui::Vec2,
+    /// The stopwatch button under it.
+    pub timer: egui::Vec2,
+    /// The rule's padding and border: the text is centred and clipped
+    /// inside it.
+    pub inset: egui::Margin,
+    /// The PVW and STEP buttons' height: fixed at 24 by the code, 23 under
+    /// Flat's rule.
+    pub mode_height: f32,
+}
+
+impl Default for LockSizes {
+    fn default() -> Self {
+        LockSizes {
+            lock: egui::vec2(28.0, 20.0),
+            timer: egui::vec2(28.0, 16.0),
+            inset: egui::Margin::ZERO,
+            mode_height: 24.0,
+        }
+    }
+}
+
+/// The `QPushButton` rule's box properties, in px (`None`: not set).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PushButtonRule {
+    /// `min-width`.
+    pub min_width: Option<f32>,
+    /// `max-width`.
+    pub max_width: Option<f32>,
+    /// `min-height`.
+    pub min_height: Option<f32>,
+    /// `max-height`.
+    pub max_height: Option<f32>,
+    /// `padding-left`, `padding-right`, `padding-top`, `padding-bottom`.
+    pub padding: [f32; 4],
+    /// `border-width`.
+    pub border: f32,
+}
+
+impl PushButtonRule {
+    /// A button fixed at `fixed` once the rule is applied: the rule's
+    /// lengths are for the content box, so padding and border are added;
+    /// a maximum caps the size and a minimum (applied last, as Qt lets a
+    /// minimum win over a maximum) raises it.
+    pub fn size(&self, fixed: egui::Vec2) -> egui::Vec2 {
+        let side = |fixed: f32, min: Option<f32>, max: Option<f32>, extra: f32| {
+            let mut v = fixed;
+            if let Some(max) = max {
+                v = v.min(max + extra);
+            }
+            if let Some(min) = min {
+                v = v.max(min + extra);
+            }
+            v
+        };
+        let has_box = self.min_width.is_some()
+            || self.max_width.is_some()
+            || self.min_height.is_some()
+            || self.max_height.is_some();
+        let (ex, ey) = if has_box {
+            (
+                self.padding[0] + self.padding[1] + 2.0 * self.border,
+                self.padding[2] + self.padding[3] + 2.0 * self.border,
+            )
+        } else {
+            (0.0, 0.0)
+        };
+        egui::vec2(
+            side(fixed.x, self.min_width, self.max_width, ex),
+            side(fixed.y, self.min_height, self.max_height, ey),
+        )
+    }
+}
+
+impl LockSizes {
+    /// The sizes under the theme's `QPushButton` rule.
+    pub fn for_rule(rule: &PushButtonRule) -> LockSizes {
+        let plain = LockSizes::default();
+        LockSizes {
+            lock: rule.size(plain.lock),
+            timer: rule.size(plain.timer),
+            mode_height: rule.size(egui::vec2(0.0, plain.mode_height)).y,
+            inset: egui::Margin {
+                left: (rule.padding[0] + rule.border) as i8,
+                right: (rule.padding[1] + rule.border) as i8,
+                top: (rule.padding[2] + rule.border) as i8,
+                bottom: (rule.padding[3] + rule.border) as i8,
+            },
+        }
+    }
+}
+
 impl ServerStatusPanel {
+    /// The panel's minimum width from its lock grid as last drawn: the
+    /// panel's 5 px margins each side, the name column and every channel
+    /// column at its minimum (Flat's 77 px buttons make four channels about
+    /// 360 px). The window keeps the panel's column at least this wide, as
+    /// the original's QSplitter keeps a pane at its `minimumSizeHint`; 0
+    /// while no grid is shown.
+    pub fn min_width(&self) -> f32 {
+        self.grid_min_width
+    }
+
     /// A panel with `settings`.
     pub fn new(settings: ServerStatusSettings) -> Self {
         ServerStatusPanel {
             model: ServerStatusModel::new(settings),
+            lock_sizes: LockSizes::default(),
+            grid_min_width: 0.0,
             dialog: None,
         }
     }
@@ -1266,6 +1384,9 @@ impl ServerStatusPanel {
             }
         });
 
+        // Collapse hides the grid's parent: it no longer counts toward the
+        // panel's minimum width (content() sets it again when drawn).
+        self.grid_min_width = 0.0;
         if !self.model.collapsed {
             self.content(ui, host, &servers, now);
         }
@@ -1305,7 +1426,8 @@ impl ServerStatusPanel {
         }
 
         if settings.show_channel_locks {
-            self.lock_grid(ui, host, servers, now);
+            // Its own scope: the grid sets its spacing for itself only.
+            ui.scope(|ui| self.lock_grid(ui, host, servers, now));
         }
 
         if settings.show_pvw {
@@ -1317,9 +1439,11 @@ impl ServerStatusPanel {
                     .family(style::bold_family(ui.ctx()))
                     .color(text),
             )
-            .fill(fill)
-            .min_size(egui::vec2(ui.available_width(), 24.0));
-            if ui.add(button).clicked() {
+            .fill(fill);
+            // Fixed at 24 px high, or what the theme's rule leaves; the text
+            // centred.
+            let size = egui::vec2(ui.available_width(), self.lock_sizes.mode_height);
+            if ui.add_sized(size, button).clicked() {
                 host.set_preview_mode(!on);
             }
         }
@@ -1332,9 +1456,9 @@ impl ServerStatusPanel {
                     .family(style::bold_family(ui.ctx()))
                     .color(text),
             )
-            .fill(fill)
-            .min_size(egui::vec2(ui.available_width(), 24.0));
-            if ui.add(button).clicked() {
+            .fill(fill);
+            let size = egui::vec2(ui.available_width(), self.lock_sizes.mode_height);
+            if ui.add_sized(size, button).clicked() {
                 host.set_autostep_mode(!on);
             }
         }
@@ -1525,6 +1649,12 @@ impl ServerStatusPanel {
         });
     }
 
+    /// `rebuildChannelLockGrid`: a `QGridLayout` (top margin 4, spacing 2)
+    /// with the names in a column as wide as the widest, and every channel
+    /// column stretched to an equal share of the rest (at least 30 px). Each
+    /// cell centres its lock button over its stopwatch button (spacing 1),
+    /// at the sizes the theme's `QPushButton` rule leaves them
+    /// ([`LockSizes`]).
     fn lock_grid(
         &mut self,
         ui: &mut egui::Ui,
@@ -1538,118 +1668,184 @@ impl ServerStatusPanel {
         }
         let mut names: Vec<&str> = servers.iter().map(|s| s.name.as_str()).collect();
         names.sort_by(|a, b| qtcompat::compare_utf16(a, b));
+        let show_all = names.len() > 1;
 
-        let header = |text: &str| RichText::new(text).size(9.0).color(style::DIM_TEXT);
-        egui::Grid::new(ui.scope_id().with("lock-grid"))
-            .spacing([2.0, 2.0])
-            .min_col_width(30.0)
-            .show(ui, |ui| {
-                ui.label(header("Lock"));
-                for ch in 1..=max_channels {
-                    ui.vertical_centered(|ui| ui.label(header(&format!("Ch{ch}"))));
-                }
-                ui.end_row();
+        const SPACING: f32 = 2.0;
+        const MIN_CHANNEL_WIDTH: f32 = 30.0;
+        // The panel's content margins, left and right (5 px each).
+        const PANEL_MARGINS: f32 = 10.0;
+        let sizes = self.lock_sizes;
+        let regular = egui::FontId::proportional(9.0);
+        let bold = egui::FontId::new(9.0, style::bold_family(ui.ctx()));
+        let text_width = |text: &str, font: &egui::FontId| {
+            ui.fonts_mut(|f| f.layout_no_wrap(text.to_string(), font.clone(), Color32::WHITE))
+                .size()
+                .x
+        };
+        let mut name_width = text_width("Lock", &regular);
+        for name in &names {
+            name_width = name_width.max(text_width(name, &regular));
+        }
+        if show_all {
+            name_width = name_width.max(text_width("All", &bold));
+        }
+        name_width = name_width.ceil();
+        let label_height = ui.fonts_mut(|f| f.row_height(&regular)).ceil();
 
-                for name in &names {
-                    ui.label(
-                        RichText::new(*name)
-                            .size(9.0)
-                            .color(rgba(200, 200, 200, 180)),
-                    );
-                    for ch in 1..=max_channels {
-                        ui.vertical_centered(|ui| {
-                            ui.spacing_mut().item_spacing.y = 1.0;
-                            // Fixed 28x20 and 28x16 buttons: no taller for
-                            // the theme's interact height.
-                            ui.spacing_mut().interact_size.y = 16.0;
-                            ui.spacing_mut().button_padding = egui::vec2(0.0, 0.0);
-                            let locked = host.is_channel_locked(name, ch);
-                            let timed = host.is_timed_lock(name, ch);
-                            let remaining = host.remaining_lock_seconds(name, ch);
-                            let (look, tooltip) = match self.model.frozen_phase(name, ch, now) {
-                                Some(on) => {
-                                    let (look, tip) = frozen_look(ch, on);
-                                    (look, Some(tip))
-                                }
-                                None => (lock_look(locked, timed, remaining), None),
-                            };
-                            let mut response = lock_button(
-                                ui,
-                                &look,
-                                egui::vec2(28.0, 20.0),
-                                &format!("{name} channel {ch}"),
-                            );
-                            if let Some(tip) = tooltip {
-                                response = response.qt_tooltip(tip);
-                            }
-                            if response.clicked() {
-                                host.toggle_channel_lock(name, ch);
-                            }
-                            let (fill, text, border) = if timed {
-                                (
-                                    rgba(200, 150, 30, 180),
-                                    Color32::WHITE,
-                                    rgba(220, 170, 50, 200),
-                                )
-                            } else {
-                                (
-                                    rgba(50, 50, 50, 180),
-                                    rgba(120, 120, 120, 200),
-                                    rgba(70, 70, 70, 200),
-                                )
-                            };
-                            let stopwatch = egui::Button::new("")
-                                .fill(fill)
-                                .stroke(egui::Stroke::new(1.0, border));
-                            let stopwatch = ui
-                                .add_sized(egui::vec2(28.0, 16.0), stopwatch)
-                                .accessible_name(format!("{name} channel {ch}: timed lock"));
-                            crate::icons::paint(
-                                ui.painter(),
-                                stopwatch.rect.shrink(2.0),
-                                crate::icons::Icon::Stopwatch,
-                                text,
-                            );
-                            if stopwatch.clicked() {
-                                self.dialog = Some(Dialog::TimedLock {
-                                    server: name.to_string(),
-                                    channel: ch,
-                                    minutes: 5,
-                                });
-                            }
-                        });
+        // The grid's own spacing only, not egui's item spacing.
+        ui.spacing_mut().item_spacing.y = 0.0;
+        ui.add_space(4.0);
+        let left = ui.cursor().left();
+        let width = ui.available_width();
+        let channels = max_channels as f32;
+        let column_min = MIN_CHANNEL_WIDTH.max(sizes.lock.x).max(sizes.timer.x);
+        let column = ((width - name_width - SPACING * channels) / channels).max(column_min);
+        self.grid_min_width = PANEL_MARGINS + name_width + channels * (column_min + SPACING);
+        let column_left =
+            |ch: i32| left + name_width + SPACING + (ch - 1) as f32 * (column + SPACING);
+
+        // The header row: "Lock" and the channel numbers, centred.
+        let (row, _) =
+            ui.allocate_exact_size(egui::vec2(width, label_height), egui::Sense::hover());
+        painted_label(
+            ui,
+            egui::pos2(left, row.center().y),
+            egui::Align2::LEFT_CENTER,
+            "Lock",
+            regular.clone(),
+            style::DIM_TEXT,
+        );
+        for ch in 1..=max_channels {
+            painted_label(
+                ui,
+                egui::pos2(column_left(ch) + column / 2.0, row.center().y),
+                egui::Align2::CENTER_CENTER,
+                &format!("Ch{ch}"),
+                regular.clone(),
+                style::DIM_TEXT,
+            );
+        }
+
+        let cell_height = sizes.lock.y + 1.0 + sizes.timer.y;
+        for name in &names {
+            ui.add_space(SPACING);
+            let (row, _) =
+                ui.allocate_exact_size(egui::vec2(width, cell_height), egui::Sense::hover());
+            painted_label(
+                ui,
+                egui::pos2(left, row.center().y),
+                egui::Align2::LEFT_CENTER,
+                name,
+                regular.clone(),
+                rgba(200, 200, 200, 180),
+            );
+            for ch in 1..=max_channels {
+                let centre = column_left(ch) + column / 2.0;
+                let lock_rect = egui::Rect::from_min_size(
+                    egui::pos2(centre - sizes.lock.x / 2.0, row.top()),
+                    sizes.lock,
+                );
+                let timer_rect = egui::Rect::from_min_size(
+                    egui::pos2(centre - sizes.timer.x / 2.0, lock_rect.bottom() + 1.0),
+                    sizes.timer,
+                );
+                let locked = host.is_channel_locked(name, ch);
+                let timed = host.is_timed_lock(name, ch);
+                let remaining = host.remaining_lock_seconds(name, ch);
+                let (look, tooltip) = match self.model.frozen_phase(name, ch, now) {
+                    Some(on) => {
+                        let (look, tip) = frozen_look(ch, on);
+                        (look, Some(tip))
                     }
-                    ui.end_row();
+                    None => (lock_look(locked, timed, remaining), None),
+                };
+                let mut response = lock_button(
+                    ui,
+                    lock_rect,
+                    sizes.inset,
+                    &look,
+                    &format!("{name} channel {ch}"),
+                );
+                if let Some(tip) = tooltip {
+                    response = response.qt_tooltip(tip);
                 }
+                if response.clicked() {
+                    host.toggle_channel_lock(name, ch);
+                }
+                let (fill, text, border) = if timed {
+                    (
+                        rgba(200, 150, 30, 180),
+                        Color32::WHITE,
+                        rgba(220, 170, 50, 200),
+                    )
+                } else {
+                    (
+                        rgba(50, 50, 50, 180),
+                        rgba(120, 120, 120, 200),
+                        rgba(70, 70, 70, 200),
+                    )
+                };
+                // `small()`: no minimum of the theme's interact height, so a
+                // 16 px stopwatch stays 16 px.
+                let stopwatch = egui::Button::new("")
+                    .small()
+                    .fill(fill)
+                    .stroke(egui::Stroke::new(1.0, border))
+                    .corner_radius(3);
+                let stopwatch = ui
+                    .put(timer_rect, stopwatch)
+                    .accessible_name(format!("{name} channel {ch}: timed lock"));
+                // The ⏱ at the style's 10 px, centred.
+                let glyph = 10.0_f32.min(timer_rect.height() - 2.0);
+                crate::icons::paint(
+                    ui.painter(),
+                    egui::Rect::from_center_size(timer_rect.center(), egui::vec2(glyph, glyph)),
+                    crate::icons::Icon::Stopwatch,
+                    text,
+                );
+                if stopwatch.clicked() {
+                    self.dialog = Some(Dialog::TimedLock {
+                        server: name.to_string(),
+                        channel: ch,
+                        minutes: 5,
+                    });
+                }
+            }
+        }
 
-                // The "All" row: global locks, no timed lock.
-                if names.len() > 1 {
-                    ui.label(
-                        RichText::new("All")
-                            .size(9.0)
-                            .family(style::bold_family(ui.ctx()))
-                            .color(rgba(200, 200, 200, 180)),
-                    );
-                    for ch in 1..=max_channels {
-                        let look = lock_look(host.is_global_locked(ch), false, 0);
-                        ui.vertical_centered(|ui| {
-                            ui.spacing_mut().interact_size.y = 16.0;
-                            ui.spacing_mut().button_padding = egui::vec2(0.0, 0.0);
-                            if lock_button(
-                                ui,
-                                &look,
-                                egui::vec2(28.0, 20.0),
-                                &format!("All servers channel {ch}"),
-                            )
-                            .clicked()
-                            {
-                                host.toggle_global_channel_lock(ch);
-                            }
-                        });
-                    }
-                    ui.end_row();
+        // The "All" row: global locks, no timed lock.
+        if show_all {
+            ui.add_space(SPACING);
+            let (row, _) =
+                ui.allocate_exact_size(egui::vec2(width, sizes.lock.y), egui::Sense::hover());
+            painted_label(
+                ui,
+                egui::pos2(left, row.center().y),
+                egui::Align2::LEFT_CENTER,
+                "All",
+                bold.clone(),
+                rgba(200, 200, 200, 180),
+            );
+            for ch in 1..=max_channels {
+                let look = lock_look(host.is_global_locked(ch), false, 0);
+                let centre = column_left(ch) + column / 2.0;
+                let rect = egui::Rect::from_min_size(
+                    egui::pos2(centre - sizes.lock.x / 2.0, row.top()),
+                    sizes.lock,
+                );
+                if lock_button(
+                    ui,
+                    rect,
+                    sizes.inset,
+                    &look,
+                    &format!("All servers channel {ch}"),
+                )
+                .clicked()
+                {
+                    host.toggle_global_channel_lock(ch);
                 }
-            });
+            }
+        }
     }
 
     fn dialogs(&mut self, ui: &mut egui::Ui, host: &mut dyn ServerStatusHost) {
@@ -1737,34 +1933,47 @@ impl ServerStatusPanel {
 }
 
 /// `what` names the server and channel for a screen reader.
-fn lock_button(ui: &mut egui::Ui, look: &LockLook, size: egui::Vec2, what: &str) -> egui::Response {
+fn lock_button(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    inset: egui::Margin,
+    look: &LockLook,
+    what: &str,
+) -> egui::Response {
     let mut chars = look.text.chars();
     let icon = match (chars.next(), chars.next()) {
         (Some(c), None) => crate::icons::Icon::for_glyph(c),
         _ => None,
     };
-    let text = if icon.is_some() {
-        String::new()
-    } else {
-        look.text.clone()
-    };
-    let button = egui::Button::new(
-        RichText::new(text)
-            .size(look.font_size as f32)
-            .family(style::bold_family(ui.ctx()))
-            .color(look.text_colour),
-    )
-    .fill(look.fill)
-    .stroke(egui::Stroke::new(1.0, look.border))
-    .corner_radius(3);
-    // Exactly the original's fixed size: egui would grow a button to the
-    // theme's interact height, which made each server's row twice as tall.
-    let response = ui.add_sized(size, button);
+    let button = egui::Button::new("")
+        .small()
+        .fill(look.fill)
+        .stroke(egui::Stroke::new(1.0, look.border))
+        .corner_radius(3);
+    // Exactly the size the grid gives it: egui would grow a button to the
+    // theme's interact height.
+    let response = ui.put(rect, button);
+    // Qt centres the text in the content box (inside the theme's padding and
+    // border) and clips it there, without wrapping: a timed lock's "5:00" in
+    // a 28 px button shows as ":0".
+    let content = rect - inset;
+    let painter = ui
+        .painter()
+        .with_clip_rect(content.intersect(ui.clip_rect()));
     if let Some(icon) = icon {
+        let glyph = (look.font_size as f32 + 1.0).min(rect.height() - 4.0);
         crate::icons::paint(
-            ui.painter(),
-            response.rect.shrink(4.0),
+            &painter,
+            egui::Rect::from_center_size(content.center(), egui::vec2(glyph, glyph)),
             icon,
+            look.text_colour,
+        );
+    } else {
+        painter.text(
+            content.center(),
+            egui::Align2::CENTER_CENTER,
+            &look.text,
+            egui::FontId::new(look.font_size as f32, style::bold_family(ui.ctx())),
             look.text_colour,
         );
     }
@@ -1775,6 +1984,23 @@ fn lock_button(ui: &mut egui::Ui, look: &LockLook, size: egui::Vec2, what: &str)
         other => format!("locked, {other}"),
     };
     response.accessible_name(format!("{what}: {state}"))
+}
+
+/// Paints `text` at `pos` (aligned by `align`) and puts it in the
+/// accessibility tree as a label, as the original's QLabel is.
+fn painted_label(
+    ui: &egui::Ui,
+    pos: egui::Pos2,
+    align: egui::Align2,
+    text: &str,
+    font: egui::FontId,
+    colour: Color32,
+) {
+    let rect = ui.painter().text(pos, align, text, font, colour);
+    // A text and its row: unique even for a server called "All".
+    let id = ui.scope_id().with(("painted-label", text, pos.y as i32));
+    ui.interact(rect, id, egui::Sense::hover())
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
 }
 
 /// A name, a light and a button: returns whether the button was clicked.
@@ -1907,6 +2133,35 @@ mod tests {
             (busy.light, busy.label.as_str(), busy.button_enabled),
             (Light::Amber, "Relay checking", false)
         );
+    }
+
+    #[test]
+    fn lock_sizes_follow_the_push_button_rule() {
+        // Flat's rule, measured in the C++ panel: both buttons 77 x 23.
+        let flat = PushButtonRule {
+            min_width: Some(55.0),
+            max_width: None,
+            min_height: Some(14.0),
+            max_height: Some(14.0),
+            padding: [10.0, 10.0, 3.0, 4.0],
+            border: 1.0,
+        };
+        let sizes = LockSizes::for_rule(&flat);
+        assert_eq!(sizes.lock, egui::vec2(77.0, 23.0));
+        assert_eq!(sizes.timer, egui::vec2(77.0, 23.0));
+        assert_eq!(sizes.mode_height, 23.0);
+        // Curve and Light: padding and border but no box lengths, so the
+        // code's fixed sizes, with the text inset by the padding.
+        let curve = PushButtonRule {
+            padding: [10.0, 10.0, 3.0, 4.0],
+            border: 1.0,
+            ..PushButtonRule::default()
+        };
+        let sizes = LockSizes::for_rule(&curve);
+        assert_eq!(sizes.lock, egui::vec2(28.0, 20.0));
+        assert_eq!(sizes.timer, egui::vec2(28.0, 16.0));
+        assert_eq!(sizes.inset.left, 11);
+        assert_eq!(sizes.mode_height, 24.0);
     }
 
     #[test]

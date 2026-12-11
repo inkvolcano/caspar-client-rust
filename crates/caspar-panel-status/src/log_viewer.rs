@@ -250,6 +250,7 @@ impl LogViewer {
         let mut area = egui::ScrollArea::both()
             .id_salt("caspar-log-viewer-text")
             .max_height(max_height)
+            .min_scrolled_height(max_height)
             .auto_shrink([false, false]);
         let mut to_end = false;
         if std::mem::take(&mut self.refreshed) {
@@ -341,119 +342,139 @@ impl LogViewer {
             .id(window_id())
             .behaviour(&caspar_common::dialog_behaviour::LOG_VIEWER)
             .esc_rejects(true)
-            .show(ctx, |ui| {
-                // Qt makes Open Folder, the first auto-default button, the
-                // default: Enter anywhere in the dialog but on Close opens
-                // the folder (Esc is the window's reject). Taken before the
-                // combo boxes and the check box, which do not take Enter in
-                // Qt. The first combo box has the focus when it opens.
-                let close_key = egui::Id::unique("log-viewer-close-button");
-                let close_id = ui.data(|d| d.get_temp::<egui::Id>(close_key));
-                let enter = !ui.ctx().any_popup_open()
-                    && ui.ctx().memory(|m| m.focused()) != close_id
-                    && caspar_common::dialog::window_is_active(ui, egui::Id::unique("Client Log"))
-                    && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
-                ui.horizontal(|ui| {
-                    // LogViewerDialog's QHBoxLayout: Qt's 6 px between widgets.
-                    ui.spacing_mut().item_spacing.x = caspar_common::dialog::QT_LAYOUT_SPACING;
-                    ui.label("Day");
-                    let current = self
-                        .days
-                        .get(self.day)
-                        .map(|(l, _)| l.clone())
-                        .unwrap_or_default();
-                    let mut chosen = self.day;
-                    let day_width = caspar_common::qt_grid::combo_width(
-                        ui,
-                        self.days.iter().map(|(l, _)| l.as_str()),
-                    );
-                    let day = caspar_widgets::ComboBox::from_id_salt("log-day")
-                        .width(day_width)
-                        .selected_text(current)
-                        .show_ui(ui, |ui| {
-                            for (index, (label, _)) in self.days.iter().enumerate() {
-                                ui.selectable_value(&mut chosen, index, label);
-                            }
-                        });
-                    caspar_common::os_window::focus_on_open(day.response);
-                    if chosen != self.day {
-                        self.day = chosen;
-                        self.load(today);
-                    }
-                    ui.add_space(12.0);
-                    ui.label("Show");
-                    let names = ["Everything", "Warnings and errors", "Errors only"];
-                    let filters = [
-                        Filter::Everything,
-                        Filter::WarningsAndErrors,
-                        Filter::Errors,
-                    ];
-                    let mut filter = self.filter;
-                    let filter_width = caspar_common::qt_grid::combo_width(ui, names);
-                    caspar_widgets::ComboBox::from_id_salt("log-filter")
-                        .width(filter_width)
-                        .selected_text(
-                            names[filters.iter().position(|f| *f == filter).unwrap_or(0)],
-                        )
-                        .show_ui(ui, |ui| {
-                            for (name, f) in names.iter().zip(filters) {
-                                ui.selectable_value(&mut filter, f, *name);
-                            }
-                        });
-                    if filter != self.filter {
-                        self.filter = filter;
-                        self.refresh();
-                    }
-                    ui.add_space(12.0);
-                    if ui
-                        .add(
-                            caspar_common::text_field::TextField::singleline(&mut self.search)
-                                .hint_text("Search")
-                                .desired_width(ui.available_width() - 80.0),
-                        )
-                        .changed()
-                    {
-                        self.search_changed_at = Some(now);
-                    }
-                    caspar_widgets::checkbox(ui, &mut self.following, "Follow")
-                        .qt_tooltip("Add new lines as the client writes them (today's log only).");
-                });
-
-                let bottom = 28.0;
-                // plainTextEditLog: a read-only QPlainTextEdit, one Tab stop.
-                let (_, text_rect) = self.text_area(ui, ui.available_height() - bottom);
-                caspar_common::focus::tab_stop(
-                    ui,
-                    text_rect,
-                    egui::Id::unique("log-viewer-text"),
-                    "Log",
-                );
-
-                ui.horizontal(|ui| {
-                    ui.label(&self.shown.1);
-                    // Drawn left to right: Tab reaches Open Folder first.
-                    caspar_common::dialog::trailing(ui, |ui| {
-                        ui.spacing_mut().item_spacing.x = caspar_common::dialog::QT_LAYOUT_SPACING;
-                        if ui
-                            .add(caspar_common::dialog::push_button(ui, "Open Folder"))
-                            .clicked()
-                            || enter
-                        {
-                            host.open_folder(&self.folder);
-                        }
-                        let close = ui.add(caspar_common::dialog::push_button(ui, "Close"));
-                        ui.data_mut(|d| d.insert_temp(close_key, close.id));
-                        if close.clicked() {
-                            self.open = false;
-                        }
-                    });
-                });
-            });
+            .show(ctx, |ui| self.contents(ui, host, now, today));
         open &= !window.close_requested;
         self.open = self.open && open;
         if self.open {
             ctx.request_repaint_after(std::time::Duration::from_millis(SEARCH_DELAY_MS as u64));
         }
+    }
+
+    /// The dialog's contents: the Day/Show/Search/Follow row, the log and the
+    /// count with Open Folder and Close. `show` puts them in the window; the
+    /// visual comparison draws them alone (tests/visual/status).
+    pub fn contents(
+        &mut self,
+        ui: &mut egui::Ui,
+        host: &mut dyn LogViewerHost,
+        now: i64,
+        today: NaiveDate,
+    ) {
+        // Qt makes Open Folder, the first auto-default button, the
+        // default: Enter anywhere in the dialog but on Close opens
+        // the folder (Esc is the window's reject). Taken before the
+        // combo boxes and the check box, which do not take Enter in
+        // Qt. The first combo box has the focus when it opens.
+        let close_key = egui::Id::unique("log-viewer-close-button");
+        let close_id = ui.data(|d| d.get_temp::<egui::Id>(close_key));
+        let enter = !ui.ctx().any_popup_open()
+            && ui.ctx().memory(|m| m.focused()) != close_id
+            && caspar_common::dialog::window_is_active(ui, egui::Id::unique("Client Log"))
+            && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+        ui.horizontal(|ui| {
+            // LogViewerDialog's QHBoxLayout: Qt's 6 px between widgets.
+            ui.spacing_mut().item_spacing.x = caspar_common::dialog::QT_LAYOUT_SPACING;
+            ui.label("Day");
+            let current = self
+                .days
+                .get(self.day)
+                .map(|(l, _)| l.clone())
+                .unwrap_or_default();
+            let mut chosen = self.day;
+            let day_width =
+                caspar_common::qt_grid::combo_width(ui, self.days.iter().map(|(l, _)| l.as_str()));
+            let day = egui::ComboBox::from_id_salt("log-day")
+                .width(day_width)
+                .selected_text(current)
+                .show_ui(ui, |ui| {
+                    for (index, (label, _)) in self.days.iter().enumerate() {
+                        ui.selectable_value(&mut chosen, index, label);
+                    }
+                });
+            caspar_common::os_window::focus_on_open(day.response);
+            if chosen != self.day {
+                self.day = chosen;
+                self.load(today);
+            }
+            ui.add_space(12.0);
+            ui.label("Show");
+            let names = ["Everything", "Warnings and errors", "Errors only"];
+            let filters = [
+                Filter::Everything,
+                Filter::WarningsAndErrors,
+                Filter::Errors,
+            ];
+            let mut filter = self.filter;
+            let filter_width = caspar_common::qt_grid::combo_width(ui, names);
+            egui::ComboBox::from_id_salt("log-filter")
+                .width(filter_width)
+                .selected_text(names[filters.iter().position(|f| *f == filter).unwrap_or(0)])
+                .show_ui(ui, |ui| {
+                    for (name, f) in names.iter().zip(filters) {
+                        ui.selectable_value(&mut filter, f, *name);
+                    }
+                });
+            if filter != self.filter {
+                self.filter = filter;
+                self.refresh();
+            }
+            ui.add_space(12.0);
+            if ui
+                .add(
+                    caspar_common::text_field::TextField::singleline(&mut self.search)
+                        .hint_text("Search")
+                        .desired_width(ui.available_width() - 80.0),
+                )
+                .changed()
+            {
+                self.search_changed_at = Some(now);
+            }
+            ui.checkbox(&mut self.following, "Follow")
+                .qt_tooltip("Add new lines as the client writes them (today's log only).");
+        });
+
+        // plainTextEditLog: a read-only, non-wrapping QPlainTextEdit, one Tab
+        // stop. The style sheet's text-field background and 1 px border round
+        // the log, which starts 4 px in (as the HTTP log's field).
+        let bottom = 28.0;
+        let visuals = ui.visuals();
+        let field = egui::Frame::new()
+            .fill(visuals.extreme_bg_color)
+            .stroke(egui::Stroke::new(
+                1.0,
+                visuals.widgets.noninteractive.bg_stroke.color,
+            ))
+            .inner_margin(egui::Margin::same(4));
+        let height = (ui.available_height() - bottom - 8.0).max(0.0);
+        let text_rect = field
+            .show(ui, |ui| self.text_area(ui, height).1)
+            .inner;
+        caspar_common::focus::tab_stop(
+            ui,
+            text_rect,
+            egui::Id::unique("log-viewer-text"),
+            "Log",
+        );
+
+        ui.horizontal(|ui| {
+            ui.label(&self.shown.1);
+            // Drawn left to right: Tab reaches Open Folder first.
+            caspar_common::dialog::trailing(ui, |ui| {
+                ui.spacing_mut().item_spacing.x = caspar_common::dialog::QT_LAYOUT_SPACING;
+                if ui
+                    .add(caspar_common::dialog::push_button(ui, "Open Folder"))
+                    .clicked()
+                    || enter
+                {
+                    host.open_folder(&self.folder);
+                }
+                let close = ui.add(caspar_common::dialog::push_button(ui, "Close"));
+                ui.data_mut(|d| d.insert_temp(close_key, close.id));
+                if close.clicked() {
+                    self.open = false;
+                }
+            });
+        });
     }
 }
 
