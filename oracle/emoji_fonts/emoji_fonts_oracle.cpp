@@ -12,6 +12,12 @@
 //   g <code points, hex, +-joined> colour=<0|1> glyphs=<n>   per grapheme, laid out alone:
 //                                       colour=1 when a glyph comes from a font with
 //                                       colour glyphs (CBDT, COLR or sbix)
+//
+//   emoji_fonts_oracle <assets/fonts> <symbols.txt> families
+//
+// (item 377 leftovers, FONTCONFIG_FILE=oracle/emoji_fonts/symbols.conf)
+// prints, per character, the family Qt draws it from:
+//   f <code point, hex> <family>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QTextBoundaryFinder>
@@ -42,6 +48,23 @@ int main(int argc, char** argv)
 
     QFile file(QString::fromLocal8Bit(argv[2]));
     file.open(QIODevice::ReadOnly | QIODevice::Text);
+    if (argc > 3 && QByteArray(argv[3]) == "families") {
+        const QString all = QString::fromUtf8(file.readAll());
+        for (char32_t c : all.toUcs4()) {
+            if (c <= 0x20 || c == 0xFE0F)
+                continue;
+            const QString g = QString::fromUcs4(&c, 1);
+            QTextLayout layout(g, font);
+            layout.beginLayout();
+            layout.createLine();
+            layout.endLayout();
+            QStringList families;
+            for (const QGlyphRun& run : layout.glyphRuns())
+                families << run.rawFont().familyName();
+            std::printf("f %X %s\n", unsigned(c), qPrintable(families.join('+')));
+        }
+        return 0;
+    }
     const QStringList lines = QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts);
     for (const QString& line : lines) {
         if (line.startsWith('#'))

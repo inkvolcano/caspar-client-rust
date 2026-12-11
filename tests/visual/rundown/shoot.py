@@ -253,6 +253,10 @@ def main():
     env = dict(os.environ, HOME=home, QT_QPA_PLATFORM="xcb", LANG="C.UTF-8", TZ="UTC",
                QT_SCALE_FACTOR=str(SCALE), QT_AUTO_SCREEN_SCALE_FACTOR="0",
                WINIT_X11_SCALE_FACTOR=str(SCALE))
+    if os.path.basename(binary) != "casparcg-client":
+        # The Rust client honours QT_SCALE_FACTOR too, as Qt does (on top of
+        # the screen's scale): it takes the scale from the screen alone here.
+        del env["QT_SCALE_FACTOR"]
     server = subprocess.Popen([sys.executable, os.path.join(ROOT, "oracle", "smoke", "fake_server.py"),
                                str(amcp_port), os.path.join(work, "server.log")],
                               stdout=subprocess.PIPE, text=True)

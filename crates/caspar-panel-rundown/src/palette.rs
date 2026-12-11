@@ -235,6 +235,12 @@ pub struct TreeColors {
     /// `QScrollBar:vertical` and its parts, and `QToolButton` for the
     /// go-to buttons in it.
     pub scroll_bar: crate::scroll_bar::ScrollBarStyle,
+    /// The 1 px box round the tree (`QWidget { border-color }` with
+    /// `QTreeView { border-width: 1px }`), left, right and bottom, its
+    /// bottom corners rounded. Measured on the C++ client it shows in
+    /// Curve only (at 100 % and 250 %); `None`: no box, the rows reach the
+    /// column's edges.
+    pub frame: Option<qtcompat::color::Rgba>,
 }
 
 impl Default for TreeColors {
@@ -248,6 +254,7 @@ impl Default for TreeColors {
             detail_text: Rgba::new(190, 190, 190, 255),
             detail_italic: true,
             scroll_bar: crate::scroll_bar::ScrollBarStyle::default(),
+            frame: None,
         }
     }
 }
