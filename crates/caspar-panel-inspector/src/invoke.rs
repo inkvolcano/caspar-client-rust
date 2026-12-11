@@ -6,6 +6,7 @@ use crate::host::{
 use crate::section::{self, Ctx, Section};
 use crate::template::dir_file_path;
 use crate::template_logic::discover_functions;
+use caspar_common::tool_tip::QtToolTip;
 
 /// One invoke row: the function, and the operator label Simple Mode shows.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -270,7 +271,7 @@ impl Section for InvokeSection {
                 if section::dark_image_button(ui, "Add.png", "AddHover.png", "Add invoke row") {
                     self.add_row();
                 }
-                let discover = Self::small_button(ui, "Discover Functions", egui::vec2(0.0, 20.0), false).on_hover_text(
+                let discover = Self::small_button(ui, "Discover Functions", egui::vec2(0.0, 20.0), false).qt_tooltip(
                     "Scan the template HTML for its functions and offer them as dropdown choices in the Function column",
                 );
                 if discover.clicked() {
@@ -293,7 +294,7 @@ impl Section for InvokeSection {
             for i in 0..self.rows.rows.len() {
                 let handle = ui
                     .add(egui::Label::new(egui::RichText::new("\u{283f}").size(13.0).color(egui::Color32::from_rgb(130, 130, 130))).sense(egui::Sense::drag()))
-                    .on_hover_text("Drag to reorder this invoke")
+                    .qt_tooltip("Drag to reorder this invoke")
                     .on_hover_cursor(caspar_common::cursor::QtCursor::OpenHand.egui());
                 // mousePressEvent: Qt::ClosedHandCursor while it is held.
                 if handle.dragged() {
@@ -308,13 +309,17 @@ impl Section for InvokeSection {
                 let mut row_rect = handle.rect;
                 ui.horizontal(|ui| {
                     let row = &mut self.rows.rows[i];
+                    // The function is an editable list: a press in the text
+                    // is the line edit's undo field, the keys and the arrow
+                    // the box's (item 349).
+                    let function_box = ui.make_persistent_id(("invoke-function-box", i));
                     let edit = ui.add(caspar_common::text_field::TextField::singleline(&mut row.function).desired_width(110.0));
-                    crate::undo::probe(ui, &edit);
+                    crate::undo::probe_line_edit(ui, &edit, function_box);
                     changed |= edit.changed();
                     if !self.discovered.is_empty() {
                         let popup_id = ui.make_persistent_id(("invoke-functions", i));
                         let arrow = ui.small_button("\u{25be}").accessible_name("Functions the template offers");
-                        crate::undo::probe(ui, &arrow);
+                        crate::undo::probe_as(ui, &arrow, function_box);
                         let list = egui::Popup::menu(&arrow).id(popup_id).show(|ui| {
                             for function in &self.discovered {
                                 if ui.selectable_label(*function == row.function, function).clicked() {
@@ -332,14 +337,14 @@ impl Section for InvokeSection {
                 });
                 let label = ui
                     .add(caspar_common::text_field::TextField::singleline(&mut self.rows.rows[i].label).hint_text("Label").desired_width(110.0))
-                    .on_hover_text("Operator label shown on Simple Mode buttons (invokes without a label are hidden there)");
+                    .qt_tooltip("Operator label shown on Simple Mode buttons (invokes without a label are hidden there)");
                 crate::undo::probe(ui, &label);
                 changed |= label.changed();
-                if Self::small_button(ui, "\u{25b6}", egui::vec2(33.0, 25.0), false).on_hover_text("Invoke this label").clicked() {
+                if Self::small_button(ui, "\u{25b6}", egui::vec2(33.0, 25.0), false).qt_tooltip("Invoke this label").clicked() {
                     play = Some(i);
                 }
                 let radio = Self::small_button(ui, "F7", egui::vec2(33.0, 25.0), self.rows.hotkey == Some(i))
-                    .on_hover_text("Set as default for F7 hotkey and OSC invoke");
+                    .qt_tooltip("Set as default for F7 hotkey and OSC invoke");
                 if radio.clicked() {
                     hotkey = Some(i);
                 }

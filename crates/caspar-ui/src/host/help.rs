@@ -89,6 +89,8 @@ pub struct Help {
     pub view_help: bool,
     /// Help > About is open.
     pub about: bool,
+    /// The theme in use, for the About box's `#labelApplicationVersion`.
+    pub theme: crate::theme::Theme,
     /// Check for Updates, when open.
     pub update: Option<UpdateDialog>,
     /// The log viewer, when open.
@@ -98,6 +100,10 @@ pub struct Help {
     /// Download CasparCG Server: one window, whichever server it is for
     /// (`ServerDownloadDialog::openFor` keeps one).
     pub server_downloads: Vec<ServerDownloadDialog>,
+    /// Server download's "Install Into" folder dialog while it is up, for
+    /// the server named: asked of [`crate::picker`] every frame, so the
+    /// window keeps playing behind it.
+    install_into: Option<(String, crate::picker::Request)>,
     /// An open window asked for again: raised and activated next frame, as
     /// `openFor` calls `raise()` and `activateWindow()` (item 428).
     raise: Option<egui::Id>,
@@ -169,10 +175,12 @@ impl Help {
             whats_new: None,
             view_help: false,
             about: false,
+            theme: crate::theme::Theme::Flat,
             update: None,
             log: None,
             bug_report: None,
             server_downloads: Vec::new(),
+            install_into: None,
             server_config: None,
             raise: None,
         }
@@ -324,10 +332,13 @@ impl Help {
             let mut open = true;
             let mut ok = false;
             let info = about_info();
+            let about_style = self.theme.about_style(ctx);
             let r = OsWindow::new(info_dialogs::ABOUT_TITLE)
                 .behaviour(&caspar_common::dialog_behaviour::ABOUT)
                 .margin(0)
-                .show(ctx, |ui| ok = info_dialogs::about_ui(ui, &info));
+                .show(ctx, |ui| {
+                    ok = info_dialogs::about_ui(ui, &info, about_style)
+                });
             open &= !r.close_requested;
             self.about = open && !ok;
         }
@@ -338,6 +349,8 @@ impl Help {
             let r = OsWindow::new("What's New")
                 .behaviour(&caspar_common::dialog_behaviour::WHATS_NEW)
                 .esc_rejects(true)
+                // The dialog lays out its own 11 px margins (Qt's).
+                .margin(0)
                 .show(ctx, |ui| ok = dialog.ui(ui, backend));
             open &= !r.close_requested;
             // The title bar's close is Qt's reject: the tick is not saved.
@@ -382,12 +395,17 @@ impl Help {
         } else if let Some(dialog) = self.bug_report.as_mut() {
             // Collecting (the C++ blocks its window meanwhile).
             let mut action = Action::None;
-            OsWindow::new("Bug Report")
+            let r = OsWindow::new("Bug Report")
                 .default_size([520.0, 300.0])
                 .resizable(false)
                 .modal(true)
                 .keep_on_close(true)
                 .show(ctx, |ui| action = dialog.ui(ui));
+            // While collecting the close does nothing (the C++ blocks it);
+            // the result box's close is its Close / OK.
+            if r.close_requested && dialog.answered() {
+                action = Action::Close;
+            }
             if action == Action::Close {
                 self.bug_report = None;
             }
@@ -405,9 +423,21 @@ impl Help {
                 action = dialog.reject();
             }
             if let Some(start) = dialog.take_choose_parent() {
-                // `QFileDialog::getExistingDirectory(this, "Install Into", ...)`.
-                if let Some(folder) = install_into(&start) {
-                    dialog.set_parent_folder(&folder);
+                // `QFileDialog::getExistingDirectory(this, "Install Into",
+                // editParent->text())`, without stopping the window.
+                let request =
+                    crate::picker::Request::folder(caspar_updater::ui::INSTALL_INTO_TITLE)
+                        .directory(start);
+                self.install_into = Some((dialog.download.device_name.clone(), request));
+            }
+            if let Some((server, request)) = &self.install_into {
+                if *server == dialog.download.device_name {
+                    if let std::task::Poll::Ready(answer) = crate::picker::ask(request) {
+                        if let Some(folder) = answer {
+                            dialog.set_parent_folder(&folder.display().to_string());
+                        }
+                        self.install_into = None;
+                    }
                 }
             }
             match action {
@@ -417,7 +447,15 @@ impl Help {
             }
         }
         for index in closed.into_iter().rev() {
-            self.server_downloads.remove(index);
+            let gone = self.server_downloads.remove(index);
+            // Its folder dialog's answer, if one is still coming, is nobody's.
+            if self
+                .install_into
+                .as_ref()
+                .is_some_and(|(server, _)| *server == gone.download.device_name)
+            {
+                self.install_into = None;
+            }
         }
         if let Some(window) = self.server_config.as_mut() {
             if window.ui(ctx, self.devices.as_ref()) {
@@ -434,20 +472,6 @@ impl Help {
         }
         outcome
     }
-}
-
-/// Server download's Choose...: `QFileDialog::getExistingDirectory(this,
-/// "Install Into", editParent->text())`.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "a native file dialog like the Server Config and Settings folder pickers; PR #291 moves them off the frame"
-)]
-fn install_into(start: &str) -> Option<String> {
-    rfd::FileDialog::new()
-        .set_title(caspar_updater::ui::INSTALL_INTO_TITLE)
-        .set_directory(start)
-        .pick_folder()
-        .map(|p| p.display().to_string())
 }
 
 fn download_window_id(server: &str) -> egui::Id {
@@ -735,6 +759,61 @@ impl ProcessControl for SystemProcesses {
 mod tests {
     use super::*;
 
+    /// The About box drawn as the window draws it: the theme's fonts and
+    /// style. Returns every text shape: its text, top left and row count.
+    fn about_texts(theme: crate::theme::Theme) -> Vec<(String, egui::Pos2, usize)> {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(crate::theme::fonts());
+        crate::theme::apply(&ctx, theme, 12.0);
+        let mut texts = Vec::new();
+        for _ in 0..2 {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let style = theme.about_style(ui.ctx());
+                let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(541.0, 278.0));
+                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+                info_dialogs::about_ui(&mut child, &about_info(), style);
+            });
+            out.textures_delta.clear();
+            texts = out
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    egui::Shape::Text(t) => {
+                        Some((t.galley.text().to_string(), t.pos, t.galley.rows.len()))
+                    }
+                    _ => None,
+                })
+                .collect();
+        }
+        texts
+    }
+
+    // Item 404: the licence label wraps where Qt's does (three lines, the
+    // empty paragraph, two lines) at 17 px a line, from (233, 119).
+    #[test]
+    fn the_about_licence_wraps_like_the_cpp_label() {
+        let texts = about_texts(crate::theme::Theme::Flat);
+        let (_, pos, rows) = texts
+            .iter()
+            .find(|(t, _, _)| t.starts_with("CasparCG Client is distributed"))
+            .expect("licence");
+        assert_eq!(*rows, 6, "{texts:?}");
+        assert_eq!(*pos, egui::pos2(233.0, 119.0));
+    }
+
+    // `#labelApplicationVersion { font-size }`: 14 px in Flat on Linux,
+    // 13 px in the themes' Extended.css.
+    #[test]
+    fn the_about_version_line_takes_the_themes_size() {
+        let flat = crate::theme::Theme::Flat.stylesheet_for("Linux");
+        assert_eq!(flat.px("#labelApplicationVersion", "font-size"), Some(14.0));
+        let curve = crate::theme::Theme::Curve.stylesheet_for("Windows");
+        assert_eq!(
+            curve.px("#labelApplicationVersion", "font-size"),
+            Some(13.0)
+        );
+    }
+
     /// The tag a release of this build gets (release.yml checks it), the
     /// last C++ build's tag, and what each client makes of the other.
     #[test]
@@ -813,9 +892,9 @@ mod tests {
     fn changes_html_is_built_in_and_shown() {
         let dialog = WhatsNewDialog::new(&MemoryBackend::new(), Some(CHANGES_HTML));
         assert!(
-            dialog.blocks.len() > 3,
+            dialog.doc.blocks.len() > 3,
             "CHANGES.html gave {:?}",
-            dialog.blocks
+            dialog.doc.blocks
         );
     }
 

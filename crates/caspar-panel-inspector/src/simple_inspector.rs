@@ -4,6 +4,8 @@
 use crate::host::{InspectorEvent, ItemId, ItemKind, KeyValue, PlayoutType, Value};
 use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
 use crate::section::{self, Ctx, Section};
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::tool_tip::QtToolTip;
 
 /// `Panel::DEFAULT_SIMPLE_INSPECTOR_HEIGHT`.
 pub const DEFAULT_HEIGHT: f32 = 320.0;
@@ -149,22 +151,15 @@ impl Section for SimpleInspector {
             self.collapsed = cx.host.config(COLLAPSED_CONFIG) == "true";
         }
         let mut toggle = false;
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Inspector").strong());
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button("\u{2261}", |ui| {
-                    caspar_common::panel_layout_menu::ui::entries(ui, "SimpleInspector");
-                    if ui
-                        .button(if self.collapsed { "Expand" } else { "Collapse" })
-                        .clicked()
-                    {
-                        toggle = true;
-                        ui.close();
-                    }
-                })
-                .response
-                .accessible_name("Menu");
-            });
+        let collapsed = self.collapsed;
+        caspar_widgets::panel_header(ui, "Inspector", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "SimpleInspector");
+            if caspar_common::menu::entry(ui, if collapsed { "Expand" } else { "Collapse" })
+                .clicked()
+            {
+                toggle = true;
+                ui.close();
+            }
         });
         if toggle {
             self.toggle_collapsed(cx);
@@ -228,7 +223,7 @@ impl Section for SimpleInspector {
                 .fill(egui::Color32::from_rgba_unmultiplied(50, 80, 120, 220));
                 if ui
                     .add_enabled(enabled, update)
-                    .on_hover_text("Send the key/values below to the on-air template")
+                    .qt_tooltip("Send the key/values below to the on-air template")
                     .clicked()
                 {
                     self.update_clicked(cx);
@@ -241,7 +236,7 @@ impl Section for SimpleInspector {
         if self.template {
             egui::ScrollArea::vertical()
                 .id_salt("simple-inspector-data")
-                .show(ui, |ui| {
+                .show_qt(ui, |ui| {
                     egui::Grid::new("simple-inspector-data-grid")
                         .num_columns(2)
                         .striped(true)
@@ -356,6 +351,7 @@ mod tests {
         let mut table = crate::sections::KeyValueTable {
             rows,
             current: Some(0),
+            ..Default::default()
         };
         assert_eq!(table.insert_after_current(KeyValue::new("new", "x")), 1);
     }

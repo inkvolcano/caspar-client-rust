@@ -19,14 +19,20 @@ webview = ["caspar-preview/webview"]
 # Play the Live stream's and a previewed clip's sound (Linux needs
 # libasound2-dev).
 audio-out = ["caspar-preview/audio-out"]
+# File dialogs on GNOME and the other GTK desktops are GTK 3's own chooser,
+# as the C++ client's (Qt's gtk3 platform theme); without it they are the
+# desktop portal's (Linux needs libgtk-3-dev, which WebKit already needs).
+gtk-dialogs = ["dep:gtk"]
 
 [dependencies]
+caspar-widgets = { path = "../caspar-widgets" }
 caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-screens = { path = "../caspar-screens" }
 caspar-dnd = { path = "../caspar-dnd" }
 caspar-amcp = { path = "../caspar-amcp" }
 caspar-panel-action = { path = "../caspar-panel-action" }
 caspar-sheets = { path = "../caspar-sheets" }
+caspar-renderer = { path = "../caspar-renderer" }
 # AccessKit: screen readers (item 120, docs/accessibility.md).
 # clipboard: text fields copy to and paste from the system clipboard (arboard,
 # and smithay-clipboard on Wayland); without it they only had the window's
@@ -63,20 +69,29 @@ caspar-settings = { path = "../caspar-settings" }
 caspar-web = { path = "../caspar-web" }
 log = { workspace = true }
 chrono = { workspace = true }
+# qt_file_dialog: the request to, and answer from, its process.
+serde_json = { workspace = true }
 # mock: the shell runs the media panels on in-memory services without a database.
 caspar-preview = { path = "../caspar-preview", features = ["mock"] }
 # The window handle: Windows cursor subclass, X11 WM_CLASS (native_cursor.rs).
 raw-window-handle = { workspace = true }
 caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 if-addrs = "0.16"
+# qt_file_dialog: icon-theme SVGs drawn as Qt draws them (the module builds on every OS).
+resvg = { workspace = true }
 
 # The global menu bar, as the Qt client has on macOS (item 280, docs/parity/macos-menu-bar.md).
 [target.'cfg(target_os = "macos")'.dependencies]
 muda = { workspace = true }
+# The region format for number fields (NSLocale.currentLocale, as Qt's
+# CFLocaleCopyCurrent); Windows calls kernel32 directly; Linux reads LANG like Qt.
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSLocale", "NSString"] }
 # NSEvent.doubleClickInterval, as Qt's Cocoa theme reads it (item 282).
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSEvent"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# file_dialog: GTK 3's file chooser where Qt's gtk3 theme shows it.
+gtk = { version = "0.19", optional = true }
 # native_cursor.rs: Qt's WM_CLASS and the theme's "dnd-move" cursor.
 x11rb = { version = "0.13", default-features = false, features = ["cursor"] }
 
@@ -89,7 +104,6 @@ uuid = { workspace = true }
 # tests/template_push_settings.rs reuses caspar-updater's mock GitHub.
 futures-util = { workspace = true }
 reqwest = { workspace = true, features = ["stream"] }
-serde_json = { workspace = true }
 sha1 = { workspace = true }
 hex = { workspace = true }
 base64 = { workspace = true }
@@ -111,6 +125,19 @@ egui_system_font_provider = "0.38"
 rusqlite = { workspace = true }
 # examples/stress_show.rs
 caspar-perf = { path = "../caspar-perf" }
+
+# tests/native_dialog_window.rs reads the dialog's X11 hints back.
+[target.'cfg(all(unix, not(target_os = "macos")))'.dev-dependencies]
+x11rb = { version = "0.13", default-features = false }
+
+# tests/native_dialog_window.rs reads the dialog's owner and the main
+# window's enabled state back.
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+
+[[test]]
+name = "native_dialog_window"
+harness = false
 
 # Only an example names it; in the library it turns on the PNG/JPEG/BMP/GIF
 # decoders behind egui_extras' image loaders.

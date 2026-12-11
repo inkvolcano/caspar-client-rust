@@ -1,0 +1,5 @@
+# Status bar: an error longer than the line, with rich text in it.
+panel | StatusBar
+size | 400 | 20
+now | 2026-12-10T12:34:56Z
+status | Could not load <b>Opening titles</b>: the file C:/media/clips/opening_titles_final_v3.mov is missing on Studio A and Backup | 0 | true

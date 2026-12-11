@@ -40,6 +40,9 @@ env:
   # Dry runs on a pull request get a version that sorts below every release.
   VERSION: ${{ inputs.version || 'v0.0.0-0' }}
   CARGO_TERM_COLOR: always
+  # Where packaging/ffmpeg/build.sh puts the ffmpeg and ffprobe every package
+  # ships beside the client, built from the release pinned in ffmpeg.lock.
+  FFMPEG_DIR: ${{ github.workspace }}/target/ffmpeg
   # Where the build's Check for Updates looks (ClientRelease::allowedSources,
   # fixed at compile time): where release.yml publishes, as the C++ client
   # does, and nowhere else. Not this repository: a tag pushed here must not
@@ -65,6 +68,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          # Pull requests restore the cache but never save one (docs/testing/ci-speed.md).
+          save-if: ${{ github.event_name != 'pull_request' }}
           key: release-linux
 
       # The release feature set (caspar-client's `release`: NDI and preview
@@ -93,6 +98,21 @@ jobs:
           echo "46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1  $RUNNER_TEMP/appimagetool" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/appimagetool"
 
+      # ffmpeg and ffprobe for the deb and the AppImage, built once per FFmpeg
+      # release and build script (packaging/ffmpeg/build.sh), then cached.
+      - name: FFmpeg cache
+        id: ffmpeg-cache
+        uses: actions/cache@v6
+        with:
+          path: target/ffmpeg
+          key: ffmpeg-linux-x86_64-ubuntu-22.04-${{ hashFiles('packaging/ffmpeg/**') }}
+
+      - name: FFmpeg
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y -q nasm
+          packaging/ffmpeg/build.sh linux-x86_64 "$FFMPEG_DIR"
+
       # The client with line tables, its symbols split off before packaging,
       # Template Push, the notices, the deb and the AppImage, in the
       # reproducible environment (packaging/reproducible-env.sh): the same
@@ -105,6 +125,8 @@ jobs:
       # Install the deb the way a venue would, so a missing Depends shows here
       # and not on a playout machine, then open the window for a few seconds.
       - name: Smoke test
+        # bash, so a pipeline (-version | head) fails when the program does.
+        shell: bash
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q xvfb ./dist/*.deb
@@ -116,7 +138,14 @@ jobs:
           set -e
           # 124: still running when timeout stopped it, which is the pass.
           [ "$status" -eq 124 ] || { echo "client exited with $status before 10 s"; exit 1; }
+          # The FFmpeg the client finds from /usr/bin/casparcg-client: its own,
+          # in ../lib/casparcg-client, runnable on a bare 22.04.
+          /usr/lib/casparcg-client/ffmpeg -hide_banner -version | head -n 1
+          /usr/lib/casparcg-client/ffprobe -hide_banner -version | head -n 1
+          test -f /usr/share/doc/casparcg-client/FFMPEG-NOTICE.txt
           APPIMAGE_EXTRACT_AND_RUN=1 ./dist/*.AppImage --version
+          (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE"/dist/*.AppImage --appimage-extract >/dev/null)
+          "$RUNNER_TEMP/squashfs-root/usr/bin/ffprobe" -hide_banner -version | head -n 1
 
       # Template Push from the installed deb: its window opens and stays open.
       - name: Smoke test Template Push
@@ -154,6 +183,8 @@ jobs:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
+          # Pull requests restore the cache but never save one (docs/testing/ci-speed.md).
+          save-if: ${{ github.event_name != 'pull_request' }}
           key: release-macos-${{ matrix.arch }}
 
       # Paths, linker and timestamps as in every release build
@@ -203,6 +234,20 @@ jobs:
             security list-keychain -d user -s "$KEYCHAIN_PATH"
           fi
 
+      - name: FFmpeg cache
+        id: ffmpeg-cache
+        uses: actions/cache@v6
+        with:
+          path: target/ffmpeg
+          key: ffmpeg-macos-${{ matrix.arch }}-${{ hashFiles('packaging/ffmpeg/**') }}
+
+      - name: FFmpeg
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          # x86 assembly for the Intel build; the arm64 one needs none.
+          if [[ "${{ matrix.arch }}" == "x86_64" ]]; then brew install nasm; fi
+          packaging/ffmpeg/build.sh macos-${{ matrix.arch }} "$FFMPEG_DIR"
+
       - name: Package dmg
         env:
           MACOS_SIGN_NAME: ${{ secrets.MACOS_SIGN_NAME }}
@@ -213,6 +258,8 @@ jobs:
         run: packaging/macos/package.sh ${{ matrix.arch }} "$VERSION" target/${{ matrix.target }}/release/caspar-client dist
 
       - name: Smoke test
+        # bash, so a pipeline (-version | head) fails when the program does.
+        shell: bash
         run: |
           DMG=$(ls dist/*.dmg)
           MOUNT=$(mktemp -d)
@@ -220,6 +267,9 @@ jobs:
           APP="$MOUNT/CasparCG Client.app"
           plutil -lint "$APP/Contents/Info.plist"
           lipo "$APP/Contents/MacOS/casparcg-client" -verify_arch ${{ matrix.arch }}
+          lipo "$APP/Contents/MacOS/ffmpeg" -verify_arch ${{ matrix.arch }}
+          lipo "$APP/Contents/MacOS/ffprobe" -verify_arch ${{ matrix.arch }}
+          test -f "$APP/Contents/Resources/FFMPEG-NOTICE.txt"
           test -L "$MOUNT/Applications"
           PUSH="$MOUNT/CasparCG Template Push.app"
           plutil -lint "$PUSH/Contents/Info.plist"
@@ -229,6 +279,8 @@ jobs:
           test -s "$MOUNT/THIRD-PARTY-NOTICES.txt"
           if [[ "${{ matrix.arch }}" == "arm64" ]]; then
             "$APP/Contents/MacOS/casparcg-client" --version
+            "$APP/Contents/MacOS/ffmpeg" -hide_banner -version | head -n 1
+            "$APP/Contents/MacOS/ffprobe" -hide_banner -version | head -n 1
           fi
           packaging/macos/detach.sh "$MOUNT"
 

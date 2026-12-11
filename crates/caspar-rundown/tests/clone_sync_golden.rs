@@ -274,6 +274,7 @@ fn pump(
 const DATA: &str =
     "<templatedata><componentdata><id>f0</id><value>x</value></componentdata></templatedata>";
 
+// difference: commands/reading-template-http-rows-replaces-rows-there
 #[test]
 fn create_linked_clone_links_without_a_sync_and_edits_then_reach_the_copy() {
     let mut sync = CloneSync::new();
@@ -303,8 +304,9 @@ fn create_linked_clone_links_without_a_sync_and_edits_then_reach_the_copy() {
         .iter()
         .any(|((_, id), names)| *id == source && names.contains(&"propertyChanged")));
     assert_eq!(template(&rundown, copy).channel(), 3);
-    // Known issue #29, kept: the sync appends the source's data rows.
-    assert_eq!(template(&rundown, copy).template_data_models().len(), 2);
+    // The sync replaces the copy's data rows (nick's decision Q2a; the
+    // original appended them, known issue 29).
+    assert_eq!(template(&rundown, copy).template_data_models().len(), 1);
     assert_eq!(template(&rundown, source).template_data_models().len(), 1);
 }
 

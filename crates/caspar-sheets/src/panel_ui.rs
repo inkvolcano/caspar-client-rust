@@ -5,6 +5,8 @@
 
 use crate::actions_dialog::{parse_color, DialogResult, SheetsActionsDialog};
 use crate::panel::{SheetsActionDef, SheetsPanelModel, POLL_CHOICES};
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::tool_tip::QtToolTip;
 use egui::{Color32, RichText, Stroke};
 
 /// The Sheets panel: the model and its dialog, drawn with egui.
@@ -42,12 +44,7 @@ impl SheetsPanel {
                 .request_repaint_after(std::time::Duration::from_millis(500));
         }
 
-        ui.horizontal(|ui| {
-            ui.strong("Sheets");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                self.menu(ui);
-            });
-        });
+        caspar_widgets::panel_header(ui, "Sheets", |ui| self.menu_entries(ui));
         if self.model.collapsed {
             self.dialog_ui(ui);
             return;
@@ -59,94 +56,75 @@ impl SheetsPanel {
         self.dialog_ui(ui);
     }
 
-    fn menu(&mut self, ui: &mut egui::Ui) {
-        ui.menu_button("\u{2261}", |ui| {
-            caspar_common::panel_layout_menu::ui::entries(ui, "Sheets");
-            if ui.button("Refresh Projects").clicked() {
-                self.model.discover_projects();
+    fn menu_entries(&mut self, ui: &mut egui::Ui) {
+        caspar_common::panel_layout_menu::ui::entries(ui, "Sheets");
+        if caspar_common::menu::entry(ui, "Refresh Projects").clicked() {
+            self.model.discover_projects();
+            ui.close();
+        }
+        if caspar_common::menu::entry(ui, "Edit Actions...").clicked() {
+            self.edit_actions();
+            ui.close();
+        }
+        caspar_common::menu::menu_button(ui, "Columns", |ui| {
+            let columns = self.model.column_menu();
+            if self.model.headers.is_empty() {
+                ui.add_enabled(false, egui::Button::new("(No columns loaded)"));
+                return;
+            }
+            for (name, shown) in columns {
+                let mut checked = shown;
+                if caspar_common::menu::toggle_entry(ui, &mut checked, &name) {
+                    self.model.set_column_hidden(&name, !checked);
+                }
+            }
+            caspar_common::menu::separator(ui);
+            if caspar_common::menu::entry(ui, "Show All").clicked() {
+                self.model.show_all_columns();
                 ui.close();
             }
-            if ui.button("Edit Actions...").clicked() {
-                self.edit_actions();
-                ui.close();
-            }
-            ui.menu_button("Columns", |ui| {
-                let columns = self.model.column_menu();
-                if self.model.headers.is_empty() {
-                    ui.add_enabled(false, egui::Button::new("(No columns loaded)"));
-                    return;
-                }
-                for (name, shown) in columns {
-                    let mut checked = shown;
-                    if ui.checkbox(&mut checked, &name).changed() {
-                        self.model.set_column_hidden(&name, !checked);
-                    }
-                }
-                ui.separator();
-                if ui.button("Show All").clicked() {
-                    self.model.show_all_columns();
-                    ui.close();
-                }
-            });
-            ui.separator();
-            let label = if self.model.collapsed {
-                "Expand"
-            } else {
-                "Collapse"
-            };
-            if ui.button(label).clicked() {
-                self.model.toggle_collapsed();
-                ui.close();
-            }
-        })
-        .response
-        .accessible_name("Menu");
+        });
+        caspar_common::menu::separator(ui);
+        let label = if self.model.collapsed {
+            "Expand"
+        } else {
+            "Collapse"
+        };
+        if caspar_common::menu::entry(ui, label).clicked() {
+            self.model.toggle_collapsed();
+            ui.close();
+        }
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             let projects: Vec<String> =
                 self.model.projects.iter().map(|p| p.name.clone()).collect();
-            let mut picked = None;
             // The combo boxes at their Qt size: as wide as their empty text
-            // and arrow, the poll box as wide as "30s".
-            egui::ComboBox::from_id_salt("sheets-project")
+            // and arrow, the poll box as wide as "30s". Each acts on
+            // currentIndexChanged, as SheetsPanelWidget connects them.
+            let mut index = self.model.project_index.unwrap_or(usize::MAX);
+            let response = caspar_widgets::ComboBox::from_id_salt("sheets-project")
                 .selected_text(self.model.project_name())
                 .width(56.0)
-                .show_ui(ui, |ui| {
-                    for (i, name) in projects.iter().enumerate() {
-                        if ui
-                            .selectable_label(self.model.project_index == Some(i), name)
-                            .clicked()
-                        {
-                            picked = Some(i);
-                        }
-                    }
-                })
-                .response
-                .on_hover_text("Project (folder with project.js in a device template path)")
+                .show_index(ui, &mut index, projects.len(), |i| projects[i].as_str());
+            let picked = response.changed().then_some(index);
+            response
+                .qt_tooltip("Project (folder with project.js in a device template path)")
                 .accessible_name("Project (folder with project.js in a device template path)");
             if let Some(i) = picked {
                 self.model.select_project(i);
             }
 
             let tabs = self.model.tabs.clone();
-            let mut picked = None;
-            egui::ComboBox::from_id_salt("sheets-tab")
+            let mut index = self.model.tab_index.unwrap_or(usize::MAX);
+            let response = caspar_widgets::ComboBox::from_id_salt("sheets-tab")
                 .selected_text(self.model.current_tab())
                 .width(56.0)
-                .show_ui(ui, |ui| {
-                    for (i, name) in tabs.iter().enumerate() {
-                        if ui
-                            .selectable_label(self.model.tab_index == Some(i), name)
-                            .clicked()
-                        {
-                            picked = Some(i);
-                        }
-                    }
-                })
-                .response
-                .on_hover_text("Sheet tab")
+                .show_index(ui, &mut index, tabs.len(), |i| tabs[i].as_str());
+            let picked = response.changed().then_some(index);
+            response
+                .qt_tooltip("Sheet tab")
                 .accessible_name("Sheet tab");
             if let Some(i) = picked {
                 self.model.select_tab(i);
@@ -156,7 +134,7 @@ impl SheetsPanel {
             // and for screen readers.
             if ui
                 .button("\u{21BB}")
-                .on_hover_text("Refresh sheet data")
+                .qt_tooltip("Refresh sheet data")
                 .accessible_name("Refresh sheet data")
                 .clicked()
             {
@@ -168,22 +146,17 @@ impl SheetsPanel {
                 .find(|(_, s)| *s == self.model.poll_seconds)
                 .map(|(l, _)| *l)
                 .unwrap_or("30s");
-            let mut poll = None;
-            egui::ComboBox::from_id_salt("sheets-poll")
+            let mut index = POLL_CHOICES
+                .iter()
+                .position(|(_, s)| *s == self.model.poll_seconds)
+                .unwrap_or(usize::MAX);
+            let response = caspar_widgets::ComboBox::from_id_salt("sheets-poll")
                 .selected_text(current)
                 .width(50.0)
-                .show_ui(ui, |ui| {
-                    for (label, seconds) in POLL_CHOICES {
-                        if ui
-                            .selectable_label(self.model.poll_seconds == seconds, label)
-                            .clicked()
-                        {
-                            poll = Some(seconds);
-                        }
-                    }
-                })
-                .response
-                .on_hover_text("Auto-refresh interval")
+                .show_index(ui, &mut index, POLL_CHOICES.len(), |i| POLL_CHOICES[i].0);
+            let poll = response.changed().then(|| POLL_CHOICES[index].1);
+            response
+                .qt_tooltip("Auto-refresh interval")
                 .accessible_name("Auto-refresh interval");
             if let Some(seconds) = poll {
                 self.model.set_poll_seconds(seconds);
@@ -195,7 +168,7 @@ impl SheetsPanel {
                 .size(10.0)
                 .color(egui::Color32::from_rgba_unmultiplied(180, 180, 180, 180));
             ui.add(egui::Label::new(status).truncate())
-                .on_hover_text(&self.model.status);
+                .qt_tooltip(&self.model.status);
         });
     }
 
@@ -239,7 +212,7 @@ impl SheetsPanel {
                 egui::ScrollArea::both()
                     .id_salt(("sheets-table", self.model.render_key()))
                     .auto_shrink([false, false])
-                    .show(ui, |ui| {
+                    .show_qt(ui, |ui| {
                         egui::Grid::new(("sheets-grid", self.model.render_key()))
                             .striped(true)
                             .num_columns(shown.len() + usize::from(has_row_buttons))

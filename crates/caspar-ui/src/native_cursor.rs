@@ -178,11 +178,11 @@ pub struct NativeCursors {
 }
 
 impl NativeCursors {
-    /// Takes the window from eframe's creation context.
-    pub fn install(cc: &eframe::CreationContext<'_>) -> Self {
-        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    /// Takes the window from eframe (its creation context or a frame).
+    pub fn install(window: &dyn raw_window_handle::HasWindowHandle) -> Self {
+        use raw_window_handle::RawWindowHandle;
         let mut out = Self::default();
-        let Ok(handle) = cc.window_handle() else {
+        let Ok(handle) = window.window_handle() else {
             return out;
         };
         match handle.as_raw() {
@@ -194,9 +194,15 @@ impl NativeCursors {
                 }
             }
             #[cfg(target_os = "linux")]
-            RawWindowHandle::Xlib(h) => out.x11 = x11::X11::connect(h.window as u32),
+            RawWindowHandle::Xlib(h) => {
+                crate::qt_file_dialog::set_parent_window(h.window as u32);
+                out.x11 = x11::X11::connect(h.window as u32);
+            }
             #[cfg(target_os = "linux")]
-            RawWindowHandle::Xcb(h) => out.x11 = x11::X11::connect(h.window.get()),
+            RawWindowHandle::Xcb(h) => {
+                crate::qt_file_dialog::set_parent_window(h.window.get());
+                out.x11 = x11::X11::connect(h.window.get());
+            }
             _ => {}
         }
         out

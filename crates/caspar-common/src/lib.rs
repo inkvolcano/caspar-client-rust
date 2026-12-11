@@ -27,6 +27,8 @@ pub mod check_in_target;
 pub mod child_process;
 pub mod client_release;
 pub mod clip_window;
+#[cfg(feature = "egui")]
+pub mod context_key;
 pub mod contrast;
 #[cfg(feature = "egui")]
 pub mod cursor;
@@ -79,8 +81,14 @@ pub mod panel_tabs;
 pub mod playout;
 pub mod presenter_output_rules;
 #[cfg(feature = "egui")]
+pub mod qt_chrome;
+#[cfg(feature = "egui")]
 pub mod qt_grid;
 pub mod qt_json;
+pub mod qt_table;
+#[cfg(feature = "egui")]
+pub mod qt_table_ui;
+pub mod qt_timing;
 pub mod readiness_rules;
 pub mod reference_capture_rules;
 pub mod reference_image;
@@ -88,6 +96,7 @@ pub mod run_sheet_rules;
 pub mod rundown_helper;
 pub mod rundown_timing;
 pub mod rundown_versions;
+pub mod scroll_to;
 pub mod server_config_file;
 pub mod server_config_schema;
 pub mod server_config_xml;
@@ -103,10 +112,16 @@ pub mod template_scan;
 pub mod text_field;
 #[cfg(feature = "egui")]
 pub mod text_fit;
+#[cfg(feature = "egui")]
+pub mod text_menu;
 pub mod time_trigger_rules;
 pub mod timecode;
+#[cfg(feature = "egui")]
+pub mod tool_tip;
 pub mod undo_snapshot;
 pub mod watch_folder_rules;
+#[cfg(feature = "egui")]
+pub mod wayland_frame;
 pub mod wheel;
 pub mod xml;
 

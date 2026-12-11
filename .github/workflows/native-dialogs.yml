@@ -1,0 +1,93 @@
+# Dialogs in real system windows on Windows and macOS (EL-2, PR #380):
+# crates/caspar-ui/tests/native_dialog_window.rs opens a real eframe window
+# with a modal dialog and checks the dialog's owner, that the main window is
+# blocked (Windows: EnableWindow) and released again (also after a dialog
+# that panics), and that the main window's passes go on behind the dialog.
+# Linux runs the same test in ci.yml under Xvfb. Windows runners have no GPU:
+# Mesa's software OpenGL goes beside the test binary, as in windows-matrix.yml.
+name: native-dialogs
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/native-dialogs.yml
+      - third_party/eframe/**
+      - crates/caspar-common/src/os_window.rs
+      - crates/caspar-screens/src/modal.rs
+      - crates/caspar-screens/src/modal/**
+      - crates/caspar-ui/src/native_dialogs.rs
+      - crates/caspar-ui/tests/native_dialog_window.rs
+  push:
+    branches: [main]
+    paths:
+      - third_party/eframe/**
+      - crates/caspar-screens/src/modal/**
+      - crates/caspar-ui/src/native_dialogs.rs
+
+concurrency:
+  group: native-dialogs-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main') || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  MESA_DIST_WIN: "26.0.3"
+
+jobs:
+  window:
+    name: native dialog window (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci
+          save-if: false
+
+      - name: Build the test
+        id: build
+        shell: bash
+        run: |
+          exe=$(cargo test -p caspar-ui --test native_dialog_window --no-run --message-format=json \
+            | python3 -c 'import json,sys
+          for l in sys.stdin:
+              m = json.loads(l)
+              if m.get("reason") == "compiler-artifact" and m["target"]["name"] == "native_dialog_window" and m.get("executable"):
+                  print(m["executable"])')
+          echo "exe=$exe" >> "$GITHUB_OUTPUT"
+
+      - name: Software OpenGL
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $mesa = Join-Path $env:RUNNER_TEMP "mesa"
+          gh release download $env:MESA_DIST_WIN --repo pal1000/mesa-dist-win --pattern "mesa3d-*-release-msvc.7z" --dir $mesa
+          $archive = Get-ChildItem $mesa -Filter *.7z | Select-Object -First 1
+          7z x $archive.FullName "-o$mesa\x" "x64\*.dll" -y | Out-Null
+          $dir = Split-Path "${{ steps.build.outputs.exe }}"
+          foreach ($dll in "opengl32.dll", "libgallium_wgl.dll", "libglapi.dll") {
+            $from = Join-Path "$mesa\x\x64" $dll
+            if (Test-Path $from) { Copy-Item $from $dir; Write-Host "copied $dll" }
+          }
+          if (-not (Test-Path (Join-Path $dir "opengl32.dll"))) { throw "no opengl32.dll in $($archive.Name)" }
+
+      - name: Run
+        shell: bash
+        env:
+          CASPAR_NATIVE_DIALOG_TEST: "1"
+          GALLIUM_DRIVER: llvmpipe
+        run: |
+          out=$("${{ steps.build.outputs.exe }}" 2>&1) || { echo "$out"; exit 1; }
+          echo "$out"
+          echo "$out" | grep -q "native_dialog_window: ok" || { echo "the test did not run"; exit 1; }
+          echo "### ${{ matrix.os }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "$out" | grep -E "^(ok:|main-window)" | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"

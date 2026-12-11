@@ -38,7 +38,7 @@ use caspar_ui::shortcuts::field::{self, Focus};
 use caspar_ui::shortcuts::keys::{KeySequence, Mods};
 use caspar_ui::shortcuts::Action;
 use caspar_ui::KeyRecording;
-use eframe::egui::{Event, Key, Modifiers};
+use eframe::egui::{Event, ImeEvent, Key, Modifiers};
 
 use harness::Window;
 
@@ -579,6 +579,121 @@ fn alt_opens_the_menu_bar_without_a_mouse() {
     w.key(Key::Escape);
 }
 
+/// Item 423: the Menu key opens the focused widget's context menu as Qt
+/// does: the rundown row menu, Esc closing it with the keys back on the
+/// tree; a text field's standard menu, whose letters run an entry and which
+/// leaves out the key of an entry a window shortcut uses (Undo, Ctrl+Z, once
+/// the rundown can undo). On Windows Shift+F10 does the same, and is not F10.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn context_menus_from_the_keyboard() {
+    use caspar_common::context_key::{set_platform, Platform};
+    // An entry only the row menu paints.
+    const ROW_ENTRY: &str = "Copy Properties";
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.frames(3);
+    w.click_text("Two", |r| r.min.x < 1100.0);
+    assert!(!w.shows(ROW_ENTRY));
+    w.key(Key::Menu);
+    assert!(w.shows(ROW_ENTRY), "Menu opened the row menu");
+    w.key(Key::Escape);
+    assert!(!w.shows(ROW_ENTRY), "Esc closed it");
+    assert_eq!(w.ran(), [], "the menu's keys ran no shortcut");
+    w.press("Ctrl+D");
+    assert!(w.disabled("Two"), "the tree has the keys again");
+
+    // Shift+F10 on Windows: with the default Preview Modifier (Shift) it is
+    // Clear on the preview channel, a shortcut, so Qt keeps it from Windows
+    // and no menu opens (`QWindowsKeyMapper` asks
+    // `hasShortcutForKeySequence`).
+    set_platform(w.ctx(), Platform::Windows);
+    w.press("Shift+F10");
+    assert!(!w.shows(ROW_ENTRY), "Shift+F10 is the preview Clear");
+    set_platform(w.ctx(), Platform::Linux);
+
+    // A text field: Qt's standard menu at the cursor.
+    w.click_text("Filter the Library", |_| true);
+    w.type_text("abc");
+    w.frames(2);
+    w.key(Key::Menu);
+    for entry in [
+        "Undo",
+        "Redo",
+        "Cut",
+        "Copy",
+        "Paste",
+        "Delete",
+        "Select All",
+    ] {
+        assert!(w.shows(entry), "{entry} in the field's menu");
+    }
+    // Ctrl+D above left the rundown something to undo: Edit > Undo (Ctrl+Z)
+    // is enabled, so the field's Undo shows no key (`ACCEL_KEY`).
+    assert!(!w.shows("Ctrl+Z"), "Undo's key is the window's");
+    assert!(w.shows("Ctrl+A"));
+    // Up: the last entry, Select All; Return runs it.
+    w.key(Key::ArrowUp);
+    w.key(Key::Enter);
+    w.frames(2);
+    assert!(!w.shows("Select All"), "the menu closed");
+    // `t`, Cut's mnemonic, cuts the selection at once.
+    w.key(Key::Menu);
+    assert!(w.shows("Cut"));
+    w.type_text("t");
+    w.frames(3);
+    assert!(!w.shows("Cut"), "the menu closed");
+    assert!(!w.shows("abc"), "the text was cut");
+    assert!(w.ctx().text_edit_focused(), "the field has the keys again");
+}
+
+/// Item 423 review: the text menu's entries are calls on the field in Qt
+/// (`QLineEdit::selectAll()`), not keys: the Ctrl in the Ctrl+A the Rust menu
+/// gives the field must not hold the preview modifier (Ctrl here), or the
+/// next Shotbox/OSC play would go to the preview channel.
+#[test]
+fn text_menu_entries_hold_no_preview_modifier() {
+    let mut w = Window::open(RUNDOWN, &[("PreviewModifier", "Ctrl")]);
+    w.frames(3);
+    caspar_common::context_key::set_platform(w.ctx(), caspar_common::context_key::Platform::Linux);
+    w.click_text("Filter the Library", |_| true);
+    w.type_text("abc");
+    w.frames(2);
+    w.key(Key::Menu);
+    assert!(w.shows("Select All"));
+    // Up: Select All; Return gives the field Ctrl+A.
+    w.key(Key::ArrowUp);
+    w.key(Key::Enter);
+    w.frames(3);
+    assert!(!w.shows("Select All"), "the menu closed");
+    assert!(
+        !w.app.shell().preview_modifier_held,
+        "the menu's Ctrl+A is no Ctrl held"
+    );
+    assert!(!w.app.shell().preview_redirect());
+}
+
+/// Item 423: with another Preview Modifier, Shift+F10 is no shortcut, and
+/// on Windows it opens the focused widget's context menu instead of being
+/// a key (Windows' `WM_CONTEXTMENU`); elsewhere it stays a plain key.
+#[test]
+fn shift_f10_opens_the_menu_on_windows_when_no_shortcut_has_it() {
+    use caspar_common::context_key::{set_platform, Platform};
+    const ROW_ENTRY: &str = "Copy Properties";
+    let mut w = Window::open(RUNDOWN, &[("PreviewModifier", "Ctrl")]);
+    w.frames(3);
+    w.click_text("Two", |r| r.min.x < 1100.0);
+    set_platform(w.ctx(), Platform::Linux);
+    w.press("Shift+F10");
+    assert!(!w.shows(ROW_ENTRY), "a plain key on Linux");
+    set_platform(w.ctx(), Platform::Windows);
+    w.press("Shift+F10");
+    assert!(w.shows(ROW_ENTRY), "Shift+F10 opened the row menu");
+    let ran = format!("{:?}", w.ran());
+    assert!(!ran.contains("Clear"), "Shift+F10 is no F10: {ran}");
+    w.key(Key::Escape);
+    assert!(!w.shows(ROW_ENTRY));
+}
+
 /// A letter with the bar highlighted (Alt tapped) leaves the bar and is not
 /// delivered (QMenuBar; the C++ titles have no mnemonics): its text does not
 /// type ahead in the Library tree the focus goes back to.
@@ -674,6 +789,13 @@ fn rundown_tab_keys_cycle_the_tabs() {
     assert!(w.ctx().text_edit_focused());
     w.press("Ctrl+]");
     assert_eq!(w.active_tab(), next, "Ctrl+] from the Library's filter");
+    // QStackedLayout moves the focus only when it was on the old page: the
+    // filter keeps it (deep review of #436).
+    w.frames(2);
+    assert!(
+        w.ctx().text_edit_focused(),
+        "the Library's filter kept the focus"
+    );
 }
 
 #[test]
@@ -701,9 +823,16 @@ fn search_keys() {
         "Esc left the search field (focus on {:?})",
         w.ctx().memory(|m| m.focused())
     );
-    // `hideSearch`: the tree has the keys, not nothing.
-    let focused = format!("{:?}", w.ctx().memory(|m| m.focused()));
-    assert!(focused.contains("rundown-tree"), "Esc focused {focused}");
+    // `hideSearch`: the tree of the tab in front has the keys, not nothing.
+    // By id: an `Id`'s Debug text names its salt only in debug builds.
+    let front = w.active_tab().expect("a tab in front");
+    let tree =
+        caspar_panel_rundown::panel::tree_focus_id(caspar_panel_rundown::model::TabId(front.0));
+    assert_eq!(
+        w.ctx().memory(|m| m.focused()),
+        Some(tree),
+        "Esc focused the tree"
+    );
 }
 
 #[test]
@@ -1061,7 +1190,9 @@ fn inspector_field_undo() {
 fn inspector_data_table_keys() {
     let mut w = Window::open(RUNDOWN, &[]);
     w.click_text("Five", |r| r.min.x < 1100.0);
-    w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
+    // The wheel over the label column, clear of the inputs: none of them
+    // takes it unfocused (WheelGuard), but one that has the focus would.
+    w.scroll(eframe::egui::pos2(1198.0, 1200.0), -200.0, 30);
     let inspector = 1190.0;
     assert_eq!((w.count("f0", inspector), w.count("f1", inspector)), (1, 1));
 
@@ -1087,6 +1218,33 @@ fn inspector_data_table_keys() {
     w.press("Shift+Return");
     w.frames(2);
     assert!(w.shows("Edit Template Data"), "Shift+Return opened the row");
+}
+
+/// The data table keeps the keyboard as one widget, as the QTreeWidget does
+/// (its `eventFilter` sits on the tree): after a row goes, Del goes on
+/// removing rows, and the empty table takes the focus on a click, so Return
+/// adds a row (deep review on #263).
+#[test]
+fn inspector_data_table_keeps_the_keys_when_rows_go() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("Five", |r| r.min.x < 1100.0);
+    // Over the label column: a hovered spin box takes the wheel, as in Qt.
+    w.scroll(eframe::egui::pos2(1200.0, 1200.0), -200.0, 30);
+    let inspector = 1190.0;
+    w.click_text("f1", |r| r.min.x > inspector);
+    w.press("Del");
+    w.frames(1);
+    assert_eq!(w.count("f1", inspector), 0, "Del removed f1");
+    w.press("Del");
+    w.frames(1);
+    assert_eq!(w.count("f0", inspector), 0, "Del removed f0 too");
+    w.click_text("Value", |r| r.min.x > inspector);
+    w.press("Return");
+    w.frames(2);
+    assert!(
+        w.shows("New Template Data"),
+        "Return in the empty table added a row"
+    );
 }
 
 /// Qt's line and text edits do not edit on Ctrl+H, Ctrl+K or Ctrl+U on
@@ -1115,6 +1273,59 @@ fn ctrl_h_k_u_do_not_edit_a_text_field() {
     w.press("Backspace");
     w.frames(1);
     assert!(w.find("To").is_some(), "Backspace: {:?}", w.labels());
+}
+
+/// An input method composing in a text field (Pinyin, kana, a dead key)
+/// owns the keys until it commits: F2 does not play, Esc does not start the
+/// panic clear, and the field is not edited by them (item 275). Afterwards
+/// the committed text is in the field and the keys work again.
+#[test]
+fn an_input_method_pre_edit_keeps_its_keys() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("Two", |r| r.min.x < 1100.0);
+    w.click_inspector_label();
+    assert!(w.ctx().text_edit_focused());
+    w.press("End");
+    w.app.record_keys(KeyRecording::RecordOnly);
+    let preedit = |text: &str| {
+        Event::Ime(ImeEvent::Preedit {
+            text: text.into(),
+            active_range_chars: None,
+        })
+    };
+    w.frame_with(vec![preedit("ce")]);
+    for keys in ["F2", "Esc", "Ctrl+F", "Backspace"] {
+        w.press(keys);
+        assert_eq!(w.ran(), [], "{keys} during the pre-edit");
+    }
+    w.frame_with(vec![preedit(""), Event::Ime(ImeEvent::Commit("测".into()))]);
+    w.frames(1);
+    assert!(w.find("Two测").is_some(), "{:?}", w.labels());
+    w.press("F2");
+    assert_eq!(w.ran().len(), 1, "F2 after the commit");
+}
+
+/// Keys as eframe sends them under a layout: on a US keyboard Ctrl+Shift+\\
+/// arrives as `|` (egui's logical key) with the `\\` key's place beside it,
+/// and still splits the rundown, as Qt's possibleKeys makes it (item 279,
+/// tests/keyboard_layouts.rs has every key of eight layouts).
+#[test]
+fn layout_keys_reach_the_shortcuts() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("One", |r| r.min.x < 1100.0);
+    w.app.record_keys(KeyRecording::RecordOnly);
+    let held = harness::ctrl() | Modifiers::SHIFT;
+    let key = |pressed| Event::Key {
+        key: Key::Pipe,
+        physical_key: Some(Key::Backslash),
+        pressed,
+        repeat: false,
+        modifiers: held,
+    };
+    w.frame_with(vec![Event::ModifiersChanged(held)]);
+    w.frame_with(vec![key(true)]);
+    w.frame_with(vec![key(false), Event::ModifiersChanged(Modifiers::NONE)]);
+    assert_eq!(w.ran(), [Action::Command(Command::SplitVertical)]);
 }
 
 /// Library > Presets: Del removes the selected preset.
@@ -1175,7 +1386,7 @@ fn simple_mode_arrow_keys() {
 fn key_value_dialog_enter() {
     let mut w = Window::open(RUNDOWN, &[]);
     w.click_text("Five", |r| r.min.x < 1100.0);
-    w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
+    w.scroll(eframe::egui::pos2(1198.0, 1200.0), -200.0, 30);
     w.click_text("f1", |r| r.min.x > 1190.0);
     w.press("Return");
     w.frames(2);
@@ -1206,7 +1417,7 @@ fn key_value_dialog_enter() {
     }
     assert!(!w.shows("New Template Data"), "Alt+O accepted");
     // The Inspector draws the item again from the top.
-    w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
+    w.scroll(eframe::egui::pos2(1198.0, 1200.0), -200.0, 30);
     assert_eq!(w.count("f2x", 1190.0), 1, "the row was added");
 }
 
@@ -1570,6 +1781,42 @@ fn rundown_search_bar_matches_the_original() {
     }
 }
 
+/// Opening the split with text in the search bar searches again
+/// (`splitView` calls `searchTextChanged`), and that landing, like every
+/// other, ends with the focus in the search field.
+#[test]
+fn the_search_after_opening_the_split_focuses_the_field() {
+    let mut s = SearchWindow::open();
+    s.step("key Ctrl+F");
+    s.step("type ending");
+    assert_eq!(s.w.active_tab(), Some(s.b));
+    // A to the front, a row of it clicked: the tree has the focus.
+    let ws = s.w.app.hosted().rundown.model.workspace();
+    let index = ws
+        .pane_tabs(caspar_rundown_tabs::PaneId::Primary)
+        .iter()
+        .position(|t| *t == s.a)
+        .expect("A");
+    caspar_panel_rundown::RundownViewModel::apply(
+        &mut s.w.app.hosted().rundown.model,
+        caspar_panel_rundown::model::RundownAction::SelectTab { pane: 0, index },
+    );
+    s.w.frames(2);
+    s.step("click row One");
+    assert!(s.state().contains("focus=tree:A"), "{}", s.state());
+    s.w.press("Ctrl+\\");
+    s.w.frames(3);
+    let state = s.state();
+    assert!(
+        state.contains("current=Ending"),
+        "landed on Ending: {state}"
+    );
+    assert!(
+        state.contains("focus=field"),
+        "the field has the focus: {state}"
+    );
+}
+
 struct SearchWindow {
     w: Window,
     a: caspar_rundown_tabs::TabId,
@@ -1709,19 +1956,22 @@ impl SearchWindow {
             .filter(|id| rundown.selected().contains(id))
             .map(label)
             .collect();
-        let ra = model.rundown_of(a).expect("tab A");
-        let groups: Vec<String> = ra
-            .tree()
-            .top_level()
+        // The group as the panel draws it (tab A's rows in the view), not
+        // only in the rundown behind it.
+        let view = caspar_panel_rundown::RundownViewModel::view(model);
+        let groups: Vec<String> = view
+            .panes
             .iter()
-            .filter(|&&id| ra.tree().item(id).is_group())
-            .map(|&id| {
-                let open = if ra.tree().node(id).expanded {
-                    "+"
-                } else {
-                    "-"
-                };
-                format!("{}{open}", ra.tree().item(id).label)
+            .flat_map(|p| p.tabs.iter())
+            .filter(|t| t.id.0 == a.0)
+            .flat_map(|t| t.items.iter())
+            .filter_map(|item| {
+                let g = item.group.as_ref()?;
+                Some(format!(
+                    "{}{}",
+                    item.label,
+                    if g.expanded { "+" } else { "-" }
+                ))
             })
             .collect();
         let mut line = format!(
@@ -1788,6 +2038,8 @@ mod harness {
             let home = tempfile::tempdir().expect("a temporary home");
             std::env::set_var("HOME", home.path());
             std::env::set_var("USERPROFILE", home.path());
+            // Windows takes the home folder from the profile, not %USERPROFILE%.
+            std::env::set_var("CASPAR_TEST_HOME", home.path());
             for var in ["DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET"] {
                 std::env::remove_var(var);
             }

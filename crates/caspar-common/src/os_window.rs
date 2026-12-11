@@ -20,6 +20,16 @@
 //! - a modal dialog (`exec()`) blocks the window behind it: clicks there do
 //!   nothing but bring the dialog to the front, and that window's shortcuts
 //!   stand aside ([`crate::dialog::exec_open`]).
+//!
+//! The operating system side (the dialog's owner window, the opener really
+//! disabled while a modal dialog is up) is done by the window that hosts
+//! the dialogs: [`set_owner_hook`] names each dialog's owner before its
+//! window is created, and [`ModalWindows`] says, once a pass, which windows
+//! to mark as dialogs and which to block (`caspar_ui::native_dialogs`,
+//! `caspar_screens::modal`).
+
+use std::collections::BTreeSet;
+use std::sync::OnceLock;
 
 use egui::{Context, Id, Pos2, Rect, Ui, Vec2, ViewportBuilder, ViewportClass, ViewportId};
 
@@ -249,13 +259,10 @@ impl OsWindow {
             };
         }
         let viewport = viewport_id(id);
-        let fitted_key = id.with("os-window-fitted");
-        let fitted = if self.fit {
-            ctx.data(|d| d.get_temp::<Vec2>(fitted_key))
-        } else {
-            None
-        };
-        let size = fitted.or(self.size).unwrap_or(Vec2::new(400.0, 300.0));
+        register_shown(ctx, viewport, self.modal);
+        if self.modal {
+            ctx.data_mut(|d| d.insert_temp(last_modal_key(), viewport));
+        }
         // Centred over the window that opened it, once: after that the
         // operator may move it, and the builder must stay the same for egui
         // not to move it back.
@@ -263,9 +270,18 @@ impl OsWindow {
         let opening = opening_pass(ctx, id);
         if opening {
             // Qt builds a new dialog each time: it opens centred again,
-            // at its own size, however it was left last time.
+            // at its own size, however it was left last time. Before the
+            // fitted size is read, so a box shown again is not placed for
+            // the last one's size.
             forget(ctx, id);
         }
+        let fitted_key = id.with("os-window-fitted");
+        let fitted = if self.fit {
+            ctx.data(|d| d.get_temp::<Vec2>(fitted_key))
+        } else {
+            None
+        };
+        let size = fitted.or(self.size).unwrap_or(Vec2::new(400.0, 300.0));
         let position = match ctx.data(|d| d.get_temp::<Pos2>(position_key)) {
             Some(position) => position,
             None => {
@@ -278,7 +294,10 @@ impl OsWindow {
                             inner,
                             outer.map_or(Vec2::ZERO, |outer| inner.min - outer.min),
                             size,
-                            desk(ctx),
+                            // Qt: the opener's own screen (`w->screen()`),
+                            // which for a dialog opened from a dialog may
+                            // not be the main window's.
+                            desk_of(ctx, outer.unwrap_or(inner)).or_else(|| desk(ctx)),
                         ),
                         None => centred(outer, size),
                     },
@@ -323,10 +342,28 @@ impl OsWindow {
         // be overwritten by the second before the caller sees it.
         let passes = ctx.options(|o| o.max_passes);
         ctx.options_mut(|o| o.max_passes = std::num::NonZeroUsize::MIN);
-        let (inner, close_requested, native) =
-            ctx.show_viewport_immediate(viewport, builder, |ui, class| {
+        // Put back however the window's pass ends, a panic in egui itself
+        // included.
+        struct Restore<'a>(&'a Context, std::num::NonZeroUsize);
+        impl Drop for Restore<'_> {
+            fn drop(&mut self) {
+                let passes = self.1;
+                self.0.options_mut(|o| o.max_passes = passes);
+            }
+        }
+        let restore = Restore(ctx, passes);
+        // A panic in the contents is caught inside the window's pass, so
+        // egui ends that pass and puts `max_passes` back before it goes on
+        // up (the window's own guard then skips the frame, as it did for an
+        // egui window).
+        let shown = ctx.show_viewport_immediate(viewport, builder, |ui, class| {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let close = ui.input(|i| i.viewport().close_requested());
-                if close && keep_on_close {
+                // A window a modal dialog blocks takes no close either (Qt
+                // drops a blocked window's close event).
+                let blocked = input_blocked(ui.ctx());
+                let close = close && !blocked;
+                if ui.input(|i| i.viewport().close_requested()) && (keep_on_close || blocked) {
                     ui.ctx()
                         .send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 }
@@ -335,6 +372,14 @@ impl OsWindow {
                     ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                         node.set_role(egui::accesskit::Role::AlertDialog)
                     });
+                }
+                // A box over this window (opened from its contents) takes
+                // its keys.
+                drop_blocked_keys(ui.ctx());
+                if native && !modal {
+                    // Before the contents: the application's shortcuts
+                    // see a key first, as Qt's ShortcutOverride does.
+                    forward_keys(ui.ctx());
                 }
                 let inner = egui::CentralPanel::default()
                     .frame(
@@ -387,9 +432,6 @@ impl OsWindow {
                         _ => {}
                     }
                 }
-                if native && !modal {
-                    forward_keys(ui.ctx());
-                }
                 if fit {
                     let mut want = (used + Vec2::splat(2.0 * f32::from(margin))).round();
                     if width_free && fitted.is_some() {
@@ -398,17 +440,39 @@ impl OsWindow {
                         want.x = size.x;
                     }
                     if (want - size).abs().max_elem() >= 1.0 {
-                        // Centred again at the size it settles at.
+                        // Centred again at the size it settles at while it
+                        // opens (Qt's adjustPosition on the first show);
+                        // later growth (Show Details..., release notes)
+                        // keeps the place the operator gave it.
+                        let first = fitted.is_none();
                         ui.ctx().data_mut(|d| {
                             d.insert_temp(fitted_key, want);
-                            d.remove::<Pos2>(position_key);
+                            if first {
+                                d.remove::<Pos2>(position_key);
+                            }
                         });
                         ui.ctx().request_repaint();
                     }
                 }
+                if native && !modal && crate::dialog::exec_open(ui.ctx()) {
+                    // An `exec()`ed dialog is up: Qt's are application
+                    // modal, so this modeless window takes no clicks or
+                    // keys either, and a click on it raises the dialog.
+                    if let Some(over) = ui
+                        .ctx()
+                        .data(|d| d.get_temp::<ViewportId>(last_modal_key()))
+                    {
+                        block_parent(ui.ctx(), id.with("os-window-app-modal"), over);
+                    }
+                }
                 (inner, close, native)
-            });
-        ctx.options_mut(|o| o.max_passes = passes);
+            }))
+        });
+        drop(restore);
+        let (inner, close_requested, native) = match shown {
+            Ok(shown) => shown,
+            Err(panic) => std::panic::resume_unwind(panic),
+        };
         if self.modal && native {
             block_parent(ctx, id, viewport);
         }
@@ -468,8 +532,20 @@ impl OsWindow {
             .collapsible(false)
             .resizable(self.resizable)
             .open(&mut open);
-        if let Some(size) = self.size {
-            window = window.default_size(size);
+        // The dialog's own margin and, for a fixed dialog, its whole size
+        // under the drawn title bar, as the system window's client area: a
+        // fixed egui window otherwise shrinks to what its contents allocate,
+        // which cuts off what a dialog places at fixed spots (About's OK).
+        window = window.frame(
+            egui::Frame::window(&ctx.global_style()).inner_margin(egui::Margin::same(self.margin)),
+        );
+        let margins = 2.0 * f32::from(self.margin);
+        match self.size {
+            Some(size) if !self.resizable && !self.fit => {
+                window = window.fixed_size(size - Vec2::splat(margins));
+            }
+            Some(size) => window = window.default_size(size),
+            None => {}
         }
         if let Some(min) = self.min_size {
             window = window.min_size(min);
@@ -609,6 +685,48 @@ fn desk_key() -> Id {
     Id::unique("caspar-os-window-desk")
 }
 
+fn screens_key() -> Id {
+    Id::unique("caspar-os-window-screens")
+}
+
+/// Records every screen, in points, as (whole screen, work area), for
+/// [`desk_of`]. The window sets it with [`set_desk`].
+pub fn set_screens(ctx: &Context, screens: Vec<(Rect, Rect)>) {
+    ctx.data_mut(|d| d.insert_temp(screens_key(), screens));
+}
+
+/// The work area of the screen `window` (a window's frame, in points) is
+/// on, as Qt's `QWidget::screen()`: the one it overlaps most, else the
+/// nearest. `None` when the window has not told the screens
+/// ([`set_screens`]).
+pub fn desk_of(ctx: &Context, window: Rect) -> Option<Rect> {
+    let screens = ctx.data(|d| d.get_temp::<Vec<(Rect, Rect)>>(screens_key()))?;
+    let overlap = |s: &Rect| {
+        let i = s.intersect(window);
+        if i.is_positive() {
+            i.area()
+        } else {
+            0.0
+        }
+    };
+    let best = screens
+        .iter()
+        .map(|(screen, available)| (overlap(screen), *available))
+        .filter(|(area, _)| *area > 0.0)
+        .max_by(|a, b| a.0.total_cmp(&b.0));
+    if let Some((_, available)) = best {
+        return Some(available);
+    }
+    let centre = window.center();
+    screens
+        .iter()
+        .min_by(|a, b| {
+            a.0.distance_sq_to_pos(centre)
+                .total_cmp(&b.0.distance_sq_to_pos(centre))
+        })
+        .map(|(_, available)| *available)
+}
+
 /// Qt's `QDialog::adjustPosition`, which places every dialog of the
 /// original when it is first shown: its contents centred on the contents of
 /// the window that opens it (`parent`, `mapToGlobal(0,0)` and size), shifted
@@ -666,6 +784,10 @@ pub fn centred(parent: Option<Rect>, size: Vec2) -> Pos2 {
 /// While a modal dialog is open, the window behind it takes no clicks: a
 /// click there raises the dialog, as Qt's application-modal block does.
 fn block_parent(ctx: &Context, id: Id, viewport: ViewportId) {
+    // The keys too: Qt sends a blocked window no key events at all.
+    let pass = ctx.cumulative_pass_nr_for(ViewportId::ROOT);
+    let key = blocked_key(ctx.viewport_id());
+    ctx.data_mut(|d| d.insert_temp(key, pass));
     let screen = ctx.content_rect();
     let clicked = egui::Area::new(id.with("os-window-block"))
         .order(egui::Order::Foreground)
@@ -681,57 +803,313 @@ fn block_parent(ctx: &Context, id: Id, viewport: ViewportId) {
     }
 }
 
-/// Where a modeless window leaves the keys it did not use for the main
-/// window.
+fn last_modal_key() -> Id {
+    Id::NULL.with("caspar-os-window-last-modal")
+}
+
+fn blocked_key(viewport: ViewportId) -> Id {
+    Id::NULL.with(("caspar-os-window-blocked", viewport))
+}
+
+/// A modal dialog window blocks the window `ctx` draws (it was shown over
+/// it in this pass of the main window or the one before): like a window Qt
+/// blocks behind an `exec()`, it must take no keys. A window can still get
+/// key events then: Alt+Tab to it, or a click under Wayland, where the
+/// dialog cannot take the focus back.
+pub fn input_blocked(ctx: &Context) -> bool {
+    let pass = ctx.cumulative_pass_nr_for(ViewportId::ROOT);
+    ctx.data(|d| d.get_temp::<u64>(blocked_key(ctx.viewport_id())))
+        .is_some_and(|marked| marked + 1 >= pass)
+}
+
+/// Takes every key, text and clipboard event out of `ctx`'s input this
+/// pass, when [`input_blocked`].
+pub fn drop_blocked_keys(ctx: &Context) {
+    if !input_blocked(ctx) {
+        return;
+    }
+    ctx.input_mut(|i| {
+        i.events.retain(|e| {
+            !matches!(
+                e,
+                egui::Event::Key { .. }
+                    | egui::Event::Text(_)
+                    | egui::Event::Copy
+                    | egui::Event::Cut
+                    | egui::Event::Paste(_)
+                    | egui::Event::Ime(_)
+            )
+        })
+    });
+}
+
+/// Blocks the main window while a modal dialog shown from another dialog is
+/// up (a question box over Rundown Versions): Qt's `exec()` is
+/// application-modal, but [`OsWindow`] blocks only the window it was shown
+/// from. Call it from the main window's pass, after the dialogs are drawn.
+pub fn block_behind_nested_modal(ctx: &Context) {
+    if ctx.viewport_id() != ViewportId::ROOT {
+        return;
+    }
+    if let Some(nested) = shown_this_pass(ctx)
+        .into_iter()
+        .find(|s| s.modal && s.owner != ViewportId::ROOT)
+    {
+        block_parent(ctx, Id::unique("os-window-nested-modal"), nested.dialog);
+    }
+}
+
+/// A dialog shown in a system window of its own this pass.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShownDialog {
+    /// The dialog's viewport.
+    pub dialog: ViewportId,
+    /// The viewport it was shown from: the window that owns it, as a Qt
+    /// dialog's parent.
+    pub owner: ViewportId,
+    /// Opened with `exec()`: every other window of the client is blocked.
+    pub modal: bool,
+}
+
+#[derive(Clone, Default)]
+struct ShownThisPass {
+    pass: u64,
+    dialogs: Vec<ShownDialog>,
+}
+
+static OWNER_HOOK: OnceLock<fn(ViewportId, ViewportId)> = OnceLock::new();
+
+/// Called with (dialog, owner) each pass a dialog is shown, before egui
+/// creates its window, so the host can name the owner at creation (eframe's
+/// `viewport_owner::set_owner`). Set once at start-up; later calls are
+/// ignored.
+pub fn set_owner_hook(hook: fn(ViewportId, ViewportId)) {
+    let _ = OWNER_HOOK.set(hook);
+}
+
+fn shown_key() -> Id {
+    Id::unique(Some("caspar-os-window-shown"))
+}
+
+/// The main window's pass: a dialog shown from inside another dialog runs
+/// in that dialog's viewport, whose own pass counter differs, but all of
+/// them happen within one pass of the main window.
+fn root_pass(ctx: &Context) -> u64 {
+    ctx.cumulative_pass_nr_for(ViewportId::ROOT)
+}
+
+fn register_shown(ctx: &Context, dialog: ViewportId, modal: bool) {
+    let owner = ctx.viewport_id();
+    if let Some(hook) = OWNER_HOOK.get() {
+        hook(dialog, owner);
+    }
+    let pass = root_pass(ctx);
+    ctx.data_mut(|d| {
+        let shown = d.get_temp_mut_or_default::<ShownThisPass>(shown_key());
+        if shown.pass != pass {
+            shown.pass = pass;
+            shown.dialogs.clear();
+        }
+        if !shown.dialogs.iter().any(|s| s.dialog == dialog) {
+            shown.dialogs.push(ShownDialog {
+                dialog,
+                owner,
+                modal,
+            });
+        }
+    });
+}
+
+/// The dialogs shown in system windows of their own in the current pass.
+pub fn shown_this_pass(ctx: &Context) -> Vec<ShownDialog> {
+    let pass = root_pass(ctx);
+    ctx.data(|d| d.get_temp::<ShownThisPass>(shown_key()))
+        .filter(|shown| shown.pass == pass)
+        .map(|shown| shown.dialogs)
+        .unwrap_or_default()
+}
+
+/// What the operating system must be told after a pass, from
+/// [`ModalWindows::update`]. Apply `enable` before `disable`, and all of it
+/// before the pass ends (a window must be enabled again before the dialog
+/// that blocked it closes, or Windows activates another application).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ModalChanges {
+    /// Dialogs whose window now exists: mark them as dialogs of their owner.
+    pub mark: Vec<ShownDialog>,
+    /// Windows to take input again.
+    pub enable: Vec<ViewportId>,
+    /// Windows to block.
+    pub disable: Vec<ViewportId>,
+    /// Dialogs that closed: forget their owner.
+    pub closed: Vec<ViewportId>,
+}
+
+/// Qt's application modality over the client's system windows: while a
+/// modal dialog is open, every other window is blocked except dialogs opened
+/// after it (a message box from Settings, say). Keeps the dialogs in the
+/// order they opened.
+#[derive(Debug, Default)]
+pub struct ModalWindows {
+    open: Vec<ShownDialog>,
+    marked: BTreeSet<ViewportId>,
+    disabled: BTreeSet<ViewportId>,
+}
+
+impl ModalWindows {
+    /// Takes the dialogs shown this pass and the viewports that have a
+    /// system window now (the root included), and says what changed.
+    pub fn update(&mut self, shown: &[ShownDialog], windows: &[ViewportId]) -> ModalChanges {
+        let mut changes = ModalChanges::default();
+        self.open.retain(|open| {
+            let still = shown.iter().any(|s| s.dialog == open.dialog);
+            if !still {
+                changes.closed.push(open.dialog);
+            }
+            still
+        });
+        for closed in &changes.closed {
+            self.marked.remove(closed);
+        }
+        for s in shown {
+            match self.open.iter_mut().find(|o| o.dialog == s.dialog) {
+                Some(open) => open.modal = s.modal,
+                None => self.open.push(*s),
+            }
+        }
+        for open in &self.open {
+            if windows.contains(&open.dialog) && self.marked.insert(open.dialog) {
+                changes.mark.push(*open);
+            }
+        }
+        let blocked: BTreeSet<ViewportId> = match self.open.iter().rposition(|o| o.modal) {
+            Some(top) => {
+                let above: BTreeSet<ViewportId> =
+                    self.open[top..].iter().map(|o| o.dialog).collect();
+                windows
+                    .iter()
+                    .copied()
+                    // A dialog that closed this pass keeps its window until
+                    // the pass ends: leave it alone.
+                    .filter(|w| !above.contains(w) && !changes.closed.contains(w))
+                    .collect()
+            }
+            None => BTreeSet::new(),
+        };
+        changes.enable = self.disabled.difference(&blocked).copied().collect();
+        changes.disable = blocked.difference(&self.disabled).copied().collect();
+        self.disabled = blocked;
+        changes
+    }
+
+    /// Windows blocked now.
+    pub fn blocked(&self) -> impl Iterator<Item = ViewportId> + '_ {
+        self.disabled.iter().copied()
+    }
+}
+
+/// Where a modeless window leaves the keys the application's shortcuts
+/// take.
 fn forwarded_key() -> Id {
     Id::NULL.with("caspar-os-window-forwarded-keys")
 }
 
+fn application_keys_key() -> Id {
+    Id::NULL.with("caspar-os-window-application-keys")
+}
+
+/// Which key presses and releases are the application's own shortcuts
+/// (`Qt::ApplicationShortcut`: the panic Esc, the preview and autostep
+/// toggles, the rundown tab keys). The host sets it with
+/// [`set_application_keys`].
+#[derive(Clone)]
+pub struct ApplicationKeys(pub std::sync::Arc<dyn Fn(&egui::Event) -> bool + Send + Sync>);
+
+/// Tells the dialog windows which keys the application's shortcuts take.
+/// Set it again when the hotkeys change.
+pub fn set_application_keys(ctx: &Context, keys: ApplicationKeys) {
+    ctx.data_mut(|d| d.insert_temp(application_keys_key(), keys));
+}
+
 /// A modeless dialog window (`show()`n in the original, such as the Client
-/// Log or the Presenter View) that has the keyboard is the active window:
-/// Qt still runs the application's shortcuts (the panic clear) for it.
-/// Marks the window active for [`crate::dialog::modeless_active`] and keeps
-/// the key presses its contents left for the main window, which takes them
-/// with [`take_forwarded_keys`]. Keys a text field may use stay with it:
-/// only Esc, F-keys and Ctrl/Alt chords go on then.
+/// Log, Find and Replace or the Presenter View) that has the keyboard is the
+/// active window. Qt then sends its keys to its own widgets only, except
+/// the application's shortcuts, which the shortcut map takes before the
+/// focused widget sees them (`ShortcutOverride`). So a key that is one of
+/// [`ApplicationKeys`] is taken out of this window's input and left for the
+/// main window ([`take_forwarded_keys`]); every other key stays the
+/// dialog's and never reaches the main window's rundown. A text field keeps
+/// the plain keys it types with, as `QLineEdit` overrides them.
 fn forward_keys(ctx: &Context) {
     if !ctx.input(|i| i.focused) {
         return;
     }
     crate::dialog::mark_modeless_active(ctx);
+    let Some(keys) = ctx.data(|d| d.get_temp::<ApplicationKeys>(application_keys_key())) else {
+        return;
+    };
     let typing = ctx.text_edit_focused();
-    let keys: Vec<egui::Event> = ctx.input(|i| {
-        i.events
-            .iter()
-            .filter(|e| match e {
-                egui::Event::Key { key, modifiers, .. } => {
-                    !typing
-                        || *key == egui::Key::Escape
-                        || key
-                            .name()
-                            .strip_prefix('F')
-                            .is_some_and(|n| n.parse::<u8>().is_ok())
-                        || modifiers.ctrl
-                        || modifiers.command
-                        || modifiers.alt
-                }
-                _ => false,
-            })
-            .cloned()
-            .collect()
+    // An open combo list or menu in the dialog takes Esc, Enter and the
+    // arrows itself (QComboBox's container and QMenu accept their
+    // ShortcutOverride), as the main window's keys leave them to a popup.
+    let popup = egui::Popup::is_any_open(ctx);
+    let takes = |e: &egui::Event| match e {
+        egui::Event::Key { key, .. }
+            if popup
+                && matches!(
+                    key,
+                    egui::Key::Escape
+                        | egui::Key::Enter
+                        | egui::Key::ArrowUp
+                        | egui::Key::ArrowDown
+                        | egui::Key::ArrowLeft
+                        | egui::Key::ArrowRight
+                ) =>
+        {
+            false
+        }
+        egui::Event::Key { key, modifiers, .. } => {
+            let typed = typing
+                && *key != egui::Key::Escape
+                && !key
+                    .name()
+                    .strip_prefix('F')
+                    .is_some_and(|n| n.parse::<u8>().is_ok())
+                && !(modifiers.ctrl || modifiers.command || modifiers.alt);
+            !typed && (keys.0)(e)
+        }
+        _ => false,
+    };
+    let mut taken = Vec::new();
+    ctx.input_mut(|i| {
+        i.events.retain(|e| {
+            if takes(e) {
+                taken.push(e.clone());
+                false
+            } else {
+                true
+            }
+        })
     });
-    if keys.is_empty() {
+    leave_for_main_window(ctx, taken);
+}
+
+/// Leaves application-shortcut key events a dialog window took for the
+/// main window's shortcut map ([`take_forwarded_keys`]).
+pub fn leave_for_main_window(ctx: &Context, events: Vec<egui::Event>) {
+    if events.is_empty() {
         return;
     }
     ctx.data_mut(|d| {
         d.get_temp_mut_or_default::<Vec<egui::Event>>(forwarded_key())
-            .extend(keys)
+            .extend(events)
     });
     ctx.request_repaint_of(ViewportId::ROOT);
 }
 
-/// The key presses modeless dialog windows left for the main window since
-/// the last call: feed them to the application shortcuts.
+/// The application-shortcut key presses modeless dialog windows took since
+/// the last call: give them to the application shortcuts only (never to the
+/// main window's widgets).
 pub fn take_forwarded_keys(ctx: &Context) -> Vec<egui::Event> {
     ctx.data_mut(|d| d.remove_temp::<Vec<egui::Event>>(forwarded_key()))
         .unwrap_or_default()
@@ -774,6 +1152,184 @@ mod tests {
         assert!(ctx
             .memory(|m| m.area_rect(Id::unique(Some("About CasparCG Client"))))
             .is_some());
+    }
+
+    /// A dialog is kept inside the screen of the window that opens it, as
+    /// Qt's `adjustPosition` takes `desk` from the parent's screen.
+    #[test]
+    fn the_openers_screen_is_the_one_it_overlaps_most() {
+        let ctx = Context::default();
+        let left = Rect::from_min_size(Pos2::ZERO, Vec2::new(1920.0, 1080.0));
+        let right = Rect::from_min_size(Pos2::new(1920.0, 0.0), Vec2::new(1920.0, 1080.0));
+        let work = |r: Rect| Rect::from_min_max(r.min, r.max - Vec2::new(0.0, 40.0));
+        assert_eq!(desk_of(&ctx, left), None);
+        set_screens(&ctx, vec![(left, work(left)), (right, work(right))]);
+        // Settings dragged mostly onto the right screen.
+        let settings = Rect::from_min_size(Pos2::new(1700.0, 100.0), Vec2::new(1000.0, 740.0));
+        assert_eq!(desk_of(&ctx, settings), Some(work(right)));
+        // Off every screen: the nearest.
+        let lost = Rect::from_min_size(Pos2::new(-900.0, 100.0), Vec2::new(500.0, 400.0));
+        assert_eq!(desk_of(&ctx, lost), Some(work(left)));
+        // The Device dialog opened from it stays on the right screen.
+        let at = adjust_position(
+            Rect::from_min_size(settings.min + Vec2::new(10.0, 40.0), settings.size()),
+            Vec2::new(10.0, 40.0),
+            Vec2::new(472.0, 370.0),
+            desk_of(&ctx, settings),
+        );
+        assert!(at.x >= 1920.0, "{at:?}");
+    }
+
+    fn vp(name: &str) -> ViewportId {
+        ViewportId::from_hash_of(name)
+    }
+
+    fn dialog(name: &str, owner: ViewportId, modal: bool) -> ShownDialog {
+        ShownDialog {
+            dialog: vp(name),
+            owner,
+            modal,
+        }
+    }
+
+    #[test]
+    fn a_modal_dialog_blocks_every_other_window_until_it_closes() {
+        let root = ViewportId::ROOT;
+        let log = dialog("Log Viewer", root, false);
+        let settings = dialog("Settings", root, true);
+        let mut m = ModalWindows::default();
+        // A non-modal dialog blocks nothing.
+        let c = m.update(&[log], &[root, log.dialog]);
+        assert_eq!(c.mark, vec![log]);
+        assert!(c.disable.is_empty() && c.enable.is_empty());
+        // Settings is shown before its window exists (created this pass):
+        // marked once the window is there.
+        let c = m.update(&[log, settings], &[root, log.dialog]);
+        assert!(c.mark.is_empty());
+        let mut want = vec![root, log.dialog];
+        want.sort();
+        assert_eq!(c.disable, want);
+        let c = m.update(&[log, settings], &[root, log.dialog, settings.dialog]);
+        assert_eq!(c.mark, vec![settings]);
+        assert!(c.disable.is_empty());
+        // A message box from Settings: Settings is blocked too, the box not.
+        let boxed = dialog("Remove server", settings.dialog, true);
+        let all = [root, log.dialog, settings.dialog, boxed.dialog];
+        let c = m.update(&[log, settings, boxed], &all);
+        assert_eq!(c.disable, vec![settings.dialog]);
+        assert_eq!(c.mark, vec![boxed]);
+        // The box answers: Settings takes input again, and the box is gone.
+        let c = m.update(&[log, settings], &all);
+        assert_eq!(c.enable, vec![settings.dialog]);
+        assert_eq!(c.closed, vec![boxed.dialog]);
+        // Settings closes: everything is enabled again in that same pass,
+        // before its window goes.
+        let c = m.update(&[log], &[root, log.dialog, settings.dialog]);
+        assert_eq!(c.enable, want);
+        assert_eq!(c.closed, vec![settings.dialog]);
+        assert_eq!(m.blocked().count(), 0);
+    }
+
+    #[test]
+    fn a_dialog_opened_again_is_marked_again() {
+        let root = ViewportId::ROOT;
+        let about = dialog("About", root, true);
+        let mut m = ModalWindows::default();
+        assert_eq!(m.update(&[about], &[root, about.dialog]).mark, vec![about]);
+        assert_eq!(m.update(&[], &[root]).closed, vec![about.dialog]);
+        assert_eq!(m.update(&[about], &[root, about.dialog]).mark, vec![about]);
+    }
+
+    #[test]
+    fn shown_dialogs_are_listed_per_pass_with_their_owner() {
+        // Embedded windows are not system windows: nothing listed.
+        let ctx = Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let _ = OsWindow::new("About").modal(true).show(ui.ctx(), |_| {});
+        });
+        out.textures_delta.clear();
+        assert!(shown_this_pass(&ctx).is_empty());
+        // The native path records before creating the window.
+        let ctx = Context::default();
+        let mut listed = vec![];
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            register_shown(ui.ctx(), vp("a"), true);
+            register_shown(ui.ctx(), vp("a"), true);
+            listed = shown_this_pass(ui.ctx());
+        });
+        out.textures_delta.clear();
+        assert_eq!(listed, vec![dialog("a", ViewportId::ROOT, true)]);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            listed = shown_this_pass(ui.ctx());
+        });
+        out.textures_delta.clear();
+        assert!(listed.is_empty());
+    }
+
+    /// A modal box shown from a dialog blocks the main window too.
+    #[test]
+    fn a_nested_modal_box_blocks_the_main_window() {
+        let ctx = Context::default();
+        let versions = ViewportId::from_hash_of("versions");
+        let boxed = ViewportId::from_hash_of("put-back");
+        let clicks = std::cell::Cell::new(0);
+        let frame = |nested: bool, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                if ui.button("Tab").clicked() {
+                    clicks.set(clicks.get() + 1);
+                }
+                if nested {
+                    let pass = root_pass(ui.ctx());
+                    ui.ctx().data_mut(|d| {
+                        d.insert_temp(
+                            shown_key(),
+                            ShownThisPass {
+                                pass,
+                                dialogs: vec![ShownDialog {
+                                    dialog: boxed,
+                                    owner: versions,
+                                    modal: true,
+                                }],
+                            },
+                        )
+                    });
+                }
+                block_behind_nested_modal(ui.ctx());
+            });
+            out.textures_delta.clear();
+        };
+        let at = Pos2::new(20.0, 15.0);
+        let click = || {
+            vec![
+                egui::Event::PointerMoved(at),
+                egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+                egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]
+        };
+        frame(false, vec![]);
+        frame(false, click());
+        frame(false, vec![]);
+        assert_eq!(clicks.get(), 1, "the button takes clicks");
+        // The block's first pass sizes it (egui's new-area pass).
+        frame(true, vec![]);
+        frame(true, vec![]);
+        frame(true, click());
+        frame(true, vec![]);
+        assert_eq!(clicks.get(), 1, "blocked while the box is up");
     }
 
     #[test]
@@ -903,5 +1459,303 @@ mod tests {
         });
         out.textures_delta.clear();
         assert!(crate::dialog::exec_open(&ctx));
+    }
+
+    // A test double for eframe's native windows: each dialog window runs its
+    // own pass with the input the test gives that window, as eframe runs
+    // an immediate viewport with its winit window's input.
+    mod native {
+        use super::*;
+        use std::cell::RefCell;
+        use std::collections::HashMap;
+
+        thread_local! {
+            static INPUT: RefCell<HashMap<ViewportId, egui::RawInput>> = RefCell::default();
+        }
+
+        /// A context whose dialogs open in (simulated) system windows,
+        /// three frames on (eframe shows the main window first).
+        pub fn context() -> Context {
+            let ctx = Context::default();
+            ctx.set_embed_viewports(false);
+            Context::set_immediate_viewport_renderer(|ctx, mut viewport| {
+                let id = viewport.ids.this;
+                let mut input = INPUT
+                    .with(|i| i.borrow_mut().remove(&id))
+                    .unwrap_or_default();
+                input.viewport_id = id;
+                input.viewports.entry(id).or_default().focused = Some(input.focused);
+                let mut out = ctx.run_ui(input, |ui| (viewport.viewport_ui_cb)(ui));
+                out.textures_delta.clear();
+            });
+            for _ in 0..FIRST_WINDOW_FRAME {
+                frame(&ctx, |_| {});
+            }
+            ctx
+        }
+
+        /// What the dialog window `id` gets in its next pass.
+        pub fn give(id: Id, input: egui::RawInput) {
+            INPUT.with(|i| i.borrow_mut().insert(viewport_id(id), input));
+        }
+
+        pub fn frame(ctx: &Context, mut draw: impl FnMut(&mut Ui)) {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| draw(ui));
+            out.textures_delta.clear();
+        }
+
+        pub fn key(key: egui::Key) -> egui::Event {
+            egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }
+        }
+
+        pub fn keys_seen(ui: &Ui) -> Vec<egui::Key> {
+            ui.input(|i| {
+                i.events
+                    .iter()
+                    .filter_map(|e| match e {
+                        egui::Event::Key { key, .. } => Some(*key),
+                        _ => None,
+                    })
+                    .collect()
+            })
+        }
+    }
+
+    fn focused(events: Vec<egui::Event>) -> egui::RawInput {
+        egui::RawInput {
+            focused: true,
+            events,
+            ..Default::default()
+        }
+    }
+
+    fn unfocused() -> egui::RawInput {
+        egui::RawInput {
+            focused: false,
+            ..Default::default()
+        }
+    }
+
+    /// Deep review batch 14: a modeless dialog in its own window has the
+    /// keyboard while the OS gives its window the focus, and gives it up
+    /// when the operator clicks the main window, so the main window's
+    /// shortcuts (F2) come back.
+    #[test]
+    fn a_modeless_window_has_the_keys_only_while_it_has_the_focus() {
+        let ctx = native::context();
+        let id = Id::unique("find-replace");
+        let show = |ctx: &Context| {
+            let mut active = None;
+            native::frame(ctx, |ui| {
+                let r = OsWindow::new("Find and Replace")
+                    .id(id)
+                    .show(ui.ctx(), |ui| {
+                        active = Some(crate::dialog::window_is_active(ui, id))
+                    });
+                assert!(r.native);
+            });
+            active
+        };
+        native::give(id, focused(vec![]));
+        assert_eq!(show(&ctx), Some(true));
+        assert!(crate::dialog::modeless_active(&ctx));
+        // The operator clicks back into the main window.
+        native::give(id, unfocused());
+        assert_eq!(show(&ctx), Some(false));
+        native::give(id, unfocused());
+        assert_eq!(show(&ctx), Some(false));
+        assert!(!crate::dialog::modeless_active(&ctx));
+    }
+
+    /// A modeless dialog window keeps every key but the application's
+    /// shortcuts: those (the panic Esc) are taken before its contents see
+    /// them and left for the main window's shortcut map. Delete, the arrows
+    /// and the rest never leave it, so they cannot edit the rundown.
+    #[test]
+    fn a_modeless_window_leaves_only_the_application_keys() {
+        let ctx = native::context();
+        set_application_keys(
+            &ctx,
+            ApplicationKeys(std::sync::Arc::new(|e: &egui::Event| {
+                matches!(
+                    e,
+                    egui::Event::Key {
+                        key: egui::Key::Escape,
+                        ..
+                    }
+                )
+            })),
+        );
+        let id = Id::unique("client-log");
+        let mut seen = Vec::new();
+        native::give(
+            id,
+            focused(vec![
+                native::key(egui::Key::Escape),
+                native::key(egui::Key::Delete),
+                native::key(egui::Key::ArrowUp),
+            ]),
+        );
+        native::frame(&ctx, |ui| {
+            OsWindow::new("Client Log")
+                .id(id)
+                .esc_rejects(true)
+                .show(ui.ctx(), |ui| seen = native::keys_seen(ui));
+        });
+        assert_eq!(seen, [egui::Key::Delete, egui::Key::ArrowUp]);
+        let forwarded: Vec<_> = take_forwarded_keys(&ctx)
+            .iter()
+            .filter_map(|e| match e {
+                egui::Event::Key { key, .. } => Some(*key),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(forwarded, [egui::Key::Escape]);
+        // An unfocused window forwards nothing.
+        native::give(
+            id,
+            egui::RawInput {
+                focused: false,
+                events: vec![native::key(egui::Key::Escape)],
+                ..Default::default()
+            },
+        );
+        native::frame(&ctx, |ui| {
+            OsWindow::new("Client Log").id(id).show(ui.ctx(), |_| {});
+        });
+        assert!(take_forwarded_keys(&ctx).is_empty());
+    }
+
+    /// A box `exec()`ed from a dialog (Edit Action over Sheet Actions)
+    /// blocks that dialog's window: its keys go nowhere, as Qt sends a
+    /// blocked window none.
+    #[test]
+    fn a_box_over_a_dialog_blocks_that_dialogs_keys() {
+        let ctx = native::context();
+        let outer = Id::unique("sheet-actions");
+        let inner = Id::unique("edit-action");
+        let mut seen = Vec::new();
+        for _ in 0..2 {
+            native::give(outer, focused(vec![native::key(egui::Key::Delete)]));
+            native::frame(&ctx, |ui| {
+                OsWindow::new("Sheet Actions")
+                    .id(outer)
+                    .modal(true)
+                    .show(ui.ctx(), |ui| {
+                        seen = native::keys_seen(ui);
+                        OsWindow::new("Edit Action")
+                            .id(inner)
+                            .modal(true)
+                            .show(ui.ctx(), |ui| {
+                                ui.label("form");
+                            });
+                    });
+            });
+        }
+        assert!(seen.is_empty(), "{seen:?}");
+    }
+
+    /// A panic in a dialog's contents ends the dialog window's pass and
+    /// puts egui's sizing passes back before it goes on up.
+    #[test]
+    fn a_panic_in_a_dialog_leaves_egui_as_it_was() {
+        let ctx = native::context();
+        let passes = ctx.options(|o| o.max_passes);
+        let id = Id::unique("settings");
+        native::give(id, focused(vec![]));
+        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            OsWindow::new("Settings")
+                .id(id)
+                .show(&ctx, |_| -> () { panic!("a page panicked") });
+        }));
+        assert!(caught.is_err());
+        assert_eq!(ctx.options(|o| o.max_passes), passes);
+    }
+
+    /// Deep review of #448: an open combo list or menu in the dialog keeps
+    /// its Esc (it closes the list), as QComboBox's container takes the
+    /// ShortcutOverride before the panic's application shortcut.
+    #[test]
+    fn a_dialogs_open_list_keeps_its_esc() {
+        let ctx = native::context();
+        set_application_keys(
+            &ctx,
+            ApplicationKeys(std::sync::Arc::new(|e: &egui::Event| {
+                matches!(
+                    e,
+                    egui::Event::Key {
+                        key: egui::Key::Escape,
+                        ..
+                    }
+                )
+            })),
+        );
+        let id = Id::unique("client-log-combo");
+        let list = Id::unique("client-log-day-list");
+        native::give(id, focused(vec![]));
+        native::frame(&ctx, |ui| {
+            OsWindow::new("Client Log").id(id).show(ui.ctx(), |ui| {
+                egui::Popup::open_id(ui.ctx(), list);
+            });
+        });
+        native::give(id, focused(vec![native::key(egui::Key::Escape)]));
+        let mut seen = Vec::new();
+        native::frame(&ctx, |ui| {
+            OsWindow::new("Client Log")
+                .id(id)
+                .show(ui.ctx(), |ui| seen = native::keys_seen(ui));
+        });
+        assert_eq!(seen, [egui::Key::Escape]);
+        assert!(take_forwarded_keys(&ctx).is_empty());
+    }
+
+    /// An `exec()`ed dialog is application modal: an open modeless dialog
+    /// window (Find and Replace beside Settings) takes no keys and no close
+    /// while it is up.
+    #[test]
+    fn a_modal_dialog_blocks_the_open_modeless_windows() {
+        let ctx = native::context();
+        let find = Id::unique("find-and-replace-blocked");
+        let settings = Id::unique("settings-over-find");
+        let mut seen = Vec::new();
+        let mut closed = false;
+        for _ in 0..3 {
+            native::give(
+                find,
+                egui::RawInput {
+                    focused: true,
+                    events: vec![native::key(egui::Key::Delete)],
+                    viewports: std::iter::once((
+                        viewport_id(find),
+                        egui::ViewportInfo {
+                            events: vec![egui::ViewportEvent::Close],
+                            ..Default::default()
+                        },
+                    ))
+                    .collect(),
+                    ..Default::default()
+                },
+            );
+            native::frame(&ctx, |ui| {
+                let r = OsWindow::new("Find and Replace")
+                    .id(find)
+                    .show(ui.ctx(), |ui| seen = native::keys_seen(ui));
+                closed = r.close_requested;
+                OsWindow::new("Settings")
+                    .id(settings)
+                    .modal(true)
+                    .show(ui.ctx(), |ui| {
+                        ui.label("settings");
+                    });
+            });
+        }
+        assert!(seen.is_empty(), "{seen:?}");
+        assert!(!closed);
     }
 }

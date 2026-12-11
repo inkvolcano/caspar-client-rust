@@ -34,8 +34,27 @@
   tick, on it, so a ticked box looks empty (C++ known issue 98). Here the tick
   is drawn in the theme's text colour and reads on the box in every theme.
   nick chose this on 2026-12-10 (item 391). <!-- difference: ui/light-check-box-tick-shows -->
+- **egui's own disabled widgets are faded, not restyled.** Qt paints a
+  disabled control with its `:disabled` rules: a transparent fill, the same
+  border and `QWidget:disabled { color }` text. egui fades a disabled widget
+  as a whole, so the port sets the fade (`Palette::disabled_alpha`) so that
+  text on the window comes out at exactly the disabled grey (128 on Flat and
+  Curve, 160 on Light); its fill and border fade a little too. The Qt-style
+  controls (`caspar_widgets`: push buttons, check boxes, combo and spin
+  boxes) take the fade off and paint Qt's disabled look exactly (item 410,
+  `theme/states.rs`). <!-- difference: ui/egui-disabled-widgets-faded -->
+- **egui's own widgets show the pressed look on a focused widget while a
+  mouse button is held elsewhere.** egui draws a widget `active` both while
+  it is held and while it has keyboard focus; Qt shows `:pressed` for the
+  press only and nothing for focus. `active` is therefore the normal look,
+  and while a mouse button is down the `:pressed` look (`theme::follow_press`),
+  so a held button looks as Qt's; for that moment a focused egui widget
+  elsewhere shows it too. Under high contrast a focused egui widget is
+  outlined in the highlight, as Windows draws focus. <!-- difference: ui/egui-active-press-and-focus -->
 - **The dock tab bar grows with the font size.** 22 px at the 12 px default
-  (24 in Curve), as the original; at other sizes Qt's font height plus the tab's padding. <!-- difference: ui/dock-tab-bar-grows-font-size -->
+  (24 in Curve, 26 for Curve's HTTP log), as the original; at other sizes
+  Qt's font height or the tab's `min-height`, whichever is more, plus the
+  panel's selected-tab padding and border, so it never drops under 22. <!-- difference: ui/dock-tab-bar-grows-font-size -->
 
 ## Colour text (`src/color.rs`)
 
@@ -52,6 +71,23 @@
 
 ## Keyboard (`src/shortcuts.rs`)
 
+Under other keyboard layouts the shortcuts follow Qt's `possibleKeys`
+(`egui_input::possible_keys`), checked against Qt's own xkb code on eight
+layouts (`tests/keyboard_layouts.rs`, `oracle/keyboard_layouts`). While an
+input method composes, its keys reach no shortcut, as in Qt
+(`egui_input::Composition`). Where they differ:
+
+- **A key whose character egui has no key for is the key at that place on a
+  US keyboard.** egui-winit does this so Ctrl+C works on Cyrillic and Greek
+  layouts (Qt does the same there). On Latin layouts Qt does not: Ctrl with
+  AZERTY's `$` key does nothing in the original, here it is Ctrl+] (next
+  rundown tab); Ctrl+AltGr with a letter is Ctrl with that letter here.
+  The window cannot tell, because eframe passes on only egui's key. <!-- difference: ui/layout-keys-without-egui-key -->
+- **On AZERTY the banks are Ctrl+& ... Ctrl+ç (the digit keys without
+  Shift).** Qt makes them Ctrl+Shift with the digit key, where the digits
+  are. egui reports AZERTY's Shift+& the same way as a US keyboard's Shift+2
+  (`@`, which egui has no key for), so taking Shift off would also fire the
+  banks from Ctrl+Shift+2 on US keyboards, where Qt fires nothing. <!-- difference: ui/azerty-banks-without-shift -->
 - **No keypad flag, one Enter.** egui does not say whether a key came from the
   keypad, and reports Return and the keypad's Enter both as `Enter`. The Rust
   client sees every key as a main-keyboard key and every Enter as Return.
@@ -69,9 +105,6 @@
   which keys the field keeps (`shortcuts::field`). A multi-line field also
   keeps Return, Tab and Up/Down in Qt; panels that host one can pass
   `Focus::TextEdit` themselves. <!-- difference: ui/text-fields-treated-one-line-fields -->
-- **Standard key bindings are Qt's generic ones**, as the oracle measured them
-  on Linux: Windows' Alt+Backspace (undo) and Alt+Shift+Backspace (redo) are
-  not among the keys a text field keeps from the shortcuts. <!-- difference: ui/standard-key-bindings-qt-s-generic -->
 
 Kept on purpose, though odd (checked against Qt in `map.golden`):
 
@@ -88,9 +121,7 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - **Stored data dropped on a template row is one undo step** ("Edit
   <item>"); the C++ `InspectorUndo` only sees gestures in the Inspector, so
   there the drop is not undoable. The Inspector's Invoke and Update play on
-  the rundown's current row (`HostedPanels::ops_playout`). A new target
-  changes the row's name and media property but not its duration or
-  thumbnail (the Library lookup the row widgets do). <!-- difference: ui/stored-data-drop-template-row-one-undo -->
+  the rundown's current row (`HostedPanels::ops_playout`). <!-- difference: ui/stored-data-drop-template-row-one-undo -->
 - **Without a running client there is no event bus**, so a Library
   selection does not reach the Inspector in that mode (the examples). <!-- difference: ui/inspector-edits-what-basiccommand-carries (no test: only the examples run without a client) -->
 - **Stored data added from the Library is one undo step of its own**
@@ -185,6 +216,46 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   own Compact View sets the menu's check, as `compactView(CompactViewEvent)`
   does. <!-- difference: ui/edit-undo-redo-rundown-copy-paste -->
 
+## Text in other scripts (egui's text layout)
+
+Labels, names and notes in any script are stored, copied, pasted and saved
+exactly (`caspar-commands/tests/text_round_trip.rs`, and the rundown XML and
+database differentials against the C++ client). Names too long for their
+place are cut as Qt cuts them: Library rows and Simple Mode labels end in
+"…" between whole characters (`caspar_widgets::elide_right`), rundown labels
+are cut at the row's edge with no "…" (the original's label is a 5000 px
+`QLabel`). How they are drawn differs, because egui lays text out glyph by
+glyph with no shaping engine, where Qt uses HarfBuzz and the Unicode
+bidirectional algorithm:
+
+- **Right-to-left text is drawn left to right.** Hebrew and Arabic letters
+  appear in the order they are stored, mixed lines are not reordered, and
+  bidi controls (U+202E, U+2067) do nothing. Arabic letters are not joined
+  (each shows its isolated form), and Indic conjuncts and Thai marks are not
+  formed. Typing and the cursor follow the stored order too. <!-- difference: ui/no-bidi-or-shaping (no test: egui has no bidi or shaping engine; seen by eye) -->
+- **Emoji are one-colour, and sequences are drawn as their parts.** A ZWJ
+  family shows as its people side by side, a flag as two letter boxes, a
+  skin tone as a separate swatch; Qt (with a colour emoji font installed)
+  draws each as one picture. Combining accents are drawn over the letter
+  without the font's mark positioning, so stacked accents can overlap. <!-- difference: ui/emoji-sequences-drawn-as-parts (no test: egui draws one glyph per character; seen by eye) -->
+- **The text cursor steps over characters, not graphemes.** In a text
+  field the arrow keys and Backspace can land between a letter and its
+  combining accent or inside an emoji sequence, where Qt moves over the
+  whole cluster. <!-- difference: ui/cursor-steps-characters (no test: egui's TextEdit cursor; seen by hand) -->
+
+## Number fields (`src/number_locale.rs`)
+
+Every spin box shows and reads numbers in the system locale, as the
+original's `QSpinBox`es do (`0,500` under `nl_NL`); files, the database and
+AMCP keep C-locale numbers (`a_comma_locale_shows_commas_and_saves_points`).
+
+- **On Windows and macOS only the separators come from the OS.** Qt asks the
+  OS's region format for every number symbol; here the decimal and group
+  separators are the OS's (`GetLocaleInfoEx`, `NSLocale.currentLocale`, so a
+  user's own choice is followed), while the minus sign and digits come from
+  Qt's locale table for the region format's name. Linux reads
+  `LC_ALL`/`LC_NUMERIC`/`LANG` exactly as Qt does. <!-- difference: ui/number-locale-other-symbols-from-table (no test: needs a changed region setting on Windows or macOS) -->
+
 ## Window (`src/app.rs`, `src/window.rs`, `src/dock.rs`)
 
 - **The window title says RUST.** "CasparCG Client v2.3.1 build 322 - RUST"
@@ -199,10 +270,6 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   `WM_NCHITTEST` itself so the top 6 px of the client area resize the window
   (Windows 11's border is 1 px). winit draws the system frame and its own
   hit-testing, so the extra zone is not there. <!-- difference: ui/no-nativeevent-resize-zone (no test: Windows window-manager hit testing; nothing to call in a test) -->
-- **No `WheelGuard`.** It stops a wheel over an unfocused spin box, combo box
-  or slider from changing it and passes the wheel to the scroll area. egui's
-  combo boxes, drag values and sliders take no wheel input, so the page
-  scrolls already. <!-- difference: ui/no-wheelguard -->
 - **Settings > Start in fullscreen** is honoured as `loadConfiguration` does,
   besides `-f`. **File > Open Recent Rundown** reads the database's list each
   time it opens and **Clear Menu** deletes it there (`openRecentMenuHovered`,
@@ -213,8 +280,9 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 `docs/visual/window-chrome.md`.
 
-- **Light's open menu title is a darker blue.** Qt draws Fusion's highlight
-  (#308cc6) under white text there, 3.6:1. It is darkened, keeping its hue,
+- **Light's open menu title and lit menu entry are a darker blue.** Qt draws
+  Fusion's highlight (#308cc6) under white text there, 3.6:1 (the lit entry of
+  every menu too, item 382). It is darkened, keeping its hue,
   until the text meets WCAG AA, as item 121 does for other text on colour. <!-- difference: ui/light-open-menu-title-darker-blue -->
 - **Light's menus are wide enough for their shortcuts.** The C++ menus cut
   them off ("Shift" for `Shift+C`); egui sizes the menu to its entries. <!-- difference: ui/light-menus-wide-enough-shortcuts (no test: egui sizes a popup to its entries; the window-chrome screenshots, which need the C++ app, show it) -->
@@ -225,13 +293,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 
 ## Startup guard and OSC remote triggering (`src/startup.rs`, `src/remote.rs`)
 
-- **Holding Shift asks for a safe start on Windows only.** Qt asks the window system for the
-  keyboard modifiers before any window exists; the port reads `GetAsyncKeyState(VK_SHIFT)` on
-  Windows. On macOS and Linux there is no window yet to ask, so only the "did not finish
-  starting" question offers a safe start there. <!-- difference: ui/holding-shift-asks-safe-start-windows -->
-- **The safe start question is the platform's message box** (rfd). Where the native box cannot
-  name its buttons (Windows without common controls v6) it shows OK and Cancel, and OK is the
-  safe start. <!-- difference: ui/safe-start-question-platform-s-message (no test: a native message box needs a desktop and a person to answer it) -->
 - **Another running client is recognised on Windows only**, as in the original: its process
   list comes from `ServerProcessControl::runningNamed`, which only Windows implements. <!-- difference: ui/another-running-client-recognised-windows-only -->
 - **One subscription per address, not per row.** Each C++ row widget subscribed its own
@@ -242,11 +303,12 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 
 ## Help menu and server tools (`src/host/help.rs`)
 
-- **The Safe Start box sounds on its own.** The box asking for a safe start
-  after a failed start is the system's message box (it shows before the
-  window exists), so on Windows it plays "Exclamation" even when no
-  accessibility client has asked for the window yet, which Qt waits for
-  before playing a message box's sound (docs/parity/attention.md). <!-- difference: ui/safe-start-native-sound (no test: Windows' own message box) -->
+- **The splash screen is the original's picture in grayscale.** It is
+  `SplashScreen.png` from the C++ client, shown at the same moment (after the
+  startup guard, while the database and the window are made), the same size
+  (512 x 512), centred on the screen, frameless and see-through round the
+  picture, and gone once the window is up, but drawn in grayscale so a Rust
+  build is told apart from a C++ one at a glance. <!-- difference: ui/splash-in-grayscale -->
 - **What's New reads the change list built into the binary**
   (`docs/user/CHANGES.html`), as the original reads its Qt resource. The window
   calls `Help::whats_new_on_startup` ten seconds after it is up, as
@@ -258,6 +320,21 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 - **Server start and stop are offered only for the real client's servers.**
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine. <!-- difference: ui/server-start-stop-offered-only-real -->
+
+## Dialog windows (`src/native_dialogs.rs`, `caspar-screens::modal`)
+
+- **On Wayland a dialog has no parent window.** Qt sets `xdg_toplevel.set_parent`
+  for a dialog; winit 0.30 has no way to, so the compositor treats the
+  dialog as a window of its own (it may open it anywhere and list it
+  separately). While a modal dialog is open the client itself still ignores
+  clicks and keys in the main window, and a click there raises the dialog,
+  as on the other systems. On X11, Windows and macOS the dialog is owned by
+  its window as Qt's is. <!-- difference: ui/wayland-dialogs-have-no-parent -->
+- **A dialog that panics while drawing lets go of the main window.** The
+  client catches the panic and keeps playout running (Qt would have
+  crashed); the dialog stays on screen but no longer blocks the main window
+  or its shortcuts, so the operator can still reach the panic Esc and the
+  F-keys. <!-- difference: ui/panicking-dialog-releases-main-window -->
 
 ## Rescan after a Library refresh (`src/host/rescan.rs`)
 
@@ -427,8 +504,11 @@ Remote Desktop session or a monitor coming and going:
   are cut first). <!-- difference: ui/window-fits-screen-below-layout-minimum -->
 - **A new window opens where Qt puts the C++ one, with its frame inside the work area.** eframe
   lets Windows pick the spot (488,488 at 250%, past the right and bottom edges). The port then
-  does what `QPlatformWindow::initialGeometry` does for the C++ `MainWindow`: a window under 8/9 of
-  the work area both ways is centred on it, a larger one goes to its top-left corner (Qt's 0,0).
+  does what `QPlatformWindow::initialGeometry` does for the C++ `MainWindow` on Windows and macOS
+  (`caspar_screens::opening`, checked against Qt by oracle/opening_geometry): on the screen under the
+  mouse pointer when there are several, a window under 8/9 of the work area both ways is centred on
+  it, a larger one keeps Qt's 0,0 (docs/parity/what-reopens.md). On X11 both leave it to the window
+  manager.
   Unlike the C++, the window also shrinks so that its frame (title bar and borders) fits, not
   only its inside: `constrainToScreen` caps `QWidget::size`, so the C++ frame can run over the
   task bar. The frame counts only when the window opens and after a display change (a screen came
@@ -438,7 +518,10 @@ Remote Desktop session or a monitor coming and going:
   a window snapped to half the screen is left as Windows sized it. <!-- difference: ui/new-window-frame-fitted-work-area -->
 - **Not tested on real hardware here:** a GPU driver reset or an OpenGL context lost across a
   Remote Desktop switch. eframe's glow renderer does not recreate a lost context; Windows 10 and
-  later keep the session's GPU context across RDP, which is what the port relies on. <!-- difference: ui/gl-context-across-rdp (no test: needs a Windows RDP session and a GPU) -->
+  later keep the session's GPU context across RDP, which is what the port relies on. Where OpenGL
+  cannot be used at start (Remote Desktop without a GPU, the Basic Display Adapter) the window
+  draws with wgpu instead (caspar-renderer, docs/software-rendering.md), which recreates its
+  surface; a window that started on glow is not moved to wgpu mid-show. <!-- difference: ui/gl-context-across-rdp (no test: needs a Windows RDP session and a GPU) -->
 - **Panel heights are fitted to the work area of the window's screen**, as
   `availableScreenHeight` does. Before the first frame that is the primary
   screen's; if the window opens on another screen, the layout is fitted
@@ -628,6 +711,17 @@ the servers. What differs:
   ran long, and a frame still running after a second is logged while it
   runs (`caspar_log::watchdog`). The C++ client has nothing like it; in a
   release build without the variables nothing changes. <!-- difference: ui/frame-watchdog -->
+
+## Linux desktops (`src/file_dialog.rs`, `src/qt_file_dialog/`; item 390)
+
+- **The Plasma 5 file dialog has no right-click menu.** Where Qt 6 has no
+  native dialog (Plasma 5, plain X11 window managers) both clients show
+  Qt's own widget `QFileDialog`; the Rust port (`qt_file_dialog`) has its
+  layout, keys, warnings and settings, but no context menu (Rename, Delete,
+  Show hidden files, New Folder), no completer popup under the file name, no
+  size grip, and does not write `treeViewHeader` (column widths), which it
+  leaves as the C++ wrote it. <!-- difference: ui/plasma-5-file-dialog-no-context-menu (no test: missing parts, nothing to drive) -->
+
 ## Platform habits (`src/native_menu.rs`, `src/os_clipboard.rs`, `src/pointer.rs`, `src/focus_return.rs`)
 
 - **macOS: the playout entries show no hotkey in the global menu bar.** Qt
@@ -650,3 +744,10 @@ the servers. What differs:
 - **One click distance for clicks and drags.** egui has one threshold, given
   Qt's `startDragDistance` (10); Qt's double click has no distance of its own
   on X11 and macOS either. <!-- difference: ui/one-click-and-drag-distance (no test: egui setting) -->
+
+## Visible timing (`src/qt_timing.rs`, item 388, `docs/parity/visible-timing.md`)
+
+- **A menu bar title opens its menu when the button is released.** `QMenuBar`
+  opens on the press, so the C++ shows the menu one click-length earlier and
+  lets a press-drag-release pick an entry; egui's menu button opens on the
+  click. Left for item 382 (every menu), which owns the menu bar. <!-- difference: ui/menu-opens-on-release (no test: egui MenuButton behaviour; item 382 replaces it) -->

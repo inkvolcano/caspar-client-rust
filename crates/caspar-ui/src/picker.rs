@@ -18,6 +18,7 @@
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+#[cfg(not(test))]
 use std::sync::{LazyLock, Mutex};
 use std::task::Poll;
 
@@ -104,6 +105,21 @@ impl Request {
         self.filters
             .extend(crate::settings_host::qt_filters(filter));
         self
+    }
+
+    /// The request for `crate::file_dialog` (GTK 3 / Qt widget dialogs).
+    fn qt_like(&self) -> crate::file_dialog::FileDialog {
+        let mut dialog = crate::file_dialog::FileDialog::new().set_title(self.title.clone());
+        if let Some(directory) = &self.directory {
+            dialog = dialog.set_directory(directory);
+        }
+        if let Some(name) = &self.file_name {
+            dialog = dialog.set_file_name(name.clone());
+        }
+        for (name, extensions) in &self.filters {
+            dialog = dialog.add_filter(name.clone(), extensions);
+        }
+        dialog
     }
 
     /// The `rfd` dialog for this request.
@@ -227,6 +243,15 @@ impl Picker {
     reason = "block_on runs on the dialog's own thread, never the window's"
 )]
 fn launch_native(request: &Request) -> Receiver<Option<PathBuf>> {
+    // Where Qt shows GTK 3's chooser or its own widget dialog (Linux, item
+    // 390), that dialog, run by a child process and waited for on a thread.
+    if let Some(receive) = request.qt_like().launch(match request.kind {
+        Kind::OpenFile => crate::file_dialog::Mode::Open,
+        Kind::SaveFile => crate::file_dialog::Mode::Save,
+        Kind::Folder => crate::file_dialog::Mode::Folder,
+    }) {
+        return receive;
+    }
     let (send, receive) = mpsc::channel();
     let dialog = request.native();
     let future: std::pin::Pin<Box<dyn std::future::Future<Output = Option<PathBuf>> + Send>> =
@@ -263,26 +288,47 @@ fn launch_native(request: &Request) -> Receiver<Option<PathBuf>> {
     receive
 }
 
+#[cfg(not(test))]
 static NATIVE: LazyLock<Mutex<Picker>> = LazyLock::new(|| Mutex::new(Picker::native()));
 
-fn native() -> std::sync::MutexGuard<'static, Picker> {
-    NATIVE.lock().unwrap_or_else(|e| e.into_inner())
+#[cfg(not(test))]
+fn with_native<R>(f: impl FnOnce(&mut Picker) -> R) -> R {
+    f(&mut NATIVE.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+// Tests run side by side in one process, each on its own thread: one test's
+// file dialog must not make another test's window modal.
+#[cfg(test)]
+thread_local! {
+    static NATIVE: std::cell::RefCell<Picker> = std::cell::RefCell::new(Picker::native());
+}
+
+#[cfg(test)]
+fn with_native<R>(f: impl FnOnce(&mut Picker) -> R) -> R {
+    NATIVE.with(|picker| f(&mut picker.borrow_mut()))
+}
+
+/// Opens the window's dialogs with `launch` from now on, in place of the
+/// operating system's: for tests that drive the whole window, which must
+/// not put real dialogs up (the command matrix answers them at once).
+pub fn set_launcher(launch: Launch) {
+    with_native(|picker| *picker = Picker::new(launch));
 }
 
 /// [`Picker::ask`] on the window's dialogs.
 pub fn ask(request: &Request) -> Poll<Option<PathBuf>> {
-    native().ask(request)
+    with_native(|p| p.ask(request))
 }
 
 /// [`Picker::busy`] for the window's dialogs: the window is modal behind
 /// one.
 pub fn busy() -> bool {
-    native().busy()
+    with_native(|p| p.busy())
 }
 
 /// [`Picker::end_pass`] for the window's dialogs.
 pub fn end_pass() {
-    native().end_pass();
+    with_native(|p| p.end_pass());
 }
 
 /// `ask` answered as a string the way `QFileDialog` does: the path with

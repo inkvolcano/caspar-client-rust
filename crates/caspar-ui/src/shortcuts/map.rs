@@ -152,6 +152,15 @@ impl ShortcutMap {
 
     /// `QShortcutMap::tryShortcut` for one key press.
     pub fn press(&mut self, combo: Combo, context: Context) -> Outcome {
+        self.press_any(combo, &[], context)
+    }
+
+    /// [`press`](Self::press) where the keyboard layout gives the press more
+    /// keys to try (`QKeyMapper::possibleKeys`, see
+    /// [`super::egui_input::possible_keys`]): `combo` and each of `also` are
+    /// tried, and the shortcuts that match exactly are pooled, as
+    /// `QShortcutMap::find` pools its identicals over every candidate.
+    pub fn press_any(&mut self, combo: Combo, also: &[Combo], context: Context) -> Outcome {
         if combo.key == key::UNKNOWN || combo.key == 0 {
             return Outcome::NotShortcut;
         }
@@ -172,6 +181,21 @@ impl ShortcutMap {
         };
         let mut typed = attempt(&self.pending, combo);
         let (mut result, mut identicals) = self.find(&typed, context);
+        for other in also {
+            let other_typed = attempt(&self.pending, *other);
+            let (r, found) = self.find(&other_typed, context);
+            if r > result {
+                result = r;
+                identicals = found;
+                typed = other_typed;
+            } else if r == result && r == Match::Exact {
+                for entry in found {
+                    if !identicals.iter().any(|e| std::ptr::eq(*e, entry)) {
+                        identicals.push(entry);
+                    }
+                }
+            }
+        }
         if result == Match::None && combo.mods.contains(Mods::KEYPAD) {
             typed = attempt(
                 &self.pending,
@@ -205,6 +229,19 @@ impl ShortcutMap {
                 fired.map_or(Outcome::Eaten, Outcome::Fired)
             }
         }
+    }
+
+    /// `QShortcutMap::hasShortcutForKeySequence`: an enabled entry whose
+    /// context admits it is the single key `combo`. Qt asks it before Windows
+    /// may turn Shift+F10 into a context menu, and before a text field's
+    /// menu shows an entry's key (work item 423).
+    pub fn has_shortcut(&self, combo: Combo, context: Context) -> bool {
+        self.entries.iter().any(|entry| {
+            entry.enabled
+                && context.admits(entry.scope)
+                && entry.sequence.keys.len() == 1
+                && entry.sequence.keys[0] == combo
+        })
     }
 
     /// Every key that is ambiguous in a context: each sequence that two or more

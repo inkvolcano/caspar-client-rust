@@ -202,20 +202,32 @@ impl<C: RundownCommand> Workspace<C> {
         let Some(&result) = self.search.results.get(index) else {
             return;
         };
-        self.reveal(result.pane, result.tab, result.item);
-        self.search.count_label = format!("{} of {}", index + 1, self.search.results.len());
+        // It returns before the label when the tab has left its pane.
+        if self.reveal_with(
+            result.pane,
+            result.tab,
+            result.item,
+            SelectionCommand::ClearAndSelect,
+        ) {
+            self.search.count_label = format!("{} of {}", index + 1, self.search.results.len());
+        }
     }
 
     /// Brings a row to the operator: its pane, its tab, the row itself.
     /// Returns false when the tab is not in that pane any more.
     pub fn reveal(&mut self, pane: PaneId, tab: TabId, item: ItemId) -> bool {
-        self.reveal_with(pane, tab, item, SelectionCommand::ClearAndSelect)
+        self.land(pane, tab, item, SelectionCommand::ClearAndSelect, false)
     }
 
     /// [`Workspace::reveal`] with the selection changed by `command`, as
     /// the original's `setCurrentItem` does with Shift or Ctrl held. A
     /// collapsed group around the row opens, as `scrollToItem` expands
     /// every parent of the row it scrolls to.
+    ///
+    /// This is the search bar's landing: the keyboard focus stays in the
+    /// search field. `setFocusedPane` focuses the other pane's tree, but
+    /// `navigateToSearchResult` ends with `searchLineEdit->setFocus()`, so
+    /// no [`Out::FocusTree`] comes out of it.
     pub fn reveal_with(
         &mut self,
         pane: PaneId,
@@ -223,13 +235,32 @@ impl<C: RundownCommand> Workspace<C> {
         item: ItemId,
         command: SelectionCommand,
     ) -> bool {
+        self.land(pane, tab, item, command, true)
+    }
+
+    fn land(
+        &mut self,
+        pane: PaneId,
+        tab: TabId,
+        item: ItemId,
+        command: SelectionCommand,
+        field_keeps_focus: bool,
+    ) -> bool {
         // Verify the tab still exists in the pane.
         let Some(tab_index) = self.bar(pane).and_then(|bar| bar.index_of(tab)) else {
             return false;
         };
         // Switch pane if needed.
         if pane != self.focused {
+            let mark = self.out.len();
             self.set_focused_pane(pane);
+            if field_keeps_focus {
+                let mut at = 0;
+                self.out.retain(|out| {
+                    at += 1;
+                    at <= mark || !matches!(out, Out::FocusTree { .. })
+                });
+            }
         }
         // Switch tab if needed.
         self.set_current_index(pane, tab_index as i64);
@@ -238,7 +269,8 @@ impl<C: RundownCommand> Workspace<C> {
         if let Some(entry) = self.tabs.get_mut(&tab) {
             if entry.rundown.tree().contains(item) {
                 let rundown = &mut entry.rundown;
-                let now = rundown.selected().to_vec();
+                // In pick order, which Copy follows (`selectedItems()`).
+                let now = rundown.selected_in_pick_order();
                 // Where Qt's selection model stands: the last landing's
                 // change kept apart, or, after anything else, a plain click
                 // or arrow key's `ClearAndSelect` of the current row (the
@@ -274,7 +306,10 @@ impl<C: RundownCommand> Workspace<C> {
                 });
                 self.out.push(Out::Rundown {
                     tab,
-                    effect: Effect::ScrollTo { item },
+                    effect: Effect::ScrollTo {
+                        item,
+                        hint: caspar_rundown::ScrollHint::EnsureVisible,
+                    },
                 });
             }
         }

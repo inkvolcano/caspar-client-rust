@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 base64 = { workspace = true }
 egui = { workspace = true, optional = true }
+caspar-widgets = { path = "../caspar-widgets", optional = true }
 chrono = { workspace = true }
 flate2 = { workspace = true }
 image = { workspace = true }
@@ -20,15 +21,20 @@ regex = { workspace = true }
 hex = { workspace = true }
 sha1 = { workspace = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# wayland_frame: whether the compositor draws window frames (Qt's test).
+wayland-client = { workspace = true, optional = true }
+
 [features]
 # Small egui widgets that stand in for Qt widget behaviour (QLineEdit clear
 # button). Panel crates turn it on.
-egui = ["dep:egui"]
+egui = ["dep:egui", "dep:caspar-widgets", "dep:wayland-client"]
 
 [dev-dependencies]
 regex = { workspace = true }
 serde_json = { workspace = true }
 criterion = { workspace = true }
+chrono-tz = { workspace = true }
 caspar-perf = { path = "../caspar-perf" }
 
 [[bench]]

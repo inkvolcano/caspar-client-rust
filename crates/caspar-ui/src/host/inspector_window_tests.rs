@@ -176,6 +176,10 @@ struct Seen {
     text: String,
     rect: Rect,
     disabled: bool,
+    /// A spin box's range, step and shown text.
+    numeric: Option<(f64, f64, f64, String)>,
+    /// A slider's range and value (item 399).
+    slider: Option<(f64, f64, f64)>,
 }
 
 fn seen(update: &TreeUpdate) -> Vec<Seen> {
@@ -198,6 +202,26 @@ fn seen(update: &TreeUpdate) -> Vec<Seen> {
                 Pos2::new(b.x1 as f32, b.y1 as f32),
             ),
             disabled: node.is_disabled(),
+            numeric: match (
+                node.min_numeric_value(),
+                node.max_numeric_value(),
+                node.numeric_value_step(),
+            ) {
+                (Some(min), Some(max), Some(step)) if node.role() == Role::SpinButton => {
+                    Some((min, max, step, node.value().unwrap_or_default().to_string()))
+                }
+                _ => None,
+            },
+            slider: match (
+                node.min_numeric_value(),
+                node.max_numeric_value(),
+                node.numeric_value(),
+            ) {
+                (Some(min), Some(max), Some(value)) if node.role() == Role::Slider => {
+                    Some((min, max, value))
+                }
+                _ => None,
+            },
         });
     }
     out
@@ -264,6 +288,7 @@ impl Window {
                 id: 0,
                 thumbnail_id: 0,
                 timecode: String::new(),
+                timecode_null: false,
                 size: -1,
                 timestamp: None,
             };
@@ -624,13 +649,22 @@ impl Window {
                     field.rect.center()
                 };
                 self.click(opener);
-                self.idle(1);
+                // Half a second, as an operator takes: Qt ignores a release
+                // on the list within 400 ms of the press that opened it
+                // unless the mouse moved (a row lying over the box).
+                self.idle(25);
+                // The list's entries, nearest the box first: the list drops
+                // below the box on Windows and lies over it elsewhere, as
+                // Qt's styles put it (caspar_widgets::combo_keys).
+                let distance = |s: &&Seen| (s.rect.center().y - field.rect.center().y).abs();
                 let option = self
                     .seen
                     .iter()
-                    .filter(|s| s.text == e.value && s.rect.min.y > field.rect.min.y)
+                    .filter(|s| s.text == e.value && s.rect != field.rect)
+                    // An editable box's list still drops below it.
+                    .filter(|s| field.role != Role::TextInput || s.rect.min.y > field.rect.min.y)
                     .filter(|s| !is_input(s.role))
-                    .min_by(|a, b| a.rect.min.y.total_cmp(&b.rect.min.y))
+                    .min_by(|a, b| distance(a).total_cmp(&distance(b)))
                     .cloned();
                 if option.is_none() && std::env::var("INSPECTOR_WINDOW_DUMP").is_ok() {
                     eprintln!("-- combo {} / {} at {:?}", e.section, e.label, field.rect);
@@ -642,6 +676,9 @@ impl Window {
                     }
                 }
                 let Some(option) = option else {
+                    // The operator closes the list again, as the oracle does.
+                    self.key(Key::Escape, Modifiers::NONE);
+                    self.idle(1);
                     return Err(format!("no entry \"{}\" in the list", e.value));
                 };
                 let option = self.scroll_into_view(option, &e.value);
@@ -770,6 +807,515 @@ fn every_inspector_edit_saves_what_the_original_saves() {
     );
 }
 
+/// Every spin box in every section of every item type has the original's
+/// range, step and text (item 278). The original's fields come from
+/// `oracle/inspector_window/build.sh` (SPIN_FIELDS); several have no label of
+/// their own (the icon rows of Embedded Transform), so each section's fields
+/// are compared as a set.
+#[test]
+fn every_inspector_spin_box_has_the_original_range_step_and_text() {
+    let golden = include_str!("../../tests/golden/number_fields/inspector.txt");
+    let mut want: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    for line in golden
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+    {
+        let f: Vec<&str> = line.split(" | ").map(str::trim).collect();
+        let (kind, section) = f[0]
+            .trim_start_matches("Inspector ")
+            .split_once(" > ")
+            .expect("context");
+        let config: Vec<&str> = f[2].split(' ').collect();
+        let shown = f
+            .last()
+            .expect("shown")
+            .replace("\\u0020", " ")
+            .replace("\\u007c", "|");
+        want.entry((kind.to_string(), section.to_string()))
+            .or_default()
+            .push(format!(
+                "{} {} {} | {shown}",
+                config[1], config[2], config[3]
+            ));
+    }
+    let defaults = read_defaults();
+    let mut window = Window::new();
+    let mut problems = Vec::new();
+    let mut checked = 0;
+    let types: std::collections::BTreeSet<&String> = want.keys().map(|(k, _)| k).collect();
+    for kind in types {
+        let Some(item) = defaults.get(kind) else {
+            problems.push(format!("{kind}: not in defaults.xml"));
+            continue;
+        };
+        window.open(item);
+        let titles: Vec<&'static str> = window.hosting.panel.visible();
+        for title in titles {
+            if let Err(why) = window.expand(title) {
+                problems.push(format!("{kind} > {title}: {why}"));
+                continue;
+            }
+            window.idle(2);
+            let Ok((top, bottom)) = window.section_span(title) else {
+                continue;
+            };
+            let num = |v: f64| {
+                if v.fract() == 0.0 && v.abs() < 1e15 {
+                    format!("{}", v as i64)
+                } else {
+                    qtcompat::fmt_g(v)
+                }
+            };
+            let mut got: Vec<String> = window
+                .seen
+                .iter()
+                .filter(|s| s.rect.center().y > top && s.rect.center().y < bottom)
+                .filter_map(|s| s.numeric.clone())
+                .map(|(min, max, step, text)| {
+                    format!("{} {} {} | {text}", num(min), num(max), num(step))
+                })
+                .collect();
+            let mut expected = want
+                .get(&(kind.to_string(), title.to_string()))
+                .cloned()
+                .unwrap_or_default();
+            got.sort();
+            expected.sort();
+            checked += expected.len();
+            if got != expected {
+                problems.push(format!(
+                    "{kind} > {title}:\n  window   {got:?}\n  original {expected:?}"
+                ));
+            }
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "{} Inspector sections differ from the original:\n{}",
+        problems.len(),
+        problems.join("\n")
+    );
+    assert!(checked >= 350, "only {checked} spin boxes checked");
+}
+
+/// Under a comma-decimal locale the fields show and take `12,5`, as Qt's
+/// spin boxes do under `LC_ALL=nl_NL`, and the rundown still saves `12.5`
+/// (item 277).
+#[test]
+fn a_comma_locale_shows_commas_and_saves_points() {
+    let defaults = read_defaults();
+    let mut window = Window::new();
+    caspar_widgets::set_number_locale(&window.ctx, qtcompat::locale::NumberLocale::named("nl_NL"));
+    window.open(&defaults["ROTATION"]);
+    window.idle(2);
+    let shown = |w: &Window| {
+        w.row_inputs("Rotation", "Rotation").expect("row")[0]
+            .numeric
+            .clone()
+            .expect("a spin box")
+            .3
+    };
+    assert_eq!(shown(&window), "0,00");
+    window
+        .edit(&read_edit(&["Rotation", "Rotation", "spin", "12,5"]))
+        .expect("edit");
+    crate::host::undo::commit_inspector_edit(&mut window.vm);
+    let saved = String::from_utf8(window.save()).expect("utf-8");
+    assert!(saved.contains("<rotation>12.5</rotation>"), "{saved}");
+    assert_eq!(shown(&window), "12,50");
+}
+
+/// Random Inspector edit sequences against the original's (item 349).
+///
+/// `oracle/inspector_window/sequences.txt` (gen_sequences.py) opens rundowns
+/// of a few rows and takes random steps on them: another row made current,
+/// edits of the current row's fields (with random values), target changes,
+/// Edit > Undo and Edit > Redo. After every step the rundown is saved and
+/// each row that changed is written out with the undo and redo texts; the
+/// transcript must match what `inspector_sequence_oracle` recorded from the
+/// C++ window, except for the sequences listed in
+/// `tests/golden/inspector_sequences.known` with the reason.
+mod sequences {
+    use super::*;
+    use std::io::Read as _;
+
+    #[derive(Debug)]
+    enum Step {
+        Select(usize),
+        Edit(Vec<Edit>),
+        Undo,
+        Redo,
+    }
+
+    #[derive(Debug)]
+    struct Sequence {
+        head: String,
+        types: Vec<String>,
+        steps: Vec<(String, Step)>,
+    }
+
+    fn read_sequences() -> Vec<Sequence> {
+        let text = std::fs::read_to_string(format!("{ROOT}/oracle/inspector_window/sequences.txt"))
+            .expect("sequences.txt");
+        let mut out: Vec<Sequence> = Vec::new();
+        for line in text.lines().map(str::trim) {
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            if let Some(head) = line.strip_prefix("== ") {
+                let types = head
+                    .split_once(':')
+                    .map(|(_, t)| t.split_whitespace().map(str::to_string).collect())
+                    .unwrap_or_default();
+                out.push(Sequence {
+                    head: head.to_string(),
+                    types,
+                    steps: Vec::new(),
+                });
+                continue;
+            }
+            let steps = &mut out.last_mut().expect("a step after a sequence").steps;
+            if let Some(rest) = line.strip_prefix('+') {
+                let parts: Vec<&str> = rest.split('|').collect();
+                assert_eq!(parts.len(), 4, "bad edit {line}");
+                let Some((text, Step::Edit(edits))) = steps.last_mut() else {
+                    panic!("+ after a step that is not an edit: {line}");
+                };
+                edits.push(read_edit(&parts));
+                text.push('\n');
+                text.push_str(line);
+                continue;
+            }
+            let step = if let Some(row) = line.strip_prefix("select ") {
+                Step::Select(row.parse().expect("row"))
+            } else if let Some(rest) = line.strip_prefix("edit ") {
+                let parts: Vec<&str> = rest.split('|').collect();
+                assert_eq!(parts.len(), 4, "bad edit {line}");
+                Step::Edit(vec![read_edit(&parts)])
+            } else if line == "undo" {
+                Step::Undo
+            } else if line == "redo" {
+                Step::Redo
+            } else {
+                panic!("bad step {line}");
+            };
+            steps.push((line.to_string(), step));
+        }
+        out
+    }
+
+    /// The transcript by sequence head.
+    fn split(text: &str) -> BTreeMap<String, String> {
+        text.split("\n== ")
+            .skip(1)
+            .map(|block| {
+                let (head, body) = block.split_once('\n').unwrap_or((block, ""));
+                (head.to_string(), body.trim_end().to_string())
+            })
+            .collect()
+    }
+
+    fn read_golden() -> BTreeMap<String, String> {
+        let path = format!("{ROOT}/crates/caspar-ui/tests/golden/inspector_sequences.golden.gz");
+        let file = std::fs::File::open(path).expect("inspector_sequences.golden.gz");
+        let mut text = String::new();
+        flate2::read::GzDecoder::new(file)
+            .read_to_string(&mut text)
+            .expect("gzip");
+        split(&text)
+    }
+
+    /// Sequence heads the window answers differently, on purpose, with the reason.
+    fn read_known() -> BTreeMap<String, String> {
+        let path = format!("{ROOT}/crates/caspar-ui/tests/golden/inspector_sequences.known");
+        let Ok(text) = std::fs::read_to_string(path) else {
+            return BTreeMap::new();
+        };
+        let mut out = BTreeMap::new();
+        let mut reason = String::new();
+        for line in text.lines() {
+            if let Some(r) = line.strip_prefix("# ") {
+                reason = r.to_string();
+            } else if !line.trim().is_empty() {
+                out.insert(line.trim().to_string(), reason.clone());
+            }
+        }
+        out
+    }
+
+    /// The saved rundown's top-level rows, as File > Save writes each.
+    fn rows_of(saved: &[u8]) -> Vec<String> {
+        let text = String::from_utf8_lossy(saved);
+        let mut rows = Vec::new();
+        let mut rest = &text[..];
+        while let Some(at) = rest.find("\n    <item>\n") {
+            let Some(end) = rest[at..].find("\n    </item>") else {
+                break;
+            };
+            let end = at + end + 12;
+            rows.push(rest[at + 1..end].to_string());
+            rest = &rest[end..];
+        }
+        rows
+    }
+
+    fn texts(w: &Window) -> String {
+        let stack = w.vm.rundown().undo_stack();
+        format!(
+            "undo: \"{}\" redo: \"{}\"",
+            stack.undo_text().unwrap_or_default(),
+            stack.redo_text().unwrap_or_default()
+        )
+    }
+
+    impl Window {
+        fn play(&mut self, s: &Sequence, defaults: &BTreeMap<String, String>) -> String {
+            let mut out = Vec::new();
+            let mut items = String::new();
+            for kind in &s.types {
+                let Some(item) = defaults.get(kind) else {
+                    return format!("error: no item of type {kind} in defaults.xml");
+                };
+                items.push_str(item);
+            }
+            let mut rows = rows_of(&self.open(&items));
+            out.push(format!("start: {} rows", rows.len()));
+            for (i, row) in rows.iter().enumerate() {
+                out.push(format!("row {i}:\n{row}"));
+            }
+            let mut current = 0;
+            for (line, step) in &s.steps {
+                out.push(format!("-- {line}"));
+                match step {
+                    Step::Select(row) => {
+                        let id = self.vm.rundown().tree().top_level().get(*row).copied();
+                        let Some(id) = id else {
+                            out.push(format!("error: no row {row}"));
+                            continue;
+                        };
+                        self.vm.edit(|r| r.select(Some(id), &[id]));
+                        current = *row;
+                    }
+                    Step::Undo
+                        if self.vm.rundown().undo_stack().undo_text() == Some("Paste Items") =>
+                    {
+                        // As the oracle: the open is never undone.
+                        out.push("skipped: the open (Paste Items) is not undone".to_string());
+                    }
+                    Step::Undo | Step::Redo => {
+                        if matches!(step, Step::Undo) {
+                            crate::host::undo::undo(&mut self.vm);
+                        } else {
+                            crate::host::undo::redo(&mut self.vm);
+                        }
+                        self.idle(3);
+                        // The oracle clicks the row again: the original's
+                        // Inspector is left on the deleted row after an undo
+                        // (known issue 104).
+                        let id = self.vm.rundown().tree().top_level().get(current).copied();
+                        if let Some(id) = id {
+                            self.vm.edit(|r| r.select(Some(id), &[id]));
+                        }
+                    }
+                    Step::Edit(edits) => {
+                        for e in edits {
+                            match self.edit(e) {
+                                Ok(Some(note)) => out.push(note),
+                                Ok(None) => {}
+                                Err(problem) => {
+                                    self.idle(2);
+                                    out.push(format!("skipped: {problem}"));
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                self.idle(3);
+                let now = rows_of(&self.save());
+                if now.len() != rows.len() {
+                    out.push(format!("rows: {}", now.len()));
+                }
+                for (i, row) in now.iter().enumerate() {
+                    if rows.get(i) != Some(row) {
+                        out.push(format!("row {i}:\n{row}"));
+                    }
+                }
+                rows = now;
+                out.push(texts(self));
+            }
+            out.join("\n")
+        }
+    }
+
+    /// The first step where the two transcripts part, with a few lines
+    /// around it, so a failure reads without the whole sequence.
+    fn first_difference(expected: &str, got: &str) -> String {
+        let a: Vec<&str> = expected.lines().collect();
+        let b: Vec<&str> = got.lines().collect();
+        let at = a
+            .iter()
+            .zip(&b)
+            .position(|(x, y)| x != y)
+            .unwrap_or(a.len().min(b.len()));
+        // Back to the step's own line.
+        let step = (0..=at.min(a.len().saturating_sub(1)))
+            .rev()
+            .find(|&i| a.get(i).is_some_and(|l| l.starts_with("-- ")))
+            .unwrap_or(0);
+        let window = |lines: &[&str]| {
+            lines
+                .iter()
+                .skip(step)
+                .take(at - step + 12)
+                .copied()
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        format!("--- original\n{}\n--- window\n{}", window(&a), window(&b))
+    }
+
+    // The C++ oracle's transcripts hold these quirks; the test fails if the
+    // window loses one of them.
+    // difference: panel-inspector/spin-box-two-undo-fields
+    // difference: panel-inspector/press-on-disabled-field-ends-gesture
+    // difference: panel-inspector/target-label-previous-text-drop-down-press
+    #[test]
+    fn random_inspector_sequences_save_what_the_original_saves() {
+        let sequences = read_sequences();
+        let golden = read_golden();
+        let known = read_known();
+        let defaults = read_defaults();
+        // INSPECTOR_SEQUENCES=<n> plays only the first n (while fixing).
+        let limit = std::env::var("INSPECTOR_SEQUENCES")
+            .ok()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(usize::MAX);
+        let mut window = Window::new();
+        let mut transcript = String::from("# The Rust window, same sequences.\n");
+        for s in sequences.iter().take(limit) {
+            transcript.push_str(&format!("\n== {}\n{}\n", s.head, window.play(s, &defaults)));
+        }
+        if let Ok(dir) = std::env::var("INSPECTOR_WINDOW_OUT") {
+            std::fs::write(format!("{dir}/inspector_sequences.rust.txt"), &transcript).ok();
+        }
+        let ours = split(&transcript);
+
+        let mut differ = Vec::new();
+        let mut stale = Vec::new();
+        for s in sequences.iter().take(limit) {
+            let expected = golden
+                .get(&s.head)
+                .map(String::as_str)
+                .unwrap_or("(not in the golden)");
+            let got = ours.get(&s.head).map(String::as_str).unwrap_or("(not run)");
+            let listed = known.contains_key(&s.head);
+            if got != expected && !listed {
+                differ.push(format!(
+                    "== {}\n{}",
+                    s.head,
+                    first_difference(expected, got)
+                ));
+            } else if got == expected && listed {
+                stale.push(s.head.clone());
+            }
+        }
+        if limit == usize::MAX {
+            assert_eq!(
+                golden.len(),
+                sequences.len(),
+                "the golden has every sequence"
+            );
+        }
+        assert!(
+            differ.is_empty(),
+            "{} of {} sequences differ from the original:\n\n{}",
+            differ.len(),
+            sequences.len().min(limit),
+            differ.join("\n\n")
+        );
+        assert!(
+            stale.is_empty(),
+            "listed as known differences but now the same: {stale:?}"
+        );
+    }
+
+    fn edit(section: &str, label: &str, action: &str, value: &str) -> Edit {
+        Edit {
+            section: section.into(),
+            label: label.into(),
+            nth: 0,
+            action: action.into(),
+            value: value.into(),
+        }
+    }
+
+    /// The same spin box edited twice is two undo steps, as in the original
+    /// (the press is the line edit's, the keys the box's).
+    #[test]
+    fn the_same_spin_box_edited_twice_is_two_undo_steps() {
+        let defaults = read_defaults();
+        let mut window = Window::new();
+        window.open(&defaults["ROTATION"]);
+        for value in ["111", "50"] {
+            window
+                .edit(&edit("Rotation", "Rotation", "spin", value))
+                .expect("edit");
+        }
+        crate::host::undo::undo(&mut window.vm);
+        window.idle(2);
+        let saved = String::from_utf8(window.save()).expect("utf-8");
+        assert!(saved.contains("<rotation>111</rotation>"), "{saved}");
+    }
+
+    /// The Group's watch Folder is an editable list: typing in it twice is two
+    /// undo steps, as with a spin box (deep review of #352).
+    #[test]
+    fn the_watch_folder_typed_twice_is_two_undo_steps() {
+        let defaults = read_defaults();
+        let mut window = Window::new();
+        window.open(&defaults["GROUP"]);
+        window
+            .edit(&edit("Group", "Watch Folder", "check", "flip"))
+            .expect("watch on");
+        for value in ["INCOMING", "INCOMING/NEWS"] {
+            window
+                .edit(&edit("Group", "Folder", "text", value))
+                .expect("folder");
+        }
+        crate::host::undo::undo(&mut window.vm);
+        window.idle(2);
+        let saved = String::from_utf8(window.save()).expect("utf-8");
+        assert!(saved.contains(">INCOMING<"), "{saved}");
+        assert!(!saved.contains("INCOMING/NEWS"), "{saved}");
+    }
+
+    /// A Crop row's Left survives being selected again (C++ known issue 105:
+    /// the original truncates it to whole pixels and writes it back).
+    // difference: panel-inspector/crop-selection-never-writes-left
+    #[test]
+    fn crop_left_is_kept_when_the_row_is_selected_again() {
+        let defaults = read_defaults();
+        let crop = defaults["CROP"].replace("<left>0</left>", "<left>0.0505208</left>");
+        assert!(crop.contains("0.0505208"));
+        let mut window = Window::new();
+        window.open(&format!("{crop}{}", defaults["MOVIE"]));
+        // The Left spin box shows another value first.
+        window
+            .edit(&edit("Crop", "Left", "spin", "200"))
+            .expect("edit");
+        crate::host::undo::undo(&mut window.vm);
+        window.idle(2);
+        for row in [1, 0] {
+            let id = window.vm.rundown().tree().top_level()[row];
+            window.vm.edit(|r| r.select(Some(id), &[id]));
+            window.idle(3);
+        }
+        let saved = String::from_utf8(window.save()).expect("utf-8");
+        assert!(saved.contains("<left>0.0505208</left>"), "{saved}");
+    }
+}
+
 /// The Auto-Loop row (item 271): opening a rundown selects its first row and
 /// loads it into the Inspector, which must not tell the on-air layer that an
 /// Auto-Loop row's switch changed (that started its loop with no Play). The
@@ -855,6 +1401,7 @@ fn selecting_groups_reads_the_library_once_until_it_changes() {
             id: 0,
             thumbnail_id: 0,
             timecode: String::new(),
+            timecode_null: false,
             size: -1,
             timestamp: None,
         })
@@ -873,6 +1420,7 @@ fn selecting_groups_reads_the_library_once_until_it_changes() {
             id: 0,
             thumbnail_id: 0,
             timecode: String::new(),
+            timecode_null: false,
             size: -1,
             timestamp: None,
         }],
@@ -955,3 +1503,7 @@ fn selecting_groups_reads_the_library_once_until_it_changes() {
         .names(&window.services.core, &device.address);
     assert!(kept.contains(&"NEWFOLDER/CLIP".to_string()));
 }
+
+/// When each edit takes effect, a key or click at a time (item 399).
+#[path = "inspector_timing_tests.rs"]
+mod timing;

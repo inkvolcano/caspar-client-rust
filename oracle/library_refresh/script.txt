@@ -1,6 +1,6 @@
 # Operator moves and refreshes for the Library refresh oracle (item 427).
 # Read by oracle/library_refresh/harness.cpp and by
-# crates/caspar-panel-library/tests/refresh.rs. One step per line:
+# crates/caspar-panel-library/src/refresh_tests.rs. One step per line:
 #   page|<list>                open a tool box page
 #   click|<list>|<row>         plain click (current + only selection + focus)
 #   ctrl-click|<list>|<row>    Ctrl+click (toggle)

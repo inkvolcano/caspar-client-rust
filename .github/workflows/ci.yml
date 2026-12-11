@@ -22,6 +22,10 @@ env:
   CARGO_INCREMENTAL: 0
   CARGO_NET_RETRY: 10
   RUST_BACKTRACE: 1
+  # Full debug info made the Linux test build 58 GB of target/ and filled the
+  # disk; line tables keep file:line in every backtrace and panic message at
+  # under half the size and link time (docs/testing/ci-speed.md).
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
   test:
@@ -69,14 +73,49 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
 
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets ${{ matrix.features }} -- -D warnings
-      - name: cargo test
+      # cargo-nextest runs every test binary at once, each test in a process
+      # of its own: the Linux suite takes about 4 minutes instead of 8, and
+      # tests that each start GTK or a window no longer share a process
+      # (docs/testing/ci-speed.md). It runs no doctests, and
+      # .config/nextest.toml leaves out the targets the step after it runs.
+      - name: cargo nextest
         if: runner.os != 'Linux'
-        run: cargo test --workspace --no-fail-fast ${{ matrix.features }}
-      - name: cargo test (under Xvfb)
+        run: cargo nextest run --profile ci --workspace ${{ matrix.features }}
+      - name: cargo nextest (under Xvfb)
         if: runner.os == 'Linux'
-        run: xvfb-run -a cargo test --workspace --no-fail-fast ${{ matrix.features }}
+        run: xvfb-run -a cargo nextest run --profile ci --workspace ${{ matrix.features }}
+      - name: Doctests
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --no-fail-fast --doc ${{ matrix.features }}
+      # What .config/nextest.toml leaves out (keep the two lists the same):
+      # the `harness = false` targets (updater end to end, ClearType OpenGL
+      # check, macOS menu bar, native dialog windows) and the XTest tests
+      # (drag and drop, caspar-client's Shift tests), which need a display no
+      # other test uses.
+      - name: Tests outside nextest
+        if: ${{ !cancelled() && runner.os != 'Linux' }}
+        run: |
+          cargo test --workspace --no-fail-fast ${{ matrix.features }} --test end_to_end --test opengl --test mac_menu_bar --test native_dialog_window --test x11_xdnd
+          cargo test --workspace ${{ matrix.features }} --bin caspar-client shift
+      - name: Tests outside nextest (each on a display of its own)
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          cargo test --workspace ${{ matrix.features }} --no-run --test end_to_end --test opengl --test mac_menu_bar --test native_dialog_window --test x11_xdnd
+          for t in end_to_end opengl mac_menu_bar native_dialog_window x11_xdnd; do
+            # 1920x1080: x11_xdnd puts windows at x = 1600..1900, off
+            # xvfb-run's default 640x480 screen (it failed there on main).
+            xvfb-run -a -s "-screen 0 1920x1080x24" cargo test --workspace ${{ matrix.features }} --test $t || failed="$failed $t"
+          done
+          # caspar-client's XTest Shift tests (binary unit tests; same filter
+          # in .config/nextest.toml).
+          xvfb-run -a cargo test --workspace ${{ matrix.features }} --bin caspar-client shift || failed="$failed shift"
+          if [ -n "$failed" ]; then echo "::error::Failed:$failed"; exit 1; fi
       # Item 134: pictures the operator tests (crates/caspar-client/tests/e2e)
       # drew differently from their snapshots, with a diff of each.
       - name: Upload e2e snapshot differences
@@ -151,43 +190,6 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
-  hygiene:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      # Build output belongs in target/ or oracle/*/build/, never in git;
-      # that includes Python's __pycache__.
-      - name: No compiled binaries in the repository
-        run: |
-          found=$(git ls-files -z | xargs -0 file --mime-type | grep -E ': *application/(x-executable|x-pie-executable|x-sharedlib|x-object|x-mach-binary|x-dosexec|vnd\.microsoft\.portable-executable|x-archive|x-bytecode\.python)$' || true)
-          if [ -n "$found" ]; then
-            echo "::error::Compiled binaries are tracked:"
-            echo "$found"
-            exit 1
-          fi
-      # caspar_common::qt_json is the one Qt JSON implementation: no crate
-      # keeps its own qjson.rs, and serde_json stays out of the source of
-      # crates whose JSON is Qt's unless listed with a reason (item 314).
-      - name: One Qt JSON implementation
-        run: python3 -I tools/ci/qt-json-check.py
-
-  deny:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        # Advisories change without a commit here, so they get their own job
-        # that may go red on its own; licences, bans and sources must hold.
-        checks: [advisories, "bans licenses sources"]
-    continue-on-error: ${{ matrix.checks == 'advisories' }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          command: check ${{ matrix.checks }}
-
   # Code behind cfg(windows) compiled and linted from Linux, on every PR, in
   # minutes: main broke on Windows twice (missing docs, unsafe in a crate that
   # forbade it) while every Linux check was green and the Windows runner queue
@@ -203,6 +205,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: windows-cross
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: mingw-w64, nasm and cmake for the C dependencies (sqlite, aws-lc)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 nasm cmake
       - run: cargo clippy --locked --target x86_64-pc-windows-gnu --workspace --all-targets --all-features -- -D warnings
@@ -221,96 +224,133 @@ jobs:
         with:
           toolchain: ${{ steps.msrv.outputs.version }}
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Every crate inherits rust-version
         run: |
           missing=$(grep -L '^rust-version.workspace = true' crates/*/Cargo.toml xtask/Cargo.toml || true)
           if [ -n "$missing" ]; then echo "Add rust-version.workspace = true to: $missing"; exit 1; fi
       - run: cargo check --workspace --all-targets --locked
 
-  # The release build-number guard (release.yml) against a fake gh: a
-  # mistake there would only show on release day.
-  release-scripts:
+  # The checks that need no Rust build, in one job: each used to be a job of
+  # its own, and every job waits for a runner of its own in a queue that has
+  # held hundreds of runs (docs/testing/ci-speed.md). Each check is still a
+  # step of its own with `if: !cancelled()`, so one red step hides no other.
+  # Add a new no-build check here as a step, not as a job.
+  checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - run: packaging/test-check-build-number.sh
-      - run: packaging/test-release-body.sh
-
-  # The Python tools that read this repository's audits (tools/tests).
-  tools:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: python3 -I -m unittest discover -s tools/tests -v
-
-  # Every deliberate difference (crates/*/DIFFERENCES.md) has an id and a
-  # test that names it; docs/differences-index.md is up to date (item 219).
-  differences:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: python3 -I tools/differences-index.py --check --allow-gaps
-
-  # Items 321 and 323: the checks that keep the reviews' recurring bugs out.
-  # Every window module that matches on an event or effect enum denies `_`
-  # arms (clippy::wildcard_enum_match_arm); every UI crate carries the same
-  # clippy.toml refusing blocking calls (enforced by the clippy step of the
-  # test job); every allow of either lint says why. docs/review-checks.md.
-  review-checks:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: python3 -I tools/ci/exhaustive-matches.py --list
-      - run: python3 -I tools/ci/ui-thread-calls.py
-
-  # No new stand-in (a "stand-in" / "move it at merge" / "until ... lands"
-  # note, or a crate-local qt.rs, qjson.rs or deps.rs) without an entry in
-  # tools/ci/stand-ins-allow.json naming why and which item removes it, and
-  # no entry for one that is gone (item 315).
-  stand-ins:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: python3 -I tools/ci/stand-ins.py --check
-
-  # docs/strings.md and docs/log-messages.md against the pinned original
-  # (docs/text-audits.ORIGINAL_COMMIT): fails when a user-visible string or a
-  # log line that was ported goes missing again (item 255).
-  text-audits:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
+      # Build output belongs in target/ or oracle/*/build/, never in git;
+      # that includes Python's __pycache__.
+      - name: No compiled binaries in the repository
+        if: ${{ !cancelled() }}
+        run: |
+          found=$(git ls-files -z | xargs -0 file --mime-type | grep -E ': *application/(x-executable|x-pie-executable|x-sharedlib|x-object|x-mach-binary|x-dosexec|vnd\.microsoft\.portable-executable|x-archive|x-bytecode\.python)$' || true)
+          if [ -n "$found" ]; then
+            echo "::error::Compiled binaries are tracked:"
+            echo "$found"
+            exit 1
+          fi
+      # caspar_common::qt_json is the one Qt JSON implementation: no crate
+      # keeps its own qjson.rs, and serde_json stays out of the source of
+      # crates whose JSON is Qt's unless listed with a reason (item 314).
+      - name: One Qt JSON implementation
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/ci/qt-json-check.py
+      # Licences, bans and sources must hold.
+      - name: cargo deny (bans licenses sources)
+        if: ${{ !cancelled() }}
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check bans licenses sources
+      # Advisories change without a commit here, so they may go red on their
+      # own without failing the job (the step still shows red in the run).
+      - name: cargo deny (advisories)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories
+      # The release build-number guard (release.yml) against a fake gh: a
+      # mistake there would only show on release day.
+      - name: Release scripts
+        if: ${{ !cancelled() }}
+        run: |
+          packaging/test-check-build-number.sh
+          packaging/test-release-body.sh
+      # The Python tools that read this repository's audits (tools/tests).
+      - name: Python tools
+        if: ${{ !cancelled() }}
+        run: python3 -I -m unittest discover -s tools/tests -v
+      # Every deliberate difference (crates/*/DIFFERENCES.md) has an id and a
+      # test that names it; docs/differences-index.md is up to date (item 219).
+      - name: Differences index
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/differences-index.py --check --allow-gaps
+      # Items 321 and 323: the checks that keep the reviews' recurring bugs out.
+      # Every window module that matches on an event or effect enum denies `_`
+      # arms (clippy::wildcard_enum_match_arm); every UI crate carries the same
+      # clippy.toml refusing blocking calls (enforced by the clippy step of the
+      # test job); every allow of either lint says why. docs/review-checks.md.
+      - name: Exhaustive event matches
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/ci/exhaustive-matches.py --list
+      - name: No blocking calls on the UI thread
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/ci/ui-thread-calls.py
+      # No new stand-in (a "stand-in" / "move it at merge" / "until ... lands"
+      # note, or a crate-local qt.rs, qjson.rs or deps.rs) without an entry in
+      # tools/ci/stand-ins-allow.json naming why and which item removes it, and
+      # no entry for one that is gone (item 315).
+      - name: Stand-ins
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/ci/stand-ins.py --check
+      # docs/strings.md and docs/log-messages.md against the pinned original
+      # (docs/text-audits.ORIGINAL_COMMIT): fails when a user-visible string or a
+      # log line that was ported goes missing again (item 255).
       - name: Pinned original commit
+        if: ${{ !cancelled() }}
         id: pin
         run: echo "commit=$(cat docs/text-audits.ORIGINAL_COMMIT)" >> "$GITHUB_OUTPUT"
       - name: Check out the original client
+        if: ${{ !cancelled() }}
         uses: actions/checkout@v7
         with:
           repository: inkvolcano/casparcg-client
           ref: ${{ steps.pin.outputs.commit }}
           path: target/text-audits/casparcg-client
           token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
-      - run: python3 -I tools/ci/text-audits.py target/text-audits/casparcg-client --summary "$GITHUB_STEP_SUMMARY"
+      - name: Text audits
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/ci/text-audits.py target/text-audits/casparcg-client --summary "$GITHUB_STEP_SUMMARY"
+      # Tooltips go through caspar_common::tool_tip (shown on disabled widgets like Qt).
+      - name: Tooltip check
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/ci/tooltip-check.py
       # docs/user/MANUAL.html, CHANGES.html and CHANGES.md say what the C++
       # copies say, apart from the marked Rust notes (item 416).
-      - run: python3 -I tools/ci/manual-parity.py target/text-audits/casparcg-client
-
-  # THIRD-PARTY-NOTICES.txt still generates (packaging/notices): every crate
-  # built into the client has an accepted licence and a licence text, and
-  # about.toml accepts the same licences as deny.toml. Without this a new
-  # dependency would first fail on release day.
-  notices:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
+      - name: Manual parity
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/ci/manual-parity.py target/text-audits/casparcg-client
+      # THIRD-PARTY-NOTICES.txt still generates (packaging/notices): every crate
+      # built into the client has an accepted licence and a licence text, and
+      # about.toml accepts the same licences as deny.toml. Without this a new
+      # dependency would first fail on release day.
       - uses: taiki-e/install-action@v2
+        if: ${{ !cancelled() }}
         with:
           tool: cargo-about@0.9.3
-      - run: packaging/notices/generate.sh v0.0.0-0 THIRD-PARTY-NOTICES.txt
+      - name: Third-party notices
+        if: ${{ !cancelled() }}
+        run: packaging/notices/generate.sh v0.0.0-0 THIRD-PARTY-NOTICES.txt
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
           name: third-party-notices
           path: THIRD-PARTY-NOTICES.txt
+          if-no-files-found: ignore
 
   # Unsafe code: the rules and inventory in docs/unsafe.md, and Miri over the
   # unsafe code it can run (NDI against the fake runtime, thread ids).
@@ -325,6 +365,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: miri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo miri setup
       - run: cargo miri test -p caspar-ndi --lib --test fake_runtime
       - run: "cargo miri test -p caspar-log --lib line::"
@@ -345,6 +386,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: leaks
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: ffmpeg for the Live stream scenario
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: cargo test --release --locked -p caspar-leaks -- --test-threads=1 --nocapture

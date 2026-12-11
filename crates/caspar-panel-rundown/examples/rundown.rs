@@ -87,6 +87,38 @@ impl RundownViewModel for Mock {
                     }
                 }
             }
+            // A mock of the real selection rules (caspar_rundown::mouse):
+            // a left press selects (Ctrl toggles), a double click opens or
+            // closes a group.
+            RundownAction::MousePress {
+                tab,
+                item: Some(item),
+                button: MouseButton::Left,
+                ctrl,
+                double,
+                ..
+            } => {
+                if let Some(t) = self.tab_mut(tab) {
+                    if double {
+                        if let Some(group) =
+                            item_mut(&mut t.items, item).and_then(|i| i.group.as_mut())
+                        {
+                            group.expanded = !group.expanded;
+                        }
+                        return;
+                    }
+                    t.current = Some(item);
+                    if ctrl {
+                        if let Some(at) = t.selected.iter().position(|i| *i == item) {
+                            t.selected.remove(at);
+                        } else {
+                            t.selected.push(item);
+                        }
+                    } else {
+                        t.selected = vec![item];
+                    }
+                }
+            }
             RundownAction::SetExpanded {
                 tab,
                 item,
@@ -295,7 +327,10 @@ fn main() -> eframe::Result<()> {
     let mut panel = RundownPanel::new(mock());
     eframe::run_ui_native(
         "Rundown",
-        eframe::NativeOptions::default(),
+        eframe::NativeOptions {
+            renderer: eframe::Renderer::Glow,
+            ..Default::default()
+        },
         move |ui, _frame| {
             install_symbol_font(ui.ctx());
             panel.ui(ui);

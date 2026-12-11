@@ -265,6 +265,7 @@ hr {
 <li>Every AMCP command, OSC message and HTTP request is the same text</li>
 <li>Web requests (HTTP items, Check for Updates, bug reports, sheets, the scanner&#8217;s media details) go through the computer&#8217;s proxy settings as before: on Linux <code>http_proxy</code>, <code>https_proxy</code> and <code>no_proxy</code>, on Windows the Internet Options proxy, on macOS the network&#8217;s proxy settings</li>
 <li>Odd behaviour that a show may depend on is kept, for example a still item never sends AUTO on Load</li>
+<li>Inspector edits land when they did: numbers, text and notes with each key, Fire at and typed NDI sources and watch folders on Return or when you leave the field. Sliders move as before too: a click beside the handle moves it one step of ten, and the chroma key sliders change the key only while dragged</li>
 <li>Moving over, running both clients side by side and going back are described step by step in the <a href="https://github.com/inkvolcano/caspar-client-rust/blob/main/docs/user/migrating.md">migration guide</a></li>
 <li>Rundown rows and Library entries drag between the previous client and this one, both ways, on Windows and on Linux (X11), as between two windows of the previous client</li>
 <li>Build numbers carry on from the previous client: the first Rust build is build 322, so Check for Updates offers it to a machine on build 321 and can put that build back afterwards</li>
@@ -291,12 +292,14 @@ hr {
 <li>The client builds and runs on Windows, macOS and Linux from the same code</li>
 <li>The NDI panel and NDI inputs work on macOS and Linux too when the NDI Runtime is installed; the client looks for it in the same places and in <code>NDI_RUNTIME_DIR_V6</code></li>
 <li><strong>CasparCG Template Push</strong> now comes with every release, beside the client: <code>CasparCG Template Push.exe</code> in the Windows zip, <code>CasparCG Template Push.app</code> in the macOS disk image and <code>casparcg-template-push</code> in the Linux package</li>
+<li>On Linux, the editing keys in text fields follow Qt's Linux rules, as the previous client does: Redo is Ctrl+Shift+Z there (Ctrl+Y redoes only on Windows). Earlier Rust test builds used the Windows keys on Linux</li>
 </ul>
 
 <h3>Windows</h3>
 <ul>
 <li>Runs on Windows 10 and Windows 11, and on Windows 11 on ARM (the x64 build runs there under Windows' own emulation)</li>
 <li>HTML template previews use the Microsoft Edge WebView2 Runtime, which Windows 11 and an up-to-date Windows 10 already have. Without it the Preview panel says what to install, and everything else works as normal</li>
+<li>Opens over Remote Desktop, in virtual machines and with the basic display driver, as the previous client did: where the graphics card's OpenGL cannot be used, the client draws through Direct3D or Vulkan instead, in software if no graphics card is available, and notes it in the log</li>
 </ul>
 <h3>Works with screen readers</h3>
 <ul>

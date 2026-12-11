@@ -279,9 +279,10 @@ impl TextFieldOutput {
         self.response.changed() || self.cleared
     }
 
-    /// Qt's `editingFinished`: Return was pressed or the focus left.
+    /// Qt's `editingFinished`: Return was pressed or the focus left (not
+    /// to the field's own context menu: Qt's `PopupFocusReason`).
     pub fn editing_finished(&self) -> bool {
-        self.return_pressed || self.response.lost_focus()
+        self.return_pressed || left(&self.response)
     }
 }
 
@@ -531,6 +532,25 @@ impl<'t> TextField<'t> {
         let scheme = key_scheme(&ctx);
         let multiline = self.multiline;
         let pass = ctx.cumulative_pass_nr();
+        // Tab and Shift+Tab: egui moves the focus forward in the pass of the
+        // press but backward only in the next one, when the press is gone,
+        // so the pass of the last one is kept for every field to see.
+        let tab_key = Id::NULL.with("caspar_text_field_last_tab");
+        if ui.input(|i| {
+            i.events.iter().any(|e| {
+                matches!(
+                    e,
+                    Event::Key {
+                        key: egui::Key::Tab,
+                        pressed: true,
+                        ..
+                    }
+                )
+            })
+        }) {
+            ctx.data_mut(|d| d.insert_temp(tab_key, pass));
+        }
+        let last_tab = ctx.data(|d| d.get_temp::<u64>(tab_key));
         let shared: Shared = ctx.data_mut(|d| {
             let registry =
                 d.get_temp_mut_or_default::<Registry>(Id::NULL.with("caspar_text_fields"));
@@ -771,10 +791,13 @@ impl<'t> TextField<'t> {
         let tab_inserts = multiline && editable && !self.tab_changes_focus;
         // A read-only field gets an immutable buffer, so egui cannot change
         // it either (IME, a screen reader).
+        // While composing, egui shows the text with the composition in it,
+        // in a buffer of its own that nothing reads back. It must be a
+        // mutable one: egui asks the window for the input method only for
+        // a mutable text, and the window ends the composition without it.
+        let mut scratch = composed.clone().unwrap_or_default();
         let (mut owned, mut borrowed): (Option<&mut String>, &str) = match &mut self.text {
-            // While composing, egui shows the text with the composition in
-            // it and must not change it.
-            _ if composed.is_some() => (None, composed.as_deref().unwrap_or_default()),
+            _ if composed.is_some() => (Some(&mut scratch), ""),
             Buffer::Owned(s) if editable => (Some(&mut **s), ""),
             Buffer::Owned(s) => (None, s.as_str()),
             Buffer::Borrowed(s) => (None, *s),
@@ -918,21 +941,40 @@ impl<'t> TextField<'t> {
         if self.enabled && shows_menu {
             let reader = clipboard_reader(&ctx);
             // Built only while the menu is open: the clipboard is read then.
-            let engine = &st.engine;
-            let selectable = self.selectable;
-            response.context_menu(|ui| {
-                let clip_text = reader.as_ref().and_then(|r| r());
-                let has_clip =
-                    reader.is_none() || clip_text.as_deref().is_some_and(|t| !t.is_empty());
-                let items = match engine {
-                    Engine::Line(c) => Some(line_edit_menu(c, scheme, has_clip)),
-                    Engine::Text(c) => text_edit_menu(c, scheme, has_clip, selectable),
+            {
+                let engine = &st.engine;
+                let selectable = self.selectable;
+                let items = || {
+                    let clip_text = reader.as_ref().and_then(|r| r());
+                    let has_clip =
+                        reader.is_none() || clip_text.as_deref().is_some_and(|t| !t.is_empty());
+                    let items = match engine {
+                        Engine::Line(c) => Some(line_edit_menu(c, scheme, has_clip)),
+                        Engine::Text(c) => text_edit_menu(c, scheme, has_clip, selectable),
+                    };
+                    items.map(|items| without_window_keys(&ctx, items))
                 };
-                if let Some(a) = items.and_then(|items| draw_menu(ui, &items)) {
-                    menu_action = Some(a);
-                    ui.close();
-                }
-            });
+                crate::menu::context_menu(&response, |ui| {
+                    let letters = crate::text_menu::typed_letters(ui.ctx());
+                    if let Some(a) = items().and_then(|items| draw_menu(ui, &items, &letters)) {
+                        menu_action = Some(a);
+                    }
+                });
+                // The Menu key (Shift+F10 on Windows): the same menu at the
+                // cursor (`ImCursorRectangle`, work item 423).
+                let menu_key = crate::context_key::opens(ui, id);
+                let (_, cursor) = engine.range();
+                let at = galley
+                    .pos_from_cursor(CCursor::new(cursor))
+                    .translate(galley_pos.to_vec2())
+                    .center();
+                crate::context_key::show(ui, id, menu_key, at, |ui| {
+                    let letters = crate::text_menu::typed_letters(ui.ctx());
+                    if let Some(a) = items().and_then(|items| draw_menu(ui, &items, &letters)) {
+                        menu_action = Some(a);
+                    }
+                });
+            }
             if let Some(action) = menu_action {
                 let clip_text = if action == EditAction::Paste {
                     reader.as_ref().and_then(|r| r())
@@ -981,15 +1023,11 @@ impl<'t> TextField<'t> {
                 .line_segment([c + egui::vec2(-r, -r), c + egui::vec2(r, r)], stroke);
             ui.painter()
                 .line_segment([c + egui::vec2(-r, r), c + egui::vec2(r, -r)], stroke);
-            // Qt's button is Qt::NoFocus: a click leaves the field focused if
-            // it was. egui gives a text field's focus up on a click that
-            // lands on another widget, so the focus the field had when the
-            // button went down is put back.
-            let had_focus = hit.id.with("had-focus");
-            if hit.is_pointer_button_down_on() && !hit.clicked() {
-                let focused = response.has_focus();
-                ui.data_mut(|d| d.insert_temp(had_focus, focused));
-            }
+            // Qt's button is Qt::NoFocus, so a click on it focuses the line
+            // edit (`giveFocusAccordingToFocusPolicy` walks up to the first
+            // widget that takes click focus). egui gives a text field's focus
+            // up on a click that lands on another widget, even one whose
+            // press and release come in the same frame: ask for it back.
             if hit.clicked() {
                 // QLineEdit's button calls clear(): one undo step.
                 if let Engine::Line(c) = &mut st.engine {
@@ -997,28 +1035,24 @@ impl<'t> TextField<'t> {
                 }
                 cleared = true;
                 edited = true;
-                if ui.data_mut(|d| d.remove_temp::<bool>(had_focus)) == Some(true) {
-                    response.request_focus();
-                }
+                response.request_focus();
+            }
+        }
+
+        // Focus gone mid-composition: Qt's focus-out commits it
+        // (QInputMethod::commit), so the half-typed text stays.
+        if !response.has_focus() && !st.preedit.is_empty() {
+            let text = std::mem::take(&mut st.preedit);
+            if editable {
+                st.engine.commit(&text);
+                edited = true;
             }
         }
 
         // QLineEdit::focusInEvent: focus that came by Tab or Backtab
         // selects all of the text, unless some of it is selected already.
-        let tabbed_in = !st.focused
-            && response.has_focus()
-            && ui.input(|i| {
-                i.events.iter().any(|e| {
-                    matches!(
-                        e,
-                        Event::Key {
-                            key: egui::Key::Tab,
-                            pressed: true,
-                            ..
-                        }
-                    )
-                })
-            });
+        let tabbed_in =
+            !st.focused && response.has_focus() && last_tab.is_some_and(|p| p + 1 >= pass);
         if tabbed_in {
             if let Engine::Line(c) = &mut st.engine {
                 if !c.has_selected_text() {
@@ -1033,10 +1067,6 @@ impl<'t> TextField<'t> {
             st.known = self.text.as_str().to_string();
             response.mark_changed();
         }
-        if !response.has_focus() {
-            // Focus gone: the input method's composition goes with it.
-            st.preedit.clear();
-        }
         let (_, anchor, cursor) = st.shown();
         let mut egui_state = TextEdit::load_state(&ctx, id).unwrap_or_default();
         egui_state.cursor.set_char_range(Some(CCursorRange::two(
@@ -1044,6 +1074,20 @@ impl<'t> TextField<'t> {
             CCursor::new(cursor),
         )));
         egui_state.store(&ctx, id);
+
+        // The focus went to the field's own context menu: no editingFinished
+        // then; it comes when the focus goes elsewhere after the menu.
+        let to_menu = id.with("caspar_left_to_menu");
+        if response.has_focus() {
+            ctx.data_mut(|d| d.remove::<bool>(to_menu));
+        } else if menu_open(&ctx, id) {
+            if response.lost_focus() {
+                ctx.data_mut(|d| d.insert_temp(to_menu, true));
+            }
+        } else if ctx.data_mut(|d| d.remove_temp::<bool>(to_menu)).is_some() {
+            let pass = ctx.cumulative_pass_nr();
+            ctx.data_mut(|d| d.insert_temp(id.with("caspar_finished"), ReturnedOn(pass)));
+        }
 
         if return_pressed {
             let pass = ctx.cumulative_pass_nr();
@@ -1064,7 +1108,35 @@ struct ReturnedOn(u64);
 /// Return was pressed in it this frame (with acceptable text) or the focus
 /// left it. Same as [`TextFieldOutput::editing_finished`].
 pub fn editing_finished(response: &Response) -> bool {
-    response.lost_focus() || returned(response)
+    left(response) || returned(response)
+}
+
+/// The focus left the field, other than to its own context menu: Qt's
+/// `focusOutEvent` emits no `editingFinished` for `PopupFocusReason`.
+fn left(response: &Response) -> bool {
+    let pass = response.ctx.cumulative_pass_nr();
+    let after_menu = response
+        .ctx
+        .data(|d| d.get_temp::<ReturnedOn>(response.id.with("caspar_finished")))
+        .is_some_and(|ReturnedOn(at)| at == pass);
+    (response.lost_focus() && !menu_open(&response.ctx, response.id)) || after_menu
+}
+
+/// Whether the field `id`'s own context menu (opened from the keyboard) is
+/// up, or just closed with the focus on its way back: the field is still
+/// being edited then, as in Qt.
+pub fn menu_open(ctx: &egui::Context, id: Id) -> bool {
+    crate::context_key::holds_focus(ctx, id)
+}
+
+/// Whether `id` is a [`TextField`] drawn in this or the last frame.
+pub fn is_text_field(ctx: &egui::Context, id: Id) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| {
+        d.get_temp::<Registry>(Id::NULL.with("caspar_text_fields"))
+            .and_then(|r| r.fields.get(&id).map(|(_, seen)| *seen + 1 >= pass))
+            .unwrap_or(false)
+    })
 }
 
 /// Return or Enter was pressed in the field this frame (`returnPressed`).
@@ -1131,28 +1203,53 @@ fn map_key(key: egui::Key, m: egui::Modifiers) -> Option<(Key, Mods)> {
 }
 
 /// Draws Qt's menu; returns the entry chosen.
-fn draw_menu(ui: &mut Ui, items: &[MenuItem]) -> Option<EditAction> {
-    let mut chosen = None;
-    for item in items {
-        match item {
-            MenuItem::Separator => {
-                ui.separator();
-            }
+fn draw_menu(ui: &mut Ui, items: &[MenuItem], letters: &[char]) -> Option<EditAction> {
+    use crate::text_menu::{draw_lines, MenuLine};
+    let platform = crate::context_key::platform(ui.ctx());
+    let lines: Vec<Option<MenuLine<'_>>> = items
+        .iter()
+        .map(|item| match item {
+            MenuItem::Separator => None,
             MenuItem::Action {
                 action,
                 shortcut,
                 enabled,
-            } => {
-                let label = action.label().replace('&', "");
-                let mut button = egui::Button::new(label).frame(false);
-                if let Some(s) = shortcut {
-                    button = button.shortcut_text(s.as_str());
-                }
-                if ui.add_enabled(*enabled, button).clicked() {
-                    chosen = Some(*action);
-                }
+            } => Some(MenuLine {
+                text: action.label(),
+                shortcut: shortcut.as_deref(),
+                enabled: *enabled,
+            }),
+        })
+        .collect();
+    let index = draw_lines(ui, &lines, letters, platform)?;
+    match &items[index] {
+        MenuItem::Action { action, .. } => Some(*action),
+        MenuItem::Separator => None,
+    }
+}
+
+/// `ACCEL_KEY`: an entry shows no key when an enabled shortcut of the
+/// window has it (Undo and Redo are the client's Edit menu keys).
+fn without_window_keys(ctx: &egui::Context, mut items: Vec<MenuItem>) -> Vec<MenuItem> {
+    let bound = crate::context_key::bound(ctx);
+    for item in &mut items {
+        if let MenuItem::Action {
+            action, shortcut, ..
+        } = item
+        {
+            let taken = match action {
+                EditAction::Undo => bound.undo,
+                EditAction::Redo => bound.redo,
+                EditAction::Cut => bound.cut,
+                EditAction::Copy => bound.copy,
+                EditAction::Paste => bound.paste,
+                EditAction::SelectAll => bound.select_all,
+                EditAction::Delete => false,
+            };
+            if taken {
+                *shortcut = None;
             }
         }
     }
-    chosen
+    items
 }

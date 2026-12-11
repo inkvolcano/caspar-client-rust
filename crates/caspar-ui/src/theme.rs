@@ -23,12 +23,15 @@
 //! belong to the shortcut table.
 
 pub mod channel;
+pub mod chrome;
 pub mod cleartype;
 pub mod contrast;
+pub mod controls;
 pub mod high_contrast;
 pub mod menu_chrome;
 pub mod qss;
 pub mod semantic;
+pub mod states;
 
 use crate::color::ToColor32;
 use eframe::egui::{
@@ -152,6 +155,31 @@ impl Theme {
         high_contrast::palette().unwrap_or_else(|| self.palette())
     }
 
+    /// What the theme gives the About box: `#labelApplicationVersion
+    /// { font-size }` from its style sheets (13 px, 14 px in Flat on Linux),
+    /// the window's font where none is set.
+    pub fn about_style(
+        self,
+        ctx: &egui::Context,
+    ) -> caspar_panel_settings::info_dialogs::AboutStyle {
+        let body = TextStyle::Body.resolve(&ctx.global_style()).size;
+        caspar_panel_settings::info_dialogs::AboutStyle {
+            version_px: self
+                .stylesheet()
+                .px("#labelApplicationVersion", "font-size")
+                .unwrap_or(body),
+        }
+    }
+
+    /// The rundown's tab row as the theme's style sheets lay it out
+    /// (`#tabWidgetRundown QTabBar::tab` over `QTabBar::tab`, the platform
+    /// file's rules included): Flat 22 px on Linux (its `margin-top: -2px;
+    /// margin-bottom: -1px`), Curve and Light 27 px with their borders and
+    /// 4 px under an unselected title.
+    pub fn rundown_tab_row(self) -> caspar_panel_rundown::palette::TabRowMetrics {
+        rundown_tab_row(self.stylesheet())
+    }
+
     /// The rundown tree's colours (`#treeWidgetRundown` and its selection,
     /// the alternate rows, the detail labels), read from the theme's
     /// stylesheets; the OS high-contrast colours while they are on.
@@ -267,27 +295,36 @@ impl Theme {
     }
 }
 
-/// The object name of the `QTabWidget` that holds a panel in the original
-/// (its `.ui` file, or the code that builds it), by panel registry id.
+/// The object name of the `QTabWidget` that holds each panel in the
+/// original (its `.ui` file, or the code that builds it), by panel registry
+/// id.
+pub const PANEL_TAB_WIDGETS: [(&str, &str); 15] = [
+    ("AudioLevels", "tabWidgetAudioLevels"),
+    ("Preview", "tabWidgetPreview"),
+    ("Library", "tabWidgetLibrary"),
+    ("ServerStatus", "tabWidgetServer"),
+    ("Activity", "tabWidgetActivity"),
+    ("TriggerBanks", "tabWidgetBanks"),
+    ("Clock", "tabWidgetClock"),
+    ("Live", "tabWidgetLive"),
+    ("NDI", "tabWidgetNdi"),
+    ("Performance", "tabWidgetPerformance"),
+    ("HttpLog", "tabWidgetHttpLog"),
+    ("Sheets", "tabWidgetSheets"),
+    ("Inspector", "tabWidgetInspector"),
+    ("Rundown", "tabWidgetRundown"),
+    ("Action", "tabWidgetAction"),
+];
+
+/// Where panel `panel_id` is in [`PANEL_TAB_WIDGETS`].
+pub fn panel_tab_index(panel_id: &str) -> Option<usize> {
+    PANEL_TAB_WIDGETS.iter().position(|(id, _)| *id == panel_id)
+}
+
+/// The object name of the `QTabWidget` that holds a panel in the original,
+/// by panel registry id ([`PANEL_TAB_WIDGETS`]).
 pub fn panel_tab_widget(panel_id: &str) -> Option<&'static str> {
-    Some(match panel_id {
-        "AudioLevels" => "tabWidgetAudioLevels",
-        "Preview" => "tabWidgetPreview",
-        "Library" => "tabWidgetLibrary",
-        "ServerStatus" => "tabWidgetServer",
-        "Activity" => "tabWidgetActivity",
-        "TriggerBanks" => "tabWidgetBanks",
-        "Clock" => "tabWidgetClock",
-        "Live" => "tabWidgetLive",
-        "NDI" => "tabWidgetNdi",
-        "Performance" => "tabWidgetPerformance",
-        "HttpLog" => "tabWidgetHttpLog",
-        "Sheets" => "tabWidgetSheets",
-        "Inspector" => "tabWidgetInspector",
-        "Rundown" => "tabWidgetRundown",
-        "Action" => "tabWidgetAction",
-        _ => return None,
-    })
+    panel_tab_index(panel_id).map(|i| PANEL_TAB_WIDGETS[i].1)
 }
 
 /// Curve's and Light's panel frame: `QTabWidget::pane` is a 1 px box with
@@ -383,8 +420,16 @@ pub struct Palette {
     pub selection: Rgba,
     /// `QPushButton { background-color }` (gradient middle).
     pub button: Rgba,
+    /// `QPushButton:hover { background-color }` (gradient middle; Flat
+    /// keeps the plain fill).
+    pub button_hover: Rgba,
+    /// `QPushButton:pressed { background-color }`, as the cascade gives it.
+    pub button_pressed: Rgba,
     /// `QPushButton:hover { border-color }`.
     pub button_hover_border: Rgba,
+    /// The border of a pressed `QPushButton` (`:pressed` also holds
+    /// `:hover`, so Flat's blue).
+    pub button_pressed_border: Rgba,
     /// `QMenu { background-color }`.
     pub menu: Rgba,
     /// `QTabBar::tab { background-color }` (gradient middle).
@@ -419,23 +464,37 @@ pub struct Palette {
     /// The panels' `QTabWidget` geometry from `QTabBar::tab` and
     /// `QTabWidget::pane`.
     pub tabs: TabGeometry,
+    /// Each panel's tab, as [`PANEL_TAB_WIDGETS`] lists them: some themes
+    /// give a panel's tab widget its own padding.
+    pub panel_tabs: [TabGeometry; PANEL_TAB_WIDGETS.len()],
 }
 
 /// How big a theme makes a panel's `QTabWidget` parts, in px at 100 %, read
-/// from its `QTabBar::tab` and `QTabWidget::pane` rules. Measured in the C++
-/// window by tools/visual/geometry (item 407): Flat's tab bar is 22 px
-/// (17 px of text, 2 + 3 padding), Curve's 24 (and a 1 px border); a tab is
-/// its text plus 20 px (Flat) or 42 px (Curve); the page sits inside the
-/// pane's 1 px border. Light's sheet has Curve's numbers (the C++ CMake
-/// build does not ship it, so its window falls back to Fusion there).
+/// from its `QTabBar::tab` and `QTabWidget::pane` rules as Qt's style sheet
+/// style sizes a panel's one tab, which is always the selected one: the
+/// panel's own `#tabWidget… QTabBar::tab:selected` and `#tabWidget…
+/// QTabBar::tab` rules first (an id beats a pseudo-class), then the shared
+/// `QTabBar::tab:selected` and `QTabBar::tab`. The tab's height is its
+/// text's or `min-height`, whichever is more, plus padding and border.
+/// Checked against Qt 6 at 9 to 24 px fonts (deep review batch 14): Flat's
+/// bar is 22 px up to 12 px text (`min-height: 17px`), Curve's 24 on Linux
+/// and macOS (`min-height: 18px` in the platform file, 2 + 3 padding, a 1 px
+/// top border and none at the bottom, `:selected`), and 26 for the HTTP
+/// log, whose tab widget keeps the shared `:selected` 5 px bottom padding.
+/// Light's sheet has Curve's numbers (the C++ CMake build does not ship it,
+/// so its window falls back to Fusion there).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TabGeometry {
-    /// `padding-left` (and right) of a tab.
-    pub pad_x: u8,
-    /// `padding-top` + `padding-bottom` of a tab.
-    pub pad_y: u8,
-    /// A tab's `border-width`.
-    pub border: u8,
+    /// `padding-left` and `padding-right` of the tab.
+    pub pad_x: [u8; 2],
+    /// `padding-top` and `padding-bottom` of the tab.
+    pub pad_y: [u8; 2],
+    /// The tab's `border-left-width` and `border-right-width`.
+    pub border_x: [u8; 2],
+    /// The tab's `border-top-width` and `border-bottom-width`.
+    pub border_y: [u8; 2],
+    /// The tab's `min-height`: its contents are never shorter.
+    pub min_height: u8,
     /// `QTabWidget::pane { border-width }`: the frame round the page.
     pub pane: u8,
 }
@@ -443,38 +502,71 @@ pub struct TabGeometry {
 impl TabGeometry {
     /// Flat's: what a sheet without the rules gets too.
     pub const FLAT: TabGeometry = TabGeometry {
-        pad_x: 10,
-        pad_y: 5,
-        border: 0,
+        pad_x: [10, 10],
+        pad_y: [2, 3],
+        border_x: [0, 0],
+        border_y: [0, 0],
+        min_height: 17,
         pane: 1,
     };
 
-    /// Read from a theme's rules.
-    pub fn from_stylesheet(sheet: &Stylesheet) -> TabGeometry {
-        let px = |selector: &str, property: &str, or: u8| {
-            sheet
-                .px(selector, property)
+    /// Read from a theme's rules for the panel whose `QTabWidget` is named
+    /// `tab_widget` (`tabWidgetClock`), or for any panel when `None`.
+    pub fn from_stylesheet(sheet: &Stylesheet, tab_widget: Option<&str>) -> TabGeometry {
+        let own = tab_widget.map(|name| {
+            [
+                format!("#{name} QTabBar::tab:selected"),
+                format!("#{name} QTabBar::tab"),
+            ]
+        });
+        let shared = ["QTabBar::tab:selected", "QTabBar::tab"];
+        // The first rule, most specific first, that sets `property` or its
+        // shorthand.
+        let px = |property: &str, shorthand: &str, or: u8| {
+            own.iter()
+                .flatten()
+                .map(String::as_str)
+                .chain(shared)
+                .find_map(|selector| {
+                    sheet
+                        .px(selector, property)
+                        .or_else(|| sheet.px(selector, shorthand))
+                })
                 .map_or(or, |v| v.clamp(0.0, 255.0) as u8)
         };
         let flat = TabGeometry::FLAT;
+        let border = |side: &str| px(&format!("border-{side}-width"), "border-width", 0);
         TabGeometry {
-            pad_x: px("QTabBar::tab", "padding-left", flat.pad_x),
-            pad_y: px("QTabBar::tab", "padding-top", 2) + px("QTabBar::tab", "padding-bottom", 3),
-            border: px("QTabBar::tab", "border-width", 0),
-            pane: px("QTabWidget::pane", "border-width", flat.pane),
+            pad_x: [
+                px("padding-left", "padding", flat.pad_x[0]),
+                px("padding-right", "padding", flat.pad_x[1]),
+            ],
+            pad_y: [
+                px("padding-top", "padding", flat.pad_y[0]),
+                px("padding-bottom", "padding", flat.pad_y[1]),
+            ],
+            border_x: [border("left"), border("right")],
+            border_y: [border("top"), border("bottom")],
+            min_height: px("min-height", "min-height", 0),
+            pane: sheet
+                .px("QTabWidget::pane", "border-width")
+                .map_or(flat.pane, |v| v.clamp(0.0, 255.0) as u8),
         }
     }
 
     /// The tab bar's height for text `font_px` high: Qt's font height (its
-    /// rounded ascent and descent, 17 px at 12 px) plus padding and border.
+    /// rounded ascent and descent, 17 px at 12 px) or `min-height`, plus
+    /// padding and border.
     pub fn bar_height(&self, font_px: f32) -> f32 {
         let qt_font_height = (font_px * 1.0688).round() + (font_px * 0.293).round();
-        qt_font_height + f32::from(self.pad_y) + 2.0 * f32::from(self.border)
+        let sum = |pair: [u8; 2]| f32::from(pair[0]) + f32::from(pair[1]);
+        qt_font_height.max(f32::from(self.min_height)) + sum(self.pad_y) + sum(self.border_y)
     }
 
     /// What a tab adds to its text's width.
     pub fn tab_extra_width(&self) -> f32 {
-        2.0 * f32::from(self.pad_x) + 2.0 * f32::from(self.border)
+        let sum = |pair: [u8; 2]| f32::from(pair[0]) + f32::from(pair[1]);
+        sum(self.pad_x) + sum(self.border_x)
     }
 }
 
@@ -591,6 +683,12 @@ impl Palette {
             .or_else(|| sheet.color("QTabWidget::pane", "border-color"))
             .unwrap_or(border);
         let lightness = u32::from(window.r) + u32::from(window.g) + u32::from(window.b);
+        // A push button's fill (gradient middle) and border in a state, by
+        // Qt's cascade (`states`).
+        let push = |state: states::State| {
+            let look = states::look(sheet, states::Kind::PushButton, state);
+            (look.background.map(|f| f.representative()), look.border)
+        };
         Palette {
             dark: lightness < 3 * 128,
             window,
@@ -604,7 +702,10 @@ impl Palette {
             accent,
             selection: selection.unwrap_or(accent),
             button: mid(sheet, &["QPushButton"], "background-color").unwrap_or(window),
+            button_hover: push(states::State::NORMAL.hovered()).0.unwrap_or(window),
+            button_pressed: push(states::State::NORMAL.pressed()).0.unwrap_or(window),
             button_hover_border: hover,
+            button_pressed_border: push(states::State::NORMAL.pressed()).1.unwrap_or(hover),
             menu: mid(sheet, &["QMenu"], "background-color").unwrap_or(window),
             tab: mid(sheet, &["QTabBar::tab"], "background-color").unwrap_or(transparent),
             tab_selected: mid(sheet, &["QTabBar::tab:selected"], "background-color")
@@ -628,9 +729,44 @@ impl Palette {
                     .color("QTabWidget::pane", "border-color")
                     .is_none_or(|c| c.a == 0),
             high_contrast: false,
-            tabs: TabGeometry::from_stylesheet(sheet),
+            tabs: TabGeometry::from_stylesheet(sheet, None),
+            panel_tabs: PANEL_TAB_WIDGETS
+                .map(|(_, name)| TabGeometry::from_stylesheet(sheet, Some(name))),
         }
         .with_readable_link()
+    }
+
+    /// How much a disabled egui widget is faded: so far that text in the
+    /// theme's colour on the window reads as `QWidget:disabled { color }`
+    /// does in the original. egui fades a disabled widget as a whole, where
+    /// Qt changes only its text and makes its fill transparent; the
+    /// `caspar_widgets` controls undo the fade and paint Qt's disabled look
+    /// exactly (see DIFFERENCES.md).
+    ///
+    /// Under high contrast the disabled colour is a system colour of its
+    /// own (High Contrast White's GrayText is a dark red), not a dimmed
+    /// text colour, so no fade reaches it: egui's own 0.5 keeps disabled
+    /// entries visibly dimmer than enabled ones.
+    pub fn disabled_alpha(&self) -> f32 {
+        if self.high_contrast {
+            return 0.5;
+        }
+        let channel = |text: u8, disabled: u8, window: u8| {
+            let span = f32::from(text) - f32::from(window);
+            (span.abs() > 8.0).then(|| (f32::from(disabled) - f32::from(window)) / span)
+        };
+        let parts: Vec<f32> = [
+            channel(self.text.r, self.disabled.r, self.window.r),
+            channel(self.text.g, self.disabled.g, self.window.g),
+            channel(self.text.b, self.disabled.b, self.window.b),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if parts.is_empty() {
+            return 0.5;
+        }
+        (parts.iter().sum::<f32>() / parts.len() as f32).clamp(0.2, 1.0)
     }
 
     /// egui's visuals for the theme.
@@ -674,14 +810,25 @@ impl Palette {
             state.fg_stroke = Stroke::new(1.0, c(self.text));
             state.corner_radius = radius;
         }
-        for state in [&mut w.hovered, &mut w.active] {
-            state.bg_fill = c(self.button);
-            state.weak_bg_fill = c(self.button);
-            state.bg_stroke = Stroke::new(1.0, c(self.button_hover_border));
-            state.fg_stroke = Stroke::new(1.0, c(self.text));
-            state.corner_radius = radius;
-            state.expansion = 0.0;
-        }
+        // Hovered as `QPushButton:hover` paints it (Curve and Light lighten
+        // the gradient; Flat turns the border blue). `active` is the focus
+        // look here, the normal one: egui paints a focused widget `active`,
+        // and the sheets have no `:focus` rule, so Qt draws a focused button
+        // unchanged. While a mouse button is down [`follow_press`] makes
+        // `active` the `:pressed` look ([`Palette::pressed_visuals`]).
+        w.hovered.bg_fill = c(self.button_hover);
+        w.hovered.weak_bg_fill = c(self.button_hover);
+        w.hovered.bg_stroke = Stroke::new(1.0, c(self.button_hover_border));
+        w.hovered.fg_stroke = Stroke::new(1.0, c(self.text));
+        w.hovered.corner_radius = radius;
+        w.hovered.expansion = 0.0;
+        w.active.bg_fill = c(self.button);
+        w.active.weak_bg_fill = c(self.button);
+        w.active.bg_stroke = Stroke::new(1.0, c(self.border));
+        w.active.fg_stroke = Stroke::new(1.0, c(self.text));
+        w.active.corner_radius = radius;
+        w.active.expansion = 0.0;
+        v.disabled_alpha = self.disabled_alpha();
         if self.high_contrast {
             // As Windows draws its own controls in high contrast: the
             // highlight behind the hovered control, its text in
@@ -695,10 +842,27 @@ impl Palette {
             v.override_text_color = None;
             w.inactive.bg_stroke = Stroke::new(1.0, c(self.border));
             w.open.bg_stroke = Stroke::new(1.0, c(self.border));
+            // Keyboard focus outlined in the highlight, as Windows does.
+            w.active.bg_stroke = Stroke::new(1.0, c(self.accent));
             w.noninteractive.fg_stroke = Stroke::new(1.0, c(self.text));
             v.window_stroke = Stroke::new(1.0, c(self.border));
         }
         v
+    }
+
+    /// egui's `active` look while a widget is held: `QPushButton:pressed`
+    /// (in every sheet the same as `:hover`); under high contrast the
+    /// hovered look, as Windows draws a pressed control.
+    pub fn pressed_visuals(&self) -> egui::style::WidgetVisuals {
+        let v = self.visuals();
+        let mut pressed = v.widgets.hovered;
+        if !self.high_contrast {
+            let c = |c: Rgba| c.to_color32();
+            pressed.bg_fill = c(self.button_pressed);
+            pressed.weak_bg_fill = c(self.button_pressed);
+            pressed.bg_stroke = Stroke::new(1.0, c(self.button_pressed_border));
+        }
+        pressed
     }
 
     /// The panels' `QTabWidget` frames in the theme's colours: the tab bar,
@@ -708,6 +872,7 @@ impl Palette {
         let font_px = TextStyle::Body.resolve(style).size;
         crate::dock::FrameStyle {
             bar_height: self.tabs.bar_height(font_px),
+            panel_bar_heights: self.panel_tabs.map(|tabs| tabs.bar_height(font_px)),
             tab_extra_width: self.tabs.tab_extra_width(),
             pane: f32::from(self.tabs.pane),
             bar_fill: c(self.window),
@@ -728,6 +893,7 @@ impl Palette {
                     c(self.border)
                 },
                 page: None,
+                line: None,
             },
             font: TextStyle::Button.resolve(style),
             line_under_tab: self.flat_tabs,
@@ -1133,7 +1299,10 @@ fn add_qt_monospace(fonts: &mut FontDefinitions) {
 /// The theme preference is pinned to the theme's own darkness, so the OS
 /// switching between light and dark mode does not swap in egui's other
 /// built-in style: like the Qt client, the stylesheet decides.
+///
+/// Call [`follow_press`] every frame after it.
 pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
+    crate::qt_file_dialog::set_look(theme.name(), font_px);
     let palette = theme.effective_palette();
     let pref = if palette.dark {
         egui::ThemePreference::Dark
@@ -1144,8 +1313,25 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         o.theme_preference = pref;
         o.zoom_with_keyboard = false;
     });
-    ctx.set_visuals_of(egui::Theme::Dark, palette.visuals());
-    ctx.set_visuals_of(egui::Theme::Light, palette.visuals());
+    // Spin boxes, combo boxes, check boxes and buttons (caspar-widgets).
+    caspar_widgets::set_style(
+        ctx,
+        if palette.high_contrast {
+            controls::from_palette(theme, &palette)
+        } else {
+            controls::control_style(theme)
+        },
+    );
+    let visuals = palette.visuals();
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            press_looks_id(),
+            (visuals.widgets.active, palette.pressed_visuals()),
+        );
+        d.insert_temp(press_shown_id(), false);
+    });
+    ctx.set_visuals_of(egui::Theme::Dark, visuals.clone());
+    ctx.set_visuals_of(egui::Theme::Light, visuals);
     ctx.all_styles_mut(|style| {
         style.text_styles = [
             (TextStyle::Small, FontId::proportional(font_px - 2.0)),
@@ -1164,8 +1350,25 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         crate::window_chrome::apply_style(style);
     });
     caspar_common::panel_tabs::set_colors(ctx, tab_bar_colors(theme));
+    caspar_common::qt_chrome::install(ctx, chrome::chrome(theme, &palette, font_px));
     caspar_common::dialog::set_push_button_metrics(ctx, push_button_metrics(theme, font_px));
     cleartype::apply(&palette);
+    // Qt's timing: no fades, jumps into view, the OS cursor blink (item 388).
+    crate::qt_timing::apply_style(ctx, crate::qt_timing::OsTiming::read());
+    // Tooltips are the platform style's in every theme, at the stylesheets'
+    // `QToolTip` size, which outranks `QWidget { font-size }` from FontSize
+    // (oracle/tooltips/qt_tooltips.cpp).
+    caspar_common::tool_tip::install(ctx, tooltip_px(theme, font_px));
+}
+
+/// The tooltip font size: the theme's `QToolTip { font-size }` for this
+/// platform (11 px, 12 px for Curve on Linux and Flat on macOS), else the
+/// window's.
+pub fn tooltip_px(theme: Theme, font_px: f32) -> f32 {
+    theme
+        .stylesheet()
+        .px("QToolTip", "font-size")
+        .unwrap_or(font_px)
 }
 
 /// The height Qt gives a line of Open Sans at `font_px` (`QFontMetrics::height`,
@@ -1174,10 +1377,14 @@ pub fn qt_line_height(font_px: f32) -> f32 {
     (font_px * 1.3618).ceil()
 }
 
+/// What Qt adds round a dialog button box button's text inside its
+/// style-sheet box.
+const BOX_BUTTON_TEXT_MARGIN: f32 = 20.0;
+
 /// How the theme's `QPushButton` rule sizes a push button (item 408): the
 /// content box (`min-width`, `min-height`/`max-height`, else the text's own
 /// size) plus padding and the 1 px border. Measured from the C++ dialogs:
-/// Flat 77 x 23 at least, Curve text + 22 x 26, message box buttons at least
+/// Flat 77 x 23 at least, Curve 26 high, box buttons text + 42 past min-width, message box buttons at least
 /// `QMessageBox QPushButton { min-width }` + 22.
 pub fn push_button_metrics(theme: Theme, font_px: f32) -> caspar_common::dialog::PushButtonMetrics {
     let sheet = theme.stylesheet();
@@ -1197,10 +1404,50 @@ pub fn push_button_metrics(theme: Theme, font_px: f32) -> caspar_common::dialog:
     let box_min_width = px("QMessageBox QPushButton", "min-width").map_or(0.0, |w| w + extra_width);
     caspar_common::dialog::PushButtonMetrics {
         extra_width,
+        // A QDialogButtonBox button's contents are its text plus 20 px past
+        // min-width (measured from the C++ dialogs with Qt's Linux button
+        // icons off: Check Now 106, Cancel 80, Discard 84; a plain
+        // QPushButton such as the Log viewer's Open Folder is text + 22).
+        box_text_margin: BOX_BUTTON_TEXT_MARGIN,
         min_width,
         box_min_width,
         height,
     }
+}
+
+fn press_looks_id() -> egui::Id {
+    egui::Id::unique("caspar-theme/press-looks")
+}
+
+fn press_shown_id() -> egui::Id {
+    egui::Id::unique("caspar-theme/press-shown")
+}
+
+/// egui draws a widget `active` both while it is held and while it has
+/// keyboard focus, where Qt shows `:pressed` only for the press and nothing
+/// for focus. So `active` is the focus (normal) look, and while a mouse
+/// button is down it is the pressed look; the style changes only when the
+/// button goes down or up. A focused widget elsewhere also shows the pressed
+/// look while the button is held (difference ui/egui-active-press-and-focus).
+pub fn follow_press(ctx: &egui::Context) {
+    let down = ctx.input(|i| i.pointer.any_down());
+    let (shown, looks) = ctx.data(|d| {
+        (
+            d.get_temp::<bool>(press_shown_id()).unwrap_or(false),
+            d.get_temp::<(egui::style::WidgetVisuals, egui::style::WidgetVisuals)>(
+                press_looks_id(),
+            ),
+        )
+    });
+    let Some((focus, pressed)) = looks else {
+        return;
+    };
+    if down == shown {
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(press_shown_id(), down));
+    let look = if down { pressed } else { focus };
+    ctx.all_styles_mut(|style| style.visuals.widgets.active = look);
 }
 
 /// The colours of a side panel's own tab bar and tab page (Live, Preview,
@@ -1278,6 +1525,60 @@ fn slider_colors(sheet: &Stylesheet) -> caspar_common::panel_tabs::SliderColors 
             "border-color",
             colour("QSlider::handle", "border-color", base.handle_hover_border),
         ),
+    }
+}
+
+/// [`Theme::rundown_tab_row`] from `sheet`.
+pub fn rundown_tab_row(sheet: &Stylesheet) -> caspar_panel_rundown::palette::TabRowMetrics {
+    use caspar_panel_rundown::palette::{TabRowMetrics, TAB_CONTENT_HEIGHT};
+    const OWN: &str = "#tabWidgetRundown QTabBar::tab";
+    const TAB: &str = "QTabBar::tab";
+    // The most specific rule that sets `property` for a tab in `state`
+    // ("" for every tab, ":selected", ":!selected").
+    let px = |state: &str, property: &str| -> f32 {
+        let own = format!("{OWN}{state}");
+        let any = format!("{TAB}{state}");
+        let mut selectors = vec![own.as_str(), any.as_str()];
+        if !state.is_empty() {
+            selectors.extend([OWN, TAB]);
+        }
+        selectors
+            .iter()
+            .find_map(|s| sheet.px(s, property))
+            .unwrap_or(0.0)
+    };
+    // A border shows only with a style (`border-style: solid`); its width
+    // is `border-width` unless a side says otherwise.
+    let styled = sheet.first(&[OWN, TAB], "border-style").is_some();
+    let side = |state: &str, name: &str| -> f32 {
+        if !styled {
+            return 0.0;
+        }
+        let property = format!("border-{name}-width");
+        let own = format!("{OWN}{state}");
+        let any = format!("{TAB}{state}");
+        [own.as_str(), OWN, any.as_str(), TAB]
+            .iter()
+            .find_map(|s| {
+                sheet
+                    .px(s, &property)
+                    .or_else(|| sheet.px(s, "border-width"))
+            })
+            .unwrap_or(0.0)
+    };
+    let content = px("", "min-height").max(TAB_CONTENT_HEIGHT);
+    let content_top = px("", "margin-top") + side("", "top") + px("", "padding-top");
+    let below =
+        px(":!selected", "padding-bottom") + side(":!selected", "bottom") + px("", "margin-bottom");
+    let below_selected =
+        px(":selected", "padding-bottom") + side(":selected", "bottom") + px("", "margin-bottom");
+    TabRowMetrics {
+        height: content_top + content + below.max(below_selected),
+        pad_x: px("", "padding-left"),
+        border: side("", "left"),
+        content_top,
+        below,
+        below_selected,
     }
 }
 
@@ -1359,6 +1660,46 @@ pub fn color(c: Rgba) -> Color32 {
 
 #[cfg(test)]
 mod tests {
+
+    // difference: ui/egui-active-press-and-focus
+    #[test]
+    fn active_is_the_focus_look_until_a_button_is_down() {
+        let ctx = egui::Context::default();
+        let frame = |down: Option<bool>| {
+            let mut input = egui::RawInput::default();
+            if let Some(pressed) = down {
+                input
+                    .events
+                    .push(egui::Event::PointerMoved(egui::pos2(5.0, 5.0)));
+                input.events.push(egui::Event::PointerButton {
+                    pos: egui::pos2(5.0, 5.0),
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                });
+            }
+            ctx.run_ui(input, |ui| follow_press(ui.ctx()))
+                .textures_delta
+                .clear();
+            ctx.global_style().visuals.widgets.active
+        };
+        for theme in [Theme::Flat, Theme::Curve, Theme::Light] {
+            apply(&ctx, theme, 12.0);
+            let palette = theme.palette();
+            let focus = palette.visuals().widgets.active;
+            assert_eq!(focus.bg_fill, palette.button.to_color32(), "{theme:?}");
+            assert_eq!(frame(None), focus, "{theme:?}");
+            assert_eq!(frame(Some(true)), palette.pressed_visuals(), "{theme:?}");
+            assert_eq!(frame(None), palette.pressed_visuals(), "{theme:?} held");
+            assert_eq!(frame(Some(false)), focus, "{theme:?}");
+        }
+        // High contrast: focus is outlined in the highlight.
+        let hc = high_contrast::BLACK.palette();
+        assert_eq!(
+            hc.visuals().widgets.active.bg_stroke.color,
+            hc.accent.to_color32()
+        );
+    }
     use super::*;
 
     #[test]
@@ -1500,20 +1841,86 @@ mod tests {
     // difference: ui/dock-tab-bar-grows-font-size
     #[test]
     fn the_dock_tab_bar_grows_with_the_font_size() {
-        let height = |px: f32| {
+        // The platform file decides the floor: Flat's Mac.css raises
+        // `min-height` to 18 px, Linux.css leaves Default.css's 17.
+        let height = |platform: &str, px: f32| {
             let ctx = egui::Context::default();
             apply(&ctx, Theme::Flat, px);
-            Theme::Flat
-                .palette()
+            Palette::from_stylesheet(&Theme::Flat.stylesheet_for(platform))
                 .frame_style(&ctx.global_style())
                 .bar_height
         };
-        // Qt's: the font's rounded ascent + descent, 2 + 3 px of padding
-        // (Flat's `QTabBar::tab`), measured by tools/visual/geometry.
-        assert_eq!(height(12.0), 22.0, "the original's 22 px at the default");
-        assert_eq!(height(10.0), 19.0, "11 + 3 + 5 at 10 px");
-        assert!(height(24.0) > 30.0, "{}", height(24.0));
-        assert!(height(18.0) > height(12.0));
+        // Qt's: the font's rounded ascent + descent, never under
+        // `min-height`, and 2 + 3 px of padding (Flat's `QTabBar::tab`),
+        // measured in Qt 6 at each size with each platform's sheets.
+        let qt = [
+            (
+                "Linux",
+                [
+                    (10.0, 22.0),
+                    (12.0, 22.0),
+                    (14.0, 24.0),
+                    (16.0, 27.0),
+                    (24.0, 38.0),
+                ],
+            ),
+            (
+                "Mac",
+                [
+                    (10.0, 23.0),
+                    (12.0, 23.0),
+                    (14.0, 24.0),
+                    (16.0, 27.0),
+                    (24.0, 38.0),
+                ],
+            ),
+        ];
+        for (platform, sizes) in qt {
+            for (px, want) in sizes {
+                assert_eq!(height(platform, px), want, "{platform} at {px} px");
+            }
+        }
+    }
+
+    /// Panel tab bar heights Qt 6 gives each theme's Linux sheets
+    /// (Default + Extended + Linux.css, Open Sans), one selected tab in a
+    /// `QTabWidget` named as the panel's, at 9 to 24 px (deep review batch
+    /// 14; the C++ window measured 22 Flat, 24 Curve, 26 Curve's HTTP log
+    /// at 12 px in tools/visual/geometry).
+    #[test]
+    fn panel_tab_bars_follow_min_height_and_their_selected_rules() {
+        let qt: [(Theme, &str, f32, f32); 12] = [
+            (Theme::Flat, "Clock", 9.0, 22.0),
+            (Theme::Flat, "HttpLog", 12.0, 22.0),
+            (Theme::Flat, "Inspector", 14.0, 24.0),
+            (Theme::Flat, "ServerStatus", 24.0, 38.0),
+            (Theme::Curve, "Clock", 9.0, 24.0),
+            (Theme::Curve, "Clock", 12.0, 24.0),
+            (Theme::Curve, "Clock", 14.0, 25.0),
+            (Theme::Curve, "Inspector", 16.0, 28.0),
+            (Theme::Curve, "ServerStatus", 24.0, 39.0),
+            (Theme::Curve, "HttpLog", 10.0, 26.0),
+            (Theme::Curve, "HttpLog", 12.0, 26.0),
+            (Theme::Curve, "HttpLog", 24.0, 41.0),
+        ];
+        for (theme, panel, px, want) in qt {
+            let palette = Palette::from_stylesheet(&theme.stylesheet_for("Linux"));
+            let mut style = egui::Style::default();
+            style
+                .text_styles
+                .insert(TextStyle::Body, egui::FontId::proportional(px));
+            let frame = palette.frame_style(&style);
+            assert_eq!(
+                frame.bar_height_for(panel),
+                want,
+                "{theme:?} {panel} at {px} px"
+            );
+            assert_eq!(
+                frame.chrome().bar(panel),
+                want,
+                "{theme:?} {panel} at {px} px"
+            );
+        }
     }
 
     #[test]
@@ -1648,6 +2055,28 @@ mod tests {
         assert!(Theme::Flat.palette().dark);
         assert!(Theme::Curve.palette().dark);
         assert!(!Theme::Light.palette().dark);
+    }
+
+    // Item 406: where the rundown's first row starts depends on its tab
+    // row, measured on the C++ client (Linux): Flat 22 px (its Linux.css
+    // pulls the tabs in by 3 px), Curve 27 px boxed; Light as Curve.
+    #[test]
+    fn the_rundown_tab_row_is_as_tall_as_the_cpp_one() {
+        let flat = rundown_tab_row(&Theme::Flat.stylesheet_for("Linux"));
+        assert_eq!((flat.height, flat.pad_x, flat.border), (22.0, 10.0, 0.0));
+        let curve = rundown_tab_row(&Theme::Curve.stylesheet_for("Linux"));
+        assert_eq!((curve.height, curve.pad_x, curve.border), (27.0, 20.0, 1.0));
+        assert_eq!(
+            (curve.content_top, curve.below, curve.below_selected),
+            (3.0, 4.0, 3.0)
+        );
+        let light = rundown_tab_row(&Theme::Light.stylesheet_for("Linux"));
+        assert_eq!((light.height, light.pad_x, light.border), (27.0, 20.0, 1.0));
+        // Windows has no Linux.css: Flat's tabs keep their 3 px there.
+        assert_eq!(
+            rundown_tab_row(&Theme::Flat.stylesheet_for("Windows")).height,
+            25.0
+        );
     }
 
     #[test]

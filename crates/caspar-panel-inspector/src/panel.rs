@@ -17,8 +17,9 @@ use crate::sections::{
 };
 use crate::template::TemplateSection;
 use crate::undo::{take_probed, FieldEvent};
+use caspar_common::qt_chrome::QtScrollArea as _;
 
-/// The colour of a section header: rgb(45, 45, 45) behind white.
+/// The colour of a section header in the Flat theme: rgb(45, 45, 45).
 pub const HEADER_FILL: egui::Color32 = egui::Color32::from_rgb(45, 45, 45);
 
 /// The colours the theme's stylesheet gives the Inspector's tree
@@ -30,6 +31,37 @@ pub struct InspectorColors {
     pub background: egui::Color32,
     /// Field labels: `#treeWidgetInspector QLabel` `color`.
     pub label: egui::Color32,
+    /// A plain QWidget's fill: `QWidget` `background-color`.
+    pub widget: egui::Color32,
+    /// A section header's bar: `QTreeView::item:has-children`
+    /// `background-color`. The style sheet's brush wins over the rgb(45, 45,
+    /// 45) the .ui file and the code give each header item.
+    pub header_fill: egui::Color32,
+    /// The title of a header the .ui file declares (Metadata, Output, Video
+    /// ...): its foreground brush is `NoBrush`, so the tree's `color`.
+    pub header_text: egui::Color32,
+    /// The title of a header the C++ colours white (see
+    /// [`header_title_white`]), unless white cannot be read on the bar (see
+    /// [`InspectorColors::lifted_header_text`]).
+    pub lifted_header_text: egui::Color32,
+    /// Windows high contrast is on: placeholders keep the palette's
+    /// full-contrast weak text instead of Qt's half-alpha text colour.
+    pub high_contrast: bool,
+}
+
+impl InspectorColors {
+    /// The title colour the white-titled headers get on `fill`: white as in
+    /// the C++, but on a light bar (Light's white) the tree's text colour,
+    /// since white on white cannot be read (see DIFFERENCES.md).
+    pub fn lifted_header_text(fill: egui::Color32, text: egui::Color32) -> egui::Color32 {
+        let luma =
+            0.299 * f32::from(fill.r()) + 0.587 * f32::from(fill.g()) + 0.114 * f32::from(fill.b());
+        if luma > 160.0 {
+            text
+        } else {
+            egui::Color32::WHITE
+        }
+    }
 }
 
 impl Default for InspectorColors {
@@ -37,32 +69,95 @@ impl Default for InspectorColors {
         InspectorColors {
             background: egui::Color32::from_rgb(35, 35, 35),
             label: egui::Color32::from_rgb(190, 190, 190),
+            widget: egui::Color32::from_rgb(45, 45, 45),
+            header_fill: HEADER_FILL,
+            header_text: egui::Color32::from_rgb(190, 190, 190),
+            lifted_header_text: egui::Color32::WHITE,
+            high_contrast: false,
         }
     }
 }
 
+/// The space a section's page leaves above its first row and below its last,
+/// as its widget's layout does in the C++ (measured from the widgets'
+/// geometry): the .ui grids have 9 above and 20 below.
+pub fn section_margins(id: SectionId) -> (f32, f32) {
+    // Not a `match` with a `_` arm (item 321): every other section has the
+    // .ui grids' margins.
+    const MEASURED: [(SectionId, (f32, f32)); 5] = [
+        (SectionId::SimpleMode, (6.0, 6.0)),
+        (SectionId::EmbeddedTransform, (2.0, 2.0)),
+        (SectionId::Kind(ItemKind::FileRecorder), (9.0, 9.0)),
+        (SectionId::Kind(ItemKind::Gateway), (4.0, 4.0)),
+        (SectionId::Kind(ItemKind::Shell), (10.0, 10.0)),
+    ];
+    MEASURED
+        .iter()
+        .find(|(s, _)| *s == id)
+        .map_or((9.0, 20.0), |(_, m)| *m)
+}
+
+/// Whether the C++ gives this section's header title a white foreground:
+/// the five headers `InspectorWidget.cpp` adds in code (`setForeground`) and
+/// the 17 `InspectorWidget.ui` items whose foreground brush is a white
+/// `SolidPattern`. The other .ui headers (Metadata, Output, Video...) have a
+/// `NoBrush` foreground, so their titles take the tree's `color`.
+pub fn header_title_white(id: SectionId) -> bool {
+    match id {
+        SectionId::SimpleMode | SectionId::TemplateSettings | SectionId::EmbeddedTransform => true,
+        SectionId::Metadata | SectionId::Output | SectionId::Invoke | SectionId::Template => false,
+        SectionId::Kind(kind) => matches!(
+            kind,
+            ItemKind::Shell
+                | ItemKind::NdiInput
+                | ItemKind::Print
+                | ItemKind::ClearOutput
+                | ItemKind::Group
+                | ItemKind::SolidColor
+                | ItemKind::OscOutput
+                | ItemKind::Playout
+                | ItemKind::FadeToBlack
+                | ItemKind::Perspective
+                | ItemKind::Rotation
+                | ItemKind::Anchor
+                | ItemKind::Crop
+                | ItemKind::HttpGet
+                | ItemKind::HttpPost
+                | ItemKind::Html
+                | ItemKind::RouteChannel
+                | ItemKind::RouteVideolayer
+                | ItemKind::Gateway
+        ),
+    }
+}
+
 /// A section's header row, as the tree's top-level item draws it: a flat
-/// bar the width of the panel, its title on the left in white.
-fn section_header(ui: &mut egui::Ui, title: &str) -> egui::Response {
+/// bar the width of the panel, its title on the left.
+fn section_header(
+    ui: &mut egui::Ui,
+    title: &str,
+    fill: egui::Color32,
+    text: egui::Color32,
+) -> egui::Response {
     let size = egui::vec2(ui.available_width(), HEADER_HEIGHT);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        painter.rect_filled(rect, 0.0, HEADER_FILL);
+        painter.rect_filled(rect, 0.0, fill);
         painter.text(
             rect.left_center() + egui::vec2(4.0, 0.0),
             egui::Align2::LEFT_CENTER,
             title,
             egui::TextStyle::Body.resolve(ui.style()),
-            egui::Color32::WHITE,
+            text,
         );
     }
     response
 }
 
 /// The height of a section's header row.
-pub const HEADER_HEIGHT: f32 = 20.0;
+pub const HEADER_HEIGHT: f32 = 17.0;
 
 /// The multi-select banner's text.
 pub fn multi_select_banner(count: usize) -> String {
@@ -203,7 +298,7 @@ enum Slot {
     Template,
     TemplateSettings,
     Invoke,
-    Http(HttpSection),
+    Http(Box<HttpSection>),
 }
 
 struct Entry {
@@ -269,7 +364,7 @@ impl InspectorPanel {
                         Slot::Boxed(Box::new(TransformSection::default()))
                     }
                     SectionId::Kind(kind @ (ItemKind::HttpGet | ItemKind::HttpPost)) => {
-                        Slot::Http(HttpSection::new(kind))
+                        Slot::Http(Box::new(HttpSection::new(kind)))
                     }
                     SectionId::Kind(kind) => Slot::Boxed(match kind {
                         ItemKind::Gateway => Box::new(GatewaySection::default()),
@@ -405,7 +500,7 @@ impl InspectorPanel {
                 Slot::Boxed(section) => f(section.as_mut(), &mut cx),
                 Slot::Template => f(template, &mut cx),
                 Slot::Invoke => f(invoke, &mut cx),
-                Slot::Http(http) => f(http, &mut cx),
+                Slot::Http(http) => f(&mut **http, &mut cx),
                 Slot::TemplateSettings => {}
             }
         }
@@ -588,22 +683,16 @@ impl InspectorPanel {
     /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn InspectorHost) {
         let mut toggle = false;
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Inspector").strong());
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button("\u{2261}", |ui| {
-                    caspar_common::panel_layout_menu::ui::entries(ui, "Inspector");
-                    if ui
-                        .button(if self.collapsed { "Expand" } else { "Collapse" })
-                        .clicked()
-                    {
-                        toggle = true;
-                        ui.close();
-                    }
-                })
-                .response
-                .accessible_name("Menu");
-            });
+        // Under a dock tab the tab is the title and the ≡ sits in its bar.
+        let collapsed = self.collapsed;
+        caspar_widgets::panel_header(ui, "Inspector", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "Inspector");
+            if caspar_common::menu::entry(ui, if collapsed { "Expand" } else { "Collapse" })
+                .clicked()
+            {
+                toggle = true;
+                ui.close();
+            }
         });
         if toggle {
             self.toggle_collapsed();
@@ -633,6 +722,18 @@ impl InspectorPanel {
 
         let colors = self.colors;
         egui::Frame::new().fill(colors.background).show(ui, |ui| {
+            // Labels are `#treeWidgetInspector QLabel`; fields, check boxes
+            // and buttons keep the theme's text colour (egui's interactive
+            // one, which `caspar_widgets` draws with once no override is set).
+            ui.visuals_mut().override_text_color = None;
+            // Placeholder text: Qt 6's PlaceholderText is the text colour at
+            // half alpha (rgb(144, 144, 144) on Light's white fields).
+            // High contrast keeps its own full-contrast placeholder (its
+            // palette has no dimmed text), as everywhere else in the client.
+            if !colors.high_contrast {
+                let text = ui.visuals().widgets.inactive.text_color();
+                ui.visuals_mut().weak_text_color = Some(text.gamma_multiply(0.5));
+            }
             ui.visuals_mut().widgets.noninteractive.fg_stroke.color = colors.label;
             // The sections lay their fields out over this width: what the panel
             // has, less the scroll bar, whatever a row drew too wide last frame.
@@ -640,11 +741,13 @@ impl InspectorPanel {
             egui::ScrollArea::vertical()
                 .id_salt("inspector-sections")
                 .auto_shrink([false, false])
-                .show(ui, |ui| {
+                .show_qt(ui, |ui| {
                     ui.set_max_width(width);
                     let right = ui.max_rect().right();
-                    ui.ctx()
-                        .data_mut(|d| d.insert_temp(crate::section::content_right_id(), right));
+                    ui.ctx().data_mut(|d| {
+                        d.insert_temp(crate::section::content_right_id(), right);
+                        d.insert_temp(crate::section::widget_fill_id(), colors.widget);
+                    });
                     let Self {
                         entries,
                         template,
@@ -659,13 +762,21 @@ impl InspectorPanel {
                         selection: selection.as_ref(),
                         out,
                     };
+                    let spacing = ui.spacing().item_spacing.y;
                     for entry in entries.iter_mut().filter(|e| !e.hidden) {
-                        if section_header(ui, entry.title).clicked() {
+                        let text = if header_title_white(entry.id) {
+                            colors.lifted_header_text
+                        } else {
+                            colors.header_text
+                        };
+                        if section_header(ui, entry.title, colors.header_fill, text).clicked() {
                             entry.expanded = !entry.expanded;
                         }
                         if !entry.expanded {
                             continue;
                         }
+                        let (top, bottom) = section_margins(entry.id);
+                        ui.add_space(top - spacing);
                         ui.push_id(entry.title, |ui| {
                             ui.add_enabled_ui(!*repository, |ui| match &mut entry.slot {
                                 Slot::Boxed(section) => section.ui(ui, &mut cx),
@@ -675,7 +786,7 @@ impl InspectorPanel {
                                 Slot::Http(http) => http.ui(ui, &mut cx),
                             });
                         });
-                        ui.add_space(2.0);
+                        ui.add_space(bottom - spacing);
                     }
                 });
         });
@@ -687,6 +798,53 @@ impl InspectorPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The white titles are the code-added headers and the .ui items with a
+    /// white `SolidPattern` foreground (`InspectorWidget.ui`).
+    #[test]
+    fn white_header_titles_are_the_ones_the_cpp_colours_white() {
+        let white: Vec<&str> = section_order()
+            .iter()
+            .filter(|(id, _)| header_title_white(*id))
+            .map(|(_, t)| *t)
+            .collect();
+        assert_eq!(
+            white,
+            [
+                "Simple Mode",
+                "Template Settings",
+                "Channel Snapshot",
+                "Clear Output",
+                "Group",
+                "Solid Color",
+                "OSC Output",
+                "Playout Command",
+                "Fade Out",
+                "Free Transform",
+                "Rotation",
+                "Anchor Point",
+                "Crop",
+                "HTTP GET Request",
+                "HTTP POST Request",
+                "HTML Page",
+                "Route Channel",
+                "Route Video Layer",
+                "Gateway",
+                "Embedded Transform",
+                "Shell Command",
+                "NDI Input",
+            ]
+        );
+    }
+
+    #[test]
+    fn white_header_titles_give_way_on_a_light_bar() {
+        let grey = egui::Color32::from_rgb(100, 100, 100);
+        let dark = egui::Color32::from_rgb(45, 45, 45);
+        let white = egui::Color32::WHITE;
+        assert_eq!(InspectorColors::lifted_header_text(dark, grey), white);
+        assert_eq!(InspectorColors::lifted_header_text(white, grey), grey);
+    }
 
     #[test]
     fn simple_mode_comes_first_and_template_settings_follows_template() {

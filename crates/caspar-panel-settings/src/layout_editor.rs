@@ -4,6 +4,7 @@
 //! Source: src/Widgets/LayoutEditorWidget.{h,cpp}, LayoutPresetBar.{h,cpp}.
 
 use caspar_common::cursor::QtCursor;
+use caspar_common::tool_tip::QtToolTip;
 use std::collections::BTreeMap;
 
 use egui::Ui;
@@ -835,7 +836,7 @@ impl LayoutPresetBar {
                 } else {
                     self.selected_name()
                 };
-                egui::ComboBox::from_id_salt(("presets", &self.scope))
+                caspar_widgets::ComboBox::from_id_salt(("presets", &self.scope))
                     .selected_text(shown)
                     .width(220.0)
                     .show_ui(ui, |ui| {
@@ -847,11 +848,11 @@ impl LayoutPresetBar {
                         }
                     })
                     .response
-                    .on_hover_text("Layouts you have saved for this mode.");
+                    .qt_tooltip("Layouts you have saved for this mode.");
                 let has = self.has_selection();
                 if ui
                     .add_enabled(has, egui::Button::new("Apply"))
-                    .on_hover_text("Put the selected layout back.")
+                    .qt_tooltip("Put the selected layout back.")
                     .clicked()
                 {
                     let outcome = self.apply(backend, rules, services);
@@ -860,7 +861,7 @@ impl LayoutPresetBar {
                 }
                 if ui
                     .button("Save As...")
-                    .on_hover_text("Save the current arrangement under a name.")
+                    .qt_tooltip("Save the current arrangement under a name.")
                     .clicked()
                 {
                     self.prompt = Some((
@@ -870,7 +871,7 @@ impl LayoutPresetBar {
                 }
                 if ui
                     .add_enabled(has, egui::Button::new("Rename..."))
-                    .on_hover_text("Rename the selected layout.")
+                    .qt_tooltip("Rename the selected layout.")
                     .clicked()
                 {
                     self.prompt = Some((
@@ -880,7 +881,7 @@ impl LayoutPresetBar {
                 }
                 if ui
                     .add_enabled(has, egui::Button::new("Delete"))
-                    .on_hover_text("Delete the selected layout.")
+                    .qt_tooltip("Delete the selected layout.")
                     .clicked()
                 {
                     self.prompt = Some((self.delete_question(), Waiting::Delete));

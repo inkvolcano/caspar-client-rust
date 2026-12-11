@@ -107,29 +107,39 @@ fn shift_held() -> bool {
     }
 }
 
-/// The startup guard of `main`: read the markers, offer a safe start after a
-/// start that never finished (Shift asks for one outright), log what was
-/// found and write the starting marker. Returns the guard, whether this is a
-/// safe start, and what the last run left.
-fn startup_check(home: &std::path::Path) -> (StartupGuard, bool, Last) {
+/// The startup guard of `main`: read the markers, log what was found and
+/// write the starting marker, unless the window must ask first (then the
+/// window writes it after the answer). Returns the guard, whether this is a safe start
+/// (Shift held), whether the window must first ask for one (a start that
+/// never finished), and what the last run left. The question itself is the
+/// window's ([`caspar_ui::Options::ask_safe_start`]).
+fn startup_check(home: &std::path::Path) -> (StartupGuard, bool, bool, Last) {
     let guard = StartupGuard::new(&client_directory(home));
     let last = guard.judge(client_alive);
 
-    let mut safe = shift_held();
-    if !safe && last == Last::StartFailed {
-        safe = startup::ask_safe_start();
-    }
+    let safe = shift_held();
+    let ask = !safe && last == Last::StartFailed;
     if safe {
         log::warn!("{}", startup::safe_start_log_line());
     }
     if last == Last::DidNotClose {
         log::warn!("The last session did not close normally");
     }
-    guard.begin();
-    (guard, safe, last)
+    // As Main.cpp, the markers are written once the question (if any) is
+    // answered: while it is up, the last start's marker still says that
+    // start failed, so a second launch asks too. The window writes them
+    // after the answer.
+    if !ask {
+        guard.begin();
+    }
+    (guard, safe, ask, last)
 }
 
 fn main() -> ExitCode {
+    // Started again to show Qt's own file dialog (caspar_ui::qt_file_dialog).
+    if caspar_ui::qt_file_dialog::child_main() {
+        return ExitCode::SUCCESS;
+    }
     // `QElapsedTimer startClock`: the startup line counts from here.
     caspar_ui::frame_stats::mark_process_start();
     // `AppNap appNap;` on Q_OS_MAC: held until main returns.
@@ -180,7 +190,9 @@ fn main() -> ExitCode {
     };
 
     let home = home_dir();
-    let (guard, safe_start, last) = startup_check(&home);
+    let (guard, safe_start, ask_safe_start, last) = startup_check(&home);
+    // `startClock`: after the startup guard (the window restarts it after
+    // the question, when there is one).
     let started_at = std::time::Instant::now();
 
     let database = database_source(&args, home);
@@ -195,6 +207,7 @@ fn main() -> ExitCode {
         startup: Some(guard.clone()),
         did_not_close: last == Last::DidNotClose,
         start_commands: Vec::new(),
+        ask_safe_start,
         started_at: Some(started_at),
         no_system_emoji: false,
     };
@@ -212,7 +225,11 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(error) => {
-            eprintln!("{error}");
+            // In the log, and on screen: a Windows GUI program has no
+            // console, so without one this is a message box (as Qt shows
+            // its command-line errors), else stderr.
+            log::error!("{error}");
+            command_line::show_message(&format!("{error}\n"), false);
             ExitCode::FAILURE
         }
     }
@@ -226,13 +243,58 @@ mod tests {
         parse(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>())
     }
 
-    // difference: ui/holding-shift-asks-safe-start-windows
+    /// The tests that read or hold Shift on the shared X server, one at a
+    /// time.
+    static SHIFT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// Nothing holds Shift while the tests run.
     #[test]
-    fn shift_asks_for_a_safe_start_on_windows_only() {
-        // Nothing can hold Shift in CI; off Windows nothing is even asked.
-        if !cfg!(windows) {
-            assert!(!shift_held());
-        }
+    fn shift_is_not_held_by_default() {
+        let _one = SHIFT.lock().unwrap_or_else(|e| e.into_inner());
+        assert!(!shift_held());
+    }
+
+    /// Qt's xcb plugin reads the modifiers from `QueryPointer`'s mask before
+    /// any window exists; so does `shift_held`. Shift is held through XTEST
+    /// on the X server the test finds (Xvfb in CI); with none, there is
+    /// nothing to read and the test has nothing to check.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn holding_shift_is_read_from_the_x_server() {
+        let _one = SHIFT.lock().unwrap_or_else(|e| e.into_inner());
+        use x11rb::connection::Connection;
+        use x11rb::protocol::xproto::{self, ConnectionExt as _};
+        use x11rb::protocol::xtest::ConnectionExt as _;
+        let Ok((conn, screen)) = x11rb::connect(None) else {
+            eprintln!("no X server: skipped");
+            return;
+        };
+        let setup = conn.setup();
+        let root = setup.roots[screen].root;
+        let (min, max) = (setup.min_keycode, setup.max_keycode);
+        let map = conn
+            .get_keyboard_mapping(min, max - min + 1)
+            .unwrap()
+            .reply()
+            .unwrap();
+        // XK_Shift_L.
+        let per = usize::from(map.keysyms_per_keycode);
+        let shift = map
+            .keysyms
+            .chunks(per)
+            .position(|syms| syms.contains(&0xffe1))
+            .map(|i| min + i as u8)
+            .expect("a Shift_L key");
+        let fake = |kind: u8| {
+            conn.xtest_fake_input(kind, shift, x11rb::CURRENT_TIME, root, 0, 0, 0)
+                .unwrap();
+            conn.get_input_focus().unwrap().reply().unwrap();
+        };
+        fake(xproto::KEY_PRESS_EVENT);
+        let held = shift_held();
+        fake(xproto::KEY_RELEASE_EVENT);
+        assert!(held, "Shift held");
+        assert!(!shift_held(), "Shift released");
     }
 
     // difference: ui/another-running-client-recognised-windows-only

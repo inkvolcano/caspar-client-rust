@@ -613,26 +613,28 @@ impl ActivityPanel {
     pub fn menu(&mut self, ui: &mut egui::Ui, host: &mut dyn ActivityHost) {
         caspar_common::panel_layout_menu::ui::entries(ui, "Activity");
         let mut show = self.model.settings.show_no_activity;
-        let show_response = ui.checkbox(&mut show, SHOW_NO_ACTIVITY);
-        if show_response.changed() {
+        let show_response = caspar_common::menu::check_entry(ui, true, show, SHOW_NO_ACTIVITY);
+        if show_response.clicked() {
+            show = !show;
             self.set_show_no_activity(show, host);
         }
         let mut big = self.model.settings.big_bold;
         // Qt reads the "&" as a mnemonic: drawn "Big  Bold Mode" with the
         // second space underlined, and Space in the open menu toggles it
         // (caspar_common::mnemonic; not on macOS).
-        let big_text = mnemonic::text(ui, BIG_BOLD, egui::TextStyle::Button, mnemonic::Place::Menu);
-        let big_response = ui.checkbox(&mut big, big_text);
-        let mut big_changed = big_response.changed();
-        ui.menu_button("Minimum Height", |ui| {
+        let big_response = caspar_common::menu::check_entry(ui, true, big, BIG_BOLD);
+        let mut big_changed = big_response.clicked();
+        if big_changed {
+            big = !big;
+        }
+        caspar_common::menu::menu_button(ui, "Minimum Height", |ui| {
             for h in MIN_HEIGHTS {
                 let label = if h == 0 {
                     "None".to_string()
                 } else {
                     format!("{h} px")
                 };
-                if ui
-                    .radio(self.model.settings.min_height == h, label)
+                if caspar_common::menu::radio_entry(ui, self.model.settings.min_height == h, label)
                     .clicked()
                 {
                     self.model.settings.min_height = h;
@@ -640,9 +642,9 @@ impl ActivityPanel {
                 }
             }
         });
-        ui.separator();
+        caspar_common::menu::separator(ui);
         let collapse_text = if self.collapsed { "Expand" } else { "Collapse" };
-        let collapse = ui.button(collapse_text);
+        let collapse = caspar_common::menu::entry(ui, collapse_text);
         let mut collapse_clicked = collapse.clicked();
         let letters = [
             (SHOW_NO_ACTIVITY, &show_response),

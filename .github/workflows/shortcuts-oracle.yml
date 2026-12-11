@@ -28,6 +28,13 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request cancels the run it replaces. Runs on
+# main (one group per commit, so every merge gets a result), schedules and
+# dispatches are never cancelled (docs/testing/flakes.md).
+concurrency:
+  group: shortcuts-oracle-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   platform:
     strategy:

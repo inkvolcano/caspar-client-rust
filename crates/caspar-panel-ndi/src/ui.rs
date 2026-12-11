@@ -148,33 +148,37 @@ impl NdiPanelView {
 
     fn panel_menu(&self, ui: &mut Ui, config: &dyn ConfigStore, actions: &mut Vec<Action>) {
         let panel = &self.panel;
-        ui.menu_button("Outputs", |ui| {
+        caspar_common::menu::menu_button(ui, "Outputs", |ui| {
             for i in 1..=9 {
-                if ui.radio(panel.output_count() == i, i.to_string()).clicked() {
+                if caspar_common::menu::radio_entry(ui, panel.output_count() == i, i.to_string())
+                    .clicked()
+                {
                     actions.push(Action::OutputCount(i));
                     ui.close();
                 }
             }
         });
-        ui.menu_button("Layout", |ui| {
+        caspar_common::menu::menu_button(ui, "Layout", |ui| {
             for (c, r, checked) in panel.layout_menu() {
-                if ui.radio(checked, config::layout_label(c, r)).clicked() {
+                if caspar_common::menu::radio_entry(ui, checked, config::layout_label(c, r))
+                    .clicked()
+                {
                     actions.push(Action::Layout(c, r));
                     ui.close();
                 }
             }
         });
-        ui.separator();
-        if ui.button("Mute All").clicked() {
+        caspar_common::menu::separator(ui);
+        if caspar_common::menu::entry(ui, "Mute All").clicked() {
             actions.push(Action::MuteAll);
             ui.close();
         }
-        if ui.button("Unmute All").clicked() {
+        if caspar_common::menu::entry(ui, "Unmute All").clicked() {
             actions.push(Action::UnmuteAll);
             ui.close();
         }
-        ui.separator();
-        ui.menu_button("Quality", |ui| {
+        caspar_common::menu::separator(ui);
+        caspar_common::menu::menu_button(ui, "Quality", |ui| {
             for (title, key, choices) in [
                 (
                     "Bandwidth",
@@ -192,9 +196,11 @@ impl NdiPanelView {
                     config::scaling_choices(config),
                 ),
             ] {
-                ui.menu_button(title, |ui| {
+                caspar_common::menu::menu_button(ui, title, |ui| {
                     for choice in choices {
-                        if ui.radio(choice.checked, choice.label).clicked() {
+                        if caspar_common::menu::radio_entry(ui, choice.checked, choice.label)
+                            .clicked()
+                        {
                             actions.push(Action::Quality(key, choice.value));
                             ui.close();
                         }
@@ -202,8 +208,8 @@ impl NdiPanelView {
                 });
             }
         });
-        ui.separator();
-        if ui.button(panel.collapse_label()).clicked() {
+        caspar_common::menu::separator(ui);
+        if caspar_common::menu::entry(ui, panel.collapse_label()).clicked() {
             actions.push(Action::ToggleCollapsed);
             ui.close();
         }
@@ -309,19 +315,23 @@ impl NdiPanelView {
         );
         let muted = viewer.is_muted();
         let entries = viewer.source_menu(sources);
-        response.context_menu(|ui| {
-            ui.menu_button("Set Source", |ui| {
+        caspar_common::menu::context_menu(&response, |ui| {
+            caspar_common::menu::menu_button(ui, "Set Source", |ui| {
                 if entries.is_empty() {
-                    ui.add_enabled(false, egui::Button::new(NO_SOURCES_FOUND));
+                    caspar_common::menu::Item::new(NO_SOURCES_FOUND)
+                        .enabled(false)
+                        .ui(ui);
                 }
                 for entry in &entries {
-                    // Only the connected source is checkable (and checked).
-                    let clicked = caspar_common::menu::check_entry(
-                        ui,
-                        true,
-                        entry.checked,
-                        &entry.source.name,
-                    )
+                    // Only the connected source is checkable (and checked):
+                    // with none connected Qt has no checkable action here and
+                    // no check column.
+                    let name = &entry.source.name;
+                    let clicked = if entry.checked {
+                        caspar_common::menu::check_entry(ui, true, true, name)
+                    } else {
+                        caspar_common::menu::entry(ui, name)
+                    }
                     .clicked();
                     if clicked {
                         actions.push(Action::Connect(index, entry.source.clone()));
@@ -333,7 +343,7 @@ impl NdiPanelView {
                 actions.push(Action::Disconnect(index));
                 ui.close();
             }
-            ui.separator();
+            caspar_common::menu::separator(ui);
             if caspar_common::menu::check_entry(ui, true, muted, "Mute").clicked() {
                 actions.push(Action::Mute(index, !muted));
                 ui.close();

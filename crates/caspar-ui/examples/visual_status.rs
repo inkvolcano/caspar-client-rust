@@ -11,7 +11,9 @@
 //! Needs a display (Xvfb is enough); `tests/visual/status/run.sh` runs every
 //! fixture through both renderers. The screenshot is binary PPM.
 
-use caspar_core::events::{ChannelActivityEvent, DurationChangedEvent, PlaybackProgressEvent};
+use caspar_core::events::{
+    ChannelActivityEvent, DurationChangedEvent, PlaybackProgressEvent, StatusbarEvent,
+};
 use caspar_panel_status::osc_time::OscTime;
 use caspar_panel_status::performance::Cell;
 use caspar_panel_status::server_status::ServerInfo;
@@ -75,7 +77,16 @@ impl Fixture {
             let f = &line.fields;
             match line.verb.as_str() {
                 "panel" => fixture.panel = f[0].clone(),
-                "size" => fixture.size = [f[0].parse().unwrap(), f[1].parse().unwrap()],
+                // `hint`: the C++ panel's size hint, which run.sh passes on.
+                "size" => {
+                    let hint = std::env::var("VISUAL_HEIGHT")
+                        .ok()
+                        .and_then(|h| h.parse().ok());
+                    fixture.size = [
+                        f[0].parse().unwrap(),
+                        f[1].parse().ok().or(hint).unwrap_or(300.0),
+                    ]
+                }
                 "now" => fixture.now = f[0].parse().expect("now: RFC 3339"),
                 "config" => fixture.config.set(f[0].clone(), f[1].clone()),
                 "server" => fixture.servers.push(ServerInfo {
@@ -91,6 +102,10 @@ impl Fixture {
                 }),
                 _ => {}
             }
+        }
+        // The sweep over the three themes (Settings > Appearance > Theme).
+        if let Ok(theme) = std::env::var("VISUAL_THEME") {
+            fixture.config.set("Theme".to_string(), theme);
         }
         // The device manager lists servers by name (`ORDER BY d.Name`).
         fixture.servers.sort_by(|a, b| a.name.cmp(&b.name));
@@ -112,7 +127,23 @@ fn percent_cell(value: &str) -> Cell {
     }
 }
 
+/// Help > Show Log...'s host: the fixture's time.
+struct LogHost {
+    now: DateTime<Utc>,
+}
+
+impl caspar_panel_status::log_viewer::LogViewerHost for LogHost {
+    fn now_ms(&self) -> i64 {
+        self.now.timestamp_millis()
+    }
+    fn today(&self) -> chrono::NaiveDate {
+        self.now.with_timezone(&chrono::Local).date_naive()
+    }
+    fn open_folder(&mut self, _folder: &std::path::Path) {}
+}
+
 struct Visual {
+    log_viewer: Option<caspar_panel_status::log_viewer::LogViewer>,
     fixture: Fixture,
     shell: Shell,
     hosted: HostedPanels,
@@ -124,9 +155,14 @@ struct Visual {
 
 const SETTLE_MS: i64 = 1000;
 
+/// How long a fixture's timed lock has been running when the picture is
+/// taken (the C++ grab is a second after the lock is set).
+const TIMED_LOCK_AGE_MS: i64 = 1000;
+
 impl Visual {
     fn new(fixture: Fixture, out: String) -> Visual {
-        let shell = Shell::new(fixture.config.clone(), false);
+        let mut shell = Shell::new(fixture.config.clone(), false);
+        let mut timed_locks = TimedLocks::new();
         let mut hosted = HostedPanels::new(&fixture.config, None, false);
         let drop_frame = fixture.config.get("UseDropFrameNotation") == "true";
         let mut osc = OscTime::new(
@@ -193,15 +229,88 @@ impl Visual {
                 // Still arriving: OSC time goes stale 500 ms after the last.
                 (_, "time") => osc.set_time(num(0), fixture.now.timestamp_millis()),
                 (_, "oscprogress") => osc.set_progress(num(0)),
+                (_, "status") => hosted.status_bar.model.message(
+                    &StatusbarEvent {
+                        message: f[0].clone(),
+                        timeout: f.get(1).map_or(3000, |t| t.parse().unwrap_or(0)),
+                        is_error: f.get(2).is_some_and(|e| e == "true"),
+                    },
+                    &time,
+                    events_at,
+                ),
+                (_, "expand") => hosted.status_bar.model.expanded = true,
                 _ => {}
             }
         }
+        // Server Status: channel locks, timed locks (set a second before the
+        // picture, as the C++ grab is), locks on every server, frozen outputs
+        // (reported 750 ms before, in the flash's bright half).
+        let mut frozen = Vec::new();
+        for line in &fixture.lines {
+            let f = &line.fields;
+            let mut lock = |server: &str, channel: i32| {
+                let servers = shell.locked.entry(channel).or_default();
+                if !servers.iter().any(|s| s == server) {
+                    servers.push(server.to_string());
+                }
+            };
+            match line.verb.as_str() {
+                "lock" => lock(&f[0], f[1].parse().unwrap_or(0)),
+                "globallock" => lock("All", f[0].parse().unwrap_or(0)),
+                "timedlock" => {
+                    let channel = f[1].parse().unwrap_or(0);
+                    let seconds: i64 = f[2].parse().unwrap_or(0);
+                    lock(&f[0], channel);
+                    timed_locks.insert(
+                        (f[0].clone(), channel),
+                        fixture.now.timestamp_millis() + seconds * 1000 - TIMED_LOCK_AGE_MS,
+                    );
+                }
+                "frozen" => frozen.push((f[0].clone(), f[1].parse().unwrap_or(0))),
+                _ => {}
+            }
+        }
+        if !frozen.is_empty() {
+            if let Ok(mut outputs) =
+                caspar_preview::frozen_outputs::FrozenOutputs::instance().lock()
+            {
+                for (source, (server, channel)) in frozen.iter().enumerate() {
+                    outputs.report(source as u64 + 1, server, *channel, true);
+                }
+            }
+            hosted
+                .server_status
+                .model
+                .set_frozen(frozen, fixture.now.timestamp_millis() - 750);
+        }
+        // Help > Show Log...: today's log, written from the fixture's `log`
+        // lines (the C++ dialog reads the same lines from its own folder).
+        let log_viewer = (fixture.panel == "LogViewer").then(|| {
+            // A folder of its own, never the client's real log folder.
+            let folder = std::env::temp_dir()
+                .join(format!("caspar-visual-status-logs-{}", std::process::id()));
+            std::fs::create_dir_all(&folder).expect("log folder");
+            let today = fixture.now.with_timezone(&chrono::Local).date_naive();
+            let text: String = fixture
+                .lines
+                .iter()
+                .filter(|l| l.verb == "log")
+                .map(|l| l.fields.join(" | ") + "\n")
+                .collect();
+            std::fs::write(
+                folder.join(caspar_panel_status::log_viewer::file_name_for(today)),
+                text,
+            )
+            .expect("write the log");
+            caspar_panel_status::log_viewer::LogViewer::new(folder, today)
+        });
         Visual {
+            log_viewer,
             fixture,
             shell,
             hosted,
             osc,
-            timed_locks: TimedLocks::new(),
+            timed_locks,
             out,
             frames: 0,
         }
@@ -241,9 +350,7 @@ impl Viewer<'_> {
             return;
         }
         caspar_ui::dock::PanelFrame::show(ui, rect, style, &title, |ui, frame| {
-            caspar_panel_status::style::in_tab(ui, frame.bar, |ui| {
-                panels::draw(kind, ui, &mut self.cx)
-            })
+            caspar_widgets::in_tab(ui, frame.bar, |ui| panels::draw(kind, ui, &mut self.cx))
         });
     }
 }
@@ -259,6 +366,22 @@ impl eframe::App for Visual {
             .show(ui, |ui| {
                 if self.fixture.panel == "OscTime" {
                     self.osc.ui(ui, now_ms);
+                    return;
+                }
+                // The Log Viewer's contents, as its window holds them.
+                if let Some(viewer) = self.log_viewer.as_mut() {
+                    let margin = ctx.global_style().spacing.window_margin;
+                    let now = self.fixture.now;
+                    egui::Frame::new().inner_margin(margin).show(ui, |ui| {
+                        let mut host = LogHost { now };
+                        let today = now.with_timezone(&chrono::Local).date_naive();
+                        viewer.contents(ui, &mut host, now_ms, today);
+                    });
+                    return;
+                }
+                // The status bar has no title tab (dock::NO_TITLE_TAB).
+                if self.fixture.panel == "StatusBar" {
+                    self.hosted.status_bar.ui(ui, now_ms);
                     return;
                 }
                 let frame_style = palette.frame_style(&ctx.global_style());
@@ -324,6 +447,9 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size(size)
             .with_resizable(false),
+        // glow, as the visual parity pictures expect: with wgpu also
+        // enabled, eframe would default to wgpu (docs/software-rendering.md).
+        renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
     eframe::run_native(

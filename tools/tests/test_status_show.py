@@ -62,6 +62,15 @@ class Titles(unittest.TestCase):
             "CasparCG Client v2.3.1 build N - ~/Rundowns/a.xml",
         )
 
+    # difference: ui/title-says-rust
+    def test_the_rust_mark_is_dropped_before_comparing(self):
+        rust = surfaces.normalise_title(
+            "CasparCG Client v2.3.1 build 323 - RUST - SAFE START - /h/Rundowns/a.xml", "/h")
+        cpp = surfaces.normalise_title(
+            "CasparCG Client v2.3.1 build 321 - SAFE START - /h/Rundowns/a.xml", "/h")
+        self.assertEqual(rust, cpp)
+        self.assertEqual(rust, "CasparCG Client v2.3.1 build N - SAFE START - ~/Rundowns/a.xml")
+
 
 class Faults(unittest.TestCase):
     def test_a_refused_command_gets_the_servers_failure_line(self):

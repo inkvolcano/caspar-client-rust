@@ -76,7 +76,10 @@ impl SystemColors {
             accent: self.highlight,
             selection: self.highlight,
             button: self.button_face,
+            button_hover: self.button_face,
+            button_pressed: self.button_face,
             button_hover_border: self.highlight,
+            button_pressed_border: self.highlight,
             menu: self.window,
             tab: self.button_face,
             tab_selected: self.highlight,
@@ -91,6 +94,7 @@ impl SystemColors {
             flat_tabs: false,
             high_contrast: true,
             tabs: super::TabGeometry::FLAT,
+            panel_tabs: [super::TabGeometry::FLAT; super::PANEL_TAB_WIDGETS.len()],
         }
     }
 }
