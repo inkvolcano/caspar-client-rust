@@ -429,15 +429,38 @@ fn search_bar(
     // takes the focus, then landing on a match gives it back to
     // the field (navigateToSearchResult's setFocus). With no
     // match the button keeps it.
+    // A match whose tab has left its pane is not shown, and the clicked
+    // button keeps the focus then too.
+    //
+    // Return or Enter on a focused arrow does nothing: a QPushButton outside
+    // a dialog is not autoDefault, so only Space clicks it (egui clicks a
+    // focused button on Enter as well).
+    if let Some((p, n)) = search_button_ids(ui.ctx()) {
+        if ui.memory(|m| m.has_focus(p) || m.has_focus(n)) {
+            ui.input_mut(|i| {
+                i.events.retain(|e| {
+                    !matches!(
+                        e,
+                        egui::Event::Key {
+                            key: egui::Key::Enter,
+                            ..
+                        }
+                    )
+                })
+            });
+        }
+    }
+    let panes = &view.panes;
     let mut pressed =
         |button: egui::Response, step: fn(&mut SearchState) -> Option<crate::search::SearchHit>| {
             if button.clicked() {
                 let hit = step(&mut state.search);
-                if hit.is_some() {
-                    response.request_focus();
-                    reveal = hit;
-                } else {
-                    button.request_focus();
+                match hit {
+                    Some(hit) if SearchState::shown_in(panes, &hit) => {
+                        response.request_focus();
+                        reveal = Some(hit);
+                    }
+                    _ => button.request_focus(),
                 }
             }
             button.id
@@ -454,8 +477,12 @@ fn search_bar(
     );
     ui.ctx()
         .data_mut(|d| d.insert_temp(stable_id("rundown-search-buttons"), (prev, next)));
-    ui.add_sized([70.0, 20.0], egui::Label::new(state.search.count_label()));
-    if let Some(hit) = reveal {
+    if let Some(hit) = reveal.filter(|hit| SearchState::shown_in(&view.panes, hit)) {
+        state.search.landed();
+        // navigateToSearchResult ends every landing with
+        // searchLineEdit->setFocus(): after typing, Return, an arrow, and the
+        // search again when the split opens or closes.
+        response.request_focus();
         actions.push(RundownAction::Reveal {
             pane: hit.pane,
             tab: hit.tab,
@@ -463,6 +490,7 @@ fn search_bar(
             select: RevealSelect::from_modifiers(ui.input(|i| i.modifiers)),
         });
     }
+    ui.add_sized([70.0, 20.0], egui::Label::new(state.search.count_label()));
 }
 
 /// `setupSearchBar`'s row: `setFixedHeight(26)`.

@@ -1358,6 +1358,24 @@ fn landing_with_ctrl_or_shift_held_selects_as_qt_does() {
     assert_eq!(selected(&w), [three]);
 }
 
+/// A Ctrl landing adds the match after the rows picked before it, in the
+/// order they were picked (`selectedItems()`, which Copy follows).
+#[test]
+fn a_ctrl_landing_keeps_the_pick_order() {
+    use crate::SelectionCommand::Toggle;
+    let (mut w, _, tabs) = with_tabs(1);
+    let ids = fill(&mut w, tabs[0], &["One", "Two", "Three"]);
+    w.tab_mut(tabs[0])
+        .unwrap()
+        .rundown
+        .select(Some(ids[0]), &[ids[2], ids[0]]);
+    w.reveal_with(Primary, tabs[0], ids[1], Toggle);
+    assert_eq!(
+        w.tab(tabs[0]).unwrap().rundown.selected_in_pick_order(),
+        [ids[2], ids[0], ids[1]]
+    );
+}
+
 // difference: rundown-tabs/search-shift-after-other-selection
 #[test]
 fn shift_landing_after_a_selection_made_elsewhere_keeps_it() {

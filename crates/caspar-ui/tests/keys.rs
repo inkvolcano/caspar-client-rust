@@ -816,9 +816,16 @@ fn search_keys() {
         "Esc left the search field (focus on {:?})",
         w.ctx().memory(|m| m.focused())
     );
-    // `hideSearch`: the tree has the keys, not nothing.
-    let focused = format!("{:?}", w.ctx().memory(|m| m.focused()));
-    assert!(focused.contains("rundown-tree"), "Esc focused {focused}");
+    // `hideSearch`: the tree of the tab in front has the keys, not nothing.
+    // By id: an `Id`'s Debug text names its salt only in debug builds.
+    let front = w.active_tab().expect("a tab in front");
+    let tree =
+        caspar_panel_rundown::panel::tree_focus_id(caspar_panel_rundown::model::TabId(front.0));
+    assert_eq!(
+        w.ctx().memory(|m| m.focused()),
+        Some(tree),
+        "Esc focused the tree"
+    );
 }
 
 #[test]
@@ -1767,6 +1774,42 @@ fn rundown_search_bar_matches_the_original() {
     }
 }
 
+/// Opening the split with text in the search bar searches again
+/// (`splitView` calls `searchTextChanged`), and that landing, like every
+/// other, ends with the focus in the search field.
+#[test]
+fn the_search_after_opening_the_split_focuses_the_field() {
+    let mut s = SearchWindow::open();
+    s.step("key Ctrl+F");
+    s.step("type ending");
+    assert_eq!(s.w.active_tab(), Some(s.b));
+    // A to the front, a row of it clicked: the tree has the focus.
+    let ws = s.w.app.hosted().rundown.model.workspace();
+    let index = ws
+        .pane_tabs(caspar_rundown_tabs::PaneId::Primary)
+        .iter()
+        .position(|t| *t == s.a)
+        .expect("A");
+    caspar_panel_rundown::RundownViewModel::apply(
+        &mut s.w.app.hosted().rundown.model,
+        caspar_panel_rundown::model::RundownAction::SelectTab { pane: 0, index },
+    );
+    s.w.frames(2);
+    s.step("click row One");
+    assert!(s.state().contains("focus=tree:A"), "{}", s.state());
+    s.w.press("Ctrl+\\");
+    s.w.frames(3);
+    let state = s.state();
+    assert!(
+        state.contains("current=Ending"),
+        "landed on Ending: {state}"
+    );
+    assert!(
+        state.contains("focus=field"),
+        "the field has the focus: {state}"
+    );
+}
+
 struct SearchWindow {
     w: Window,
     a: caspar_rundown_tabs::TabId,
@@ -1906,19 +1949,22 @@ impl SearchWindow {
             .filter(|id| rundown.selected().contains(id))
             .map(label)
             .collect();
-        let ra = model.rundown_of(a).expect("tab A");
-        let groups: Vec<String> = ra
-            .tree()
-            .top_level()
+        // The group as the panel draws it (tab A's rows in the view), not
+        // only in the rundown behind it.
+        let view = caspar_panel_rundown::RundownViewModel::view(model);
+        let groups: Vec<String> = view
+            .panes
             .iter()
-            .filter(|&&id| ra.tree().item(id).is_group())
-            .map(|&id| {
-                let open = if ra.tree().node(id).expanded {
-                    "+"
-                } else {
-                    "-"
-                };
-                format!("{}{open}", ra.tree().item(id).label)
+            .flat_map(|p| p.tabs.iter())
+            .filter(|t| t.id.0 == a.0)
+            .flat_map(|t| t.items.iter())
+            .filter_map(|item| {
+                let g = item.group.as_ref()?;
+                Some(format!(
+                    "{}{}",
+                    item.label,
+                    if g.expanded { "+" } else { "-" }
+                ))
             })
             .collect();
         let mut line = format!(
