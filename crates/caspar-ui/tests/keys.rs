@@ -2329,6 +2329,8 @@ mod harness {
         }
 
         /// Alt pressed and let go on its own, as eframe sends it.
+        // Only the menu-bar tests use it, and macOS has no in-window bar.
+        #[cfg_attr(target_os = "macos", allow(dead_code))]
         pub fn tap_alt(&mut self) {
             self.held = Modifiers::ALT;
             let down = self.key_event(Key::AltLeft, true);
