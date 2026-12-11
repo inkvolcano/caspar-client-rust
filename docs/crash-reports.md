@@ -67,9 +67,8 @@ with `line-tables-only` (functions, files, lines and inlining; no locals,
 which nothing reads without a core dump). On Linux `symbols.sh` copies the
 DWARF out with `objcopy --only-keep-debug`, removes it from the binary before
 it is packaged, and checks the build IDs match; on macOS it takes the `.dSYM`
-rustc made with `dsymutil` when it linked (`split-debuginfo = packed`; with
-`unpacked` and fat LTO a later `dsymutil` found no line tables) and checks the
-UUIDs match. The updater never takes any of them for a client: each has `symbols`
+rustc made with `dsymutil` when it linked (`split-debuginfo = packed`) and
+checks the UUIDs match. The updater never takes any of them for a client: each has `symbols`
 in its name, and the `.tar.xz` ones end in nothing it looks for.
 
 A dry run of the release workflow (docs/releasing.md) publishes nothing, but
