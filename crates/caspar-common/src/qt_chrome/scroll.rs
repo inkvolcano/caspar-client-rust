@@ -662,33 +662,45 @@ fn paint(ui: &Ui, look: &BarLook, o: Orientation, bar: Rect, g: &BarGeometry, id
 /// colour in a row, merged with the same runs of the rows below. (Quads, not
 /// `Shape::rect_filled`: the tessellator drops 1 by 1 px rectangles.)
 fn mesh_of(pw: usize, ph: usize, img: &[Rgba], ppp: f32, origin: Pos2) -> egui::Mesh {
-    let mut mesh = egui::Mesh::default();
-    let runs_of = |y: usize| -> Vec<(usize, usize, Rgba)> {
-        let row = &img[y * pw..(y + 1) * pw];
-        let mut runs = Vec::new();
+    // Rebuilt on every frame the handle moves (a scroll), so it allocates
+    // only the mesh itself: rows are compared as pixels, runs are walked in
+    // place, and the mesh is sized before it is filled (perf gate
+    // frame_allocs_scroll).
+    let row = |y: usize| &img[y * pw..(y + 1) * pw];
+    // Calls `each(x0, x1, colour)` for every opaque run of one colour in `row`.
+    fn runs(row: &[Rgba], mut each: impl FnMut(usize, usize, Rgba)) {
         let mut x = 0;
-        while x < pw {
+        while x < row.len() {
             let c = row[x];
             let mut e = x + 1;
-            while e < pw && row[e] == c {
+            while e < row.len() && row[e] == c {
                 e += 1;
             }
-            runs.push((x, e, c));
+            if c[3] != 0 {
+                each(x, e, c);
+            }
             x = e;
         }
-        runs
-    };
-    let mut y = 0;
-    while y < ph {
-        let runs = runs_of(y);
-        let mut e = y + 1;
-        while e < ph && runs_of(e) == runs {
-            e += 1;
-        }
-        for (x0, x1, c) in runs {
-            if c[3] == 0 {
-                continue;
+    }
+    // Calls `each(y0, y1)` for every band of identical rows.
+    let bands = |each: &mut dyn FnMut(usize, usize)| {
+        let mut y = 0;
+        while y < ph {
+            let mut e = y + 1;
+            while e < ph && row(e) == row(y) {
+                e += 1;
             }
+            each(y, e);
+            y = e;
+        }
+    };
+    let mut quads = 0;
+    bands(&mut |y, _| runs(row(y), |_, _, _| quads += 1));
+    let mut mesh = egui::Mesh::default();
+    mesh.vertices.reserve_exact(quads * 4);
+    mesh.indices.reserve_exact(quads * 6);
+    bands(&mut |y, e| {
+        runs(row(y), |x0, x1, c| {
             let rect = Rect::from_min_max(
                 origin + egui::vec2(x0 as f32 / ppp, y as f32 / ppp),
                 origin + egui::vec2(x1 as f32 / ppp, e as f32 / ppp),
@@ -697,9 +709,8 @@ fn mesh_of(pw: usize, ph: usize, img: &[Rgba], ppp: f32, origin: Pos2) -> egui::
                 rect,
                 Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]),
             );
-        }
-        y = e;
-    }
+        })
+    });
     mesh
 }
 
