@@ -23,6 +23,7 @@
 #include "Rundown/RundownTreeWidget.h"
 
 #include <QtCore/QDir>
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QTemporaryDir>
@@ -34,6 +35,8 @@
 #include <QtWidgets/QAbstractButton>
 #include <QtWidgets/QAbstractItemView>
 #include <QtWidgets/QAbstractSpinBox>
+#include <QtWidgets/QDoubleSpinBox>
+#include <QtWidgets/QSpinBox>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QComboBox>
@@ -155,6 +158,13 @@ static QWidget* sectionWidget(InspectorWidget& inspector, const QString& title)
         // click on its header.
         if (!top->isExpanded())
         {
+            // Two header clicks closer than the double-click interval are a
+            // double click, which expands and collapses again: the operator
+            // does not click that fast (item 349 found this flaking).
+            static QElapsedTimer lastHeaderClick;
+            if (lastHeaderClick.isValid() && lastHeaderClick.elapsed() <= QApplication::doubleClickInterval())
+                QTest::qWait(QApplication::doubleClickInterval() + 20 - int(lastHeaderClick.elapsed()));
+            lastHeaderClick.start();
             tree->scrollToItem(top);
             QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, tree->visualItemRect(top).center());
             settle();
@@ -293,8 +303,13 @@ static QString edit(QWidget* field, const Edit& c)
         if (target == nullptr)
             return "not a text field";
         QTest::mouseClick(target, Qt::LeftButton, Qt::NoModifier, QPoint(4, target->height() / 2));
-        selectAllAndType(target, c.value);
-        QTest::keyClick(target, Qt::Key_Return);
+        // The keys go where the keyboard sends them: the focus widget. A spin
+        // box's or an editable list's text box has its box as focus proxy, so
+        // the press is on the text box and the keys on the box, and
+        // InspectorUndo sees two fields (item 349).
+        QWidget* keys = QApplication::focusWidget() != nullptr ? QApplication::focusWidget() : target;
+        selectAllAndType(keys, c.value);
+        QTest::keyClick(keys, Qt::Key_Return);
         return QString();
     }
     if (c.action == "plain")
@@ -331,20 +346,27 @@ static QString edit(QWidget* field, const Edit& c)
         if (combo == nullptr)
             return "not a combo box";
         const int wanted = combo->findText(c.value);
-        if (wanted < 0)
-        {
-            QStringList items;
-            for (int i = 0; i < combo->count(); i++)
-                items << combo->itemText(i);
-            return "no entry \"" + c.value + "\" in [" + items.join(", ") + "]";
-        }
-        // A click opens the list and a click on the entry picks it.
+        // A click opens the list and a click on the entry picks it. The
+        // operator opens the list before finding the entry is not there (the
+        // press counts: TargetComboBaseWidget keeps the text on it), and
+        // closes it again with Escape.
         QTest::mouseClick(combo, Qt::LeftButton, Qt::NoModifier, QPoint(combo->width() - 6, combo->height() / 2));
         settle();
         QAbstractItemView* view = combo->view();
         if (!view->isVisible())
             combo->showPopup();
         settle();
+        if (wanted < 0)
+        {
+            QStringList items;
+            for (int i = 0; i < combo->count(); i++)
+                items << combo->itemText(i);
+            QTest::keyClick(view, Qt::Key_Escape);
+            settle();
+            if (view->isVisible())
+                combo->hidePopup();
+            return "no entry \"" + c.value + "\" in [" + items.join(", ") + "]";
+        }
         const QModelIndex index = combo->model()->index(wanted, combo->modelColumn(), combo->rootModelIndex());
         view->scrollTo(index);
         view->setCurrentIndex(index);
@@ -370,6 +392,89 @@ static QString shown(QString text)
 {
     text.replace("\r", "\\r");
     return text;
+}
+
+// Item 278: every spin box of every item type's Inspector, with its row label
+// and settings, written for oracle/number_fields (SPIN_FIELDS=1).
+static QString spinConfig(QAbstractSpinBox* box)
+{
+    auto e = [](QString t) { return t.replace("\\", "\\\\").replace(" ", "\\u0020").replace("|", "\\u007c"); };
+    QString config;
+    if (QSpinBox* s = qobject_cast<QSpinBox*>(box))
+        config = QString("int %1 %2 %3 | %4 | %5 | %6 | %7")
+                     .arg(s->minimum()).arg(s->maximum()).arg(s->singleStep())
+                     .arg(e(s->prefix()), e(s->suffix()), e(s->specialValueText())).arg(s->value());
+    else if (QDoubleSpinBox* d = qobject_cast<QDoubleSpinBox*>(box))
+        config = QString("double %1 %2 %3 %4 | %5 | %6 | %7 | %8")
+                     .arg(QString::number(d->minimum(), 'g', 17), QString::number(d->maximum(), 'g', 17),
+                          QString::number(d->singleStep(), 'g', 17)).arg(d->decimals())
+                     .arg(e(d->prefix()), e(d->suffix()), e(d->specialValueText()), QString::number(d->value(), 'g', 17));
+    const bool other = box->wrapping() || !box->keyboardTracking() || box->correctionMode() != QAbstractSpinBox::CorrectToPreviousValue
+        || box->isGroupSeparatorShown() || box->isAccelerated();
+    return config + (other ? " | not the defaults" : "") + " | " + e(box->text());
+}
+
+static int spinFields(QWidget& window, InspectorWidget* inspector, RundownTreeWidget*& rundown,
+                      RundownTreeWidget*& rundownPointer, const QMap<QString, QString>& defaults, const QString& home)
+{
+    out << "# context | label | config | prefix | suffix | special | value | shown\n";
+    int n = 0;
+    for (auto it = defaults.begin(); it != defaults.end(); ++it)
+    {
+        const QString base = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<items>\n"
+                             "    <allowremotetriggering>false</allowremotetriggering>" + it.value() + "\n</items>\n";
+        const QString path = QDir(home).filePath(QString("spin-%1.xml").arg(n++));
+        {
+            QFile file(path);
+            file.open(QFile::WriteOnly);
+            file.write(base.toUtf8());
+        }
+        RundownTreeWidget* previous = rundown;
+        rundown = new RundownTreeWidget(&window);
+        rundown->setGeometry(450, 0, 450, 1400);
+        rundown->show();
+        rundown->setActive(true);
+        rundownPointer = rundown;
+        rundown->openRundown(path);
+        settle();
+        RundownTreeBaseWidget* tree = rundown->treeWidget();
+        tree->setFocus();
+        tree->setCurrentItem(tree->topLevelItem(0));
+        settle();
+        delete previous;
+        QTreeWidget* sections = inspector->findChild<QTreeWidget*>("treeWidgetInspector");
+        for (int i = 0; i < sections->topLevelItemCount(); i++)
+        {
+            QTreeWidgetItem* top = sections->topLevelItem(i);
+            if (top->isHidden())
+                continue;
+            const QString title = top->text(0);
+            QWidget* section = sectionWidget(*inspector, title);
+            if (section == nullptr)
+                continue;
+            QMap<QAbstractSpinBox*, QString> labels;
+            for (QLabel* label : section->findChildren<QLabel*>())
+            {
+                const QString text = labelText(label);
+                if (text.isEmpty())
+                    continue;
+                const QList<QWidget*> inputs = rowInputs(section, text);
+                for (int k = 0; k < inputs.count(); k++)
+                    if (QAbstractSpinBox* box = qobject_cast<QAbstractSpinBox*>(inputs[k]))
+                        if (!labels.contains(box))
+                            labels.insert(box, k == 0 ? text : QString("%1#%2").arg(text).arg(k));
+            }
+            for (QAbstractSpinBox* box : section->findChildren<QAbstractSpinBox*>())
+            {
+                if (!box->isVisibleTo(section))
+                    continue;
+                out << "Inspector " << it.key() << " > " << title << " | " << labels.value(box, "?") << " | "
+                    << spinConfig(box) << "\n";
+            }
+        }
+    }
+    out.flush();
+    return 0;
 }
 
 int main(int argc, char* argv[])
@@ -427,6 +532,9 @@ int main(int argc, char* argv[])
     // As in the window: the servers are added once the Inspector listens.
     DeviceManager::getInstance().initialize();
     settle();
+
+    if (qEnvironmentVariableIsSet("SPIN_FIELDS"))
+        return spinFields(window, inspector, rundown, rundownPointer, defaults, home.path());
 
     out << "# The original's Inspector, edited in its window and saved. Generated by\n"
         << "# oracle/inspector_window/build.sh; do not edit.\n";

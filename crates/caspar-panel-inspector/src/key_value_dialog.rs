@@ -53,6 +53,11 @@ pub enum DialogOutcome {
 }
 
 impl KeyValueDialog {
+    /// The window title.
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
     /// A dialog titled `title`, empty.
     pub fn new(title: &str) -> Self {
         Self {
@@ -219,14 +224,9 @@ impl KeyValueDialog {
             grid.row(ui, 22.0, |r| {
                 r.label(0, "Mode", egui::Align::Max);
                 r.cell(1, 1, |ui| {
-                    egui::ComboBox::from_id_salt("key-value-mode")
+                    caspar_widgets::ComboBox::from_id_salt("key-value-mode")
                         .width(ui.available_width())
-                        .selected_text(MODES[self.mode_index].0)
-                        .show_ui(ui, |ui| {
-                            for (index, (text, _)) in MODES.iter().enumerate() {
-                                ui.selectable_value(&mut self.mode_index, index, *text);
-                            }
-                        });
+                        .show_index(ui, &mut self.mode_index, MODES.len(), |i| MODES[i].0);
                 });
             });
             if cycle {

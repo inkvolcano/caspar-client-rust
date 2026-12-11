@@ -140,7 +140,9 @@ impl RundownCommand for Command {
     /// the copied item's XML, exactly as when a file is opened, so what the
     /// XML does not carry (the preview override, a property the type only
     /// writes when set) ends at what reading gives. With `keep_data` a
-    /// template's data rows are put back afterwards.
+    /// template's data rows, and an HTTP item's key/value rows, are put back
+    /// afterwards (the HTTP rows since nick's decision Q2a made reading
+    /// replace them; the original appended, so No Data kept them anyway).
     ///
     /// The caller has matched the item types, but two gateway types share
     /// one command class and a group is a command too, so nothing here
@@ -160,13 +162,20 @@ impl RundownCommand for Command {
 
         let saved = match (&*self, keep_data) {
             (Command::Template(template), true) => Some(template.template_data_models().to_vec()),
+            (Command::HttpGet(http), true) => Some(http.http_data_models().to_vec()),
+            (Command::HttpPost(http), true) => Some(http.http_data_models().to_vec()),
             _ => None,
         };
         // A property that fails to parse stops the read where the original's
         // exception does; what was read before it stays.
         let _ = self.read_properties(properties);
-        if let (Command::Template(template), Some(models)) = (&mut *self, saved) {
-            template.set_template_data_models(models);
+        match (&mut *self, saved) {
+            (Command::Template(template), Some(models)) => {
+                template.set_template_data_models(models)
+            }
+            (Command::HttpGet(http), Some(models)) => http.set_http_data_models(models),
+            (Command::HttpPost(http), Some(models)) => http.set_http_data_models(models),
+            _ => {}
         }
     }
 
@@ -281,6 +290,7 @@ mod tests {
         assert!(RundownCommand::auto_play(&target));
     }
 
+    // difference: commands/reading-template-http-rows-replaces-rows-there
     #[test]
     fn paste_properties_without_data_keeps_the_templates_own_rows() {
         let mut source = TemplateCommand::new();
@@ -306,13 +316,42 @@ mod tests {
             ),
             _ => unreachable!(),
         };
-        // `TemplateCommand::readProperties` adds the rows it reads to the ones
-        // already there, so a plain Paste Item Properties ends with both.
+        // Reading replaces the rows (nick's decision Q2a; the original's
+        // `readProperties` appends, so its plain Paste Item Properties ended
+        // with both, known issue 29).
+        assert_eq!(rows(&with_data), (3, vec!["source".to_string()]));
+        assert_eq!(rows(&without_data), (3, vec!["mine".to_string()]));
+    }
+
+    // difference: commands/reading-template-http-rows-replaces-rows-there
+    #[test]
+    fn paste_properties_without_data_keeps_an_http_items_own_rows() {
+        use caspar_commands::{HttpGetCommand, HttpPostCommand};
+        let source = Command::from(HttpGetCommand::new());
+        let mut own = HttpGetCommand::new();
+        own.set_http_data_models(vec![KeyValueModel::new("event", "played")]);
+        let rows = |command: &Command| match command {
+            Command::HttpGet(h) => h.http_data_models().len(),
+            Command::HttpPost(h) => h.http_data_models().len(),
+            _ => unreachable!(),
+        };
+
+        let mut without_data = Command::from(own.clone());
+        without_data.paste_properties_from(&source, true);
+        assert_eq!(rows(&without_data), 1, "No Data keeps the item's rows");
+        let mut with_data = Command::from(own);
+        with_data.paste_properties_from(&source, false);
         assert_eq!(
             rows(&with_data),
-            (3, vec!["mine".to_string(), "source".to_string()])
+            0,
+            "a paste with data takes the source's (none)"
         );
-        assert_eq!(rows(&without_data), (3, vec!["mine".to_string()]));
+
+        let mut post = HttpPostCommand::new();
+        post.set_http_data_models(vec![KeyValueModel::new("event", "played")]);
+        let mut post = Command::from(post);
+        post.paste_properties_from(&Command::from(HttpPostCommand::new()), true);
+        assert_eq!(rows(&post), 1);
     }
 
     // difference: rundown/linked-clone-ctrl-drag-copy-keep

@@ -151,91 +151,140 @@ pub fn accept_language_for(system_locale: &str) -> String {
     let locale = system_locale.replace('_', "-");
     if locale == "C" {
         "en,*".to_string()
-    } else if locale.starts_with("en-") {
+    } else if locale.starts_with("en") {
         format!("{locale},*")
     } else {
         format!("{locale},en,*")
     }
 }
 
-/// Likely territory for a bare language code, as Qt's CLDR data fills it in
-/// (`QLocale("nl").name()` is "nl_NL"). Languages not listed are treated as
-/// unknown, which Qt reports as the "C" locale.
-fn likely_territory(language: &str) -> Option<&'static str> {
-    Some(match language {
-        "en" => "US",
-        "nl" => "NL",
-        "de" => "DE",
-        "fr" => "FR",
-        "es" => "ES",
-        "it" => "IT",
-        "pt" => "BR",
-        "sv" => "SE",
-        "da" => "DK",
-        "nb" | "no" => "NO",
-        "nn" => "NO",
-        "fi" => "FI",
-        "is" => "IS",
-        "pl" => "PL",
-        "cs" => "CZ",
-        "sk" => "SK",
-        "sl" => "SI",
-        "hr" => "HR",
-        "sr" => "RS",
-        "hu" => "HU",
-        "ro" => "RO",
-        "bg" => "BG",
-        "el" => "GR",
-        "tr" => "TR",
-        "ru" => "RU",
-        "uk" => "UA",
-        "et" => "EE",
-        "lv" => "LV",
-        "lt" => "LT",
-        "ja" => "JP",
-        "zh" => "CN",
-        "ko" => "KR",
-        "ar" => "EG",
-        "he" => "IL",
-        "hi" => "IN",
-        "th" => "TH",
-        "vi" => "VN",
-        "id" => "ID",
-        "ms" => "MY",
-        "ca" => "ES",
-        "eu" => "ES",
-        "gl" => "ES",
-        "cy" => "GB",
-        "ga" => "IE",
-        "af" => "ZA",
-        _ => return None,
+/// A locale name split as `qt_splitLocaleName` splits it and read as
+/// `QLocaleId::fromName` reads it: `None` for the C locale (no name, or a
+/// language Qt has no code for), else the language code (canonical, lower
+/// case) and the script and territory where they are codes Qt knows.
+struct LocaleId {
+    language: String,
+    script: Option<&'static str>,
+    territory: Option<&'static str>,
+}
+
+fn locale_id(name: &str) -> Option<LocaleId> {
+    let valid = |tag: &str| !tag.is_empty() && tag.chars().all(|c| c.is_ascii_alphanumeric());
+    let mut tags = name.split(['_', '-', '.', '@']);
+    let language = tags
+        .next()
+        .filter(|t| valid(t) && (t.len() == 2 || t.len() == 3))?;
+    let mut script = None;
+    let mut territory = None;
+    if let Some(tag) = tags.next().filter(|t| valid(t)) {
+        // isScript is exact: "Latn" is a script, "latn" a (bad) territory.
+        if let Some(code) = crate::qt_locales::SCRIPT_CODES.iter().find(|c| **c == tag) {
+            script = Some(*code);
+            territory = tags.next().filter(|t| valid(t));
+        } else {
+            territory = Some(tag);
+        }
+    }
+    let language = language.to_ascii_lowercase();
+    let language = crate::qt_locales::ALIASES
+        .iter()
+        .find(|(alias, _)| *alias == language)
+        .map(|(_, code)| code.to_string())
+        .unwrap_or(language);
+    let territory = territory.and_then(|t| {
+        let upper = t.to_ascii_uppercase();
+        crate::qt_locales::TERRITORY_CODES
+            .iter()
+            .find(|c| **c == upper)
+            .copied()
+    });
+    Some(LocaleId {
+        language,
+        script,
+        territory,
     })
 }
 
-/// Turn a POSIX or BCP 47 locale ("nl_NL.UTF-8", "sr@latin", "zh-Hans-CN",
-/// "de") into `QLocale::name()` form ("nl_NL", "sr_RS", "zh_CN", "de_DE"),
-/// or "C".
+/// `QLocale(raw).name()`: "nl_NL.UTF-8" is "nl_NL", "sr@latin" "sr_RS",
+/// "zh-Hant-HK" "zh_HK", "de_US" "de_DE" (Qt has no German for the US), an
+/// unknown language "C". Worked out from the table of locales Qt 6.4 has
+/// data for (`qt_locales.rs`); `oracle/locale_names` checks the rule against
+/// every language, script and territory code Qt knows.
 pub fn qlocale_name(raw: &str) -> String {
-    let base = raw.split(['.', '@']).next().unwrap_or("");
-    if base.is_empty() || base == "C" || base == "POSIX" {
+    if raw == "C" {
         return "C".to_string();
     }
-    let mut parts = base.split(['_', '-']);
-    let language = parts.next().unwrap_or("").to_ascii_lowercase();
-    let language = if language == "no" {
-        "nb".to_string()
-    } else {
-        language
-    };
-    let Some(default_territory) = likely_territory(&language) else {
+    let Some(id) = locale_id(raw) else {
         return "C".to_string();
     };
-    // skip a script subtag (four letters), keep a two-letter territory
-    let territory = parts
-        .find(|p| p.len() == 2 || (p.len() == 3 && p.chars().all(|c| c.is_ascii_digit())))
-        .map(|p| p.to_ascii_uppercase())
-        .unwrap_or_else(|| default_territory.to_string());
-    format!("{language}_{territory}")
+    let Some((_, default)) = crate::qt_locales::DEFAULTS
+        .iter()
+        .find(|(l, _)| *l == id.language)
+    else {
+        return "C".to_string();
+    };
+    let l = &id.language;
+    if let Some(script) = id.script {
+        let key = format!("{l}_{script}");
+        if let Some((_, name)) = crate::qt_locales::SCRIPTS.iter().find(|(k, _)| *k == key) {
+            if let Some(t) = id.territory {
+                if crate::qt_locales::LOCALES.contains(&format!("{l}_{script}_{t}").as_str()) {
+                    return format!("{l}_{t}");
+                }
+            }
+            return name.to_string();
+        }
+    }
+    if let Some(t) = id.territory {
+        let suffix = format!("_{t}");
+        if crate::qt_locales::LOCALES.iter().any(|x| {
+            x.starts_with(&format!("{l}_"))
+                && x.ends_with(&suffix)
+                && x.len() == l.len() + 5 + suffix.len()
+        }) {
+            return format!("{l}_{t}");
+        }
+    }
+    default.to_string()
+}
+
+/// `contradicts()` in `qlocale_unix.cpp`: whether the first `LANGUAGE` entry
+/// says more than, or something other than, what `LANG` says.
+fn contradicts(maybe: &str, known: &str) -> bool {
+    if maybe.is_empty() {
+        return false;
+    }
+    let (Some(maybe), known) = (locale_id(maybe), locale_id(known)) else {
+        // `maybe` is the C locale: it contradicts anything but C.
+        return locale_id(known).is_some();
+    };
+    let Some(known) = known else {
+        return true;
+    };
+    !(maybe.language == known.language
+        && maybe.territory.is_none_or(|t| Some(t) == known.territory)
+        && maybe.script.is_none_or(|s| Some(s) == known.script))
+}
+
+/// `QSystemLocale::fallbackLocale().name()` on Linux: `LC_ALL`, else
+/// `LC_MESSAGES`, else `LANG`; then the first `LANGUAGE` entry if it
+/// contradicts that.
+pub fn linux_locale_name(var: impl Fn(&str) -> Option<String>) -> String {
+    let var = |k: &str| var(k).filter(|v| !v.is_empty());
+    let lang = var("LC_ALL")
+        .or_else(|| var("LC_MESSAGES"))
+        .or_else(|| var("LANG"))
+        .unwrap_or_default();
+    if lang.is_empty() || lang == "C" || lang == "POSIX" {
+        return qlocale_name(&lang);
+    }
+    // Only the first entry is looked at, even when it is empty.
+    if let Some(first) = var("LANGUAGE").and_then(|l| l.split(':').next().map(str::to_string)) {
+        if contradicts(&first, &lang) {
+            return qlocale_name(&first);
+        }
+    }
+    qlocale_name(&lang)
 }
 
 /// The Accept-Language value for this machine.
@@ -251,21 +300,7 @@ fn system_locale_name() -> String {
             return qlocale_name(&l);
         }
     }
-    let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
-    let lang = var("LANG").unwrap_or_else(|| "C".to_string());
-    let messages = var("LC_ALL").or_else(|| var("LC_MESSAGES")).unwrap_or(lang);
-    let name = qlocale_name(&messages);
-    if name == "C" {
-        return name;
-    }
-    // Qt's system locale prefers the first LANGUAGE entry for UI languages
-    if let Some(first) = var("LANGUAGE").and_then(|l| l.split(':').next().map(str::to_string)) {
-        let candidate = qlocale_name(&first);
-        if candidate != "C" {
-            return candidate;
-        }
-    }
-    name
+    linux_locale_name(|k| std::env::var(k).ok())
 }
 
 #[cfg(not(unix))]
@@ -675,7 +710,6 @@ mod tests {
         );
     }
 
-    // difference: web/accept-language-linux
     #[test]
     fn accept_language_follows_qt() {
         assert_eq!(accept_language_for(&qlocale_name("C.UTF-8")), "en,*");

@@ -56,13 +56,6 @@ Qt, and the reverse native workflow has Qt read what the Rust client wrote.
   macOS and Linux (case-sensitive, sorted) everywhere, with `\r\n` line ends on
   Windows. Nothing in the client uses an INI file on Windows; the Push tool
   uses the registry there. <!-- difference: settings/ini-files-windows -->
-- **Fallback files and keys.** Qt also reads `~/.config/CasparCG.conf` and
-  `/etc/xdg/...` (Linux) for a key the application file lacks. This crate reads
-  only the application file on Linux. The registry and macOS backends do search
-  the organisation fallbacks as Qt does. <!-- difference: settings/fallback-files-keys -->
-- **No lock file.** Qt takes `<file>.lock` while writing an INI file. This
-  crate rereads the file and merges its changes before writing, then replaces
-  it atomically, but does not take the lock. <!-- difference: settings/no-lock-file -->
 - **Null and empty strings.** Inside a `@Variant(...)` payload an empty string
   is streamed as a null `QString`, which is what `QString()` gives; Qt would
   stream `QString("")` with length 0. Both read back as an empty string. <!-- difference: settings/null-empty-strings -->

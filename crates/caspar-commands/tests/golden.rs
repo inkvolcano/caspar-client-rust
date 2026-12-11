@@ -163,6 +163,31 @@ fn ptree_reads_as_boost_does() {
     compare("ptree.golden", &out);
 }
 
+// Boost write_xml, and pasteItemsAsLinkedClones rewriting the clipboard with it.
+#[test]
+fn ptree_writes_and_relinks_as_boost_does() {
+    let mut out = String::new();
+    let mut cases = documents(&read("ptree.cases"));
+    cases.extend(documents(&read("ptree_write.cases")));
+    for (name, text) in cases {
+        let (write, relinked) = match ptree::read_xml(&text) {
+            Err(_) => ("ERROR".to_string(), "ERROR".to_string()),
+            Ok(pt) => (
+                ptree::write_xml(&pt),
+                caspar_commands::rundown_xml::relink_clipboard(&text, |n| Some(format!("id-{n}")))
+                    .unwrap_or_else(|e| format!("ERROR {e}")),
+            ),
+        };
+        let bare = |text: &str| {
+            let shown = show(text);
+            shown[1..shown.len() - 1].to_string()
+        };
+        let _ = writeln!(out, "{name}\twrite\t{}", bare(&write));
+        let _ = writeln!(out, "{name}\trelink\t{}", bare(&relinked));
+    }
+    compare("ptree_write.golden", &out);
+}
+
 /// C's `%.<precision>g`.
 fn c_g(value: f64, precision: usize) -> String {
     if value.is_nan() {

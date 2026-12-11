@@ -62,11 +62,13 @@ Severity:
 | 34 | Rundown | On-air | On a full disk, File > Save marks the rundown saved and leaves an empty file, and auto-save replaces the last good recovery copy with an empty one | a full disk or quota |
 | 40 | DB | Minor | Reopening a rundown already in Open Recent logs a critical SQL error every time | daily use: any recent rundown opened again |
 | 45 | Time triggers | On-air | In the repeated autumn hour a "Fire at" time fires twice, an hour apart, or once, depending on hidden C library state | a Fire at time inside the hour the clock shows twice |
-| 46 | Time triggers | Degraded | A "Fire at" time inside the skipped spring hour does not fire that night (kept in the port) | a Fire at time inside the hour the clock skips |
+| 46 | Time triggers | Degraded | A "Fire at" time inside the skipped spring hour does not fire that night | a Fire at time inside the hour the clock skips |
 | 47 | Versions | Minor | Rundown versions saved in the repeated autumn hour are ordered by wall clock, so Keep N can delete the version just saved | saves in the hour the clock shows twice |
 | 51 | Activity | Minor | "No Activity" stays on screen above the rows that are playing | playing anything after a start or a clear |
 | 52 | Duration | Degraded | The Duration (iNews) counter never counts down; its total reads `:00` | any item with a duration |
 | 53 | OSC | Degraded | On 59.94/29.97 channels the frame rate is read as 60000/30000, so end-of-clip AutoPlay waits for the clip's last report | any AutoPlay chain after a clip on a 59.94 or 29.97 channel |
+| 66 | Inspector | On-air | After Edit > Undo or Redo the Inspector keeps the deleted item; the next edit in it writes freed memory and usually closes the client | an Inspector edit right after an undo, without clicking the row first |
+| 67 | Inspector | Minor | Selecting a Crop item can move its Left crop one pixel to the left (and rewrites it) | a Crop item opened from a file or brought back by undo |
 | 59 | DB | Degraded | A new database has no `DurationUnit` row: rows show a Duration in frames that plays in milliseconds | every new install, until the unit is chosen once |
 | 103 | Clock | Minor | The clocks change up to a second after the real second, and now and then skip or repeat a second | always |
 | 65 | Rundown | Degraded | A 2,000-item rundown takes 1.27 GB and 17-41 s to open; under full OSC an arrow key takes 216 ms to show, one in four over a second | large shows (many rows, many servers sending OSC) |
@@ -220,8 +222,9 @@ Severity:
 - **Reproduce:** a Grid item with one shadow server, play, then Clear Video
   Layer: the shadow still shows the grid.
 - **Fix in C++:** `deviceShadow->clearMixerVideolayer(...)`.
-- **Rust (in progress):** keeps the C++ behaviour on purpose (what goes on
-  air stays the same) but sends nothing when the server is unknown.
+- **Decided (Q4b, fix both):** the Rust client clears the grid's layers on
+  every connected server, shadows included, also when the item's server is
+  unknown. `oracle/decided_fixes/apply.py` holds the C++ fix (the oracles build with it).
 
 ## 9. OSC: a long outgoing OSC message ends the client
 
@@ -322,8 +325,10 @@ Severity:
 - **Effect:** on shadow servers the clip/crop animates over a different time
   (or snaps when the duration is 0).
 - **Fix in C++:** use `getTransitionDuration()` in the shadow calls.
-- **Rust (in progress):** kept, so the on-air output stays the same until
-  nick decides.
+- **Decided (Q4a, fix both):** the Rust client sends shadows the transition
+  duration. Commit's Preview, which sent every shadow the main server's
+  preview channel (`RundownCommitWidget::executePlayPreview`), is fixed with
+  it (Q4c). `oracle/decided_fixes/apply.py` holds the C++ fix (the oracles build with it).
 
 ## 18. OSC: an unresolvable output host sends to 0.0.0.0
 
@@ -436,10 +441,11 @@ Severity:
   `readProperties` runs), so opening a rundown with two linked Template clones
   holding one data row each leaves them with three and two rows
   (`oracle/clone_sync`, case `opening-two-template-clones`).
-- **Rust:** kept as the original does it (caspar-commands DIFFERENCES.md;
-  `caspar_rundown::clone_sync` runs the syncs at the same moments), so files
-  and behaviour match. Fixing it means clearing the models before reading, in
-  both clients; nick to decide.
+- **Decided (Q2a, fix both):** reading `<templatedata>` / `<httpdata>` now
+  replaces the rows a command has (caspar-commands DIFFERENCES.md), so a sync
+  no longer repeats them; Paste Item Properties with data gets the source's
+  rows instead of both. Rundowns already saved with copies keep them until
+  edited. `oracle/decided_fixes/apply.py` holds the C++ fix (the oracles build with it).
 
 ## 30. Rundown: a carriage return inside a value does not survive save and open
 
@@ -627,7 +633,7 @@ Severity:
   `crates/caspar-ops/DIFFERENCES.md`, "Daylight saving"). nick decided
   (2026-12-10) to keep firing at both moments.
 
-## 46. Time triggers: the skipped spring hour waits a day (kept)
+## 46. Time triggers: the skipped spring hour waits a day
 
 - **Where:** `src/Common/TimeTriggerRules.h` (`next`, `due`).
 - **Effect:** a time inside the hour the clock skips (02:00-02:59 in
@@ -638,8 +644,10 @@ Severity:
   the gap and it fires there.
 - **Reproduce:** `oracle/dst_triggers/build.sh` and `oracle/locale_time/build.sh`.
 - **Fix in C++:** fire at the end of the gap (03:00) when the time is in it.
-- **Rust:** does the same as the C++ client, on purpose, until nick decides
-  otherwise.
+- **Decided (Q7, fix both):** the Rust client fires a time in the gap at the
+  first moment after it (03:00:00 in Amsterdam), once; a midnight change fires
+  at the end of that gap too. `oracle/decided_fixes/apply.py` holds the C++ fix (the oracles build with it) (`TimeTriggerRules::onDay`, which
+  also covers Qt 6.7+, where the gap moment is valid but moved on).
 
 ## 47. Versions: the repeated autumn hour is ordered by wall clock
 
@@ -830,8 +838,11 @@ Severity:
   resource list in `Widgets/CMakeLists.txt`.
 - **Rust:** the stylesheets are embedded for all three themes, so Light looks
   as its stylesheets say. Even with the files in, Light draws the Library's
-  Tools category labels white on white (`docs/visual/library.md`). Found by
-  the visual parity run (item 183).
+  Tools category labels white on white (`docs/visual/library.md`), and the
+  Inspector's 22 white section titles (the five added in code, such as Simple
+  Mode, and the 17 .ui items with a white foreground, such as Group and
+  Gateway) white on Light's white header bars (`docs/visual/inspector-states.md`, item 417). Found by the visual
+  parity run (item 183).
 
 ## 57. Library: a refresh holds back hotkeys and OSC triggers for up to half a second
 
@@ -851,6 +862,55 @@ Severity:
   (`amcp/cls_10k_clips_to_media_list`) and a refresh does not hold up a
   play: 95th percentile 39 ms (F2) and 22 ms (OSC) on the same machine.
   Found by item 190.
+
+## 104. Inspector: an edit after Undo writes into a deleted item
+
+- **Where:** `RundownTreeBaseWidget::restoreFromSnapshot`
+  (`src/Widgets/Rundown/RundownTreeBaseWidget.cpp:133-252`) deletes every row
+  widget and its command and builds new ones with the tree's signals blocked,
+  so no `rundownItemSelected` goes out. It fires
+  `rundownStructureChanged`, which the Inspector does not listen to
+  (only Simple Mode and the reference marker do). Every Inspector section
+  keeps its `command` pointer to the deleted command.
+- **Effect:** select a row, edit a field in the Inspector, press Ctrl+Z (or
+  Edit > Undo), then change any field in the Inspector without clicking the
+  row first: the section calls the deleted command (`setTween`,
+  `setRotation`, ...), a use-after-free. In the oracle it is a segmentation
+  fault in `QObjectPrivate::maybeSignalConnected` from
+  `RotationCommand::tweenChanged`. Undoing the open of a rundown ("Paste
+  Items") leaves the Inspector on a row that no longer exists at all, with
+  no row to click.
+- **Reproduce:** `oracle/inspector_window/build.sh`, then remove the
+  `clickRow` after undo in `inspector_sequence_oracle.cpp` and run
+  sequence 1 of `sequences.txt`.
+- **Fix in C++:** send the current row again after a restore (or have the
+  Inspector clear its sections on `rundownStructureChanged`).
+- **Rust:** the Inspector holds no pointer into the rundown (it reads and
+  writes the current item through its host), so an undo cannot leave it on
+  freed memory. The
+  random sequence test (item 349) clicks the row after each undo so that the
+  C++ side can go on. Found by item 349.
+
+## 105. Inspector: selecting a Crop item can move its Left crop by a pixel
+
+- **Where:** `InspectorCropWidget::blockAllSignals`
+  (`src/Widgets/Inspector/InspectorCropWidget.cpp:114-129`) blocks
+  `sliderLeft` twice and never `spinBoxLeft`. `setPositionValues` then sets
+  the spin box from `QString("%1").arg(left * width).toFloat()`, which
+  `setValue(int)` truncates.
+- **Effect:** when a Crop row is selected and its Left in pixels is not what
+  the spin box showed before, `spinBoxLeftChanged` runs and writes the
+  truncated value back. A Left of 97 px on a 1920 channel is stored as
+  `0.0505208`; read back from a file or an undo snapshot that is
+  96.9999 px, so selecting the row stores 96 px (`0.05`). The rundown
+  changes just by being looked at.
+- **Reproduce:** set a Crop item's Left to 97, save, open the file again and
+  select the row; or set it to 97, change another field and undo.
+- **Fix in C++:** block `spinBoxLeft` in `blockAllSignals`, and round rather
+  than truncate in `setPositionValues`.
+- **Rust:** selecting a row never writes it. The random sequence test found it
+  (seed 7, sequence 104); `crop_left_is_kept_when_the_row_is_selected_again`
+  pins the Rust behaviour. Found by item 349.
 
 ## 58. Recover Rundowns: Not Now loses the copies at the next quit
 
@@ -903,8 +963,12 @@ Severity:
 - **Fix in C++:** add `INSERT INTO Configuration (Name, Value)
   VALUES('DurationUnit', 'Milliseconds');` to `Schema.sql`, or have
   `formatDuration` treat an empty unit as milliseconds as the scheduler does.
-- **Rust:** kept, to match the C++ database and display (rule 3); the
-  operator tests save "Milliseconds" first.
+- **Decided (Q12, fix both):** a new database gets `DurationUnit =
+  Milliseconds` (written by `createDatabase` after `Schema.sql`, no change
+  script), and the row texts, the timing bar and the Inspector's unit button
+  take only `Frames` as frames, as the scheduler does. Existing databases
+  that never chose a unit show milliseconds where they showed frames.
+  `oracle/decided_fixes/apply.py` holds the C++ fix (the oracles build with it).
 
 ## 55. Auto-Loop: an item starts looping as soon as the rundown opens
 
@@ -1480,6 +1544,21 @@ Severity:
   tick).
 - **Rust:** the panel redraws at each whole second
   (`panel-status/clocks-turn-over-on-the-second`). Found by item 429.
+
+## 106. View > Split: the keyboard focus jumps to a Server Status button
+
+- **Where:** `RundownWidget::splitHorizontal` / `splitVertical` move the
+  focused rundown's tab page into the new splitter. Qt hides the tree while
+  its page is reparented, so the focus moves on along the window's focus
+  chain and lands on the first `QPushButton` of the Server Status panel
+  (`widgetServer`).
+- **Effect:** after View > Split Horizontal or Split Vertical, the arrow keys,
+  Space and Enter act on a server button instead of the rundown; F2 still
+  plays (it is a window shortcut).
+- **Fix in C++:** `treeWidgetRundown->setFocus()` after the split, as
+  `RundownWidget` does after an add.
+- **Rust:** the rundown keeps the keys (`command_states.differences`, found
+  by item 387's command matrix).
 
 ## Kept up to date
 

@@ -1,0 +1,104 @@
+style 
+qt 6.4.2
+window 45 45 45
+push_button.normal bg 35 35 35 border 65 65 65 text 246 246 246 height 23 bg_row 11
+push_button.hover bg 35 35 35 border 70 115 195 text 246 246 246 height 23 bg_row 11
+push_button.pressed bg 35 35 35 border 70 115 195 text 246 246 246 height 23 bg_row 11
+push_button.checked bg 35 35 35 border 65 65 65 text 246 246 246 height 23 bg_row 11
+push_button.checked_hover bg 35 35 35 border 70 115 195 text 246 246 246 height 23 bg_row 11
+push_button.disabled bg 45 45 45 border 65 65 65 text 124 124 124 height 23 bg_row 11
+push_button.disabled_hover bg 45 45 45 border 65 65 65 text 124 124 124 height 23 bg_row 11
+tool_button.normal bg 35 35 35 border 65 65 65 text 237 237 237 height 22 bg_row 11
+tool_button.hover bg 35 35 35 border 70 115 195 text 237 237 237 height 22 bg_row 11
+tool_button.pressed bg 35 35 35 border 70 115 195 text 237 237 237 height 22 bg_row 11
+tool_button.checked bg 35 35 35 border 65 65 65 text 237 237 237 height 22 bg_row 11
+tool_button.checked_hover bg 35 35 35 border 70 115 195 text 237 237 237 height 22 bg_row 11
+tool_button.disabled bg 45 45 45 border 65 65 65 text 121 121 121 height 22 bg_row 11
+tool_button.disabled_hover bg 45 45 45 border 65 65 65 text 121 121 121 height 22 bg_row 11
+combo_box.normal bg 28 28 28 border 65 65 65 text 239 239 239 height 22 bg_row 11
+combo_box.hover bg 28 28 28 border 65 65 65 text 239 239 239 height 22 bg_row 11
+combo_box.open bg 28 28 28 border 65 65 65 text 239 239 239 height 22 bg_row 11
+combo_box.disabled bg 45 45 45 border 65 65 65 text 122 122 122 height 22 bg_row 11
+combo_box.disabled_hover bg 45 45 45 border 65 65 65 text 122 122 122 height 22 bg_row 11
+spin_box.normal bg 28 28 28 border 65 65 65 text 254 254 254 height 22 bg_row 11
+spin_box.hover bg 28 28 28 border 65 65 65 text 254 254 254 height 22 bg_row 11
+spin_box.disabled bg 45 45 45 border 65 65 65 text 127 127 127 height 22 bg_row 11
+spin_box.disabled_hover bg 45 45 45 border 65 65 65 text 127 127 127 height 22 bg_row 11
+line_edit.normal bg 28 28 28 border 65 65 65 text 249 249 249 height 22 bg_row 11
+line_edit.hover bg 28 28 28 border 65 65 65 text 249 249 249 height 22 bg_row 11
+line_edit.disabled bg 45 45 45 border 65 65 65 text 125 125 125 height 22 bg_row 11
+line_edit.disabled_hover bg 45 45 45 border 65 65 65 text 125 125 125 height 22 bg_row 11
+check_box.indicator_rect 0 5 13 13
+check_box.unchecked_normal bg 28 28 28 border 65 65 65 text 28 28 28 height 13 bg_row 6
+check_box.unchecked_normal label 251 251 251
+check_box.unchecked_hover bg 28 28 28 border 70 115 195 text 28 28 28 height 13 bg_row 6
+check_box.unchecked_hover label 251 251 251
+check_box.unchecked_pressed bg 28 28 28 border 70 115 195 text 28 28 28 height 13 bg_row 6
+check_box.unchecked_pressed label 251 251 251
+check_box.unchecked_disabled bg 45 45 45 border 65 65 65 text 45 45 45 height 13 bg_row 6
+check_box.unchecked_disabled label 126 126 126
+check_box.checked_normal bg 255 255 255 border 65 65 65 text 28 28 28 height 13 bg_row 6
+check_box.checked_normal label 251 251 251
+check_box.checked_hover bg 255 255 255 border 70 115 195 text 28 28 28 height 13 bg_row 6
+check_box.checked_hover label 251 251 251
+check_box.checked_pressed bg 255 255 255 border 70 115 195 text 28 28 28 height 13 bg_row 6
+check_box.checked_pressed label 251 251 251
+check_box.checked_disabled bg 255 255 255 border 65 65 65 text 45 45 45 height 13 bg_row 6
+check_box.checked_disabled label 126 126 126
+radio_button.indicator_rect 0 5 13 13
+radio_button.unchecked_normal bg 28 28 28 border 65 65 65 text 28 28 28 height 13 bg_row 6
+radio_button.unchecked_normal label 251 251 251
+radio_button.unchecked_hover bg 28 28 28 border 65 65 65 text 28 28 28 height 13 bg_row 6
+radio_button.unchecked_hover label 251 251 251
+radio_button.unchecked_pressed bg 28 28 28 border 65 65 65 text 28 28 28 height 13 bg_row 6
+radio_button.unchecked_pressed label 251 251 251
+radio_button.unchecked_disabled bg 45 45 45 border 65 65 65 text 45 45 45 height 13 bg_row 6
+radio_button.unchecked_disabled label 126 126 126
+radio_button.checked_normal bg 196 196 196 border 65 65 65 text 65 65 65 height 13 bg_row 6
+radio_button.checked_normal label 251 251 251
+radio_button.checked_hover bg 196 196 196 border 65 65 65 text 65 65 65 height 13 bg_row 6
+radio_button.checked_hover label 251 251 251
+radio_button.checked_pressed bg 196 196 196 border 65 65 65 text 65 65 65 height 13 bg_row 6
+radio_button.checked_pressed label 251 251 251
+radio_button.checked_disabled bg 199 199 199 border 65 65 65 text 77 77 77 height 13 bg_row 6
+radio_button.checked_disabled label 126 126 126
+spin_button.up_rect 51 1 16 10
+spin_button.normal bg 28 28 28 border 28 28 28 text 249 249 249 height 10 bg_row 5
+spin_button.hover bg 28 28 28 border 28 28 28 text 249 249 249 height 10 bg_row 5
+spin_button.pressed bg 28 28 28 border 28 28 28 text 249 249 249 height 10 bg_row 5
+spin_button.disabled bg 45 45 45 border 45 45 45 text 147 147 147 height 10 bg_row 5
+tab.selected bg 70 115 195 border 70 115 195 text 253 253 254 height 22 bg_row 11
+tab.normal bg 45 45 45 border 45 45 45 text 185 185 185 height 22 bg_row 11
+tab.hover bg 45 45 45 border 45 45 45 text 248 248 248 height 22 bg_row 11
+tab.selected_hover bg 70 115 195 border 70 115 195 text 253 253 254 height 22 bg_row 11
+tab.disabled bg 45 45 45 border 45 45 45 text 190 190 190 height 22 bg_row 11
+tab.selected_disabled bg 45 45 45 border 45 45 45 text 127 127 127 height 22 bg_row 11
+toolbox_tab.selected bg 45 45 45 border 45 45 45 text 248 248 248 height 25 bg_row 12
+toolbox_tab.normal bg 45 45 45 border 45 45 45 text 189 189 189 height 25 bg_row 12
+toolbox_tab.hover bg 45 45 45 border 45 45 45 text 253 253 253 height 25 bg_row 12
+toolbox_tab.disabled bg 45 45 45 border 45 45 45 text 179 179 179 height 25 bg_row 12
+toolbox_tab.selected_disabled bg 45 45 45 border 45 45 45 text 125 125 125 height 25 bg_row 12
+menu_item.normal bg 35 35 35 border 35 35 35 text 186 186 186 height 24 bg_row 12
+menu_item.selected bg 44 55 75 border 44 55 75 text 249 250 250 height 24 bg_row 12
+menu_item.checked bg 35 35 35 border 35 35 35 text 255 255 255 height 24 bg_row 12
+menu_item.checked_selected bg 44 55 75 border 44 55 75 text 255 255 255 height 24 bg_row 12
+menu_item.disabled bg 35 35 35 border 35 35 35 text 125 125 125 height 24 bg_row 12
+menu_item.disabled_selected bg 35 35 35 border 35 35 35 text 125 125 125 height 24 bg_row 12
+menubar_item.normal bg 45 45 45 border 45 45 45 text 181 181 181 height 22 bg_row 11
+menubar_item.hover bg 35 35 35 border 35 35 35 text 241 241 241 height 22 bg_row 11
+menubar_item.disabled_hover bg 35 35 35 border 35 35 35 text 128 128 128 height 22 bg_row 11
+menubar_item.disabled bg 45 45 45 border 45 45 45 text 128 128 128 height 22 bg_row 11
+header_section.normal bg 35 35 35 border 35 35 35 text 249 249 249 height 23 bg_row 11
+header_section.hover bg 35 35 35 border 35 35 35 text 249 249 249 height 23 bg_row 11
+header_section.pressed bg 35 35 35 border 35 35 35 text 249 249 249 height 23 bg_row 11
+header_section.disabled bg 45 45 45 border 45 45 45 text 125 125 125 height 23 bg_row 11
+slider_handle.rect 76 4 8 15
+slider_handle.normal bg 45 45 45 border 65 65 65 text 45 45 45 height 15 bg_row 2
+slider_handle.hover bg 45 45 45 border 70 115 195 text 45 45 45 height 15 bg_row 2
+slider_handle.pressed bg 45 45 45 border 70 115 195 text 45 45 45 height 15 bg_row 2
+slider_handle.disabled bg 45 45 45 border 65 65 65 text 45 45 45 height 15 bg_row 2
+link.normal bg 45 45 45 border 45 45 45 text 0 0 255 height 20 bg_row 10
+link.hover bg 45 45 45 border 45 45 45 text 0 0 255 height 20 bg_row 10
+link.disabled bg 45 45 45 border 45 45 45 text 0 0 255 height 20 bg_row 10
+label.normal bg 45 45 45 border 45 45 45 text 253 253 253 height 20 bg_row 10
+label.disabled bg 45 45 45 border 45 45 45 text 127 127 127 height 20 bg_row 10

@@ -30,14 +30,19 @@ pub mod io;
 pub mod ip;
 pub mod key_bindings;
 pub mod line_control;
+pub mod locale;
+#[rustfmt::skip]
+mod locale_data;
 #[cfg(feature = "net")]
 pub mod net;
+pub mod network;
 pub mod percent;
 pub mod proxy;
 pub mod qchar;
 mod qchar_tables;
 pub mod size;
 pub mod socket;
+pub mod spin;
 pub mod string;
 pub mod text_boundary;
 pub mod text_control;
