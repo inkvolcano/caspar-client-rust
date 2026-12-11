@@ -68,11 +68,16 @@ pub fn start() -> Vec<(String, String)> {
     {
         let mut f = line.split('\t');
         let (name, kind, url) = (f.next().unwrap(), f.next().unwrap(), f.next().unwrap());
+        if kind == "none" {
+            out.push((
+                name.to_string(),
+                url.replace("{port}", &refusing_port().to_string()),
+            ));
+            continue;
+        }
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        if kind == "none" {
-            drop(listener);
-        } else {
+        {
             let kind = kind.to_string();
             std::thread::spawn(move || {
                 for stream in listener.incoming().flatten() {
@@ -84,6 +89,20 @@ pub fn start() -> Vec<(String, String)> {
         out.push((name.to_string(), url.replace("{port}", &port.to_string())));
     }
     out
+}
+
+/// A port that refuses connections for the rest of the process: a socket
+/// bound to it but never listening. Dropping a listener instead freed the
+/// port, and a server started next (in this test or a parallel one) could be
+/// handed it, so "refused" was answered (coverage CI, "Connection closed").
+fn refusing_port() -> u16 {
+    let socket = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None).unwrap();
+    socket
+        .bind(&std::net::SocketAddr::from(([127, 0, 0, 1], 0)).into())
+        .unwrap();
+    let port = socket.local_addr().unwrap().as_socket().unwrap().port();
+    std::mem::forget(socket);
+    port
 }
 
 fn server_config(name: &str) -> Arc<rustls::ServerConfig> {
