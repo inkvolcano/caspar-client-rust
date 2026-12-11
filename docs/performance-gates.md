@@ -31,9 +31,9 @@ drift shows too.
 | `idle_rss_mb` | Its resident memory at the end | 400 MB | about 2x the port today |
 | `idle_rss_growth_mb` | Its memory growth over the idle period | 16 MB | no leaks (PERFORMANCE.md); same budget for the hour-long nightly run |
 | `idle_long_frames` | Frames over 50 ms the window's frame watchdog wrote in the idle period | 3 | nothing may block the window's thread (item 268, [ui-thread.md](ui-thread.md)); a busy runner may preempt the odd frame |
-| `frame_allocs_idle` | Heap allocations per frame: the real window (headless) with the 2,000-item rundown and three servers, left alone | 6,000 | about 1.2x the port's 5,000; see "Allocations per frame" below |
-| `frame_allocs_scroll` | The same while the mouse wheel scrolls the rundown | 6,500 | about 1.2x the port's 5,500 |
-| `client_binary_mib` | The client binary, stripped as the packages strip it (`size` workload) | 56 MiB | no C++ figure for the binary alone; the shipped Linux build is 39 MiB plus about 4.3 MiB for the wgpu fallback (item 247), see [binary-size.md](binary-size.md) |
+| `frame_allocs_idle` | Heap allocations per frame: the real window (headless) with the 2,000-item rundown and three servers, left alone | 6,200 | the port's figure on 2026-12-11 (was 6,000; nick raised it); see "Allocations per frame" below |
+| `frame_allocs_scroll` | The same while the mouse wheel scrolls the rundown | 7,900 | the port's figure on 2026-12-11 before #472's scroll-bar fix (about 7,100 after; was 6,500, nick raised it) |
+| `client_binary_mib` | The client binary, stripped as the packages strip it (`size` workload) | 62 MiB | no C++ figure for the binary alone; 61.7 MiB on 2026-12-11 (was 56 MiB; nick raised it), see [binary-size.md](binary-size.md) |
 | `frame_allocs_osc` | The same with 36 clips playing on each of the three servers and their OSC at 50 Hz | 9,000 | about 1.3x the port's 7,000 |
 
 The workloads are `caspar_perf`'s, the ones the Criterion benches and the C++

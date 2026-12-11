@@ -255,8 +255,8 @@ pub const GATES: &[Gate] = &[
         better: Better::Lower,
         margin: 0.05,
         slack: 100.0,
-        budget: 6_000.0,
-        source: "no C++ figure; about 1.2x the port's 5,000 (15,400 before item 344)",
+        budget: 6_200.0,
+        source: "no C++ figure; the port's figure on 2026-12-11 (about 6,150), raised from 6,000 by nick's decision (15,400 before item 344)",
     },
     Gate {
         metric: "frame_allocs_scroll",
@@ -267,8 +267,8 @@ pub const GATES: &[Gate] = &[
         better: Better::Lower,
         margin: 0.05,
         slack: 100.0,
-        budget: 6_500.0,
-        source: "no C++ figure; about 1.2x the port's 5,500",
+        budget: 7_900.0,
+        source: "no C++ figure; the port's figure on 2026-12-11 (about 7,900 before #472's scroll-bar mesh fix, 7,100 after), raised from 6,500 by nick's decision",
     },
     Gate {
         metric: "frame_allocs_osc",
@@ -293,8 +293,8 @@ pub const GATES: &[Gate] = &[
         // Plus WGPU_ALLOWANCE_MIB while main's figure is from a build
         // without wgpu (see that constant).
         slack: 0.5,
-        budget: 56.0,
-        source: "no C++ figure for the binary alone (docs/binary-size.md); the shipped Linux build is 39 MiB, 46 MiB without LTO, plus about 4.3 MiB for the wgpu fallback over Remote Desktop and in VMs (item 247, accepted): room for what is still to come, not for a second TLS stack or another GPU backend",
+        budget: 62.0,
+        source: "no C++ figure for the binary alone (docs/binary-size.md); 61.7 MiB on 2026-12-11, raised from 56 by nick's decision (the shipped Linux build was 39 MiB, 46 MiB without LTO, plus about 4.3 MiB for the wgpu fallback, item 247): not room for a second TLS stack or another GPU backend",
     },
 ];
 
