@@ -795,7 +795,9 @@ impl CasparApp {
     fn file_command(&mut self, command: Command) -> bool {
         match command {
             Command::NewRundown => {
-                self.with_files(|files, tabs, store, _| files.new_rundown(tabs, store))
+                self.with_files(|files, tabs, store, _| files.new_rundown(tabs, store));
+                // The new tab's tree has the keys, as in the C++ client.
+                self.hosted.rundown.model.focus_active_tree();
             }
             Command::OpenRundown => {
                 self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, ""));
@@ -1372,6 +1374,26 @@ impl CasparApp {
         }
     }
 
+    /// Ctrl+] / Ctrl+[ (`Qt::ApplicationShortcut`, so from any widget).
+    /// `QStackedLayout::setCurrentIndex` moves the focus to the new page only
+    /// when it was on the old one (`focusWasOnOldPage`): a field outside the
+    /// rundown keeps it.
+    fn cycle_rundown_tab(&mut self, ctx: &egui::Context, forward: bool) {
+        let old = self.hosted.rundown_vm_mut().active_tab();
+        let focused = ctx.memory(|m| m.focused());
+        let was_on_old_page = old.is_some_and(|tab| {
+            focused
+                == Some(caspar_panel_rundown::panel::tree_focus_id(
+                    caspar_panel_rundown::model::TabId(tab.0),
+                ))
+        });
+        let vm = self.hosted.rundown_vm_mut();
+        vm.cycle_tab(forward);
+        if !was_on_old_page {
+            vm.take_focus();
+        }
+    }
+
     /// `App::logic`: before each frame, and the only thing eframe runs while
     /// the window is minimized or hidden. What the frame would otherwise do
     /// for playout runs here then ([`Self::hidden_pass`]).
@@ -1667,10 +1689,25 @@ impl CasparApp {
     fn follow_menus(&mut self) {
         self.follow_undo();
         let rundown = self.hosted.rundown.model.rundown();
+        let selection = {
+            use std::hash::{Hash, Hasher};
+            let mut hash = std::collections::hash_map::DefaultHasher::new();
+            self.hosted.rundown.model.active_tab().hash(&mut hash);
+            rundown.current().map(|i| i.raw()).hash(&mut hash);
+            for id in rundown.selected() {
+                id.raw().hash(&mut hash);
+            }
+            // A click on the row that is already current and selected counts
+            // too: the open of the rundown may have taken the entry away
+            // (EmptyRundownEvent of the tab it replaced) after it was set.
+            self.hosted.rundown.model.select_count().hash(&mut hash);
+            hash.finish()
+        };
         let events = self.selection_menu.follow(
             rundown.current().is_some(),
             rundown.selected().len(),
             rundown.tree().len(),
+            selection,
         );
         for event in &events {
             for (command, enabled) in crate::host::main_menu::changes_for(event) {
@@ -2192,11 +2229,11 @@ impl CasparApp {
                 shortcuts::Effect::Run {
                     action: Action::NextRundownTab,
                     ..
-                } => self.hosted.rundown_vm_mut().cycle_tab(true),
+                } => self.cycle_rundown_tab(ctx, true),
                 shortcuts::Effect::Run {
                     action: Action::PreviousRundownTab,
                     ..
-                } => self.hosted.rundown_vm_mut().cycle_tab(false),
+                } => self.cycle_rundown_tab(ctx, false),
                 // `RundownWidget::showSearch`: the window took Ctrl+F, so the
                 // rundown's search field is focused from here.
                 shortcuts::Effect::Run {
@@ -3308,6 +3345,12 @@ impl CasparApp {
             || self.dialog_covers(ctx)
     }
 
+    /// The window title as last sent to the window (`None` before the first
+    /// frame).
+    pub fn window_title(&self) -> Option<&str> {
+        self.window_title.as_deref()
+    }
+
     /// Quit ([`crate::shutdown`]): once, after the window agreed to close.
     pub fn shut_down(&mut self) -> Option<crate::shutdown::Report> {
         if std::mem::replace(&mut self.shut_down, true) {
@@ -3656,7 +3699,7 @@ impl CasparApp {
         );
         // Simple Mode, time triggers and the Shotbox play now.
         self.hosted.ops_playout(self.services.as_ref());
-        crate::host::commands::sync_checks(&mut self.shell, &self.hosted);
+        crate::host::commands::sync_checks(&mut self.shell, &mut self.hosted);
         crate::host::sheets::sync_checks(&mut self.shell, &self.hosted);
         crate::frame_stats::mark("ops-pump");
         self.overlays(&ctx, central.response.rect);

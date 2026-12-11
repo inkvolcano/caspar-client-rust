@@ -308,6 +308,13 @@ fn with_native<R>(f: impl FnOnce(&mut Picker) -> R) -> R {
     NATIVE.with(|picker| f(&mut picker.borrow_mut()))
 }
 
+/// Opens the window's dialogs with `launch` from now on, in place of the
+/// operating system's: for tests that drive the whole window, which must
+/// not put real dialogs up (the command matrix answers them at once).
+pub fn set_launcher(launch: Launch) {
+    *native() = Picker::new(launch);
+}
+
 /// [`Picker::ask`] on the window's dialogs.
 pub fn ask(request: &Request) -> Poll<Option<PathBuf>> {
     with_native(|p| p.ask(request))

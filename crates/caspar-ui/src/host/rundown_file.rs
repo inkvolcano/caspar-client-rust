@@ -108,6 +108,32 @@ pub trait FileDialogs {
     fn save(&mut self, dialog: &FileDialog) -> Poll<String>;
 }
 
+/// Where a dialog given `start` opens, as `QFileDialog` takes it: a folder
+/// opens there; a path whose parent is a folder opens in that folder with
+/// the file name filled in (Export Run Sheet's `<folder>/<name> run
+/// sheet.pdf`); anything else is the name only (Export Preset's name).
+fn start_of(start: &str) -> (Option<&str>, Option<&str>) {
+    let path = std::path::Path::new(start);
+    if start.is_empty() || path.is_dir() {
+        return (Some(start), None);
+    }
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) if !parent.as_os_str().is_empty() && parent.is_dir() => {
+            let cut = start.len() - name.len();
+            let folder = start[..cut].trim_end_matches(['/', '\\']);
+            (
+                Some(if folder.is_empty() {
+                    &start[..cut]
+                } else {
+                    folder
+                }),
+                Some(&start[cut..]),
+            )
+        }
+        _ => (None, Some(start)),
+    }
+}
+
 /// [`FileDialogs`] on the operating system's own dialogs.
 pub struct NativeDialogs;
 
@@ -129,10 +155,14 @@ impl NativeDialogs {
         let native = request(dialog.title).filter(name, &extensions);
         // Qt takes a file name in place of the folder as the name the save
         // dialog starts on (Export Preset passes the preset's name).
-        if dialog.directory.is_empty() || std::path::Path::new(&dialog.directory).is_dir() {
-            native.directory(&dialog.directory)
-        } else {
-            native.file_name(&dialog.directory)
+        let (directory, file_name) = start_of(&dialog.directory);
+        let native = match directory {
+            Some(directory) => native.directory(directory),
+            None => native,
+        };
+        match file_name {
+            Some(name) => native.file_name(name),
+            None => native,
         }
     }
 }
@@ -1289,6 +1319,23 @@ fn warning_ui(ctx: &egui::Context, title: &str, text: &str) -> bool {
 )]
 mod tests {
     use super::*;
+
+    /// A save dialog given `<folder>/<name>` opens in the folder with the
+    /// name filled in, as `QFileDialog::getSaveFileName` does (review of
+    /// #436: Export Run Sheet's suggested path).
+    #[test]
+    fn a_start_path_splits_into_folder_and_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().to_string_lossy().replace('\\', "/");
+        let file = format!("{folder}/Show run sheet.pdf");
+        assert_eq!(start_of(&folder), (Some(folder.as_str()), None));
+        assert_eq!(
+            start_of(&file),
+            (Some(folder.as_str()), Some("Show run sheet.pdf"))
+        );
+        assert_eq!(start_of("Preset name"), (None, Some("Preset name")));
+        assert_eq!(start_of(""), (Some(""), None));
+    }
     use std::collections::HashMap;
 
     /// A tab whose rows are the XML it was given; with `.1` its rows can be

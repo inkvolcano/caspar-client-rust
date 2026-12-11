@@ -567,6 +567,9 @@ impl CoreRundownVm {
         } else {
             self.workspace.previous_tab();
         }
+        // Qt hides the old page's tree, and the focus goes to the new
+        // page's (item 387: the C++ client's rundown keeps the keys).
+        self.focus_active_tree();
         self.settle();
     }
 
@@ -3158,6 +3161,48 @@ mod tests {
             .map(|id| r.tree().item(id).label.clone())
             .collect();
         assert_eq!(picked, ["r3", "r0", "r2"]);
+    }
+
+    fn labels(vm: &CoreRundownVm) -> (Option<String>, Vec<String>) {
+        let r = vm.rundown();
+        let label = |id| r.tree().item(id).label.clone();
+        (
+            r.current().map(label),
+            r.selected().iter().map(|&id| label(id)).collect(),
+        )
+    }
+
+    /// Shift+click selects from the anchor (the last plain click) to the
+    /// row, and the clicked row becomes the current one, as Qt's
+    /// ExtendedSelection does; a second Shift+click extends from the same
+    /// anchor (found by the command matrix, item 387; an extra check on the
+    /// selection model of `caspar_rundown::mouse`).
+    #[test]
+    fn shift_click_extends_from_the_anchor_and_moves_the_current_row() {
+        let mut vm = vm_with(&["r0", "r1", "r2", "r3", "r4"]);
+        select(&mut vm, "r1");
+        let shift = |vm: &mut CoreRundownVm, label: &str| {
+            let (tab, item) = (view_tab(vm), view_id(vm, label));
+            vm.apply(RundownAction::Select {
+                tab,
+                item,
+                toggle: false,
+                extend: true,
+            });
+        };
+        shift(&mut vm, "r3");
+        assert_eq!(
+            labels(&vm),
+            (
+                Some("r3".into()),
+                vec!["r1".into(), "r2".into(), "r3".into()]
+            )
+        );
+        shift(&mut vm, "r0");
+        assert_eq!(
+            labels(&vm),
+            (Some("r0".into()), vec!["r0".into(), "r1".into()])
+        );
     }
 
     /// The view lists the selection in pick order: the panel's row drag
