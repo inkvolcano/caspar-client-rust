@@ -23,6 +23,7 @@ on:
   pull_request:
     paths:
       - packaging/windows/**
+      - packaging/ffmpeg/**
       - packaging/notices/**
       - about.toml
       - .github/workflows/release-windows.yml
@@ -61,7 +62,33 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # FFmpeg for Windows, cross-compiled with mingw-w64 from the release pinned in
+  # packaging/ffmpeg/ffmpeg.lock (packaging/ffmpeg/build.sh), cached per
+  # release and build script.
+  ffmpeg:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: FFmpeg cache
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: target/ffmpeg
+          key: ffmpeg-windows-x86_64-${{ hashFiles('packaging/ffmpeg/**') }}
+      - name: Build
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gcc-mingw-w64-x86-64 nasm
+          packaging/ffmpeg/build.sh windows-x86_64 target/ffmpeg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-windows-x86_64
+          path: target/ffmpeg/*
+          if-no-files-found: error
+
   windows:
+    needs: ffmpeg
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -108,6 +135,13 @@ jobs:
       # CasparCG Template Push, packaged beside the client (packaging/push/).
       - name: Build Template Push
         run: cargo build --release --locked -p caspar-push
+
+      # ffmpeg.exe and ffprobe.exe, cross-built by the ffmpeg job, go beside
+      # the exe, where caspar-preview looks for them.
+      - uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-windows-x86_64
+          path: ${{ runner.temp }}/ffmpeg
 
       # The NDI runtime DLL ships beside the exe, as the C++ build copied it from
       # NDI_RUNTIME_DIR_V6, so NDI works where the NDI Runtime is not installed.
@@ -174,6 +208,7 @@ jobs:
           -Notices "$env:THIRD_PARTY_NOTICES"
           -Pdb target/release/caspar_client.pdb
           -NdiDll "${{ steps.ndi.outputs.dll }}"
+          -FFmpeg "${{ runner.temp }}/ffmpeg"
           -PushExe target/release/caspar-push.exe
           -Php original/tools/php
           -OutDir dist

@@ -390,6 +390,9 @@ fn main() {
         viewport: egui::ViewportBuilder::default()
             .with_title("Inspector visual")
             .with_inner_size([width, height]),
+        // glow, as the visual parity pictures expect: with wgpu also
+        // enabled, eframe would default to wgpu (docs/software-rendering.md).
+        renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
     eframe::run_native(

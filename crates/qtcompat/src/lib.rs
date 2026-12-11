@@ -35,6 +35,7 @@ pub mod locale;
 mod locale_data;
 #[cfg(feature = "net")]
 pub mod net;
+pub mod network;
 pub mod percent;
 pub mod proxy;
 pub mod qchar;

@@ -258,7 +258,8 @@ table sqlite_sequence on sqlite_sequence: CREATE TABLE sqlite_sequence(name,seq)
 129 | 129 | "ShowLastAction" | "false"
 130 | 130 | "ActiveIndicatorPerChannel" | "true"
 131 | 131 | "DatabaseVersion" | "262"
-132 | 132 | "BrandNewSetting" | "changed"
+132 | 132 | "DurationUnit" | "Milliseconds"
+133 | 133 | "BrandNewSetting" | "changed"
 
 [Device]
 1 | 1 | "Server A1" | "10.0.0.1" | 5252 | "x" | "y" | "Renamed" | "2.4.0" | "No" | 3 | "PAL" | 2 | 1 | "/t2" | "/m2" | "/srv"
