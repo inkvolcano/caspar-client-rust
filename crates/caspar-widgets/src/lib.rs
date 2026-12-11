@@ -43,8 +43,8 @@ pub use spin_box::{
     format_value, line_edit, line_edit_rect, number_locale, set_number_locale, spin_config, SpinBox,
 };
 pub use style::{
-    set_style, style, Brush, ButtonStyle, ControlStyle, FieldStyle, IndicatorStyle, SliderStyle,
-    SubButtonStyle,
+    control_text, set_style, style, Brush, ButtonStyle, ControlStyle, FieldStyle, IndicatorStyle,
+    SliderStyle, SubButtonStyle,
 };
 pub use tab_menu::{corner_menu, in_tab, menu_button, panel_header};
 

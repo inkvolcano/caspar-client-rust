@@ -399,7 +399,7 @@ impl Section for MetadataSection {
                         .hint_text("A note for the operator, e.g. wait for the applause")
                         .tab_changes_focus(true)
                         .desired_rows(3)
-                        .desired_width(layout.field_w - 8.0),
+                        .desired_width(layout.field_w),
                 );
                 crate::undo::probe(ui, &response);
                 if response.changed() {
@@ -1466,7 +1466,7 @@ impl Section for GroupSection {
             let r = ui.add(
                 caspar_common::text_field::TextField::multiline(&mut self.notes)
                     .desired_rows(3)
-                    .desired_width(layout.field_w - 8.0),
+                    .desired_width(layout.field_w),
             );
             crate::undo::probe(ui, &r);
             if r.changed() {

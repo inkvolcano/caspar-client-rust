@@ -68,16 +68,59 @@ The mean share of differing pixels went from 19.5% to 16.3% (Flat, 100 %)
 over these scenes, and from 19.6% to 15.9% over [inspector.md](inspector.md)'s
 pictures. The Inspector window audit stays at 233/233.
 
+## Light (item 417)
+
+The 41% Light figure was mostly the C++ side: the client's CMake build
+leaves `Stylesheets/Light` out of its resources (known issue 54), so the C++
+Light pictures were unstyled Fusion. `oracle/visual_inspector` now reads a
+missing theme's files from `STYLESHEETS=<client>/src/Widgets/Stylesheets`
+(`build.sh` sets it), as the Library harness does, which alone brought Light
+to 24%. Light's input rules (`QLineEdit`/`QSpinBox`/`QComboBox` `min-height:
+20px`, 1 px borders, combo `padding-left: 5px`) are Curve's, so the fields
+already had Curve's geometry; what differed, now fixed in all three themes:
+
+* **Header bars** take `QTreeView::item:has-children` (Flat 45, Curve 55,
+  Light white): the style sheet's brush wins over the items' rgb(45, 45, 45).
+  Headers whose .ui foreground is `NoBrush` (Metadata, Output, Video...)
+  take the tree's `color` for their titles (190 in Flat/Curve, 100 in
+  Light); the 22 the C++ colours white (five added in code, 17 with a white
+  `SolidPattern` in the .ui, such as Group and Gateway) stay white, except in
+  Light, where white on white cannot be read (DIFFERENCES.md,
+  `panel-inspector/light-white-header-titles-readable`).
+* **Labels** are `#treeWidgetInspector QLabel` (Light rgb(100, 100, 100));
+  fields, check boxes and buttons keep the theme's text colour
+  (`caspar_widgets::control_text`).
+* **Placeholder text** is the text colour at half alpha, as Qt 6's
+  PlaceholderText (rgb(144, 144, 144) on Light's white fields).
+* **Line edits** are 22 px boxes with the text 4 px in (they were 24 px with
+  egui's 10 x 3 button padding), and as wide as the field column (they and
+  the Notes boxes were 8 px short).
+
+| Theme | Scale | Before | After |
+|---|---|---|---|
+| Flat | 100 % | 16.3% | 16.0% |
+| Flat | 250 % | 15.1% | 15.0% |
+| Curve | 100 % | 13.9% | 14.2% |
+| Curve | 250 % | 12.9% | 12.7% |
+| Light | 100 % | 41.1% (24.0% with the C++ side styled) | 18.3% |
+| Light | 250 % | 40.0% | 18.0% |
+
+No scene got worse in any theme with these changes. The After figures
+are on #375 as updated to main at 19:00 UTC, whose dock tab bar is 23 px
+(it was 21; the C++ Light one is 23 too): that update alone moved the
+pictures by under a point either way, and the Light tab bar gap is gone. The Light pictures in the table below are against the styled
+C++ Light.
+
 ## Results
 
 | Theme | Scale | Mean differing | Pictures |
 |---|---|---|---|
-| Flat | 100 % | 16.3% | [01-empty](inspector-states/Flat-100/01-empty.png) [49-movie-target](inspector-states/Flat-100/49-movie-target.png) [54-template-target](inspector-states/Flat-100/54-template-target.png) [56-multi-movies](inspector-states/Flat-100/56-multi-movies.png) |
-| Flat | 250 % | 15.1% | [01-empty](inspector-states/Flat-250/01-empty.png) [49-movie-target](inspector-states/Flat-250/49-movie-target.png) [54-template-target](inspector-states/Flat-250/54-template-target.png) [56-multi-movies](inspector-states/Flat-250/56-multi-movies.png) |
-| Curve | 100 % | 13.9% | [01-empty](inspector-states/Curve-100/01-empty.png) [49-movie-target](inspector-states/Curve-100/49-movie-target.png) [54-template-target](inspector-states/Curve-100/54-template-target.png) [56-multi-movies](inspector-states/Curve-100/56-multi-movies.png) |
-| Curve | 250 % | 12.9% | [01-empty](inspector-states/Curve-250/01-empty.png) [49-movie-target](inspector-states/Curve-250/49-movie-target.png) [54-template-target](inspector-states/Curve-250/54-template-target.png) [56-multi-movies](inspector-states/Curve-250/56-multi-movies.png) |
-| Light | 100 % | 41.1% | [01-empty](inspector-states/Light-100/01-empty.png) [49-movie-target](inspector-states/Light-100/49-movie-target.png) [54-template-target](inspector-states/Light-100/54-template-target.png) [56-multi-movies](inspector-states/Light-100/56-multi-movies.png) |
-| Light | 250 % | 40.0% | [01-empty](inspector-states/Light-250/01-empty.png) [49-movie-target](inspector-states/Light-250/49-movie-target.png) [54-template-target](inspector-states/Light-250/54-template-target.png) [56-multi-movies](inspector-states/Light-250/56-multi-movies.png) |
+| Flat | 100 % | 16.0% | [01-empty](inspector-states/Flat-100/01-empty.png) [49-movie-target](inspector-states/Flat-100/49-movie-target.png) [54-template-target](inspector-states/Flat-100/54-template-target.png) [56-multi-movies](inspector-states/Flat-100/56-multi-movies.png) |
+| Flat | 250 % | 15.0% | [01-empty](inspector-states/Flat-250/01-empty.png) [49-movie-target](inspector-states/Flat-250/49-movie-target.png) [54-template-target](inspector-states/Flat-250/54-template-target.png) [56-multi-movies](inspector-states/Flat-250/56-multi-movies.png) |
+| Curve | 100 % | 14.2% | [01-empty](inspector-states/Curve-100/01-empty.png) [49-movie-target](inspector-states/Curve-100/49-movie-target.png) [54-template-target](inspector-states/Curve-100/54-template-target.png) [56-multi-movies](inspector-states/Curve-100/56-multi-movies.png) |
+| Curve | 250 % | 12.7% | [01-empty](inspector-states/Curve-250/01-empty.png) [49-movie-target](inspector-states/Curve-250/49-movie-target.png) [54-template-target](inspector-states/Curve-250/54-template-target.png) [56-multi-movies](inspector-states/Curve-250/56-multi-movies.png) |
+| Light | 100 % | 18.3% | [01-empty](inspector-states/Light-100/01-empty.png) [49-movie-target](inspector-states/Light-100/49-movie-target.png) [54-template-target](inspector-states/Light-100/54-template-target.png) [56-multi-movies](inspector-states/Light-100/56-multi-movies.png) |
+| Light | 250 % | 18.0% | [01-empty](inspector-states/Light-250/01-empty.png) [49-movie-target](inspector-states/Light-250/49-movie-target.png) [54-template-target](inspector-states/Light-250/54-template-target.png) [56-multi-movies](inspector-states/Light-250/56-multi-movies.png) |
 
 All 57 Flat 100 % pictures are in [inspector-states/Flat-100](inspector-states/Flat-100/);
 the other combinations keep four each (run the commands above for all).
@@ -87,18 +130,15 @@ same as at 100 %.
 
 ## What is left
 
-* **Light** differs most (41%): the C++ Light style sheet gives fields,
-  buttons and headers more padding (rows 31 px apart rather than 28), which
-  `caspar_ui::theme::controls` does not read yet for field heights. Next step
-  for item 375/384.
 * **Dock margin**: egui_dock's tab body is 6 px in from the sides and 4 under
   the tab bar; the C++ tree fills its pane (item 375, PR #342).
 * **Tab**: the Rust dock tab is drawn selected (blue); the C++ one is the
   plain QTabBar tab (window chrome, item 382/383).
 * **HTTP GET/POST data table** is as tall as its rows; the C++ table is a
   fixed 400 px (37%/38%).
-* **Field heights** are 24 px with 4 px spacing in Rust against Qt's 22 px
-  with 6: the same 28 px pitch, boxes 2 px taller.
+* **Field rows** are 24 px with 4 px spacing in Rust against Qt's 22 px
+  with 6: the same 28 px pitch, the 22 px boxes centred in the row (1 px
+  lower than Qt's).
 * **Multi-selection banner** wraps a word earlier in Rust.
 * **Text rendering** (hinting, sub-pixel placement): see
   [text.md](text.md).
@@ -115,43 +155,43 @@ same as at 100 %.
 | [06-new-clip](inspector-states/Flat-100/06-new-clip.png) | 937 | 918 | 15% |
 | [07-new-chromakey](inspector-states/Flat-100/07-new-chromakey.png) | 855 | 840 | 15% |
 | [08-new-decklinkinput](inspector-states/Flat-100/08-new-decklinkinput.png) | 911 | 896 | 14% |
-| [09-new-ndiinput](inspector-states/Flat-100/09-new-ndiinput.png) | 964 | 907 | 18% |
+| [09-new-ndiinput](inspector-states/Flat-100/09-new-ndiinput.png) | 964 | 907 | 17% |
 | [10-new-filerecorder](inspector-states/Flat-100/10-new-filerecorder.png) | 842 | 836 | 13% |
 | [11-new-fill](inspector-states/Flat-100/11-new-fill.png) | 989 | 970 | 14% |
 | [12-new-grid](inspector-states/Flat-100/12-new-grid.png) | 853 | 834 | 14% |
-| [13-new-gpioutput](inspector-states/Flat-100/13-new-gpioutput.png) | 797 | 780 | 14% |
-| [14-new-keyer](inspector-states/Flat-100/14-new-keyer.png) | 769 | 750 | 14% |
-| [15-new-levels](inspector-states/Flat-100/15-new-levels.png) | 965 | 946 | 16% |
+| [13-new-gpioutput](inspector-states/Flat-100/13-new-gpioutput.png) | 797 | 780 | 13% |
+| [14-new-keyer](inspector-states/Flat-100/14-new-keyer.png) | 769 | 750 | 13% |
+| [15-new-levels](inspector-states/Flat-100/15-new-levels.png) | 965 | 946 | 15% |
 | [16-new-audio](inspector-states/Flat-100/16-new-audio.png) | 1336 | 1340 | 17% |
 | [17-new-movie](inspector-states/Flat-100/17-new-movie.png) | 1446 | 1474 | 22% |
 | [18-new-still](inspector-states/Flat-100/18-new-still.png) | 1364 | 1392 | 23% |
 | [19-new-opacity](inspector-states/Flat-100/19-new-opacity.png) | 879 | 860 | 14% |
 | [20-new-saturation](inspector-states/Flat-100/20-new-saturation.png) | 853 | 834 | 14% |
-| [21-new-template](inspector-states/Flat-100/21-new-template.png) | 1581 | 1615 | 20% |
+| [21-new-template](inspector-states/Flat-100/21-new-template.png) | 1581 | 1614 | 20% |
 | [22-new-volume](inspector-states/Flat-100/22-new-volume.png) | 853 | 834 | 14% |
 | [23-new-commit](inspector-states/Flat-100/23-new-commit.png) | 703 | 682 | 15% |
 | [24-new-imagescroller](inspector-states/Flat-100/24-new-imagescroller.png) | 1254 | 1258 | 18% |
 | [25-new-separator](inspector-states/Flat-100/25-new-separator.png) | 703 | 682 | 15% |
-| [26-new-print](inspector-states/Flat-100/26-new-print.png) | 771 | 757 | 14% |
-| [27-new-clearoutput](inspector-states/Flat-100/27-new-clearoutput.png) | 795 | 778 | 14% |
+| [26-new-print](inspector-states/Flat-100/26-new-print.png) | 771 | 756 | 14% |
+| [27-new-clearoutput](inspector-states/Flat-100/27-new-clearoutput.png) | 795 | 778 | 13% |
 | [28-new-solidcolor](inspector-states/Flat-100/28-new-solidcolor.png) | 935 | 918 | 14% |
-| [29-new-customcommand](inspector-states/Flat-100/29-new-customcommand.png) | 1077 | 1060 | 14% |
-| [30-new-oscoutput](inspector-states/Flat-100/30-new-oscoutput.png) | 907 | 888 | 14% |
+| [29-new-customcommand](inspector-states/Flat-100/29-new-customcommand.png) | 1077 | 1060 | 13% |
+| [30-new-oscoutput](inspector-states/Flat-100/30-new-oscoutput.png) | 907 | 888 | 13% |
 | [31-new-playoutcommand](inspector-states/Flat-100/31-new-playoutcommand.png) | 771 | 756 | 14% |
-| [32-new-fadetoblack](inspector-states/Flat-100/32-new-fadetoblack.png) | 907 | 890 | 14% |
-| [33-new-perspective](inspector-states/Flat-100/33-new-perspective.png) | 1101 | 1082 | 16% |
+| [32-new-fadetoblack](inspector-states/Flat-100/32-new-fadetoblack.png) | 907 | 890 | 13% |
+| [33-new-perspective](inspector-states/Flat-100/33-new-perspective.png) | 1101 | 1082 | 15% |
 | [34-new-rotation](inspector-states/Flat-100/34-new-rotation.png) | 879 | 860 | 14% |
 | [35-new-anchor](inspector-states/Flat-100/35-new-anchor.png) | 907 | 888 | 14% |
 | [36-new-crop](inspector-states/Flat-100/36-new-crop.png) | 937 | 918 | 15% |
 | [37-new-httpget](inspector-states/Flat-100/37-new-httpget.png) | 1200 | 855 | 37% |
 | [38-new-httppost](inspector-states/Flat-100/38-new-httppost.png) | 1200 | 855 | 37% |
 | [39-new-reset](inspector-states/Flat-100/39-new-reset.png) | 703 | 682 | 15% |
-| [40-new-html](inspector-states/Flat-100/40-new-html.png) | 1338 | 1342 | 18% |
+| [40-new-html](inspector-states/Flat-100/40-new-html.png) | 1338 | 1342 | 17% |
 | [41-new-routechannel](inspector-states/Flat-100/41-new-routechannel.png) | 799 | 784 | 14% |
 | [42-new-routevideolayer](inspector-states/Flat-100/42-new-routevideolayer.png) | 827 | 812 | 14% |
-| [43-new-autoplaygateway](inspector-states/Flat-100/43-new-autoplaygateway.png) | 800 | 794 | 13% |
-| [44-new-focusgateway](inspector-states/Flat-100/44-new-focusgateway.png) | 800 | 794 | 13% |
-| [45-new-commandgateway](inspector-states/Flat-100/45-new-commandgateway.png) | 800 | 794 | 13% |
+| [43-new-autoplaygateway](inspector-states/Flat-100/43-new-autoplaygateway.png) | 800 | 794 | 12% |
+| [44-new-focusgateway](inspector-states/Flat-100/44-new-focusgateway.png) | 800 | 794 | 12% |
+| [45-new-commandgateway](inspector-states/Flat-100/45-new-commandgateway.png) | 800 | 794 | 12% |
 | [46-new-stopautoloops](inspector-states/Flat-100/46-new-stopautoloops.png) | 703 | 682 | 15% |
 | [47-new-shellcommand](inspector-states/Flat-100/47-new-shellcommand.png) | 915 | 885 | 16% |
 | [48-new-group](inspector-states/Flat-100/48-new-group.png) | 1024 | 1023 | 12% |
@@ -160,8 +200,7 @@ same as at 100 %.
 | [51-movie-no-server](inspector-states/Flat-100/51-movie-no-server.png) | 1446 | 1450 | 17% |
 | [52-movie-locked-channel](inspector-states/Flat-100/52-movie-locked-channel.png) | 1469 | 1474 | 17% |
 | [53-still-target](inspector-states/Flat-100/53-still-target.png) | 1387 | 1392 | 18% |
-| [54-template-target](inspector-states/Flat-100/54-template-target.png) | 1680 | 1729 | 21% |
-| [55-audio-target](inspector-states/Flat-100/55-audio-target.png) | 1336 | 1340 | 18% |
+| [54-template-target](inspector-states/Flat-100/54-template-target.png) | 1680 | 1728 | 21% |
+| [55-audio-target](inspector-states/Flat-100/55-audio-target.png) | 1336 | 1340 | 17% |
 | [56-multi-movies](inspector-states/Flat-100/56-multi-movies.png) | 1521 | 1528 | 19% |
 | [57-multi-mixed](inspector-states/Flat-100/57-multi-mixed.png) | 1521 | 1528 | 19% |
-
