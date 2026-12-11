@@ -5,8 +5,9 @@
 //! WhatsNewDialog.cpp.
 
 use caspar_common::qt_chrome::QtScrollArea as _;
-use caspar_common::tool_tip::QtToolTip;
-use egui::{RichText, Ui};
+use egui::{Pos2, Rect, Ui, Vec2};
+
+use crate::change_list::{self, Document, Layout};
 
 use crate::host::SettingsBackend;
 
@@ -406,330 +407,80 @@ pub fn help_ui(ui: &mut Ui) -> bool {
 
 // ── What's New ───────────────────────────────────────────────
 
-/// A block of the change list as the egui view draws it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Block {
-    /// A heading of this level.
-    Heading(u8, String),
-    /// A paragraph.
-    Paragraph(String),
-    /// A list item.
-    Item(String),
-}
-
-/// A run of a block's text: plain, or a link to `href`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Span {
-    /// The text, whitespace simplified as in the block.
-    pub text: String,
-    /// Where the run links to: `#id` in the change list or a web address.
-    pub href: Option<String>,
-}
-
-/// The change list parsed for the What's New window.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ChangeList {
-    /// The blocks, in order.
-    pub blocks: Vec<Block>,
-    /// Each block's text in runs, only for blocks that hold a link (empty
-    /// for the rest, which are drawn as one label).
-    pub spans: Vec<Vec<Span>>,
-    /// `id`/`name` attribute -> the block it marks (the next block that
-    /// starts at or after the tag carrying it).
-    pub anchors: std::collections::HashMap<String, usize>,
-}
-
-impl ChangeList {
-    /// The block an in-page link such as `#rust-client` goes to.
-    pub fn target(&self, href: &str) -> Option<usize> {
-        self.anchors.get(href.strip_prefix('#')?).copied()
-    }
-}
-
-/// The change list (CHANGES.html) in blocks egui can draw: headings,
-/// paragraphs and list items, with every other tag dropped and entities
-/// decoded. The original shows the HTML in a QTextBrowser.
-pub fn html_blocks(html: &str) -> Vec<Block> {
-    change_list(html).blocks
-}
-
-/// The value of attribute `name` in a tag's inside (`a href="x"`), as
-/// written (not lower-cased).
-fn attribute(tag: &str, name: &str) -> Option<String> {
-    let lower = tag.to_ascii_lowercase();
-    let mut from = 0;
-    while let Some(at) = lower[from..].find(name).map(|i| i + from) {
-        from = at + name.len();
-        let before_ok = at > 0 && lower.as_bytes()[at - 1].is_ascii_whitespace();
-        let rest = lower[from..].trim_start();
-        if !before_ok || !rest.starts_with('=') {
-            continue;
-        }
-        let value_at = tag.len() - rest.len() + 1;
-        let value = tag[value_at..].trim_start();
-        let (quote, body) = match value.chars().next() {
-            Some(q @ ('"' | '\'')) => (Some(q), &value[1..]),
-            _ => (None, value),
-        };
-        let end = match quote {
-            Some(q) => body.find(q).unwrap_or(body.len()),
-            None => body
-                .find(|c: char| c.is_ascii_whitespace() || c == '/')
-                .unwrap_or(body.len()),
-        };
-        return Some(decode_entities(&body[..end]));
-    }
-    None
-}
-
-/// Whitespace runs to one space, keeping one at either end if there was
-/// one, so runs joined together read as the simplified whole.
-fn collapse(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut space = false;
-    for c in text.chars() {
-        if qtcompat::qchar::is_space(c) {
-            space = true;
-        } else {
-            if space {
-                out.push(' ');
-                space = false;
-            }
-            out.push(c);
-        }
-    }
-    if space {
-        out.push(' ');
-    }
-    out
-}
-
-/// [`html_blocks`] with the links and anchors kept, for the window.
-pub fn change_list(html: &str) -> ChangeList {
-    let body = match (html.find("<body"), html.rfind("</body>")) {
-        (Some(start), Some(end)) if start < end => {
-            let open_end = html[start..]
-                .find('>')
-                .map(|i| start + i + 1)
-                .unwrap_or(start);
-            &html[open_end..end]
-        }
-        _ => html,
-    };
-    let mut list = ChangeList::default();
-    let mut pending_ids: Vec<String> = Vec::new();
-    let mut current: Option<(u8, String)> = None; // (kind: 0 p, 1-6 h, 9 li)
-                                                  // The block's raw text in runs; a run with an href is a link.
-    let mut runs: Vec<(String, Option<String>)> = vec![(String::new(), None)];
-    let mut rest = body;
-    let flush = |list: &mut ChangeList,
-                 pending_ids: &mut Vec<String>,
-                 kind: Option<u8>,
-                 runs: &mut Vec<(String, Option<String>)>| {
-        let taken = std::mem::replace(runs, vec![(String::new(), None)]);
-        let whole: String = taken.iter().map(|(t, _)| t.as_str()).collect();
-        let line = qtcompat::string::simplified(&decode_entities(&whole));
-        if line.is_empty() {
-            return;
-        }
-        let mut spans = Vec::new();
-        if taken
-            .iter()
-            .any(|(t, h)| h.is_some() && !t.trim().is_empty())
-        {
-            for (text, href) in &taken {
-                let text = collapse(&decode_entities(text));
-                if text.is_empty() {
-                    continue;
-                }
-                match spans.last_mut() {
-                    Some(Span {
-                        text: last,
-                        href: h,
-                    }) if *h == *href => last.push_str(&text),
-                    _ => spans.push(Span {
-                        text,
-                        href: href.clone(),
-                    }),
-                }
-            }
-            if let Some(first) = spans.first_mut() {
-                first.text = first.text.trim_start().to_string();
-            }
-            if let Some(last) = spans.last_mut() {
-                last.text = last.text.trim_end().to_string();
-            }
-            spans.retain(|s| !s.text.is_empty());
-        }
-        let index = list.blocks.len();
-        for id in pending_ids.drain(..) {
-            list.anchors.entry(id).or_insert(index);
-        }
-        list.blocks.push(match kind {
-            Some(h @ 1..=6) => Block::Heading(h, line),
-            Some(9) => Block::Item(line),
-            _ => Block::Paragraph(line),
-        });
-        list.spans.push(spans);
-    };
-    while !rest.is_empty() {
-        if let Some(stripped) = rest.strip_prefix('<') {
-            let end = stripped.find('>').map(|i| i + 1).unwrap_or(stripped.len());
-            let inside = stripped[..end.saturating_sub(1)].trim();
-            let tag = inside.to_ascii_lowercase();
-            rest = &stripped[end.min(stripped.len())..];
-            let name: String = tag
-                .trim_start_matches('/')
-                .chars()
-                .take_while(|c| c.is_ascii_alphanumeric())
-                .collect();
-            let closing = tag.starts_with('/');
-            let kind = match name.as_str() {
-                "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
-                    Some(name[1..].parse::<u8>().unwrap_or(3))
-                }
-                "li" => Some(9),
-                "p" | "div" | "ul" | "ol" | "br" | "tr" | "table" => Some(0),
-                _ => None,
-            };
-            if let Some(kind) = kind {
-                flush(
-                    &mut list,
-                    &mut pending_ids,
-                    current.as_ref().map(|c| c.0),
-                    &mut runs,
-                );
-                current = if closing || name == "br" {
-                    None
-                } else {
-                    Some((kind, String::new()))
-                };
-            }
-            if !closing {
-                for attr in ["id", "name"] {
-                    if let Some(id) = attribute(inside, attr) {
-                        pending_ids.push(id);
-                    }
-                }
-            }
-            if name == "a" {
-                let href = if closing {
-                    None
-                } else {
-                    attribute(inside, "href")
-                };
-                runs.push((String::new(), href));
-            }
-            continue;
-        }
-        let next = rest.find('<').unwrap_or(rest.len());
-        if let Some(run) = runs.last_mut() {
-            run.0.push_str(&rest[..next]);
-        }
-        rest = &rest[next..];
-    }
-    flush(&mut list, &mut pending_ids, current.map(|c| c.0), &mut runs);
-    // An id after the last block marks the end.
-    let last = list.blocks.len().saturating_sub(1);
-    for id in pending_ids {
-        list.anchors.entry(id).or_insert(last);
-    }
-    list
-}
-
-fn decode_entities(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find('&') {
-        out.push_str(&rest[..at]);
-        let after = &rest[at..];
-        let Some(end) = after.find(';').filter(|e| *e <= 10) else {
-            out.push('&');
-            rest = &after[1..];
-            continue;
-        };
-        let entity = &after[1..end];
-        let decoded = match entity {
-            "amp" => Some('&'),
-            "lt" => Some('<'),
-            "gt" => Some('>'),
-            "quot" => Some('"'),
-            "apos" | "#39" => Some('\''),
-            "nbsp" => Some('\u{a0}'),
-            "mdash" => Some('\u{2014}'),
-            "ndash" => Some('\u{2013}'),
-            "rarr" => Some('\u{2192}'),
-            "middot" => Some('\u{b7}'),
-            _ => entity
-                .strip_prefix("#x")
-                .and_then(|h| u32::from_str_radix(h, 16).ok())
-                .or_else(|| entity.strip_prefix('#').and_then(|d| d.parse().ok()))
-                .and_then(char::from_u32),
-        };
-        match decoded {
-            Some(c) => {
-                out.push(c);
-                rest = &after[end + 1..];
-            }
-            None => {
-                out.push('&');
-                rest = &after[1..];
-            }
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
-/// The What's New window: the change list and "Don't show on startup".
+/// The What's New window (`WhatsNewDialog.cpp`): "Don't show on startup" and
+/// OK in a row above a `QTextBrowser` showing CHANGES.html, laid out as
+/// [`change_list`] says Qt lays it out.
 pub struct WhatsNewDialog {
     /// Whether "hide on startup" is ticked.
     pub hide_on_startup: bool,
     /// The change list.
-    pub blocks: Vec<Block>,
-    /// Each block's height at a width, measured once, so a frame lays out
-    /// only the blocks in view. The list is long (CHANGES.html is over
-    /// 300 KB): laying all of it out every frame kept about 50 MB of text
-    /// layouts alive while the window was open (tests/leaks).
-    heights: Option<(f32, Vec<f32>)>,
-    /// The blocks' links and the anchors in-page links go to.
-    links: ChangeList,
-    /// A block an in-page link was clicked to, scrolled to next frame.
-    jump: Option<usize>,
+    pub doc: Document,
+    /// Where every block goes at the browser's width, worked out once per
+    /// width: a frame then lays out only the blocks in view. The list is
+    /// long (CHANGES.html is over 300 KB): keeping every block's text
+    /// layout alive kept about 50 MB while the window was open (tests/leaks).
+    layout: Option<Layout>,
+    /// Where the browser scrolls to next frame (a document y).
+    jump: Option<Jump>,
+    /// The inside as last drawn.
+    inside: Rect,
+    /// The browser's view width when it differed from the layout's.
+    view_width: Option<f32>,
+    /// A link had the keyboard focus last frame: Enter is its, not OK's.
+    link_focus: bool,
+    /// That link (its id, target and text), kept while it is out of view.
+    focused_link: Option<(egui::Id, String, String)>,
 }
+
+/// A scroll asked for, done once the layout is known.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Jump {
+    Block(usize),
+    End,
+}
+
+/// `QVBoxLayout`'s margins and spacing in the dialog (the style's 11 and 6).
+const MARGIN: f32 = 11.0;
+const SPACING: f32 = 6.0;
+/// The OK button's size, and the checkbox's, as the C++ dialog lays them out.
+const OK_SIZE: Vec2 = Vec2::new(77.0, 23.0);
+const CHECK_SIZE: Vec2 = Vec2::new(144.0, 18.0);
+/// How long a frame may spend laying the list out.
+const LAYOUT_SLICE: std::time::Duration = std::time::Duration::from_millis(8);
 
 impl WhatsNewDialog {
     /// The window title, for the host's window.
     pub const TITLE: &'static str = "What's New";
+    /// `resize(700, 740)`: the dialog's inside.
+    pub const SIZE: Vec2 = Vec2::new(700.0, 740.0);
 
     /// `html` is CHANGES.html, or `None` when it could not be read.
     pub fn new(backend: &dyn SettingsBackend, html: Option<&str>) -> Self {
-        let mut links = match html {
-            Some(html) => change_list(html),
-            None => ChangeList {
-                blocks: vec![Block::Paragraph("Could not load changes.".into())],
-                spans: vec![Vec::new()],
-                ..ChangeList::default()
-            },
+        let doc = match html {
+            Some(html) => change_list::parse(html),
+            None => Document::plain("Could not load changes."),
         };
-        let blocks = std::mem::take(&mut links.blocks);
         WhatsNewDialog {
             hide_on_startup: backend.config("HideWhatsNew") == "true",
-            blocks,
-            heights: None,
-            links,
+            doc,
+            layout: None,
             jump: None,
+            inside: Rect::NOTHING,
+            view_width: None,
+            link_focus: false,
+            focused_link: None,
         }
     }
 
     /// Follows a link in the list: an in-page one (`#id`) scrolls to its
     /// block, as the original's QTextBrowser does; a web address opens in the
-    /// browser. Returns false for an in-page link with no such anchor.
+    /// browser (`setOpenExternalLinks(true)`). Returns false for an in-page
+    /// link with no such anchor.
     pub fn follow(&mut self, ctx: &egui::Context, href: &str) -> bool {
         if href.starts_with('#') {
-            match self.links.target(href) {
+            match self.doc.target(href) {
                 Some(index) => {
-                    self.jump = Some(index);
+                    self.jump = Some(Jump::Block(index));
                     ctx.request_repaint();
                     true
                 }
@@ -741,9 +492,25 @@ impl WhatsNewDialog {
         }
     }
 
+    /// Where the inside (the original's 700 x 740) was last drawn.
+    pub fn inside_rect(&self) -> Rect {
+        self.inside
+    }
+
+    /// Whether the whole list is laid out (it is, a slice per frame, after
+    /// the window opens or changes width).
+    pub fn laid_out(&self) -> bool {
+        self.layout.as_ref().is_some_and(|l| l.done(&self.doc))
+    }
+
+    /// Scrolls to the end of the list next frame.
+    pub fn scroll_to_end(&mut self) {
+        self.jump = Some(Jump::End);
+    }
+
     /// The block an in-page link goes to (`#rust-client`), if any.
     pub fn anchor(&self, href: &str) -> Option<usize> {
-        self.links.target(href)
+        self.doc.target(href)
     }
 
     /// `showOnStartupIfEnabled`.
@@ -765,147 +532,258 @@ impl WhatsNewDialog {
 
     /// Returns true when OK is pressed (and the setting saved).
     pub fn ui(&mut self, ui: &mut Ui, backend: &mut dyn SettingsBackend) -> bool {
-        let mut ok = false;
+        let whole = ui.available_rect_before_wrap();
+        self.inside = whole;
+        ui.allocate_rect(whole, egui::Sense::hover());
+        let origin = whole.min;
         // WhatsNewDialog: the check box is first in the focus chain, so it
         // has the focus; OK is the default (setDefault), so Enter closes the
-        // window (a QCheckBox does not take Enter: taken here first).
+        // window (a QCheckBox does not take Enter: taken here first). A link
+        // with the focus takes it instead (QTextBrowser follows it).
         let enter = !ui.ctx().any_popup_open()
+            && !self.link_focus
             && caspar_common::dialog::window_is_active(ui, egui::Id::unique("What's New"))
             && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
-        ui.horizontal(|ui| {
-            caspar_common::os_window::focus_on_open(caspar_widgets::checkbox(
-                ui,
-                &mut self.hide_on_startup,
-                "Don't show on startup",
-            ));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("OK").clicked() || enter {
-                    ok = true;
-                }
-            });
-        });
+        // Top bar: checkbox on left, OK on right.
+        let row_top = origin.y + MARGIN;
+        let check = Rect::from_min_size(
+            Pos2::new(
+                origin.x + MARGIN,
+                row_top + ((OK_SIZE.y - CHECK_SIZE.y) / 2.0).ceil(),
+            ),
+            CHECK_SIZE,
+        );
+        caspar_common::os_window::focus_on_open(ui.put(
+            check,
+            caspar_widgets::CheckBox::new(&mut self.hide_on_startup, "Don't show on startup"),
+        ));
+        let ok_rect = Rect::from_min_size(
+            Pos2::new(whole.max.x - MARGIN - OK_SIZE.x, row_top),
+            OK_SIZE,
+        );
+        let ok = ui.put(ok_rect, egui::Button::new("OK")).clicked() || enter;
+        let id = ui.scope_id().with("whats-new-browser");
+        let browser = Rect::from_min_max(
+            Pos2::new(origin.x + MARGIN, row_top + OK_SIZE.y + SPACING),
+            Pos2::new(whole.max.x - MARGIN, whole.max.y - MARGIN),
+        );
+        self.browser(ui, browser, id);
         if ok {
             self.accept(backend);
         }
-        let blocks = &self.blocks;
-        let spans = &self.links.spans;
-        let mut clicked: Option<String> = None;
-        let mut scroll = egui::ScrollArea::vertical();
-        if let (Some(index), Some((_, measured))) = (self.jump, self.heights.as_ref()) {
-            let gap = ui.spacing().item_spacing.y;
-            let offset: f32 = measured.iter().take(index).map(|h| h + gap).sum();
-            scroll = scroll.vertical_scroll_offset(offset);
-            self.jump = None;
+        ok
+    }
+
+    /// The `QTextBrowser`: a 1 px frame round the page, scrolling both ways.
+    fn browser(&mut self, ui: &mut Ui, rect: Rect, id: egui::Id) {
+        let painter = ui.painter();
+        painter.rect_filled(rect, 0.0, change_list::PAGE);
+        painter.rect_stroke(
+            rect,
+            0.0,
+            egui::Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color),
+            egui::StrokeKind::Inside,
+        );
+        let inner = rect.shrink(1.0);
+        // The page's width is the scroll area's view less the vertical bar
+        // (one drawn over the view is kept clear too), as last drawn.
+        let scroll_style = ui.spacing().scroll;
+        let bar = if scroll_style.floating {
+            scroll_style.bar_width + scroll_style.bar_outer_margin
+        } else {
+            scroll_style.allocated_width()
+        };
+        let viewport = self
+            .view_width
+            .or_else(|| self.layout.as_ref().map(|l| l.width))
+            .unwrap_or(inner.width() - bar)
+            .max(1.0);
+        if self.layout.as_ref().is_none_or(|l| l.width != viewport) {
+            self.layout = Some(Layout::start(viewport));
         }
-        let heights = &mut self.heights;
-        scroll.show_viewport(ui, |ui, viewport| {
-            let width = ui.available_width();
-            let gap = ui.spacing().item_spacing.y;
-            let origin = ui.max_rect().min;
-            if heights.as_ref().is_none_or(|(at, _)| *at != width) {
-                // Each block laid out once, unseen, for its height.
-                let measured = blocks
-                    .iter()
-                    .enumerate()
-                    .map(|(i, block)| {
-                        let rect =
-                            egui::Rect::from_min_size(origin, egui::vec2(width, f32::INFINITY));
-                        let mut child =
-                            ui.new_child(egui::UiBuilder::new().max_rect(rect).invisible());
-                        let runs = spans.get(i).map(Vec::as_slice).unwrap_or(&[]);
-                        draw_block(&mut child, block, runs);
-                        child.min_rect().height()
-                    })
-                    .collect();
-                *heights = Some((width, measured));
+        // A slice of the list each frame until it is all laid out, more
+        // while a jump waits for its block.
+        if let Some(layout) = self.layout.as_mut() {
+            if !layout.done(&self.doc) {
+                layout.advance(ui, &self.doc, LAYOUT_SLICE);
+                ui.ctx().request_repaint();
             }
-            let Some((_, heights)) = heights.as_ref() else {
-                return;
-            };
-            let mut top = 0.0;
-            for (i, (block, height)) in blocks.iter().zip(heights).enumerate() {
-                let bottom = top + height;
-                if bottom >= viewport.min.y && top <= viewport.max.y {
-                    let rect = egui::Rect::from_min_size(
-                        origin + egui::vec2(0.0, top),
-                        egui::vec2(width, *height),
-                    );
-                    let runs = spans.get(i).map(Vec::as_slice).unwrap_or(&[]);
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-                        if let Some(href) = draw_block(ui, block, runs) {
-                            clicked = Some(href);
-                        }
-                    });
+        }
+        let Some(layout) = self.layout.as_ref() else {
+            return;
+        };
+        let ready = |jump: Jump| match jump {
+            Jump::Block(index) => index < layout.placed.len(),
+            Jump::End => layout.done(&self.doc),
+        };
+        let mut scroll = egui::ScrollArea::both()
+            .id_salt(id)
+            .auto_shrink([false, false]);
+        match self.jump.take_if(|jump| ready(*jump)) {
+            Some(Jump::Block(index)) => {
+                if let Some(placed) = layout.placed.get(index) {
+                    scroll = scroll.vertical_scroll_offset(placed.y);
                 }
-                top = bottom + gap;
             }
-            // The whole list's height, so the scroll bar is right.
-            ui.expand_to_include_rect(egui::Rect::from_min_size(
-                origin,
-                egui::vec2(width, (top - gap).max(0.0)),
-            ));
+            Some(Jump::End) => scroll = scroll.vertical_scroll_offset(layout.size.y),
+            None => {}
+        }
+        let doc = &self.doc;
+        let mut clicked: Option<String> = None;
+        let mut link_focus = false;
+        let mut focused = self.focused_link.take();
+        // Space pages the read-only browser (QTextEdit::keyPressEvent);
+        // only Enter follows the focused link.
+        let page_key = if self.link_focus {
+            ui.input_mut(|i| {
+                // Shift first: consume_key(NONE, ..) also takes Shift+Space
+                // (it ignores Shift the pattern does not name).
+                if i.consume_key(egui::Modifiers::SHIFT, egui::Key::Space) {
+                    Some(-1.0)
+                } else if i.consume_key(egui::Modifiers::NONE, egui::Key::Space) {
+                    Some(1.0)
+                } else {
+                    None
+                }
+            })
+        } else {
+            None
+        };
+        let mut seen = viewport;
+        ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+            scroll.show_viewport(ui, |ui, view| {
+                // A floating bar is drawn over the view: keep the page
+                // out from under it, as Qt's bar takes its own room.
+                let scroll = ui.spacing().scroll;
+                let over = if scroll.floating {
+                    scroll.bar_width + scroll.bar_outer_margin
+                } else {
+                    0.0
+                };
+                seen = ui.clip_rect().width() - over;
+                let origin = ui.max_rect().min;
+                let page = Rect::from_min_size(origin, layout.size);
+                ui.allocate_rect(page, egui::Sense::hover());
+                if let Some(down) = page_key {
+                    // Space / Shift+Space: a page (the view's height).
+                    ui.scroll_with_delta(Vec2::new(0.0, -down * view.height()));
+                }
+                // Each link is one Tab stop and one screen-reader link
+                // (QTextBrowser's anchor), however many lines it runs over.
+                let mut anchors: Vec<(egui::Id, Vec<change_list::LinkArea>)> = Vec::new();
+                for index in layout.visible(view.min.y, view.max.y) {
+                    let pieces = change_list::paint(ui, doc, layout, index, origin);
+                    // The block's text for screen readers (a QTextBrowser
+                    // exposes the whole document).
+                    if let (Some(block), Some(rect)) = (
+                        doc.blocks.get(index),
+                        change_list::block_rect(layout, index, origin),
+                    ) {
+                        let role = match &block.kind {
+                            change_list::Kind::Rule => None,
+                            change_list::Kind::Table(_) => Some(egui::Role::Table),
+                            change_list::Kind::Text { list, .. } => Some(if block.heading > 0 {
+                                egui::Role::Heading
+                            } else if *list > 0 {
+                                egui::Role::ListItem
+                            } else {
+                                egui::Role::Paragraph
+                            }),
+                        };
+                        if let Some(role) = role {
+                            let text = block.text();
+                            ui.interact(rect, id.with(("block", index)), egui::Sense::hover())
+                                .widget_info(|| egui::WidgetInfo::labeled(role, true, &text));
+                        }
+                    }
+                    let mut last = None;
+                    for piece in pieces {
+                        match anchors.last_mut() {
+                            Some((_, group)) if last == Some(piece.anchor) => group.push(piece),
+                            _ => {
+                                last = Some(piece.anchor);
+                                anchors.push((id.with(("link", index, piece.anchor)), vec![piece]));
+                            }
+                        }
+                    }
+                }
+                let mut focus_seen = false;
+                for (link_id, pieces) in anchors {
+                    let href = pieces[0].href.clone();
+                    let text = pieces
+                        .iter()
+                        .map(|p| p.text.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    let first = ui.interact(pieces[0].rect, link_id, egui::Sense::click());
+                    first.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &text));
+                    if first.gained_focus() {
+                        first.scroll_to_me(None);
+                    }
+                    let mut hovered = first.hovered();
+                    let mut hit = first.clicked();
+                    // The anchor's other lines: the pointer, not Tab.
+                    for (k, piece) in pieces.iter().enumerate().skip(1) {
+                        let r = ui.interact(piece.rect, link_id.with(k), egui::Sense::CLICK);
+                        hovered |= r.hovered();
+                        hit |= r.clicked();
+                    }
+                    if hovered {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
+                    if first.has_focus() {
+                        focus_seen = true;
+                        link_focus = true;
+                        focused = Some((link_id, href.clone(), text.clone()));
+                        // QTextBrowser's focused anchor: framed.
+                        for piece in &pieces {
+                            ui.painter().rect_stroke(
+                                piece.rect,
+                                0.0,
+                                ui.visuals().selection.stroke,
+                                egui::StrokeKind::Inside,
+                            );
+                        }
+                    }
+                    if hit {
+                        clicked = Some(href);
+                    }
+                }
+                // The focused anchor scrolled out of view (Enter on a
+                // contents line jumps): it keeps the focus, as QTextBrowser
+                // keeps its anchor, so Enter follows it again and Tab goes
+                // on from it.
+                if !focus_seen {
+                    if let Some((link_id, href, text)) = focused.take() {
+                        if ui.memory(|m| m.has_focus(link_id)) {
+                            let at = Rect::from_min_size(ui.clip_rect().min, Vec2::ZERO);
+                            let r = ui.interact(at, link_id, egui::Sense::click());
+                            r.widget_info(|| {
+                                egui::WidgetInfo::labeled(egui::Role::Link, true, &text)
+                            });
+                            link_focus = true;
+                            if r.clicked() {
+                                clicked = Some(href.clone());
+                            }
+                            focused = Some((link_id, href, text));
+                        }
+                    }
+                }
+            });
         });
+        self.link_focus = link_focus;
+        self.focused_link = focused.filter(|_| link_focus);
+        // The view turned out another width (the window was resized): lay
+        // out again next frame.
+        if (seen - viewport).abs() > 0.5 {
+            self.view_width = Some(seen);
+            ui.ctx().request_repaint();
+        } else {
+            self.view_width = None;
+        }
         if let Some(href) = clicked {
             let ctx = ui.ctx().clone();
             self.follow(&ctx, &href);
-        }
-        ok
-    }
-}
-
-/// A block's text: one label, or its runs with the links clickable. Gives
-/// the href of a link clicked this frame.
-fn draw_text(ui: &mut Ui, text: RichText, runs: &[Span]) -> Option<String> {
-    if runs.is_empty() {
-        ui.label(text);
-        return None;
-    }
-    let mut clicked = None;
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 0.0;
-        for run in runs {
-            match &run.href {
-                Some(href) => {
-                    let link = ui.link(run.text.as_str());
-                    let link = if href.starts_with('#') {
-                        link
-                    } else {
-                        link.qt_tooltip(href.as_str())
-                    };
-                    if link.clicked() {
-                        clicked = Some(href.clone());
-                    }
-                }
-                None => {
-                    ui.label(run.text.as_str());
-                }
-            }
-        }
-    });
-    clicked
-}
-
-/// One block of the change list; the href of a link clicked in it.
-fn draw_block(ui: &mut Ui, block: &Block, runs: &[Span]) -> Option<String> {
-    match block {
-        Block::Heading(level, text) => {
-            let size = match level {
-                1 => 22.0,
-                2 => 18.0,
-                _ => 15.0,
-            };
-            ui.add_space(6.0);
-            ui.label(RichText::new(text).strong().size(size));
-            None
-        }
-        Block::Paragraph(text) => draw_text(ui, RichText::new(text), runs),
-        Block::Item(text) => {
-            let mut clicked = None;
-            ui.horizontal_wrapped(|ui| {
-                ui.label("\u{2022}");
-                clicked = draw_text(ui, RichText::new(text), runs);
-            });
-            clicked
         }
     }
 }
@@ -1103,10 +981,8 @@ mod tests {
         let mut backend = MemoryBackend::new();
         assert!(WhatsNewDialog::show_on_startup(&backend));
         let mut dialog = WhatsNewDialog::new(&backend, None);
-        assert_eq!(
-            dialog.blocks,
-            vec![Block::Paragraph("Could not load changes.".into())]
-        );
+        let texts: Vec<String> = dialog.doc.blocks.iter().map(|b| b.text()).collect();
+        assert_eq!(texts, ["Could not load changes."]);
         dialog.hide_on_startup = true;
         assert!(backend.writes.is_empty());
         dialog.accept(&mut backend);
@@ -1117,63 +993,29 @@ mod tests {
 
     // difference: panel-settings/what-s-new-renders-release-notes
     #[test]
-    fn change_list_html_becomes_blocks() {
-        let html = "<html><head><title>x</title></head><body><h1>Changes</h1>\n<h2>Build 316</h2><ul><li>Reset Section &amp; restart notes</li>\n<li>Search &mdash; every row</li></ul><p>Plain <b>bold</b>\ntext&#33;</p></body></html>";
-        assert_eq!(
-            html_blocks(html),
-            vec![
-                Block::Heading(1, "Changes".into()),
-                Block::Heading(2, "Build 316".into()),
-                Block::Item("Reset Section & restart notes".into()),
-                Block::Item("Search \u{2014} every row".into()),
-                Block::Paragraph("Plain bold text!".into()),
-            ]
-        );
-    }
-
-    #[test]
     fn change_list_keeps_links_and_anchors() {
         let html = "<body><div class=\"toc\"><b>Contents</b>\n<a href=\"#rust-client\">The Rust Client</a><br>\n<a href=\"#later\">Later</a></div>\n<h2 id=\"rust-client\">The Rust Client</h2>\n<p>See <a href=\"https://github.com/CasparCG/client/issues/271\">#271</a> and\n<a href=\"#later\">below</a>.</p><a name=\"later\"></a><h3>Later</h3></body>";
-        let list = change_list(html);
+        let dialog = WhatsNewDialog::new(&MemoryBackend::new(), Some(html));
+        let texts: Vec<String> = dialog.doc.blocks.iter().map(|b| b.text()).collect();
         assert_eq!(
-            list.blocks,
-            vec![
-                Block::Paragraph("Contents The Rust Client".into()),
-                Block::Paragraph("Later".into()),
-                Block::Heading(2, "The Rust Client".into()),
-                Block::Paragraph("See #271 and below.".into()),
-                Block::Heading(3, "Later".into()),
+            texts,
+            [
+                "Contents The Rust Client\nLater",
+                "The Rust Client",
+                "See #271 and below.",
+                "Later",
             ]
         );
-        let link = |text: &str, href: &str| Span {
-            text: text.into(),
-            href: Some(href.into()),
-        };
-        let plain = |text: &str| Span {
-            text: text.into(),
-            href: None,
-        };
+        assert_eq!(dialog.doc.blocks[0].links(), ["#rust-client", "#later"]);
+        // Upper case kept: web addresses are case-sensitive.
         assert_eq!(
-            list.spans[0],
-            vec![plain("Contents "), link("The Rust Client", "#rust-client")]
+            dialog.doc.blocks[2].links(),
+            ["https://github.com/CasparCG/client/issues/271", "#later"]
         );
-        assert_eq!(list.spans[1], vec![link("Later", "#later")]);
-        assert!(list.spans[2].is_empty(), "no link, one label");
-        assert_eq!(
-            list.spans[3],
-            vec![
-                plain("See "),
-                // Upper case kept: web addresses are case-sensitive.
-                link("#271", "https://github.com/CasparCG/client/issues/271"),
-                plain(" and "),
-                link("below", "#later"),
-                plain("."),
-            ]
-        );
-        assert_eq!(list.target("#rust-client"), Some(2));
-        assert_eq!(list.target("#later"), Some(4));
-        assert_eq!(list.target("#nowhere"), None);
-        assert_eq!(list.target("rust-client"), None);
+        assert_eq!(dialog.anchor("#rust-client"), Some(1));
+        assert_eq!(dialog.anchor("#later"), Some(3));
+        assert_eq!(dialog.anchor("#nowhere"), None);
+        assert_eq!(dialog.anchor("rust-client"), None);
     }
 
     #[test]
@@ -1181,8 +1023,8 @@ mod tests {
         let html = include_str!("../../../docs/user/CHANGES.html");
         let dialog = WhatsNewDialog::new(&MemoryBackend::new(), Some(html));
         let mut links = 0;
-        for runs in &dialog.links.spans {
-            for href in runs.iter().filter_map(|r| r.href.as_deref()) {
+        for block in &dialog.doc.blocks {
+            for href in block.links() {
                 links += 1;
                 if href.starts_with('#') {
                     assert!(dialog.anchor(href).is_some(), "{href} goes nowhere");
@@ -1194,10 +1036,7 @@ mod tests {
         assert!(links > 100, "only {links} links found");
         // The contents' first line goes to the Rust client's section.
         let at = dialog.anchor("#rust-client").unwrap();
-        assert_eq!(
-            dialog.blocks[at],
-            Block::Heading(2, "The Rust Client".into())
-        );
+        assert_eq!(dialog.doc.blocks[at].text(), "The Rust Client");
     }
 
     // difference: panel-settings/what-s-new-renders-release-notes
@@ -1207,7 +1046,7 @@ mod tests {
         let html = "<body><p><a href=\"#b\">to b</a> <a href=\"https://ndi.video/\">ndi</a></p><h2 id=\"b\">B</h2></body>";
         let mut dialog = WhatsNewDialog::new(&MemoryBackend::new(), Some(html));
         assert!(dialog.follow(&ctx, "#b"));
-        assert_eq!(dialog.jump, Some(1));
+        assert_eq!(dialog.jump, Some(Jump::Block(1)));
         assert!(!dialog.follow(&ctx, "#missing"));
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             let ctx = ui.ctx().clone();
@@ -1224,5 +1063,250 @@ mod tests {
             })
             .collect();
         assert_eq!(opened, ["https://ndi.video/"]);
+    }
+
+    fn dialog_pass(
+        ctx: &egui::Context,
+        dialog: &mut WhatsNewDialog,
+        backend: &mut MemoryBackend,
+        events: Vec<egui::Event>,
+    ) -> (bool, egui::FullOutput) {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, WhatsNewDialog::SIZE)),
+            events,
+            ..Default::default()
+        };
+        let mut ok = false;
+        let mut out = ctx.run_ui(input, |ui| ok = dialog.ui(ui, backend));
+        out.textures_delta.clear();
+        (ok, out)
+    }
+
+    fn press(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    fn opened(out: &egui::FullOutput) -> Vec<String> {
+        out.platform_output
+            .commands
+            .iter()
+            .filter_map(|c| match c {
+                egui::OutputCommand::OpenUrl(u) => Some(u.url.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn links_take_tab_and_enter_and_reach_screen_readers() {
+        // QTextBrowser: Tab moves through the anchors (one stop each, over
+        // however many lines), Enter follows the focused one, Space pages,
+        // and its accessible text is the whole document.
+        let long = "word ".repeat(200);
+        let more: String = (0..100).map(|i| format!("<p>p{i}</p>")).collect();
+        let html = format!(
+            "<body><h2>Notes</h2><p>See <a href=\"https://example.com/\">the <b>site</b> {long}end</a> now.</p>{more}</body>"
+        );
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut dialog = WhatsNewDialog::new(&MemoryBackend::new(), Some(&html));
+        let mut backend = MemoryBackend::new();
+        let none = egui::Modifiers::NONE;
+        let (_, out) = dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
+        let update = out.platform_output.accesskit_update.expect("accesskit");
+        let nodes = |role: egui::Role| -> Vec<String> {
+            update
+                .nodes
+                .iter()
+                .filter(|(_, n)| n.role() == role)
+                .filter_map(|(_, n)| n.label().map(str::to_owned))
+                .collect()
+        };
+        assert_eq!(nodes(egui::Role::Heading), ["Notes"]);
+        assert!(nodes(egui::Role::Paragraph)[0].starts_with("See the site"));
+        // A link over many lines is one link.
+        let links = nodes(egui::Role::Link);
+        assert_eq!(links.len(), 1, "{links:?}");
+        assert!(links[0].starts_with("the site word") && links[0].ends_with("end"));
+        let mut tabs = 0;
+        while !dialog.link_focus {
+            dialog_pass(
+                &ctx,
+                &mut dialog,
+                &mut backend,
+                vec![press(egui::Key::Tab, none)],
+            );
+            tabs += 1;
+            assert!(tabs < 5, "Tab never reached the link");
+        }
+        // Space does not follow it.
+        let (ok, out) = dialog_pass(
+            &ctx,
+            &mut dialog,
+            &mut backend,
+            vec![press(egui::Key::Space, none)],
+        );
+        assert!(!ok);
+        assert!(opened(&out).is_empty(), "Space followed the link");
+        // Space pages down and Shift+Space back up (QTextEdit's read-only
+        // keys), seen in which paragraphs screen readers are given.
+        let shown = |out: &egui::FullOutput| -> Vec<String> {
+            let mut v: Vec<String> = out
+                .platform_output
+                .accesskit_update
+                .as_ref()
+                .expect("accesskit")
+                .nodes
+                .iter()
+                .filter(|(_, n)| n.role() == egui::Role::Paragraph)
+                .filter_map(|(_, n)| n.label().map(str::to_owned))
+                .collect();
+            v.sort();
+            v
+        };
+        while !dialog.laid_out() {
+            dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
+        }
+        let (_, top) = dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
+        dialog_pass(
+            &ctx,
+            &mut dialog,
+            &mut backend,
+            vec![press(egui::Key::Space, none)],
+        );
+        for _ in 0..30 {
+            dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
+        }
+        let (_, down) = dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
+        let p0 = "p0".to_owned();
+        assert!(shown(&top).contains(&p0));
+        assert!(!shown(&down).contains(&p0), "Space did not page down");
+        dialog_pass(
+            &ctx,
+            &mut dialog,
+            &mut backend,
+            vec![press(egui::Key::Space, egui::Modifiers::SHIFT)],
+        );
+        for _ in 0..30 {
+            dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
+        }
+        let (_, up) = dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
+        assert!(shown(&up).contains(&p0), "Shift+Space did not page back up");
+        // Enter does, and is not OK.
+        let (ok, out) = dialog_pass(
+            &ctx,
+            &mut dialog,
+            &mut backend,
+            vec![press(egui::Key::Enter, none)],
+        );
+        assert!(!ok, "Enter on a link is not OK");
+        assert_eq!(opened(&out), ["https://example.com/"]);
+        // A second Tab finds no second stop in the same link.
+        dialog_pass(
+            &ctx,
+            &mut dialog,
+            &mut backend,
+            vec![press(egui::Key::Tab, none)],
+        );
+        assert!(!dialog.link_focus, "the link was two Tab stops");
+    }
+
+    #[test]
+    fn a_followed_contents_link_keeps_the_focus_out_of_view() {
+        // Enter on a contents line jumps to its section, out of sight of
+        // the contents; Enter again follows the same link, not OK.
+        let filler = "<p>filler</p>".repeat(200);
+        let html = format!(
+            "<body><div class=\"toc\"><a href=\"#far\">Far</a></div>{filler}<h2 id=\"far\">Far</h2>{filler}</body>"
+        );
+        let ctx = egui::Context::default();
+        let mut dialog = WhatsNewDialog::new(&MemoryBackend::new(), Some(&html));
+        let mut backend = MemoryBackend::new();
+        let none = egui::Modifiers::NONE;
+        while !dialog.laid_out() {
+            dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
+        }
+        let mut tabs = 0;
+        while !dialog.link_focus {
+            dialog_pass(
+                &ctx,
+                &mut dialog,
+                &mut backend,
+                vec![press(egui::Key::Tab, none)],
+            );
+            tabs += 1;
+            assert!(tabs < 5, "Tab never reached the link");
+        }
+        for round in 0..3 {
+            let (ok, _) = dialog_pass(
+                &ctx,
+                &mut dialog,
+                &mut backend,
+                vec![press(egui::Key::Enter, none)],
+            );
+            assert!(!ok, "Enter {round} pressed OK");
+            for _ in 0..3 {
+                dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
+            }
+            assert!(
+                dialog.link_focus,
+                "the link lost the focus after Enter {round}"
+            );
+            assert!(backend.writes.is_empty());
+        }
+    }
+
+    #[test]
+    fn the_dialog_is_laid_out_like_the_original() {
+        // WhatsNewDialog.cpp: resize(700, 740); the QVBoxLayout puts the
+        // checkbox at (11, 13), OK at (612, 11) 77 x 23 and the browser at
+        // (11, 40) 678 x 689 (tests/visual/whats-new, VISUAL_DUMP=1).
+        let ctx = egui::Context::default();
+        let mut dialog = WhatsNewDialog::new(&MemoryBackend::new(), Some("<body><p>x</p></body>"));
+        let mut backend = MemoryBackend::new();
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, WhatsNewDialog::SIZE)),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            dialog.ui(ui, &mut backend);
+        });
+        out.textures_delta.clear();
+        let layout = dialog.layout.as_ref().expect("laid out");
+        let scroll = ctx.global_style().spacing.scroll;
+        let bar = if scroll.floating {
+            scroll.bar_width + scroll.bar_outer_margin
+        } else {
+            scroll.allocated_width()
+        };
+        // The browser's inside, less the vertical bar.
+        assert_eq!(layout.width, 678.0 - 2.0 - bar);
+        assert_eq!(dialog.inside_rect().size(), WhatsNewDialog::SIZE);
+        // The list is laid out a slice per frame, not all at once.
+        let html = include_str!("../../../docs/user/CHANGES.html");
+        let mut dialog = WhatsNewDialog::new(&backend, Some(html));
+        let mut frames = 0;
+        loop {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, WhatsNewDialog::SIZE)),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                dialog.ui(ui, &mut backend);
+            });
+            out.textures_delta.clear();
+            frames += 1;
+            if dialog.layout.as_ref().unwrap().done(&dialog.doc) {
+                break;
+            }
+            assert!(frames < 10_000);
+        }
+        assert!(frames > 1, "laid out in one frame");
     }
 }
