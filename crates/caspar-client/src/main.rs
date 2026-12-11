@@ -107,26 +107,32 @@ fn shift_held() -> bool {
     }
 }
 
-/// The startup guard of `main`: read the markers, offer a safe start after a
-/// start that never finished (Shift asks for one outright), log what was
-/// found and write the starting marker. Returns the guard, whether this is a
-/// safe start, and what the last run left.
-fn startup_check(home: &std::path::Path) -> (StartupGuard, bool, Last) {
+/// The startup guard of `main`: read the markers, log what was found and
+/// write the starting marker, unless the window must ask first (then the
+/// window writes it after the answer). Returns the guard, whether this is a safe start
+/// (Shift held), whether the window must first ask for one (a start that
+/// never finished), and what the last run left. The question itself is the
+/// window's ([`caspar_ui::Options::ask_safe_start`]).
+fn startup_check(home: &std::path::Path) -> (StartupGuard, bool, bool, Last) {
     let guard = StartupGuard::new(&client_directory(home));
     let last = guard.judge(client_alive);
 
-    let mut safe = shift_held();
-    if !safe && last == Last::StartFailed {
-        safe = startup::ask_safe_start();
-    }
+    let safe = shift_held();
+    let ask = !safe && last == Last::StartFailed;
     if safe {
         log::warn!("{}", startup::safe_start_log_line());
     }
     if last == Last::DidNotClose {
         log::warn!("The last session did not close normally");
     }
-    guard.begin();
-    (guard, safe, last)
+    // As Main.cpp, the markers are written once the question (if any) is
+    // answered: while it is up, the last start's marker still says that
+    // start failed, so a second launch asks too. The window writes them
+    // after the answer.
+    if !ask {
+        guard.begin();
+    }
+    (guard, safe, ask, last)
 }
 
 fn main() -> ExitCode {
@@ -184,7 +190,9 @@ fn main() -> ExitCode {
     };
 
     let home = home_dir();
-    let (guard, safe_start, last) = startup_check(&home);
+    let (guard, safe_start, ask_safe_start, last) = startup_check(&home);
+    // `startClock`: after the startup guard (the window restarts it after
+    // the question, when there is one).
     let started_at = std::time::Instant::now();
 
     let database = database_source(&args, home);
@@ -199,6 +207,7 @@ fn main() -> ExitCode {
         startup: Some(guard.clone()),
         did_not_close: last == Last::DidNotClose,
         start_commands: Vec::new(),
+        ask_safe_start,
         started_at: Some(started_at),
         no_system_emoji: false,
     };

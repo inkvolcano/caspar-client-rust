@@ -77,7 +77,7 @@ pub mod visual_areas;
 pub mod window;
 pub mod window_chrome;
 
-pub use app::{run, CasparApp, KeyRecording, Options};
+pub use app::{run, CasparApp, KeyRecording, Options, Starting};
 /// The Qt-style controls and the panel menu in the tab bar, styled by
 /// [`theme::apply`].
 pub use caspar_widgets as widgets;

@@ -293,9 +293,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 
 ## Startup guard and OSC remote triggering (`src/startup.rs`, `src/remote.rs`)
 
-- **The safe start question is the platform's message box** (rfd). Where the native box cannot
-  name its buttons (Windows without common controls v6) it shows OK and Cancel, and OK is the
-  safe start. <!-- difference: ui/safe-start-question-platform-s-message (no test: a native message box needs a desktop and a person to answer it) -->
 - **Another running client is recognised on Windows only**, as in the original: its process
   list comes from `ServerProcessControl::runningNamed`, which only Windows implements. <!-- difference: ui/another-running-client-recognised-windows-only -->
 - **One subscription per address, not per row.** Each C++ row widget subscribed its own
@@ -306,11 +303,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 
 ## Help menu and server tools (`src/host/help.rs`)
 
-- **The Safe Start box sounds on its own.** The box asking for a safe start
-  after a failed start is the system's message box (it shows before the
-  window exists), so on Windows it plays "Exclamation" even when no
-  accessibility client has asked for the window yet, which Qt waits for
-  before playing a message box's sound (docs/parity/attention.md). <!-- difference: ui/safe-start-native-sound (no test: Windows' own message box) -->
 - **The splash screen is the original's picture in grayscale.** It is
   `SplashScreen.png` from the C++ client, shown at the same moment (after the
   startup guard, while the database and the window are made), the same size

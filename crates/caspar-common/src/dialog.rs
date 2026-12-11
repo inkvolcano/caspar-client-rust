@@ -699,104 +699,40 @@ impl MessageBox {
             // `QAccessibleMessageBox` is an `AlertMessage`: screen readers
             // announce the box as an alert (item 428).
             .alert(true)
-            .show(ctx, |ui| {
-                ui.set_max_width(520.0);
-                ui.horizontal_top(|ui| {
-                    if self.spec.icon != Icon::None {
-                        draw_icon(ui, self.spec.icon);
-                        // QMessageBox puts the text 19 px right of its icon.
-                        ui.add_space(19.0 - ui.spacing().item_spacing.x);
-                    }
-                    ui.vertical(|ui| {
-                        let main = ui.add(egui::Label::new(&self.spec.text).wrap());
-                        if !self.spec.informative.is_empty() {
-                            // QMessageBox sizes itself to the main text; the
-                            // informative text wraps at that width, its top
-                            // 13 px under the main text's Qt lines.
-                            let row = ui.text_style_height(&egui::TextStyle::Body);
-                            let lines = (main.rect.height() / row).round().max(1.0);
-                            let top = main.rect.top() + lines * qt_line_height(ui) + 13.0;
-                            ui.add_space((top - ui.cursor().top()).max(0.0));
-                            ui.set_max_width(main.rect.width().max(200.0));
-                            ui.add(egui::Label::new(&self.spec.informative).wrap());
-                        }
-                    });
-                });
-                // QMessageBox's grid puts its vertical spacing (6 px) between
-                // the text rows and the button box.
-                ui.add_space(QT_LAYOUT_SPACING - ui.spacing().item_spacing.y);
-                let mut buttons = settled.buttons.clone();
-                // The button row is as wide as the text above it, or as its
-                // buttons if they need more (QMessageBox's grid), not the
-                // widest a box may be.
-                let row_width = ui.min_rect().width().max(buttons.len() as f32 * 86.0);
-                ui.set_max_width(row_width);
-                if let Some(d) = settled.details {
-                    buttons[d].text = if self.details_shown {
-                        HIDE_DETAILS
-                    } else {
-                        SHOW_DETAILS
-                    }
-                    .into();
-                    buttons[d].label = buttons[d].text.clone();
-                }
-                let enabled = |_: usize| true;
-                let row = button_row_with(
-                    ui,
-                    &buttons,
-                    &settled.slots,
-                    settled.keys.default,
-                    &enabled,
-                    Vec2::ZERO,
-                    PushKind::MessageBox,
-                    true,
-                );
-                if !self.focused_once {
-                    self.focused_once = true;
-                    if let Some(f) = settled.keys.focus {
-                        row.focus(ui, f);
-                    }
-                }
-                let mut hit = row.clicked;
-                if hit.is_none() {
-                    if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-                        hit = settled.escape;
-                    } else if row.focused.is_none() {
-                        if let Some(d) = settled.keys.enter {
-                            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
-                                hit = Some(d);
-                            }
-                        }
-                    }
-                }
-                if hit.is_none() {
-                    hit = box_mnemonic(ui, &settled.buttons, self.spec.layout);
-                }
-                if let Some(i) = hit {
-                    if Some(i) == settled.details {
-                        self.details_shown = !self.details_shown;
-                    } else {
-                        pressed = Some(i);
-                    }
-                }
-                if self.details_shown {
-                    ui.add_space(6.0);
-                    let text = self.spec.detailed.as_str();
-                    egui::ScrollArea::vertical()
-                        .max_height(160.0)
-                        .show_qt(ui, |ui| {
-                            ui.add(
-                                crate::text_field::TextField::multiline_read_only(text)
-                                    .desired_width(f32::INFINITY),
-                            );
-                        });
-                }
-            });
+            .show(ctx, |ui| pressed = self.body(ui, &settled, false));
         if window.close_requested && pressed.is_none() {
             pressed = settled.escape.filter(|e| Some(*e) != settled.details);
         }
-        let i = pressed?;
-        let b = &settled.buttons[i];
+        self.answer(&settled, pressed?)
+    }
+
+    /// The box drawn into `ui`, the whole inside of a window that is the
+    /// box (`main`'s `QMessageBox::exec` before the main window exists: the
+    /// window system draws the title). Same keys and answers as
+    /// [`MessageBox::show`]; the icon's sound is queued the first time.
+    pub fn show_in(&mut self, ui: &mut Ui) -> Option<Answer> {
+        if !std::mem::replace(&mut self.sounded, true) {
+            crate::attention::message_box_shown(ui.ctx(), self.spec.icon);
+        }
+        // QAccessibleMessageBox is an AlertMessage, as OsWindow::alert
+        // makes every other box.
+        crate::attention::alert_window(ui);
+        let settled = self.spec.settle();
+        let pressed = self.body(ui, &settled, true)?;
+        self.answer(&settled, pressed)
+    }
+
+    /// The button Esc presses (`QMessageBox::escapeButton`, or the one Qt
+    /// picks), as an [`Answer`]: what closing the box's window answers.
+    pub fn escape_answer(&self) -> Option<Answer> {
+        let settled = self.spec.settle();
+        let escape = settled.escape.filter(|e| Some(*e) != settled.details)?;
+        self.answer(&settled, escape)
+    }
+
+    /// The [`Answer`] for the settled button `i`.
+    fn answer(&self, settled: &Settled, i: usize) -> Option<Answer> {
+        let b = settled.buttons.get(i)?;
         // The automatically added OK is not in spec.buttons; it is index 0.
         let index = if self.spec.buttons.is_empty() { 0 } else { i };
         Some(Answer {
@@ -804,6 +740,110 @@ impl MessageBox {
             standard: b.standard,
             role: b.role,
         })
+    }
+
+    /// Icon, texts, buttons and details; the index of the button pressed.
+    /// `fixed_width`: the box's window already has its width (the safe start
+    /// question, sized as the C++ box), so the informative text wraps at that
+    /// width instead of the main text's.
+    fn body(&mut self, ui: &mut Ui, settled: &Settled, fixed_width: bool) -> Option<usize> {
+        let mut pressed = None;
+        if !fixed_width {
+            ui.set_max_width(520.0);
+        }
+        ui.horizontal_top(|ui| {
+            if self.spec.icon != Icon::None {
+                draw_icon(ui, self.spec.icon);
+                // QMessageBox puts the text 19 px right of its icon.
+                ui.add_space(19.0 - ui.spacing().item_spacing.x);
+            }
+            ui.vertical(|ui| {
+                let main = ui.add(egui::Label::new(&self.spec.text).wrap());
+                if !self.spec.informative.is_empty() {
+                    // QMessageBox sizes itself to the main text; the
+                    // informative text wraps at that width, its top
+                    // 13 px under the main text's Qt lines.
+                    let row = ui.text_style_height(&egui::TextStyle::Body);
+                    let lines = (main.rect.height() / row).round().max(1.0);
+                    let top = main.rect.top() + lines * qt_line_height(ui) + 13.0;
+                    ui.add_space((top - ui.cursor().top()).max(0.0));
+                    if !fixed_width {
+                        ui.set_max_width(main.rect.width().max(200.0));
+                    }
+                    ui.add(egui::Label::new(&self.spec.informative).wrap());
+                }
+            });
+        });
+        // QMessageBox's grid puts its vertical spacing (6 px) between
+        // the text rows and the button box.
+        ui.add_space(QT_LAYOUT_SPACING - ui.spacing().item_spacing.y);
+        let mut buttons = settled.buttons.clone();
+        // The button row is as wide as the text above it, or as its
+        // buttons if they need more (QMessageBox's grid), not the
+        // widest a box may be.
+        let row_width = ui.min_rect().width().max(buttons.len() as f32 * 86.0);
+        ui.set_max_width(row_width);
+        if let Some(d) = settled.details {
+            buttons[d].text = if self.details_shown {
+                HIDE_DETAILS
+            } else {
+                SHOW_DETAILS
+            }
+            .into();
+            buttons[d].label = buttons[d].text.clone();
+        }
+        let enabled = |_: usize| true;
+        let row = button_row_with(
+            ui,
+            &buttons,
+            &settled.slots,
+            settled.keys.default,
+            &enabled,
+            Vec2::ZERO,
+            PushKind::MessageBox,
+            true,
+        );
+        if !self.focused_once {
+            self.focused_once = true;
+            if let Some(f) = settled.keys.focus {
+                row.focus(ui, f);
+            }
+        }
+        let mut hit = row.clicked;
+        if hit.is_none() {
+            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+                hit = settled.escape;
+            } else if row.focused.is_none() {
+                if let Some(d) = settled.keys.enter {
+                    if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+                        hit = Some(d);
+                    }
+                }
+            }
+        }
+        if hit.is_none() {
+            hit = box_mnemonic(ui, &settled.buttons, self.spec.layout);
+        }
+        if let Some(i) = hit {
+            if Some(i) == settled.details {
+                self.details_shown = !self.details_shown;
+            } else {
+                pressed = Some(i);
+            }
+        }
+        if self.details_shown {
+            ui.add_space(6.0);
+            let text = self.spec.detailed.as_str();
+            egui::ScrollArea::vertical()
+                .max_height(160.0)
+                .show_qt(ui, |ui| {
+                    ui.add(
+                        crate::text_field::TextField::multiline_read_only(text)
+                            .desired_width(f32::INFINITY),
+                    );
+                });
+        }
+        pressed
     }
 }
 

@@ -67,6 +67,10 @@ pub struct Options {
     /// (`crate::emoji_font`): for tests whose pictures must not depend on
     /// the machine's fonts, or on when the font search ends.
     pub no_system_emoji: bool,
+    /// The last start never finished (`StartupGuard::Last::StartFailed`) and
+    /// Shift was not held: the window opens as `main`'s "did not finish
+    /// starting" question first, and `safe_start` is its answer.
+    pub ask_safe_start: bool,
 }
 
 /// A window step waiting for its file dialog, run again each pass until the
@@ -3828,6 +3832,7 @@ pub(crate) fn settings_from(services: &Services) -> Config {
 /// display drivers): see `caspar-renderer`.
 pub fn run(options: Options) -> Result<(), caspar_renderer::Error> {
     let zoom = qt_scale_factor(std::env::var_os("QT_SCALE_FACTOR").as_deref());
+    let ask = options.ask_safe_start;
     // On a Wayland desktop without server-side frames (GNOME) the window
     // draws Qt's own frame around the contents (caspar_common::wayland_frame).
     let own_frame = caspar_common::wayland_frame::decide();
@@ -3837,15 +3842,31 @@ pub fn run(options: Options) -> Result<(), caspar_renderer::Error> {
     } else {
         crate::window::DEFAULT_SIZE * zoom
     };
-    let viewport = egui::ViewportBuilder::default()
-        .with_title(crate::shell::window_title(options.safe_start))
-        .with_decorations(!own_frame && !caspar_common::wayland_frame::frameless())
-        .with_transparent(own_frame)
-        // MainWindow.ui's size; the minimum comes from the layout once it is
-        // built (window_chrome::min_window_size, #50).
-        .with_inner_size(inner)
-        // MainWindow::setWindowIcon: Widgets/Images/CasparCG.png.
-        .with_icon(crate::window_chrome::window_icon());
+    let viewport = if ask {
+        // `QMessageBox box; box.exec()` before the splash and the window: the
+        // window opens as the box, titled as it is, and grows into the main
+        // window once it is answered (`Starting`).
+        egui::ViewportBuilder::default()
+            .with_title(crate::shell::APPLICATION_NAME)
+            // Qt gives the box the same decoration as the main window (the
+            // drawn bradient frame on GNOME, none with
+            // QT_WAYLAND_DISABLE_WINDOWDECORATION).
+            .with_decorations(!own_frame && !caspar_common::wayland_frame::frameless())
+            .with_transparent(own_frame)
+            .with_inner_size(question_size(own_frame) * zoom)
+            .with_resizable(false)
+            .with_icon(crate::window_chrome::window_icon())
+    } else {
+        egui::ViewportBuilder::default()
+            .with_title(crate::shell::window_title(options.safe_start))
+            .with_decorations(!own_frame && !caspar_common::wayland_frame::frameless())
+            .with_transparent(own_frame)
+            // MainWindow.ui's size; the minimum comes from the layout once it
+            // is built (window_chrome::min_window_size, #50).
+            .with_inner_size(inner)
+            // MainWindow::setWindowIcon: Widgets/Images/CasparCG.png.
+            .with_icon(crate::window_chrome::window_icon())
+    };
     // The app id Qt gives the window (the executable's base name).
     let viewport = match std::env::current_exe()
         .ok()
@@ -3856,6 +3877,9 @@ pub fn run(options: Options) -> Result<(), caspar_renderer::Error> {
     };
     let native = eframe::NativeOptions {
         viewport,
+        // The question sits in the middle of the screen, as a parentless
+        // QMessageBox does.
+        centered: ask,
         ..Default::default()
     };
     caspar_renderer::run(
@@ -3866,7 +3890,11 @@ pub fn run(options: Options) -> Result<(), caspar_renderer::Error> {
             if zoom != 1.0 {
                 cc.egui_ctx.set_zoom_factor(zoom);
             }
-            Box::new(Boot::new(options))
+            if ask {
+                Box::new(Starting::asking(options)) as Box<dyn eframe::App>
+            } else {
+                Box::new(Boot::new(options))
+            }
         },
     )
 }
@@ -3948,6 +3976,187 @@ impl eframe::App for Boot {
     fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
         if let Some(app) = self.app.as_mut() {
             eframe::App::on_exit(app, gl);
+        }
+    }
+}
+
+/// The window's size for the safe start box, with Qt's drawn frame round
+/// it when the window draws one.
+fn question_size(own_frame: bool) -> egui::Vec2 {
+    if own_frame {
+        caspar_common::wayland_frame::outer_size(crate::startup::QUESTION_SIZE)
+    } else {
+        crate::startup::QUESTION_SIZE
+    }
+}
+
+/// The window while `main`'s safe start question is up, then [`Boot`].
+/// winit opens one event loop per process, so the question cannot be a
+/// window of its own before the client's: it is the same window, the size
+/// of the C++ box until it is answered. As in `Main.cpp` (`box.exec()`,
+/// then the markers and `startClock`, then the splash, then the window),
+/// the box goes away on the answer: the window is hidden, [`Boot`] shows
+/// the splash and builds the client in the hidden window's next pass, and
+/// the window comes back as the client, already built.
+pub struct Starting {
+    asking: Option<(caspar_common::dialog::MessageBox, Options)>,
+    frame: caspar_common::wayland_frame::Frame,
+    sized: u8,
+    boot: Option<Boot>,
+    /// The window was hidden on the answer and is not shown again yet.
+    hidden: bool,
+}
+
+impl Starting {
+    /// The question, waiting to build the client from `options`.
+    /// `QT_SCALE_FACTOR` is already the context's zoom factor, so viewport
+    /// sizes sent from here are plain points.
+    pub fn asking(options: Options) -> Self {
+        Self {
+            asking: Some((crate::startup::safe_start_box(), options)),
+            frame: caspar_common::wayland_frame::Frame::new(crate::window_chrome::WINDOW_ICON_PNG),
+            sized: 0,
+            boot: None,
+            hidden: false,
+        }
+    }
+
+    /// The client, once the question is answered and the client built.
+    pub fn app(&self) -> Option<&CasparApp> {
+        self.boot.as_ref().and_then(|b| b.app.as_ref())
+    }
+
+    /// The question: `Some(safe)` once it is answered.
+    fn question(&mut self, ui: &mut Ui) -> Option<bool> {
+        let (question, _) = self.asking.as_mut()?;
+        let ctx = ui.ctx().clone();
+        crate::startup::style_question(&ctx);
+        let drawn = caspar_common::wayland_frame::drawn();
+        if drawn {
+            self.frame.show(ui, crate::shell::APPLICATION_NAME);
+        }
+        // Closing the box is its escape button, Start Normally.
+        let mut answer = None;
+        if ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            answer = question.escape_answer();
+        }
+        ui.painter()
+            .rect_filled(ui.max_rect(), 0.0, crate::startup::QUESTION_FILL);
+        // The box's warning sound (`QMessageBox::showEvent`): nothing else
+        // plays the queue before the client exists.
+        crate::attention::pump(&ctx);
+        let used = egui::Frame::new()
+            .fill(crate::startup::QUESTION_FILL)
+            .inner_margin(egui::Margin::same(11))
+            .show(ui, |ui| {
+                if let Some(given) = question.show_in(ui) {
+                    answer = Some(given);
+                }
+            })
+            .response
+            .rect;
+        // The box takes the size its texts need, as Qt's layout does: once
+        // the first frames have laid them out at the box's width.
+        let want = egui::vec2(crate::startup::QUESTION_SIZE.x, used.height());
+        let want = if drawn {
+            caspar_common::wayland_frame::outer_size(want)
+        } else {
+            want
+        };
+        let inner = ctx.input(|i| i.viewport().inner_rect.map(|r| r.size()));
+        if self.sized < 3 && inner.is_some_and(|inner| (inner.y - want.y).abs() > 1.0) {
+            self.sized += 1;
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(want));
+        }
+        answer.map(|a| a.index == crate::startup::SAFE_START_BUTTON)
+    }
+
+    /// The answer: the box goes, the window turns into the main window's
+    /// (hidden), and [`Boot`] takes over.
+    fn answered(&mut self, ctx: &egui::Context, safe: bool) {
+        let Some((_, mut options)) = self.asking.take() else {
+            return;
+        };
+        options.safe_start = safe;
+        if safe {
+            log::warn!("{}", crate::startup::safe_start_log_line());
+        }
+        // Main.cpp after the box: the markers, then `startClock`.
+        if let Some(guard) = &options.startup {
+            guard.begin();
+        }
+        options.started_at = Some(Instant::now());
+        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(crate::shell::window_title(
+            safe,
+        )));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Resizable(true));
+        let size = if caspar_common::wayland_frame::drawn() {
+            caspar_common::wayland_frame::outer_size(crate::window::DEFAULT_SIZE)
+        } else {
+            crate::window::DEFAULT_SIZE
+        };
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+        // `-f` and Start in fullscreen: the screen clamp makes the window
+        // fullscreen once it is built (ScreenClamp::start_fullscreen).
+        self.boot = Some(Boot::new(options));
+        self.hidden = true;
+        // eframe runs no ui pass for a hidden window unless asked to.
+        ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
+        ctx.request_repaint();
+    }
+}
+
+impl eframe::App for Starting {
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        match self.boot.as_ref() {
+            Some(boot) => eframe::App::clear_color(boot, visuals),
+            // See-through round the drawn frame's corners.
+            None if caspar_common::wayland_frame::drawn() => [0.0; 4],
+            // The question paints its whole window.
+            None => crate::startup::QUESTION_FILL.to_normalized_gamma_f32(),
+        }
+    }
+
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if let Some(boot) = self.boot.as_mut() {
+            eframe::App::raw_input_hook(boot, ctx, raw_input);
+        }
+    }
+
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if let Some(boot) = self.boot.as_mut() {
+            if boot.app.is_none() {
+                // Hidden until it is built: ask again for the pass that
+                // builds it.
+                ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
+                ctx.request_repaint();
+            }
+            eframe::App::logic(boot, ctx, frame);
+        }
+    }
+
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        if let Some(boot) = self.boot.as_mut() {
+            eframe::App::ui(boot, ui, frame);
+            if self.hidden && boot.app.is_some() {
+                // `window.show()` once it is built.
+                self.hidden = false;
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            }
+            return;
+        }
+        if let Some(safe) = self.question(ui) {
+            let ctx = ui.ctx().clone();
+            self.answered(&ctx, safe);
+        }
+    }
+
+    fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
+        if let Some(boot) = self.boot.as_mut() {
+            eframe::App::on_exit(boot, gl);
         }
     }
 }
@@ -5740,6 +5949,89 @@ fn mark_taken_text(events: &[egui::Event], taken: &mut [bool]) {
             }
             pending = false;
         }
+    }
+}
+
+#[cfg(test)]
+mod starting_tests {
+    use super::*;
+    use crate::config::Config;
+    use eframe::App as _;
+
+    /// One pass of `app` with `events`, as eframe runs it.
+    fn pass(ctx: &egui::Context, app: &mut Starting, events: Vec<egui::Event>) {
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut input = egui::RawInput {
+            events,
+            ..Default::default()
+        };
+        app.raw_input_hook(ctx, &mut input);
+        let mut output = ctx.run_ui(input, |ui| {
+            app.logic(ui.ctx(), &mut frame);
+            app.ui(ui, &mut frame);
+        });
+        output.textures_delta.clear();
+    }
+
+    fn key(key: egui::Key) -> Vec<egui::Event> {
+        vec![egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]
+    }
+
+    fn wheel() -> egui::RawInput {
+        egui::RawInput {
+            events: vec![egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Line,
+                delta: egui::vec2(0.0, -1.0),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::NONE,
+                source: egui::MouseWheelSource::Wheel,
+            }],
+            ..Default::default()
+        }
+    }
+
+    /// Main.cpp's question, answered by Esc (Start Normally), then the
+    /// window built behind it: it must keep every raw-input habit of the
+    /// client (Qt wheel steps, the Alt menu keys, OS drags), as a window
+    /// that started without the question does.
+    #[test]
+    fn the_window_built_after_the_question_keeps_its_raw_input() {
+        let ctx = egui::Context::default();
+        let options = Options {
+            config: Some(Config::schema_defaults()),
+            ask_safe_start: true,
+            ..Default::default()
+        };
+        let mut starting = Starting::asking(options.clone());
+        pass(&ctx, &mut starting, Vec::new());
+        assert!(starting.app().is_none(), "the question waits");
+        pass(&ctx, &mut starting, key(egui::Key::Escape));
+        assert!(starting.app().is_none(), "built in the next, hidden, pass");
+        pass(&ctx, &mut starting, Vec::new());
+        let app = starting
+            .app()
+            .expect("the client is built after the answer");
+        assert!(!app.shell.safe_start, "Esc is Start Normally");
+
+        let mut through_starting = wheel();
+        starting.raw_input_hook(&ctx, &mut through_starting);
+        let direct_ctx = egui::Context::default();
+        let direct_cc = eframe::CreationContext::_new_kittest(direct_ctx.clone());
+        let mut direct = CasparApp::new(&direct_cc, options);
+        let mut through_client = wheel();
+        direct.raw_input_hook(&direct_ctx, &mut through_client);
+        assert_ne!(
+            through_client.events,
+            wheel().events,
+            "the client rewrites a wheel notch"
+        );
+        assert_eq!(through_starting.events, through_client.events);
     }
 }
 

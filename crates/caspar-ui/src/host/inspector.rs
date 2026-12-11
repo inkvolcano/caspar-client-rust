@@ -482,6 +482,14 @@ impl InspectorHosting {
         if !changed && !clicked {
             return;
         }
+        // The window opens on an empty "New Rundown" with nothing selected.
+        // The original sends nothing then (no `currentItemChanged`), so its
+        // Inspector shows the form as built (Video layer 0), not the
+        // `emptyRundown` defaults (Video layer 10).
+        if self.sent.selection.is_none() && bridge.vm.rundown().tree().is_empty() {
+            self.sent.selection = Some(now);
+            return;
+        }
         // `itemSelectionChanged` sends only a selection with rows in it, and
         // `currentItemChanged` only a new current row: a selection emptied
         // under the same current row (a click under the rows, Ctrl+click on
@@ -1669,6 +1677,69 @@ mod tests {
             egui::CentralPanel::default().show(ui, |ui| f(ui));
         });
         output.textures_delta.clear();
+    }
+
+    /// Every text one frame of the Inspector paints.
+    fn painted_texts(ctx: &egui::Context, f: impl FnMut(&mut egui::Ui)) -> Vec<String> {
+        fn texts(shape: &egui::Shape, out: &mut Vec<String>) {
+            if let egui::Shape::Text(text) = shape {
+                out.push(text.galley.text().to_string());
+            } else if let egui::Shape::Vec(shapes) = shape {
+                shapes.iter().for_each(|s| texts(s, out));
+            }
+        }
+        let mut f = f;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| f(ui));
+        });
+        output.textures_delta.clear();
+        let mut out = Vec::new();
+        for clipped in &output.shapes {
+            texts(&clipped.shape, &mut out);
+        }
+        out
+    }
+
+    /// The window opens on an empty "New Rundown": the C++ client sends no
+    /// `emptyRundown` then, so its Inspector shows the Output form as
+    /// InspectorOutputWidget.ui builds it (Video layer 0), not the
+    /// `emptyRundown` defaults (Video layer 10). Once a rundown is emptied
+    /// the defaults come.
+    #[test]
+    fn the_inspector_of_a_fresh_window_shows_the_form_as_built() {
+        let config = Config::schema_defaults();
+        let mut hosted = crate::hosted::HostedPanels::new(&config, None, false);
+        assert!(hosted.rundown.model.rundown().tree().is_empty());
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let ctx = egui::Context::default();
+        let mut shown = Vec::new();
+        for _ in 0..2 {
+            shown = painted_texts(&ctx, |ui| {
+                let mut h = host(&mut shell, &mut timed);
+                hosted.inspector.ui(ui, &mut hosted.rundown.model, &mut h);
+            });
+        }
+        assert!(shown.iter().any(|t| t == "Video layer"), "{shown:?}");
+        assert!(!shown.iter().any(|t| t == "10"), "{shown:?}");
+
+        // A row added and removed again: now `emptyRundown` is sent.
+        hosted.rundown.model.edit(|r| {
+            let item = crate::rundown_vm::new_item("MOVIE", "Clip", "AMB", "Studio A").unwrap();
+            let id = r.insert_item(item, Place::AfterCurrent);
+            r.select(Some(id), &[id]);
+        });
+        let mut frame = |hosted: &mut crate::hosted::HostedPanels| {
+            painted_texts(&ctx, |ui| {
+                let mut h = host(&mut shell, &mut timed);
+                hosted.inspector.ui(ui, &mut hosted.rundown.model, &mut h);
+            })
+        };
+        frame(&mut hosted);
+        hosted.rundown.model.edit(|r| r.remove_all_items());
+        frame(&mut hosted);
+        let shown = frame(&mut hosted);
+        assert!(shown.iter().any(|t| t == "10"), "{shown:?}");
     }
 
     /// One server, "Studio A", with a shadow "Backup"; what is written to
