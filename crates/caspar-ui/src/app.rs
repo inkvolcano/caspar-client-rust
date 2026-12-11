@@ -2522,9 +2522,7 @@ impl CasparApp {
                 .is_none_or(|t| t.elapsed() > Duration::from_secs(2))
         {
             self.recent_read = Some(Instant::now());
-            if let Some(services) = &self.services {
-                self.data.recent = services.core.database.get_open_recent();
-            }
+            self.refresh_recent();
         }
         let focus = if ctx.text_edit_focused() {
             shortcuts::field::Focus::LineEdit
@@ -2532,7 +2530,7 @@ impl CasparApp {
             shortcuts::field::Focus::Other
         };
         let modal = self.dialog_open(ctx);
-        let recent = self.data.recent.clone();
+        let recent = self.files.recent().to_vec();
         let menu_enabled = &self.menu_enabled;
         let shell = &self.shell;
         let labels = &self.menu_labels;
