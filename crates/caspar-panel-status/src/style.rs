@@ -58,84 +58,30 @@ pub fn small_button(
     .fill(fill)
 }
 
-/// The ≡ menu button in a panel's corner.
+/// The ≡ menu button in a panel's corner ([`caspar_widgets::menu_button`]).
 pub fn menu_button<R>(
     ui: &mut egui::Ui,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::Response {
-    let button = egui::Button::new("").min_size(egui::vec2(22.0, 22.0));
-    let response = egui::containers::menu::MenuButton::from_button(button)
-        .config(caspar_common::menu::config(ui.ctx()))
-        .ui(ui, add_contents)
-        .0
-        // The icon is painted, so the button has no text to read out.
-        .accessible_name("Menu");
-    let colour = ui.style().interact(&response).fg_stroke.color;
-    crate::icons::paint(
-        ui.painter(),
-        response.rect.shrink(5.0),
-        crate::icons::Icon::Menu,
-        colour,
-    );
-    response
+    caspar_widgets::menu_button(ui, add_contents)
 }
 
-fn tab_bar_id() -> egui::Id {
-    egui::Id::unique("caspar-panel-status/tab-bar")
-}
-
-/// Draws a panel that sits under a dock tab whose bar is `bar` (screen
-/// rect). While `add` runs, [`panel_header`] puts the panel's ≡ in the bar's
-/// right-hand corner instead of on a title row of its own, as the original's
-/// `QTabWidget::setCornerWidget` does: the tab already names the panel.
+/// Draws a panel under a dock tab whose bar is `bar`
+/// ([`caspar_widgets::in_tab`]): [`panel_header`] then puts the ≡ in the
+/// bar's corner, as the original's `QTabWidget::setCornerWidget` does.
 pub fn in_tab<R>(ui: &mut egui::Ui, bar: egui::Rect, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    let previous = ui.ctx().data(|d| d.get_temp::<egui::Rect>(tab_bar_id()));
-    ui.ctx().data_mut(|d| d.insert_temp(tab_bar_id(), bar));
-    let result = add(ui);
-    ui.ctx().data_mut(|d| match previous {
-        Some(rect) => {
-            d.insert_temp(tab_bar_id(), rect);
-        }
-        None => d.remove::<egui::Rect>(tab_bar_id()),
-    });
-    result
+    caspar_widgets::in_tab(ui, bar, add)
 }
 
-/// A panel's header: under a dock tab ([`in_tab`]) only the ≡, in the tab
-/// bar's corner; drawn on its own, a row with `title` and the ≡.
+/// A panel's header ([`caspar_widgets::panel_header`]): under a dock tab
+/// only the ≡, in the tab bar's corner; drawn on its own, a row with `title`
+/// and the ≡.
 pub fn panel_header<R>(
     ui: &mut egui::Ui,
     title: &str,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::Response {
-    match ui.ctx().data(|d| d.get_temp::<egui::Rect>(tab_bar_id())) {
-        Some(bar) => {
-            // The corner widget is 22x22, right-aligned, centred on the bar
-            // and a pixel lower (the C++ ≡ is at y 28 on a 27..49 bar in
-            // Flat, 29 on Curve's 27..51; tools/visual/geometry, item 407).
-            let rect = egui::Rect::from_min_size(
-                egui::pos2(bar.right() - 22.0, bar.center().y - 10.0),
-                egui::vec2(22.0, 22.0),
-            );
-            let mut corner = ui.new_child(
-                egui::UiBuilder::new()
-                    .max_rect(rect)
-                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
-            );
-            corner.set_clip_rect(rect);
-            menu_button(&mut corner, add_contents)
-        }
-        None => {
-            ui.horizontal(|ui| {
-                ui.strong(title);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    menu_button(ui, add_contents)
-                })
-                .inner
-            })
-            .inner
-        }
-    }
+    caspar_widgets::panel_header(ui, title, add_contents)
 }
 
 /// The family for a style sheet's `font-weight: bold`: the shell loads

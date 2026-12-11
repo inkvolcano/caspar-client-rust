@@ -241,9 +241,7 @@ impl Viewer<'_> {
             return;
         }
         caspar_ui::dock::PanelFrame::show(ui, rect, style, &title, |ui, frame| {
-            caspar_panel_status::style::in_tab(ui, frame.bar, |ui| {
-                panels::draw(kind, ui, &mut self.cx)
-            })
+            caspar_widgets::in_tab(ui, frame.bar, |ui| panels::draw(kind, ui, &mut self.cx))
         });
     }
 }

@@ -105,6 +105,8 @@ pub struct CasparApp {
     /// Keys after a row move wait a frame ([`crate::key_order`]).
     key_order: crate::key_order::KeyOrder,
     last_modifiers: egui::Modifiers,
+    /// An input method's open pre-edit: its keys reach no shortcut.
+    composition: shortcuts::egui_input::Composition,
     /// The modifiers last seen in the Live window's keys.
     live_modifiers: egui::Modifiers,
     /// The modifiers egui held at the end of the last frame.
@@ -388,6 +390,8 @@ impl CasparApp {
         }
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
         egui_extras::install_image_loaders(&cc.egui_ctx);
+        // Spin boxes show numbers as Qt's system locale does (item 277).
+        caspar_widgets::set_number_locale(&cc.egui_ctx, crate::number_locale::system());
         // Context menus from the keyboard (Shift+F10 on Windows) and the
         // text fields' standard menu (work item 423).
         cc.egui_ctx
@@ -485,6 +489,7 @@ impl CasparApp {
             application_keys: shortcuts::ApplicationKeys::default(),
             key_order: Default::default(),
             last_modifiers: egui::Modifiers::NONE,
+            composition: Default::default(),
             live_modifiers: egui::Modifiers::NONE,
             frame_modifiers: egui::Modifiers::NONE,
             had_focus: true,
@@ -790,7 +795,9 @@ impl CasparApp {
     fn file_command(&mut self, command: Command) -> bool {
         match command {
             Command::NewRundown => {
-                self.with_files(|files, tabs, store, _| files.new_rundown(tabs, store))
+                self.with_files(|files, tabs, store, _| files.new_rundown(tabs, store));
+                // The new tab's tree has the keys, as in the C++ client.
+                self.hosted.rundown.model.focus_active_tree();
             }
             Command::OpenRundown => {
                 self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, ""));
@@ -1367,6 +1374,26 @@ impl CasparApp {
         }
     }
 
+    /// Ctrl+] / Ctrl+[ (`Qt::ApplicationShortcut`, so from any widget).
+    /// `QStackedLayout::setCurrentIndex` moves the focus to the new page only
+    /// when it was on the old one (`focusWasOnOldPage`): a field outside the
+    /// rundown keeps it.
+    fn cycle_rundown_tab(&mut self, ctx: &egui::Context, forward: bool) {
+        let old = self.hosted.rundown_vm_mut().active_tab();
+        let focused = ctx.memory(|m| m.focused());
+        let was_on_old_page = old.is_some_and(|tab| {
+            focused
+                == Some(caspar_panel_rundown::panel::tree_focus_id(
+                    caspar_panel_rundown::model::TabId(tab.0),
+                ))
+        });
+        let vm = self.hosted.rundown_vm_mut();
+        vm.cycle_tab(forward);
+        if !was_on_old_page {
+            vm.take_focus();
+        }
+    }
+
     /// `App::logic`: before each frame, and the only thing eframe runs while
     /// the window is minimized or hidden. What the frame would otherwise do
     /// for playout runs here then ([`Self::hidden_pass`]).
@@ -1662,10 +1689,25 @@ impl CasparApp {
     fn follow_menus(&mut self) {
         self.follow_undo();
         let rundown = self.hosted.rundown.model.rundown();
+        let selection = {
+            use std::hash::{Hash, Hasher};
+            let mut hash = std::collections::hash_map::DefaultHasher::new();
+            self.hosted.rundown.model.active_tab().hash(&mut hash);
+            rundown.current().map(|i| i.raw()).hash(&mut hash);
+            for id in rundown.selected() {
+                id.raw().hash(&mut hash);
+            }
+            // A click on the row that is already current and selected counts
+            // too: the open of the rundown may have taken the entry away
+            // (EmptyRundownEvent of the tab it replaced) after it was set.
+            self.hosted.rundown.model.select_count().hash(&mut hash);
+            hash.finish()
+        };
         let events = self.selection_menu.follow(
             rundown.current().is_some(),
             rundown.selected().len(),
             rundown.tree().len(),
+            selection,
         );
         for event in &events {
             for (command, enabled) in crate::host::main_menu::changes_for(event) {
@@ -2056,8 +2098,13 @@ impl CasparApp {
                 None
             };
             let count = key_events.len();
+            let also = shortcuts::egui_input::possible_keys(event);
             for (n, key_event) in key_events.into_iter().enumerate() {
-                let out = self.keyboard.key(key_event, situation);
+                let out = if n + 1 == count {
+                    self.keyboard.key_with(key_event, &also, situation)
+                } else {
+                    self.keyboard.key(key_event, situation)
+                };
                 if n + 1 == count
                     && own == Some(key_event.key)
                     && !out
@@ -2182,11 +2229,11 @@ impl CasparApp {
                 shortcuts::Effect::Run {
                     action: Action::NextRundownTab,
                     ..
-                } => self.hosted.rundown_vm_mut().cycle_tab(true),
+                } => self.cycle_rundown_tab(ctx, true),
                 shortcuts::Effect::Run {
                     action: Action::PreviousRundownTab,
                     ..
-                } => self.hosted.rundown_vm_mut().cycle_tab(false),
+                } => self.cycle_rundown_tab(ctx, false),
                 // `RundownWidget::showSearch`: the window took Ctrl+F, so the
                 // rundown's search field is focused from here.
                 shortcuts::Effect::Run {
@@ -2747,7 +2794,7 @@ impl CasparApp {
                         .show(ui, |ui| {
                             ui.label("Theme:");
                             let current = self.shell.theme;
-                            egui::ComboBox::from_id_salt("theme")
+                            caspar_widgets::ComboBox::from_id_salt("theme")
                                 .selected_text(current.name())
                                 .show_ui(ui, |ui| {
                                     for t in theme::Theme::ALL {
@@ -2762,9 +2809,12 @@ impl CasparApp {
                             ui.end_row();
                             ui.label("Font size:");
                             let mut size = self.shell.font_px as i32;
-                            let response =
-                                ui.add(egui::DragValue::new(&mut size).range(8..=24).suffix(" px"));
-                            if caspar_common::text_menu::stepped(response, &mut size, 8..=24, 1.0)
+                            if ui
+                                .add(
+                                    caspar_widgets::SpinBox::new(&mut size)
+                                        .range(8..=24)
+                                        .suffix(" px"),
+                                )
                                 .changed()
                             {
                                 self.shell.config.set("FontSize", size.to_string());
@@ -3011,7 +3061,7 @@ impl Viewer<'_> {
         let header = own_tab_widget_header(tab, cx);
         let ctx = ui.ctx().clone();
         caspar_common::panel_tabs::with_header(&ctx, header, || {
-            caspar_panel_status::style::in_tab(ui, frame.bar, |ui| {
+            caspar_widgets::in_tab(ui, frame.bar, |ui| {
                 guard.show(ui, &key, &name, |ui| match tab {
                     Tab::Panel(id) => match PanelKind::from_id(id) {
                         Some(kind) => panels::draw(kind, ui, cx),
@@ -3099,8 +3149,18 @@ impl eframe::App for CasparApp {
         }
     }
 
+    /// While an input method composes in a text field, the keys are its own
+    /// (Qt's `QInputMethod` sees them before the shortcut map and the field).
+    /// Taken out before egui reads them: egui already drops the focus on
+    /// Esc when the frame begins.
+    ///
     /// Item 282: wheel notches scroll as Qt's lists do.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        let field = ctx
+            .text_edit_focused()
+            .then(|| ctx.memory(|m| m.focused()))
+            .flatten();
+        self.composition.filter(field, &mut raw_input.events);
         self.menu_raw_input(ctx, raw_input);
         let notches = self.habits.rewrite_wheel(raw_input);
         caspar_common::wheel::mark_notches(ctx, notches);
@@ -3245,6 +3305,12 @@ impl CasparApp {
             || crate::picker::busy()
             || caspar_common::dialog::modal_box_open(ctx)
             || self.dialog_covers(ctx)
+    }
+
+    /// The window title as last sent to the window (`None` before the first
+    /// frame).
+    pub fn window_title(&self) -> Option<&str> {
+        self.window_title.as_deref()
     }
 
     /// Quit ([`crate::shutdown`]): once, after the window agreed to close.
@@ -3598,7 +3664,7 @@ impl CasparApp {
         );
         // Simple Mode, time triggers and the Shotbox play now.
         self.hosted.ops_playout(self.services.as_ref());
-        crate::host::commands::sync_checks(&mut self.shell, &self.hosted);
+        crate::host::commands::sync_checks(&mut self.shell, &mut self.hosted);
         crate::host::sheets::sync_checks(&mut self.shell, &self.hosted);
         crate::frame_stats::mark("ops-pump");
         self.overlays(&ctx, central.response.rect);

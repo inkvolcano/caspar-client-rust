@@ -80,13 +80,19 @@ What the original does, and the port now does too:
   Shift replaces the last landing's change (`setCurrentItem` reads `keyboardModifiers`). **FIXED**: the
   port always selected only the match (`rundown-tabs/search-shift-after-other-selection` for the one
   case kept apart).
-- A match inside a collapsed group opens the group (`scrollToItem`). **FIXED**.
+- A match inside a collapsed group opens the group (`scrollToItem`), in the panel too. **FIXED**
+  (deep review batch 11: the panel kept the group drawn closed until something else rebuilt the tab).
 - Focus: landing on a match puts the focus back in the field, after Enter, a click on ▲/▼ or Space on a
-  focused arrow. With nothing found a clicked arrow keeps the focus. **FIXED** (the field lost it).
+  focused arrow, and when the match is in the other pane of a split (`setFocusedPane` focuses that
+  pane's tree, then `navigateToSearchResult` focuses the field). With nothing found, or with the match's
+  tab gone from its pane, a clicked arrow keeps the focus and the label stays on the last match shown.
+  Return or Enter on a focused arrow does nothing (not `autoDefault` outside a dialog); Space clicks it.
+  **FIXED** (the field lost the focus; batch 11: the split pane, the gone tab, Enter on an arrow).
 - Ctrl+F selects all the text, so typing starts a new search. **FIXED** (the text was appended to).
 - Ctrl+Return found the next match. **FIXED** (egui ends a one-line edit only on Return or Shift+Return).
-- The clear button empties the field and keeps its focus. **FIXED** (a click on it dropped the focus, in
-  every field using `caspar_common::line_edit`).
+- The clear button empties the field and focuses it (`Qt::NoFocus` passes the click focus on to the
+  line edit), also for a click whose press and release come in one frame. **FIXED** (a click on it
+  dropped the focus, in every field using `caspar_common::line_edit`).
 - Nothing found: "0 of 0", the selection stays. Esc anywhere in the main window (panic double-Esc off)
   empties the field, clears the count and focuses the tree of the tab in front. With the panic double-Esc on,
   Esc is ambiguous between the panic and the bar wherever the focus is (field, tree, another widget,

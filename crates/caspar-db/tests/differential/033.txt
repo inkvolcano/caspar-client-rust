@@ -1,4 +1,4 @@
-# script sha256 e10088ad37a6ac6373d5f25f26f42d05c005445fe1df50ad616b3c63b1776ba0
+# script sha256 04e8ac8f3c3c181a7c2774e72036b2658de4604f35070ba585b2e16c9786bc49
 initialize
 db be1c7e7f56625bcfcb89c3da13b162b2e93dbf842e880fe8a2e356d1dd31836a
 [1] device-insert
@@ -147,48 +147,48 @@ getAllConfigurations -> 132
 [5] gpi
 db 7cecb0e7617c31717145224616fa2284e2af920fdc51702d944afaeb634ce29f
 [6] config
-db 7eeaf58262fe8209823f82eae2555c28fc389368b6d66823392e7afdbc2cd950
+db dec8a36bdcd8a94d76de223a93fd75099012f905a234312d96b9f99a6b664d70
 [7] config
-db 68fb76f8c53452d03b832acaf02a7c97d12042115f9da6de684540296c5c714b
+db 1c2b06423aa5930ed9912811fd28e61e3f15d742fc76150acf364d93f88a80b5
 [8] get-config
 Configuration{1|FontSize|12}
 [9] osc-insert
-db 33ceea6744ddbcd89b4d6215cf1f9261f4e3550aaeb936c3ec6487e27b9b745c
+db b1062bba3e6974510bd57845f0705750e5dd229eefcd9affbeb2de17b3c3d797
 [10] preset
 Preset{0||}
 [11] preset-delete
-db 33ceea6744ddbcd89b4d6215cf1f9261f4e3550aaeb936c3ec6487e27b9b745c
+db b1062bba3e6974510bd57845f0705750e5dd229eefcd9affbeb2de17b3c3d797
 [12] config
-db d9c096723b498fcb3726dd137dd9c51381119b5c168f9ed84a5beca16d09e26c
+db 8ddce0bb90adce96a6a3e2800dc3d2be76a6af45076611c80c9f3e976349c80b
 [13] preset-filter
 getPresetByFilter -> 0
 [14] get-config
 Configuration{18|RundownRepository|}
 [15] gpi
-db 29802a8a1338cdeee33a62eced3ef0d01f91d36fcfc9a6f86438a46a4b141bb0
+db daca2af86f9e02ac826b38ef4cec5f6766dc868677a370dbb56ac8282740084c
 [16] gpi
-db 620a47e8e2d3c8d41225c02a31b02c27fef05e72b4ce0b414273cdc290f1e88a
+db 3052ab28c56c0e44eeb51b57d44a192a14eaa74b4ae8623b94a101e3d8428c23
 [17] recent-clear
-db 620a47e8e2d3c8d41225c02a31b02c27fef05e72b4ce0b414273cdc290f1e88a
+db 3052ab28c56c0e44eeb51b57d44a192a14eaa74b4ae8623b94a101e3d8428c23
 [18] lib-name-device
 getLibraryByNameAndDeviceId -> 0
 [19] thumbnail
-db 620a47e8e2d3c8d41225c02a31b02c27fef05e72b4ce0b414273cdc290f1e88a
+db 3052ab28c56c0e44eeb51b57d44a192a14eaa74b4ae8623b94a101e3d8428c23
 [20] config
-db df23bf9ae2478cfdb5b7746bd757c46a9ca2d1bdbe1bf0b155bed7ff713c4a20
+db c7d64c5fdf8cc42f2d25e1b680c6ec41878fbdeed046722a30283284d3f41e0a
 [21] preset
 Preset{0||}
 [22] config
-db 7fb4d670a0a3218f9664a23ca78d9c7a7c7b1c2a75d20807936efc58123cff86
+db 3019220102ed01990f2aae9e763db63110ec9dfd8c28db8477d3ff252a29e771
 [23] library-template
-db 7d45afe59ca9ea664a0c65e27a88d004cafb54589e80b0b3875e812dba252bfd
+db b98367941256195a866d74d8a099bda4a7e1299f73c96729c71717a19d89ead7
 [24] get-format
 Format{7|720p5000|1280|720|50}
 [25] get-config
-Configuration{135|~|true}
+Configuration{135|~|‮אב 👍🏽‍ é̂}
 [26] all-config
 getAllConfigurations -> 135
-  =12
+  =C:\\Users\\Öffentlich\\cache
   ActiveIndicatorPerChannel=true
   ActivityGrowMode=grow
   AllowShellCommands=false
@@ -303,7 +303,7 @@ getAllConfigurations -> 135
   ShowBankIcons=true
   ShowChannelHeaders=true
   ShowChannelLocks=true
-  ShowLastAction=12
+  ShowLastAction=
   ShowPVWButton=true
   ShowPreviewBorder=true
   ShowSTEPButton=true
@@ -317,24 +317,24 @@ getAllConfigurations -> 135
   TemplatePushEnabled=false
   TemplatePushPath=
   TemplatePushToken=
-  Theme=it's "q"
+  Theme=Bühne — 演播室 🎬
   UseDropFrameNotation=false
   UseFreezeOnLoad=false
   WarnMissingMedia=true
-  fontsize=C:\\Users\\Öffentlich\\cache
-  ~=true
+  fontsize=‮אב 👍🏽‍ é̂
+  ~=‮אב 👍🏽‍ é̂
 [27] config
-db a7b0e6be4d2326fba176c04ccc953fc4923865c21f98e9167edef350755436d5
+db a35a03ffa94bd71cdc869572b55ac80bfc21b16a6e66548afc0e211d60915efb
 [28] preset-insert
-db 50800c65c49b1e1ead48152c31a1f4b740c1959536b23ca10a3d2bf46abbac8d
+db 3deedd232a0f1d1cf9d3810384e693e43178f3ce8f934b2879740e4add5471f1
 [29] device-name
 Device{0|||0||||||0||0|0|||}
 [30] config
-db 81763c8d2857fb042776e4d4649cf4ff4a3ad3f04b84f1b77886fac47346050d
+db 3deedd232a0f1d1cf9d3810384e693e43178f3ce8f934b2879740e4add5471f1
 [31] layout-rename
-db 81763c8d2857fb042776e4d4649cf4ff4a3ad3f04b84f1b77886fac47346050d
+db 3deedd232a0f1d1cf9d3810384e693e43178f3ce8f934b2879740e4add5471f1
 [32] recent-insert
-db c62038a50c0bd68dfddf69dcb7417d909280e2aa178c34f235c6ab7c5d0ee96b
+db 1c72678a89c02a43900dc839a81e98d7f869ea20b67087dc6378ae014b01305c
 [33] lib-device-filter
 getLibraryByDeviceIdAndFilter -> 0
 [34] gpo-ports
@@ -348,28 +348,28 @@ getGpoPorts -> 8
   GpoPort{6|1|100}
   GpoPort{7|1|100}
 [35] library-data
-db c62038a50c0bd68dfddf69dcb7417d909280e2aa178c34f235c6ab7c5d0ee96b
+db 1c72678a89c02a43900dc839a81e98d7f869ea20b67087dc6378ae014b01305c
 [36] get-config
 Configuration{131|DatabaseVersion|262}
 [37] preset-insert
-db 95cfd6ad927dcacb6282f1d0c98580d13cd8d87942fa4ff2685e393a54928974
+db 981bc9a9fb8f95244ed9f8b4823df0c65ed8c951d0d0de7ef9eed278331e9fd3
 [38] osc-update
-db 95cfd6ad927dcacb6282f1d0c98580d13cd8d87942fa4ff2685e393a54928974
+db 981bc9a9fb8f95244ed9f8b4823df0c65ed8c951d0d0de7ef9eed278331e9fd3
 [39] device-id
 Device{0|||0||||||0||0|0|||}
 [40] gpi
-db 95cfd6ad927dcacb6282f1d0c98580d13cd8d87942fa4ff2685e393a54928974
+db 981bc9a9fb8f95244ed9f8b4823df0c65ed8c951d0d0de7ef9eed278331e9fd3
 [41] sql
 sql -> ok
-db 973c71fe7594bb706ecda9d0d2c001cb5b86c8b99bb5458a0028f88f701bc2aa
+db 5b9897d90529f65193fed23d3826e87e0c4830d2320f30d0c5a0c7d3de228e64
 [42] device-version
-db 973c71fe7594bb706ecda9d0d2c001cb5b86c8b99bb5458a0028f88f701bc2aa
+db 5b9897d90529f65193fed23d3826e87e0c4830d2320f30d0c5a0c7d3de228e64
 [43] device-name
 Device{0|||0||||||0||0|0|||}
 [44] preset
 Preset{0||}
 [45] config
-db 7f148847474411671f18856a224b7571529bbcb44f548ee132b5231ae86b599e
+db ab5c7cbd16e2f1b66130a0013d9ee4886f58f87f7357deabee5352d4d346e172
 [46] osc
 getOscOutput -> 2
   OscOutput{1|Localhost|127.0.0.1|3250|}
@@ -380,17 +380,17 @@ getDevice -> 3
   Device{1|main|10.1.0.2|-1|admin||Studio 1|~|Yes|4|nope|1|2|C:/server/template||C:\\server\\casparcg.exe}
   Device{3|main|10.1.0.1|65536|||OB\nvan|2.4.0 a5e0f4c Stable||4|nope|1|2|||C:\\server\\casparcg.exe}
 [48] config
-db 4d9fbc0a4ba8eb7bbf1f95566b26408ea988167899916f32b35365a5d303b2fe
+db ab5c7cbd16e2f1b66130a0013d9ee4886f58f87f7357deabee5352d4d346e172
 [49] thumbnail
-db 4d9fbc0a4ba8eb7bbf1f95566b26408ea988167899916f32b35365a5d303b2fe
+db ab5c7cbd16e2f1b66130a0013d9ee4886f58f87f7357deabee5352d4d346e172
 [50] preset-insert
-db 7de5440bf5b0ef43c70e0c8c6a77deea34056207ea18932fe891a219e5ad77db
+db 7330f53bc8652485e1db8e9b3683ac249aee65f5606f5d3c51c505a1238cb7a6
 [51] preset
 Preset{0||}
 [52] layouts
 getLayoutPresets -> 0
 [53] config
-db 7de5440bf5b0ef43c70e0c8c6a77deea34056207ea18932fe891a219e5ad77db
+db 646cd84d998f28b47f6adb2692d556f72a04d862d5dcf2541a1ef74c9f7b8b05
 [54] devices
 getDevice -> 3
   Device{2||truck.local|-1|admin|||||2|1080i5000|1|1||C:/server/media|C:\\server\\casparcg.exe}
@@ -401,41 +401,41 @@ getLayoutPresets -> 0
 [56] layouts
 getLayoutPresets -> 0
 [57] preset-filter
-getPresetByFilter -> 1
-  Preset{3|AMB|<items/>}
+getPresetByFilter -> 0
 [58] lib-template-filter
-getLibraryTemplateByFilter -> 1
-  Library{4|amb|amb|main|TEMPLATE|2|00:00:10:00|0|garbage}
+getLibraryTemplateByFilter -> 2
+  Library{2|a%b|a%b|main|TEMPLATE|3||-1|20250101120000}
+  Library{4|axb|axb|main|TEMPLATE|2|00:00:10:00|0|garbage}
 [59] library-details
-db 2cdb6ce24ada50f4934758d12d18b121db5d3becd338758dbc7026144534aa35
+db 646cd84d998f28b47f6adb2692d556f72a04d862d5dcf2541a1ef74c9f7b8b05
 [60] device-delete
-db 2cdb6ce24ada50f4934758d12d18b121db5d3becd338758dbc7026144534aa35
+db 646cd84d998f28b47f6adb2692d556f72a04d862d5dcf2541a1ef74c9f7b8b05
 [61] sql
 sql -> ok
-db 269432513096402418feb8fabea3c61b2375206b706ec499324ab464f01fa147
+db d3a79750c0b82c65a0043c986f711b6156a5b1e9af0163ee27073644f92ee7d2
 [62] sql
 sql -> ok
-db b98eb221f17a825bcb0d1f40b6839522603f6217a0e87094cd809cc079b4a53c
+db 0cf4f5acb14741bf94774dfac73c0fc19b78ba73b1f942e064a2eae6f5126458
 [63] device-name
 Device{0|||0||||||0||0|0|||}
 [64] gpi
-db 2d6df3cbfb0630524a015c9345b88cf6705e2104b6772291cfc6a645484192b6
+db 8f8dfa31364b2163560d8202e6ff921ca6c82aee63fd2ff1c52fcb2c6aa8f556
 [65] sql
 sql -> ok
-db e882386734b2ddc05c7d23907f17278d518e6de48d5891c87225c77c3f945f21
+db bd0805a2d0da04dd35627a11f1ca11803b90f13ba890bbce98232f633b45cd61
 [66] gpo
-db 145f2587d4eab733604563826701c5e6a12e0c861d5b0421301b200c02ba9467
+db 515ee915d30eebf4a72aeea4845476f3262cbb4f247c2b8801d4f84e2dc39de4
 [67] config
-db 145f2587d4eab733604563826701c5e6a12e0c861d5b0421301b200c02ba9467
+db a5f902de55a47864c27608b2b11f30d7b5d6f983089ef971f4b2b612169d15f4
 [68] preset-insert
-db e41bb56d38ec1a7b0f98df7785a5d208b1c2aa27ecfd5badca72a552924c58e7
+db 01c409f522fd8176b8dbfed58014cda17c3fa68cfc654f0670b791525b77fed2
 [69] get-config
 Configuration{20|StoreThumbnailsInDatabase|true}
 [70] sql
 sql -> ok
-db e9fa7d8b9d6effd35e55738bfe887b2f2078aa7723f742c2ebfab7aa2dbf07fd
+db 4f3e7644d2bd5b1f3c46b9b7892d16d42aff584173607bdda4fea0baf2594439
 [71] config
-db 2caef6927fa0a8296838d9382b574f6ce20deb778a8fc12f5f9219889d622a31
+db 5e8c0586fa49fce409abc6c08557290824a27a168b4cabe38fa20eeeb475756f
 [72] gpi-ports
 getGpiPorts -> 12
   GpiPort{0|1|Stop}
@@ -451,16 +451,17 @@ getGpiPorts -> 12
   GpiPort{10|1|Clear Video Layer}
   GpiPort{11|1|Clear Channel}
 [73] recent-insert
-db 5148f70d849b359f9cdee16393074c43e97ae58e31d514b970160b3151f3f6c9
+db edd0b69109fe216bbecf35397eec8d42ba6a9acc527698c7fb942a2b12e4660c
 [74] lib-template-filter
-getLibraryTemplateByFilter -> 4
-  Library{4|amb|amb|main|TEMPLATE|2|00:00:10:00|0|garbage}
-  Library{2|it's 100% live|it's 100% live|main|TEMPLATE|3||0|garbage}
+getLibraryTemplateByFilter -> 5
+  Library{1|BÜHNE/INTRO|BÜHNE/INTRO|main|TEMPLATE|999||6445960|garbage}
+  Library{2|a%b|a%b|main|TEMPLATE|3||-1|20250101120000}
+  Library{4|axb|axb|main|TEMPLATE|2|00:00:10:00|0|garbage}
   Library{5|raw tpl|raw tpl||TEMPLATE|0||12|7}
-  Library{3|🎬 clip|🎬 clip|main|TEMPLATE|0|00:00:10:00|6445960|garbage}
+  Library{3|👨‍👩‍👧 🇳🇱|👨‍👩‍👧 🇳🇱|main|TEMPLATE|0|00:00:10:00|6445960|garbage}
 [75] all-config
 getAllConfigurations -> 136
-  =x\ny
+  =12
   ActiveIndicatorPerChannel=true
   ActivityGrowMode=grow
   AllowShellCommands=false
@@ -469,7 +470,7 @@ getAllConfigurations -> 136
   AutoSaveMinutes=3
   ClockTimezone1=Local
   ClockTimezone2=UTC
-  DatabaseVersion=it's "q"
+  DatabaseVersion=true
   DelayType=Milliseconds
   DisableAudioInStream=true
   DisableInAndOutPoints=true
@@ -575,7 +576,7 @@ getAllConfigurations -> 136
   ShowBankIcons=true
   ShowChannelHeaders=true
   ShowChannelLocks=true
-  ShowLastAction=x\ny
+  ShowLastAction=
   ShowPVWButton=true
   ShowPreviewBorder=true
   ShowSTEPButton=true
@@ -593,44 +594,44 @@ getAllConfigurations -> 136
   UseDropFrameNotation=false
   UseFreezeOnLoad=false
   WarnMissingMedia=true
-  fontsize= 
-  ~=true
-  Ü=true
+  fontsize=‮אב 👍🏽‍ é̂
+  ~=‮אב 👍🏽‍ é̂
+  Ü=Bühne — 演播室 🎬
 [76] device-update
-db 5148f70d849b359f9cdee16393074c43e97ae58e31d514b970160b3151f3f6c9
+db edd0b69109fe216bbecf35397eec8d42ba6a9acc527698c7fb942a2b12e4660c
 [77] library-media
-db 6347598b652d1fd01500d95a88d577ee7af392e68eccd02992d15b3717f1f165
+db e7199f07988ef66e02732a9240c122c565b9bd466c3a2780908501f53fb58e47
 [78] preset
 Preset{0||}
 [79] osc-address
 OscOutput{0|||0|}
 [80] library-data
-db 93eedf6ae6abee35553e5dc4c0e14cd8259943c6c7629378517f8d9d524e84f5
+db 600558aac2b540e9169376bb9cd992cb32b815c38edebd4dbfe3a231c93c0263
 [81] get-format
 Format{14|1080i5000|1920|1080|25}
 [82] preset-delete
-db 93eedf6ae6abee35553e5dc4c0e14cd8259943c6c7629378517f8d9d524e84f5
+db 600558aac2b540e9169376bb9cd992cb32b815c38edebd4dbfe3a231c93c0263
 [83] device-update
-db f023b246243a8a908e2e00687f269ba0b450a1c2f947bd973ce7792b299aa4a8
+db f5c1746365a2349a414232823b2b47c34e0902fcbcec43d040ea2c1329e5d0f0
 [84] device-id
 Device{0|||0||||||0||0|0|||}
 [85] layouts
 getLayoutPresets -> 0
 [86] osc-update
-db 776ea0b6ffc979020a4e5d7f14cd9546adfb6408c2aa903b13d9d7d3ba263a72
+db 0bac844c703a4b2a1e90085ea08a43b922ad5aa50b9105f23a4d06104a264809
 [87] library-delete
-db 776ea0b6ffc979020a4e5d7f14cd9546adfb6408c2aa903b13d9d7d3ba263a72
+db 0bac844c703a4b2a1e90085ea08a43b922ad5aa50b9105f23a4d06104a264809
 [88] preset-insert
-db 9fb8104c57688f5b7fc5e5b014093f1a0dbaf98e21e5f97c237d823b1e7d3ba7
+db aa1b7070029e998db91436181a0a5d511977ca2caca8f77d178789d3f3b87daf
 [89] lib-template-filter
 getLibraryTemplateByFilter -> 0
 [90] preset
-Preset{3|AMB|<items/>}
+Preset{0||}
 [91] library-media
-db 86b0cdc85dd497a547aa85a8faa1e559ee22977381902b8008f5c6f6a9fa2dd1
+db f6ebef2ecc3ed71e24cdb3aab08b91d547f192638058948fbb1473c02138fc24
 [92] all-config
 getAllConfigurations -> 136
-  =x\ny
+  =12
   ActiveIndicatorPerChannel=true
   ActivityGrowMode=grow
   AllowShellCommands=false
@@ -639,7 +640,7 @@ getAllConfigurations -> 136
   AutoSaveMinutes=3
   ClockTimezone1=Local
   ClockTimezone2=UTC
-  DatabaseVersion=it's "q"
+  DatabaseVersion=true
   DelayType=Milliseconds
   DisableAudioInStream=true
   DisableInAndOutPoints=true
@@ -745,7 +746,7 @@ getAllConfigurations -> 136
   ShowBankIcons=true
   ShowChannelHeaders=true
   ShowChannelLocks=true
-  ShowLastAction=x\ny
+  ShowLastAction=
   ShowPVWButton=true
   ShowPreviewBorder=true
   ShowSTEPButton=true
@@ -763,8 +764,8 @@ getAllConfigurations -> 136
   UseDropFrameNotation=false
   UseFreezeOnLoad=false
   WarnMissingMedia=true
-  fontsize= 
-  ~=true
-  Ü=true
+  fontsize=‮אב 👍🏽‍ é̂
+  ~=‮אב 👍🏽‍ é̂
+  Ü=Bühne — 演播室 🎬
 [93] library-media
-db caf29b65513411de3b543568b5b9a51cbe5181515d8b6d0376e1fd0e01116bc4
+db 3368d029269b01ca2880cd67a42978f62e5a676e54cbcaadc68bc73e37ad7b9f

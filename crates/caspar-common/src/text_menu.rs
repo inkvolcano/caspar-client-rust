@@ -322,26 +322,11 @@ pub fn stepped<N: egui::emath::Numeric>(
 /// `up`/`down` whether it can step that way now. Returns the step the menu
 /// chose for it (true = up), to be done in this frame.
 pub fn spin(ctx: &Context, field: Id, up: bool, down: bool) -> Option<bool> {
-    let pass = ctx.cumulative_pass_nr();
-    ctx.data_mut(|d| {
-        d.insert_temp(spin_id(field), (up, down, pass));
-        d.remove_temp::<bool>(step_id(field))
-    })
-}
-
-fn spin_id(field: Id) -> Id {
-    field.with("caspar-text-menu-spin")
-}
-
-fn step_id(field: Id) -> Id {
-    field.with("caspar-text-menu-step")
+    caspar_widgets::spin_menu::spin(ctx, field, up, down)
 }
 
 fn spin_of(ctx: &Context, field: Id) -> Option<(bool, bool)> {
-    let pass = ctx.cumulative_pass_nr();
-    ctx.data(|d| d.get_temp::<(bool, bool, u64)>(spin_id(field)))
-        .filter(|&(_, _, at)| at + 1 >= pass)
-        .map(|(up, down, _)| (up, down))
+    caspar_widgets::spin_menu::spin_of(ctx, field)
 }
 
 /// The menu while it is up.
@@ -638,7 +623,7 @@ impl TextMenu {
         egui::Popup::close_id(&ctx, id);
         match chosen {
             Some(act @ (Act::StepUp | Act::StepDown)) => {
-                ctx.data_mut(|d| d.insert_temp(step_id(field), act == Act::StepUp));
+                caspar_widgets::spin_menu::choose(&ctx, field, act == Act::StepUp);
                 ctx.memory_mut(|m| m.request_focus(field));
             }
             Some(act) => {

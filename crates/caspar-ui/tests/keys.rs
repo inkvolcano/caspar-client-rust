@@ -38,7 +38,7 @@ use caspar_ui::shortcuts::field::{self, Focus};
 use caspar_ui::shortcuts::keys::{KeySequence, Mods};
 use caspar_ui::shortcuts::Action;
 use caspar_ui::KeyRecording;
-use eframe::egui::{Event, Key, Modifiers};
+use eframe::egui::{Event, ImeEvent, Key, Modifiers};
 
 use harness::Window;
 
@@ -789,6 +789,13 @@ fn rundown_tab_keys_cycle_the_tabs() {
     assert!(w.ctx().text_edit_focused());
     w.press("Ctrl+]");
     assert_eq!(w.active_tab(), next, "Ctrl+] from the Library's filter");
+    // QStackedLayout moves the focus only when it was on the old page: the
+    // filter keeps it (deep review of #436).
+    w.frames(2);
+    assert!(
+        w.ctx().text_edit_focused(),
+        "the Library's filter kept the focus"
+    );
 }
 
 #[test]
@@ -816,9 +823,16 @@ fn search_keys() {
         "Esc left the search field (focus on {:?})",
         w.ctx().memory(|m| m.focused())
     );
-    // `hideSearch`: the tree has the keys, not nothing.
-    let focused = format!("{:?}", w.ctx().memory(|m| m.focused()));
-    assert!(focused.contains("rundown-tree"), "Esc focused {focused}");
+    // `hideSearch`: the tree of the tab in front has the keys, not nothing.
+    // By id: an `Id`'s Debug text names its salt only in debug builds.
+    let front = w.active_tab().expect("a tab in front");
+    let tree =
+        caspar_panel_rundown::panel::tree_focus_id(caspar_panel_rundown::model::TabId(front.0));
+    assert_eq!(
+        w.ctx().memory(|m| m.focused()),
+        Some(tree),
+        "Esc focused the tree"
+    );
 }
 
 #[test]
@@ -1176,7 +1190,9 @@ fn inspector_field_undo() {
 fn inspector_data_table_keys() {
     let mut w = Window::open(RUNDOWN, &[]);
     w.click_text("Five", |r| r.min.x < 1100.0);
-    w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
+    // The wheel over the label column, clear of the inputs: none of them
+    // takes it unfocused (WheelGuard), but one that has the focus would.
+    w.scroll(eframe::egui::pos2(1198.0, 1200.0), -200.0, 30);
     let inspector = 1190.0;
     assert_eq!((w.count("f0", inspector), w.count("f1", inspector)), (1, 1));
 
@@ -1212,7 +1228,8 @@ fn inspector_data_table_keys() {
 fn inspector_data_table_keeps_the_keys_when_rows_go() {
     let mut w = Window::open(RUNDOWN, &[]);
     w.click_text("Five", |r| r.min.x < 1100.0);
-    w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
+    // Over the label column: a hovered spin box takes the wheel, as in Qt.
+    w.scroll(eframe::egui::pos2(1200.0, 1200.0), -200.0, 30);
     let inspector = 1190.0;
     w.click_text("f1", |r| r.min.x > inspector);
     w.press("Del");
@@ -1256,6 +1273,59 @@ fn ctrl_h_k_u_do_not_edit_a_text_field() {
     w.press("Backspace");
     w.frames(1);
     assert!(w.find("To").is_some(), "Backspace: {:?}", w.labels());
+}
+
+/// An input method composing in a text field (Pinyin, kana, a dead key)
+/// owns the keys until it commits: F2 does not play, Esc does not start the
+/// panic clear, and the field is not edited by them (item 275). Afterwards
+/// the committed text is in the field and the keys work again.
+#[test]
+fn an_input_method_pre_edit_keeps_its_keys() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("Two", |r| r.min.x < 1100.0);
+    w.click_inspector_label();
+    assert!(w.ctx().text_edit_focused());
+    w.press("End");
+    w.app.record_keys(KeyRecording::RecordOnly);
+    let preedit = |text: &str| {
+        Event::Ime(ImeEvent::Preedit {
+            text: text.into(),
+            active_range_chars: None,
+        })
+    };
+    w.frame_with(vec![preedit("ce")]);
+    for keys in ["F2", "Esc", "Ctrl+F", "Backspace"] {
+        w.press(keys);
+        assert_eq!(w.ran(), [], "{keys} during the pre-edit");
+    }
+    w.frame_with(vec![preedit(""), Event::Ime(ImeEvent::Commit("测".into()))]);
+    w.frames(1);
+    assert!(w.find("Two测").is_some(), "{:?}", w.labels());
+    w.press("F2");
+    assert_eq!(w.ran().len(), 1, "F2 after the commit");
+}
+
+/// Keys as eframe sends them under a layout: on a US keyboard Ctrl+Shift+\\
+/// arrives as `|` (egui's logical key) with the `\\` key's place beside it,
+/// and still splits the rundown, as Qt's possibleKeys makes it (item 279,
+/// tests/keyboard_layouts.rs has every key of eight layouts).
+#[test]
+fn layout_keys_reach_the_shortcuts() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("One", |r| r.min.x < 1100.0);
+    w.app.record_keys(KeyRecording::RecordOnly);
+    let held = harness::ctrl() | Modifiers::SHIFT;
+    let key = |pressed| Event::Key {
+        key: Key::Pipe,
+        physical_key: Some(Key::Backslash),
+        pressed,
+        repeat: false,
+        modifiers: held,
+    };
+    w.frame_with(vec![Event::ModifiersChanged(held)]);
+    w.frame_with(vec![key(true)]);
+    w.frame_with(vec![key(false), Event::ModifiersChanged(Modifiers::NONE)]);
+    assert_eq!(w.ran(), [Action::Command(Command::SplitVertical)]);
 }
 
 /// Library > Presets: Del removes the selected preset.
@@ -1316,7 +1386,7 @@ fn simple_mode_arrow_keys() {
 fn key_value_dialog_enter() {
     let mut w = Window::open(RUNDOWN, &[]);
     w.click_text("Five", |r| r.min.x < 1100.0);
-    w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
+    w.scroll(eframe::egui::pos2(1198.0, 1200.0), -200.0, 30);
     w.click_text("f1", |r| r.min.x > 1190.0);
     w.press("Return");
     w.frames(2);
@@ -1347,7 +1417,7 @@ fn key_value_dialog_enter() {
     }
     assert!(!w.shows("New Template Data"), "Alt+O accepted");
     // The Inspector draws the item again from the top.
-    w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
+    w.scroll(eframe::egui::pos2(1198.0, 1200.0), -200.0, 30);
     assert_eq!(w.count("f2x", 1190.0), 1, "the row was added");
 }
 
@@ -1711,6 +1781,42 @@ fn rundown_search_bar_matches_the_original() {
     }
 }
 
+/// Opening the split with text in the search bar searches again
+/// (`splitView` calls `searchTextChanged`), and that landing, like every
+/// other, ends with the focus in the search field.
+#[test]
+fn the_search_after_opening_the_split_focuses_the_field() {
+    let mut s = SearchWindow::open();
+    s.step("key Ctrl+F");
+    s.step("type ending");
+    assert_eq!(s.w.active_tab(), Some(s.b));
+    // A to the front, a row of it clicked: the tree has the focus.
+    let ws = s.w.app.hosted().rundown.model.workspace();
+    let index = ws
+        .pane_tabs(caspar_rundown_tabs::PaneId::Primary)
+        .iter()
+        .position(|t| *t == s.a)
+        .expect("A");
+    caspar_panel_rundown::RundownViewModel::apply(
+        &mut s.w.app.hosted().rundown.model,
+        caspar_panel_rundown::model::RundownAction::SelectTab { pane: 0, index },
+    );
+    s.w.frames(2);
+    s.step("click row One");
+    assert!(s.state().contains("focus=tree:A"), "{}", s.state());
+    s.w.press("Ctrl+\\");
+    s.w.frames(3);
+    let state = s.state();
+    assert!(
+        state.contains("current=Ending"),
+        "landed on Ending: {state}"
+    );
+    assert!(
+        state.contains("focus=field"),
+        "the field has the focus: {state}"
+    );
+}
+
 struct SearchWindow {
     w: Window,
     a: caspar_rundown_tabs::TabId,
@@ -1850,19 +1956,22 @@ impl SearchWindow {
             .filter(|id| rundown.selected().contains(id))
             .map(label)
             .collect();
-        let ra = model.rundown_of(a).expect("tab A");
-        let groups: Vec<String> = ra
-            .tree()
-            .top_level()
+        // The group as the panel draws it (tab A's rows in the view), not
+        // only in the rundown behind it.
+        let view = caspar_panel_rundown::RundownViewModel::view(model);
+        let groups: Vec<String> = view
+            .panes
             .iter()
-            .filter(|&&id| ra.tree().item(id).is_group())
-            .map(|&id| {
-                let open = if ra.tree().node(id).expanded {
-                    "+"
-                } else {
-                    "-"
-                };
-                format!("{}{open}", ra.tree().item(id).label)
+            .flat_map(|p| p.tabs.iter())
+            .filter(|t| t.id.0 == a.0)
+            .flat_map(|t| t.items.iter())
+            .filter_map(|item| {
+                let g = item.group.as_ref()?;
+                Some(format!(
+                    "{}{}",
+                    item.label,
+                    if g.expanded { "+" } else { "-" }
+                ))
             })
             .collect();
         let mut line = format!(

@@ -224,7 +224,7 @@ impl KeyValueDialog {
             grid.row(ui, 22.0, |r| {
                 r.label(0, "Mode", egui::Align::Max);
                 r.cell(1, 1, |ui| {
-                    egui::ComboBox::from_id_salt("key-value-mode")
+                    caspar_widgets::ComboBox::from_id_salt("key-value-mode")
                         .width(ui.available_width())
                         .selected_text(MODES[self.mode_index].0)
                         .show_ui(ui, |ui| {
