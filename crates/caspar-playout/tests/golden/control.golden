@@ -112,7 +112,7 @@ Chroma 1 10 0 Blue 0.1 0.2 0.30000001
   ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
 Clip 1 10 250 0.1 0.2 0.5 0.6 12 Linear 0
   PlayNow [MIXER 1-10 CLIP 0.1 0.2 0.5 0.6 12 Linear ]
-  Shadow [MIXER 1-10 CLIP 0.1 0.2 0.5 0.6 250 Linear ]
+  Shadow [MIXER 1-10 CLIP 0.1 0.2 0.5 0.6 12 Linear ]
   Preview [MIXER 5-10 CLIP 0.1 0.2 0.5 0.6 12 Linear ]
   Stop [MIXER 1-10 CLIP 0 0 1 1 ]
   ClearVideoLayer [MIXER 1-10 CLEAR]
@@ -126,14 +126,14 @@ Clip 1 10 0 0 0 1 1 0 Linear 1
   ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
 Crop 1 10 300 0 0 1 0.5 1 Linear 1
   PlayNow [MIXER 1-10 CROP 0 0 1 0.5 1 Linear DEFER]
-  Shadow [MIXER 1-10 CROP 0 0 1 0.5 300 Linear DEFER]
+  Shadow [MIXER 1-10 CROP 0 0 1 0.5 1 Linear DEFER]
   Preview [MIXER 5-10 CROP 0 0 1 0.5 1 Linear DEFER]
   Stop [MIXER 1-10 CROP 0 0 1 1 ]
   ClearVideoLayer [MIXER 1-10 CLEAR]
   ClearChannel [CLEAR 1] [MIXER 1 CLEAR]
 Crop 2 20 0 0.25 0.25 0.75 0.75 20 EaseInSine 0
   PlayNow [MIXER 2-20 CROP 0.25 0.25 0.75 0.75 20 EaseInSine ]
-  Shadow [MIXER 2-20 CROP 0.25 0.25 0.75 0.75 0 EaseInSine ]
+  Shadow [MIXER 2-20 CROP 0.25 0.25 0.75 0.75 20 EaseInSine ]
   Preview [MIXER 5-20 CROP 0.25 0.25 0.75 0.75 20 EaseInSine ]
   Stop [MIXER 2-20 CROP 0 0 1 1 ]
   ClearVideoLayer [MIXER 2-20 CLEAR]

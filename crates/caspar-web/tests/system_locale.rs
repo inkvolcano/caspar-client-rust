@@ -7,7 +7,6 @@
 
 use caspar_web::http::system_accept_language;
 
-// difference: web/accept-language-linux
 #[test]
 fn accept_language_follows_the_locale_variables() {
     let set = |lang: &str, lc_all: &str, lc_messages: &str, language: &str| {
@@ -34,9 +33,10 @@ fn accept_language_follows_the_locale_variables() {
         "de-DE,en,*"
     );
     assert_eq!(set("nl_NL.UTF-8", "", "", "sv:da"), "sv-SE,en,*");
-    // an unknown first LANGUAGE entry falls back to the locale
-    assert_eq!(set("nl_NL.UTF-8", "", "", "xx:da"), "nl-NL,en,*");
-    // a C locale ignores LANGUAGE
-    assert_eq!(set("C.UTF-8", "", "", "sv"), "en,*");
+    // Qt 6.4.2 (oracle/locale_names/build/system run with these variables):
+    // an unknown first LANGUAGE entry gives the C locale, and LANGUAGE wins
+    // over a C locale too.
+    assert_eq!(set("nl_NL.UTF-8", "", "", "xx:da"), "en,*");
+    assert_eq!(set("C.UTF-8", "", "", "sv"), "sv-SE,en,*");
     assert_eq!(set("en_GB.UTF-8", "", "", ""), "en-GB,*");
 }

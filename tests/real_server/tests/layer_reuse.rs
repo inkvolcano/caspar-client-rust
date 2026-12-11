@@ -24,9 +24,9 @@ struct Chain {
     group: ItemId,
     movie: ItemId,
     feeder: tokio::task::JoinHandle<()>,
-    producer: tokio::sync::mpsc::UnboundedReceiver<Vec<caspar_core::interfaces::OscValue>>,
+    path: tokio::sync::mpsc::UnboundedReceiver<Vec<caspar_core::interfaces::OscValue>>,
     _subscriptions: Vec<caspar_core::interfaces::OscSubscription>,
-    _producer: caspar_core::interfaces::OscSubscription,
+    _path: caspar_core::interfaces::OscSubscription,
 }
 
 impl Chain {
@@ -47,8 +47,8 @@ impl Chain {
                 }
             })
         };
-        let (producer_subscription, producer) = client.subscribe(&format!(
-            "{}/channel/1/stage/layer/10/foreground/producer",
+        let (path_subscription, path) = client.subscribe(&format!(
+            "{}/channel/1/stage/layer/10/foreground/file/path",
             client.osc_address()
         ));
         Chain {
@@ -57,9 +57,9 @@ impl Chain {
             group,
             movie,
             feeder,
-            producer,
+            path,
             _subscriptions: subscriptions,
-            _producer: producer_subscription,
+            _path: path_subscription,
         }
     }
 
@@ -67,7 +67,7 @@ impl Chain {
     /// movie's progress reports meanwhile.
     async fn play(&mut self) -> (Duration, Vec<caspar_onair::MovieOscUpdate>) {
         while self.events.try_recv().is_ok() {}
-        while self.producer.try_recv().is_ok() {}
+        while self.path.try_recv().is_ok() {}
         let pressed = Instant::now();
         self.on_air.execute(
             PlayoutType::Play,
@@ -75,12 +75,12 @@ impl Chain {
             Some(self.group),
             false,
         );
-        osc_text(&mut self.producer, "OSC: the clip on layer 10", |p| {
-            p == "ffmpeg"
+        osc_text(&mut self.path, "OSC: the clip on layer 10", |p| {
+            p == "media/AMB.mp4"
         })
         .await;
-        osc_text(&mut self.producer, "OSC: the still after the clip", |p| {
-            p == "image"
+        osc_text(&mut self.path, "OSC: the still after the clip", |p| {
+            p == "media/CARD.png"
         })
         .await;
         let handed_over = pressed.elapsed();
@@ -110,6 +110,9 @@ fn assert_full_length(run: &str, handed_over: Duration, progress: &[caspar_onair
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs a CasparCG server; see tests/real_server/README.md"]
 async fn the_same_chain_twice_in_a_row_hands_over_at_the_end_both_times() {
+    if skip_without_clips("the_same_chain_twice_in_a_row_hands_over_at_the_end_both_times") {
+        return;
+    }
     let mut probe = Probe::connect().await;
     probe.reset().await;
     let client = Client::start(&[]).await;
@@ -130,6 +133,9 @@ async fn the_same_chain_twice_in_a_row_hands_over_at_the_end_both_times() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs a CasparCG server; see tests/real_server/README.md"]
 async fn a_chain_started_over_the_same_clip_near_its_end_waits_for_its_own_end() {
+    if skip_without_clips("a_chain_started_over_the_same_clip_near_its_end_waits_for_its_own_end") {
+        return;
+    }
     let mut probe = Probe::connect().await;
     probe.reset().await;
     let client = Client::start(&[]).await;

@@ -105,6 +105,21 @@ impl State {
         ctx.data_mut(|d| d.insert_persisted(id, self));
     }
 
+    // Patch (CasparCG client): Qt scroll bars (item 385).
+    /// Moves the view to `offset` at once, stopping any scroll animation or
+    /// kinetic motion. Clamped to the valid range when the area is next shown.
+    pub fn set_offset(&mut self, offset: Vec2) {
+        self.offset = offset;
+        self.offset_target = Default::default();
+        self.vel = Vec2::ZERO;
+    }
+
+    // Patch (CasparCG client): Qt scroll bars (item 385).
+    /// Which bars the area showed in its last pass (`[x, y]`).
+    pub fn shown_bars(&self) -> Vec2b {
+        self.show_scroll
+    }
+
     /// The current kinetic scrolling velocity of the offset, in ui points per second.
     ///
     /// Positive means the offset is increasing, i.e. the content is scrolling down/right.

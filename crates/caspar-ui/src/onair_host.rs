@@ -765,40 +765,14 @@ impl OnAirHost {
         self.finish(rundown, outside, events)
     }
 
-    /// Keeps a report for the window. The reports wait until the window
-    /// next draws, and the on-air work also runs while it is minimized, so
-    /// a movie, audio or recorder progress report, or a countdown, replaces
-    /// the waiting one of its kind for the same layer (a recorder's: the
-    /// same channel): the Activity panel shows only the latest state of each, and
-    /// the queue stays one report per layer however long the window is
-    /// away. (The C++ widgets fire straight into the panel; nothing waits.)
+    /// Keeps a report for the window, in order. Every report is kept, not
+    /// only the newest of a layer: the Activity panel turns a looping
+    /// clip's bar blue only when it sees the report from the clip's last
+    /// frame followed by one from the next loop, as the C++ panel sees every
+    /// `PlaybackProgressEvent`. The queue does not grow while the window is
+    /// minimized, because the hidden pass (`CasparApp::hidden_pass`) pumps
+    /// the panels then too.
     fn push_shot_report(&mut self, report: ShotReport) {
-        let layer = |r: &ShotReport| match r {
-            ShotReport::Progress {
-                channel,
-                videolayer,
-                ..
-            } => Some((0, *channel, *videolayer)),
-            ShotReport::AudioProgress {
-                channel,
-                videolayer,
-                ..
-            } => Some((1, *channel, *videolayer)),
-            // A recorder reports for its whole channel (layer 0).
-            ShotReport::RecorderProgress { channel, .. } => Some((2, *channel, 0)),
-            ShotReport::AutoLoopCountdown(c) => Some((3, c.channel, c.videolayer)),
-            ShotReport::Frozen { .. } => None,
-        };
-        if let Some(key) = layer(&report) {
-            if let Some(waiting) = self
-                .shot_reports
-                .iter_mut()
-                .find(|waiting| layer(waiting) == Some(key))
-            {
-                *waiting = report;
-                return;
-            }
-        }
         self.shot_reports.push(report);
     }
 

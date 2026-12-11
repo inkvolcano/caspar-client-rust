@@ -7,6 +7,7 @@
 //! row (filter, sort, device filter).
 
 use caspar_common::media_listing::SortBy;
+use caspar_common::tool_tip::QtToolTip;
 use egui::{Align, Color32, Layout, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
 
 use caspar_common::text_fit;
@@ -353,16 +354,18 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         let mut double_clicked: Option<usize> = None;
         let mut secondary: Option<usize> = None;
         let mut drag_started: Option<usize> = None;
+        // The row pressed this frame, and how many presses reached it (both
+        // presses of a double click can arrive in one frame).
+        let mut pressed: Option<(usize, usize)> = None;
         let mut chosen: Option<MenuAction> = None;
         let menu = self.context_menu(page);
-        // The Menu key on the focused tree: Qt sends the tree a keyboard
-        // QContextMenuEvent, and `customContextMenuRequested` shows the same
-        // menu as a right click, for the selection (work item 358).
+        // The Menu key (Shift+F10 on Windows) on the focused tree: Qt sends
+        // the tree a keyboard QContextMenuEvent, and
+        // `customContextMenuRequested` shows the right-click menu for the
+        // selection at the centre of the current row (work items 358, 423).
         let tree_id = tree_focus_id(page);
-        let menu_key = enabled
-            && self.focus == Some(page)
-            && ui.ctx().memory(|m| m.has_focus(tree_id))
-            && ui.input(|i| i.key_pressed(egui::Key::Menu));
+        let menu_key =
+            enabled && self.focus == Some(page) && caspar_common::context_key::opens(ui, tree_id);
         let current = self.tree(page).current();
 
         let height = row_height(ui, page);
@@ -402,9 +405,13 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         // `scrollTo(row, hint)` after a keyboard move, a delayed press scroll
         // or [`LibraryPanel::scroll_to`], as `QTreeView::scrollTo` works it
         // out (`caspar_common::scroll_to`, item 424).
+        let mut revealed = false;
         if let Some((_, row, hint)) = self.reveal.take_if(|(p, _, _)| *p == page) {
             if let Some(to) = visible.iter().position(|&r| r == row) {
-                let (viewport, offset) = self.tree_views[page.index()];
+                // This frame's height, not the last drawn one (a page never
+                // drawn has none).
+                let viewport = ui.available_height();
+                let offset = self.tree_views[page.index()].1;
                 // Only `treeWidgetTool` is `ScrollPerPixel`
                 // (LibraryWidget.ui); the media trees keep Qt's default
                 // `ScrollPerItem`.
@@ -429,11 +436,26 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 };
                 if let Some(y) = y {
                     area = area.vertical_scroll_offset(y);
+                    revealed = true;
                 }
             }
         }
-        let mut pressed: Option<usize> = None;
+        // A refresh made the list shorter than where it was scrolled: this
+        // frame is drawn at the end, as Qt clamps its scroll bar before the
+        // one paint after `setUpdatesEnabled(true)`, not at the old offset
+        // with blank rows under the last one. This frame's height, not the
+        // last drawn one (a page never drawn has none).
+        if !revealed {
+            let max = (visible.len() as f32 * height - ui.available_height()).max(0.0);
+            if self.tree_views[page.index()].1 > max + 0.5 {
+                area = area.vertical_scroll_offset(max);
+            }
+        }
+        let mut drawn = 0..0;
+        // The row a press landed on, for the delayed scroll.
+        let mut press_row: Option<usize> = None;
         let scrolled = area.show_rows(ui, height, visible.len(), |ui, range| {
+            drawn = range.clone();
             ui.spacing_mut().item_spacing.y = 0.0;
             for &row in &visible[range] {
                 let response = self.row_ui(ui, page, row, enabled);
@@ -441,7 +463,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                     continue;
                 }
                 if response.contains_pointer() && ui.input(|i| i.pointer.any_pressed()) {
-                    pressed = Some(row);
+                    press_row = Some(row);
                 }
                 if response.double_clicked() {
                     double_clicked = Some(row);
@@ -462,40 +484,66 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 if caspar_common::drag_look::drag_started(&response) {
                     drag_started = Some(row);
                 }
+                if response.contains_pointer() {
+                    let presses = ui.input(|i| {
+                        i.events
+                            .iter()
+                            .filter(|e| {
+                                matches!(
+                                    e,
+                                    egui::Event::PointerButton {
+                                        pressed: true,
+                                        button: egui::PointerButton::Primary
+                                            | egui::PointerButton::Secondary,
+                                        ..
+                                    }
+                                )
+                            })
+                            .count()
+                    });
+                    if presses > 0 {
+                        pressed = Some((row, presses));
+                    }
+                }
                 if let Some(entries) = &menu {
                     if self.tree(page).is_selected(row) {
-                        let mut draw = |ui: &mut Ui| {
-                            for entry in entries {
-                                match entry {
-                                    MenuEntry::Separator => {
-                                        ui.separator();
-                                    }
-                                    MenuEntry::Action(action) => {
-                                        if ui.button(action.text()).clicked() {
-                                            chosen = Some(*action);
-                                            ui.close();
-                                        }
-                                    }
-                                }
-                            }
-                        };
-                        response.context_menu(&mut draw);
-                        caspar_common::menu::key_context_menu(
-                            ui,
-                            &response,
-                            menu_key && current == Some(row),
-                            tree_id,
-                            &mut draw,
-                        );
+                        response.context_menu(|ui| menu_ui(ui, entries, &mut chosen));
                     }
                 }
             }
         });
+        // Where the keyboard menu opens: `visualRect(currentIndex())`, the
+        // first row's when none is current (focusing the view makes it so),
+        // past the indentation of the row's level.
+        let row_rect = |index: usize, row: usize| {
+            let indent = match page {
+                Page::Tools if self.tree(page).is_top_level(row) => 10.0,
+                Page::Tools => 20.0,
+                _ => 0.0,
+            };
+            let top = scrolled.inner_rect.top() - scrolled.state.clamped_offset().y
+                + index as f32 * height;
+            egui::Rect::from_min_max(
+                egui::pos2(scrolled.inner_rect.left() + indent, top),
+                egui::pos2(scrolled.inner_rect.right(), top + height),
+            )
+        };
+        let at = caspar_common::context_key::row_point(
+            current.and_then(|c| visible.iter().position(|&r| r == c).map(|i| row_rect(i, c))),
+            visible.first().map(|&r| row_rect(0, r)),
+            scrolled.inner_rect,
+        );
+        if let Some(entries) = &menu {
+            caspar_common::context_key::show(ui, tree_id, menu_key, at, |ui| {
+                menu_ui(ui, entries, &mut chosen)
+            });
+        }
         self.tree_views[page.index()] = (
             scrolled.inner_rect.height(),
             scrolled.state.clamped_offset().y,
         );
-        if let Some(row) = pressed {
+        self.drawn_rows[page.index()] = drawn;
+        if let Some(row) = press_row {
             // The second press of a double click on the same row cancels
             // the delayed scroll (Qt's `mouseDoubleClickEvent`).
             self.pressed = match self.pressed {
@@ -518,23 +566,58 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             }
             ui.memory_mut(|m| m.request_focus(tree_focus_id(page)));
         }
+        if let Some((row, presses)) = pressed {
+            for _ in 0..presses.min(2) {
+                self.note_press(page, row);
+            }
+        }
+        // A refresh rebuilt the list between a press and what egui reports
+        // at the release: the row under the pointer is another entry now.
+        // Qt acted at the press, then `clear()` invalidated `pressedIndex`:
+        // the pressed entry became current (and was announced), the release
+        // clicks nothing, the right press leaves no selection for a menu,
+        // and the drag carries the cleared selection, which is nothing. A
+        // double click ran at its second press: it added the entry pressed
+        // when both presses were on the same rows, and was only a press when
+        // the refresh came between them (item 427 follow-ups).
+        let pressed_current = self.press_current(page, 1);
         if let Some((row, modifiers)) = clicked {
-            self.click(page, row, modifiers);
+            if pressed_current {
+                self.click(page, row, modifiers);
+            } else {
+                self.press_before_refresh(false);
+            }
         }
         if let Some(row) = double_clicked {
-            // Qt sends the click before the double click.
-            self.click(page, row, Modifiers::NONE);
-            self.double_click(page, row);
+            if pressed_current {
+                // Qt sends the click before the double click.
+                self.click(page, row, Modifiers::NONE);
+                if self.press_current(page, 0) {
+                    self.double_click(page, row);
+                }
+            } else {
+                let double = self.presses_same_rows(page);
+                self.press_before_refresh(double);
+            }
         }
         if let Some(row) = secondary {
-            self.secondary_click(page, row);
+            if pressed_current {
+                self.secondary_click(page, row);
+            } else {
+                self.press_before_refresh(false);
+            }
         }
         if let Some(action) = chosen {
             self.menu_action(page, action);
         }
         if let Some(row) = drag_started {
-            if let Some(payload) = self.start_drag(page, row) {
-                egui::DragAndDrop::set_payload(ui.ctx(), payload);
+            if pressed_current {
+                if let Some(payload) = self.start_drag(page, row) {
+                    egui::DragAndDrop::set_payload(ui.ctx(), payload);
+                }
+            } else {
+                // Also a still press held past egui's click limit.
+                self.press_before_refresh(false);
             }
         }
 
@@ -639,7 +722,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         );
 
         match &item.tooltip {
-            Some(tip) => response.on_hover_text(tip),
+            Some(tip) => response.qt_tooltip(tip),
             None => response,
         }
     }
@@ -700,7 +783,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                     }
                 })
                 .response
-                .on_hover_text(SORT_TOOLTIP);
+                .qt_tooltip(SORT_TOOLTIP);
             // comboBoxSort->setFocusPolicy(Qt::NoFocus): Tab passes over it.
             self.sort_combo_id = Some(sort_response.id);
             if sort_response.has_focus() {
@@ -775,6 +858,23 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         }
         if let Some((down, shift)) = caspar_common::page_keys::take(ui) {
             self.page_step(page, down, shift, row_height(ui, page));
+        }
+    }
+}
+
+/// The entries of a tree's context menu; the one chosen goes in `chosen`.
+fn menu_ui(ui: &mut Ui, entries: &[MenuEntry], chosen: &mut Option<MenuAction>) {
+    for entry in entries {
+        match entry {
+            MenuEntry::Separator => {
+                ui.separator();
+            }
+            MenuEntry::Action(action) => {
+                if ui.button(action.text()).clicked() {
+                    *chosen = Some(*action);
+                    ui.close();
+                }
+            }
         }
     }
 }
@@ -1131,16 +1231,18 @@ mod tests {
     fn key(key: egui::Key) -> egui::Event {
         page_key(key, egui::Modifiers::NONE)
     }
+
     /// Item 358: the Menu key on a focused tree opens the current row's
     /// context menu below it, as Qt's `contextMenuEvent` from the keyboard
     /// does; Down and Return then add the item.
     #[test]
     fn the_menu_key_opens_the_row_menu_and_return_adds_the_item() {
         let ctx = egui::Context::default();
+        caspar_common::context_key::set_platform(&ctx, caspar_common::context_key::Platform::Linux);
         let mut panel = LibraryPanel::new(MockViewModel::new());
         frame(&ctx, &mut panel, Vec::new());
         frame(&ctx, &mut panel, Vec::new());
-        let (first, _) = frame(&ctx, &mut panel, vec![tab()]).expect("focus");
+        let (first, tree) = frame(&ctx, &mut panel, vec![tab()]).expect("focus");
         assert_eq!(first, tree_focus_id(Page::Tools));
         // Home is a category (no menu); Down is its first tool.
         frame(&ctx, &mut panel, vec![key(egui::Key::Home)]);
@@ -1149,6 +1251,17 @@ mod tests {
         frame(&ctx, &mut panel, vec![key(egui::Key::Menu)]);
         let texts = painted_after(&ctx, &mut panel);
         assert!(texts.iter().any(|t| t == "Add item"), "{texts:?}");
+        // At the centre of the tool's row (item 423): its row is the second,
+        // its rect starts past a 20 px indentation.
+        let menu = caspar_common::context_key::menu_rect(&ctx, first).expect("menu");
+        let row = TOOL_ROW_HEIGHT;
+        assert_eq!(
+            menu.min,
+            egui::pos2(
+                ((tree.left() + 20.0 + tree.right()) / 2.0).floor(),
+                (tree.top() + row * 1.5).floor()
+            )
+        );
         frame(&ctx, &mut panel, vec![key(egui::Key::ArrowDown)]);
         frame(&ctx, &mut panel, vec![key(egui::Key::Enter)]);
         let fired = MockViewModel::deliver(&mut panel);
@@ -1160,12 +1273,49 @@ mod tests {
         );
         let texts = painted_after(&ctx, &mut panel);
         assert!(!texts.iter().any(|t| t == "Add item"), "menu closed");
-        // The tree has the keyboard again (QApplication::closePopup gives
-        // the focus back): Down goes to the next tool.
-        let at = panel.tree(Page::Tools).current();
-        frame(&ctx, &mut panel, vec![key(egui::Key::ArrowDown)]);
+        // Qt's `closePopup` gives the tree the keyboard back, also after an
+        // entry ran with Return.
         frame(&ctx, &mut panel, Vec::new());
-        assert_ne!(panel.tree(Page::Tools).current(), at, "focus came back");
+        assert!(ctx.memory(|m| m.has_focus(first)), "the tree has the keys");
+    }
+
+    /// Item 423: Esc closes the keyboard menu and the tree has the keys
+    /// again; on macOS the Menu key opens nothing (Qt's Cocoa plugin makes
+    /// no keyboard context menu event).
+    #[test]
+    fn esc_closes_the_key_menu_and_the_tree_keeps_the_keys() {
+        use caspar_common::context_key::{set_platform, Platform};
+        for platform in [Platform::Linux, Platform::MacOs] {
+            let ctx = egui::Context::default();
+            set_platform(&ctx, platform);
+            let mut panel = LibraryPanel::new(MockViewModel::new());
+            frame(&ctx, &mut panel, Vec::new());
+            frame(&ctx, &mut panel, Vec::new());
+            let (tree, _) = frame(&ctx, &mut panel, vec![tab()]).expect("focus");
+            frame(&ctx, &mut panel, vec![key(egui::Key::Home)]);
+            frame(&ctx, &mut panel, vec![key(egui::Key::ArrowDown)]);
+            MockViewModel::deliver(&mut panel);
+            frame(&ctx, &mut panel, vec![key(egui::Key::Menu)]);
+            let texts = painted_after(&ctx, &mut panel);
+            assert_eq!(
+                texts.iter().any(|t| t == "Add item"),
+                platform == Platform::Linux,
+                "{platform:?}"
+            );
+            if platform == Platform::MacOs {
+                assert!(ctx.memory(|m| m.has_focus(tree)));
+                continue;
+            }
+            let (focused, _) =
+                frame(&ctx, &mut panel, vec![key(egui::Key::Escape)]).expect("focus back");
+            assert_eq!(focused, tree, "{platform:?}");
+            let texts = painted_after(&ctx, &mut panel);
+            assert!(!texts.iter().any(|t| t == "Add item"));
+            // The tree moves again: the menu did not take the arrows away.
+            let before = panel.tree(Page::Tools).current();
+            frame(&ctx, &mut panel, vec![key(egui::Key::ArrowUp)]);
+            assert_ne!(panel.tree(Page::Tools).current(), before);
+        }
     }
 
     /// The texts one more frame of `panel` paints in `ctx`.

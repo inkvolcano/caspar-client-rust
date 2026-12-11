@@ -100,7 +100,8 @@ wrote this page, so the table above has none of its own.
   between the two.
 * **Dropping egui or eframe features**: the shell already uses eframe with
   `default-features = false` and only `default_fonts`, `glow`, `wayland`,
-  `x11` (`deny.toml` bans wgpu), plus accesskit, which the accessibility work
+  `x11`, plus wgpu with one API per OS for the fallback where OpenGL cannot
+  draw (`caspar-renderer`, item 247), plus accesskit, which the accessibility work
   needs. egui_extras only has `image`. The image decoders (`bmp`, `gif`,
   `jpeg`, `png`, and `tga`, `tiff`, `webp` in caspar-preview) are the formats
   the C++ client's Qt image plugins read for previews and thumbnails.
@@ -113,7 +114,17 @@ gates `startup` workload, interleaved runs: 319-335 ms against 320-323 ms,
 
 * The perf gates (docs/performance-gates.md) have a `size` workload and a
   `client_binary_mib` gate: the client binary stripped as the packages strip
-  it, at most 50 MiB, and no more than 5 % + 0.5 MiB over main's. On pull
+  it, at most 56 MiB, and no more than 5 % + 0.5 MiB over main's. The
+  ceiling was 50 MiB until item 247 (PR #257) added wgpu as the fallback
+  renderer where OpenGL cannot draw (Remote Desktop, VMs): about +4.3 MiB,
+  measured on Template Push with fat LTO (11.6 → 15.9 MiB), accepted by the
+  owner. Until main's figure includes wgpu, the gate allows 6 MiB more
+  (`WGPU_ALLOWANCE_MIB` in `crates/caspar-perf-gates/src/gates.rs`): the
+  `size` workload also records `client_binary_wgpu` (1 when the binary has
+  wgpu's crates in it), and the extra applies only while some main run being
+  compared has none. It ends by itself: on pull requests once their merge
+  base has #257, in main's and the nightly's history once the last five runs
+  pooled all have wgpu. On pull
   requests it measures the plain `--release` build `perf.yml` makes.
 * `size.yml` measures the shipped configuration on all three systems on pull
   requests that change dependencies or the build profile, weekly, and by

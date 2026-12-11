@@ -17,6 +17,7 @@ use crate::sections::{
 };
 use crate::template::TemplateSection;
 use crate::undo::{take_probed, FieldEvent};
+use caspar_common::qt_chrome::QtScrollArea as _;
 
 /// The colour of a section header in the Flat theme: rgb(45, 45, 45).
 pub const HEADER_FILL: egui::Color32 = egui::Color32::from_rgb(45, 45, 45);
@@ -297,7 +298,7 @@ enum Slot {
     Template,
     TemplateSettings,
     Invoke,
-    Http(HttpSection),
+    Http(Box<HttpSection>),
 }
 
 struct Entry {
@@ -363,7 +364,7 @@ impl InspectorPanel {
                         Slot::Boxed(Box::new(TransformSection::default()))
                     }
                     SectionId::Kind(kind @ (ItemKind::HttpGet | ItemKind::HttpPost)) => {
-                        Slot::Http(HttpSection::new(kind))
+                        Slot::Http(Box::new(HttpSection::new(kind)))
                     }
                     SectionId::Kind(kind) => Slot::Boxed(match kind {
                         ItemKind::Gateway => Box::new(GatewaySection::default()),
@@ -499,7 +500,7 @@ impl InspectorPanel {
                 Slot::Boxed(section) => f(section.as_mut(), &mut cx),
                 Slot::Template => f(template, &mut cx),
                 Slot::Invoke => f(invoke, &mut cx),
-                Slot::Http(http) => f(http, &mut cx),
+                Slot::Http(http) => f(&mut **http, &mut cx),
                 Slot::TemplateSettings => {}
             }
         }
@@ -741,7 +742,7 @@ impl InspectorPanel {
             egui::ScrollArea::vertical()
                 .id_salt("inspector-sections")
                 .auto_shrink([false, false])
-                .show(ui, |ui| {
+                .show_qt(ui, |ui| {
                     ui.set_max_width(width);
                     let right = ui.max_rect().right();
                     ui.ctx().data_mut(|d| {

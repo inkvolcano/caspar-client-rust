@@ -822,6 +822,84 @@ impl Parser {
     }
 }
 
+/// `boost::property_tree::xml_parser::write_xml(stream, pt)` with the default
+/// settings (Boost 1.83): the declaration line, then every element on one
+/// line with no indentation. Attributes come from `<xmlattr>`, comments from
+/// `<xmlcomment>`, and text is escaped as `encode_char_entities` does (a value
+/// of spaces only starts with `&#32;`). Element names are written as they
+/// are.
+pub fn write_xml(pt: &Ptree) -> String {
+    let mut out = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
+    write_element(&mut out, "", pt, true);
+    out
+}
+
+fn encode_char_entities(s: &str, out: &mut String) {
+    if s.is_empty() {
+        return;
+    }
+    if s.chars().all(|c| c == ' ') {
+        out.push_str("&#32;");
+        out.extend(std::iter::repeat_n(' ', s.chars().count() - 1));
+        return;
+    }
+    for c in s.chars() {
+        match c {
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '&' => out.push_str("&amp;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            c => out.push(c),
+        }
+    }
+}
+
+/// `write_xml_element` with `indent_count` 0; `root` is Boost's indent -1.
+fn write_element(out: &mut String, key: &str, pt: &Ptree, root: bool) {
+    let has_attrs_only = pt.data.is_empty() && pt.children.iter().all(|(k, _)| k == "<xmlattr>");
+    if pt.data.is_empty() && pt.children.is_empty() {
+        if !root {
+            out.push('<');
+            out.push_str(key);
+            out.push_str("/>");
+        }
+        return;
+    }
+    if !root {
+        out.push('<');
+        out.push_str(key);
+        if let Some((_, attrs)) = pt.children.iter().find(|(k, _)| k == "<xmlattr>") {
+            for (name, value) in &attrs.children {
+                out.push(' ');
+                out.push_str(name);
+                out.push_str("=\"");
+                encode_char_entities(&value.data, out);
+                out.push('"');
+            }
+        }
+        out.push_str(if has_attrs_only { "/>" } else { ">" });
+    }
+    encode_char_entities(&pt.data, out);
+    for (name, child) in &pt.children {
+        match name.as_str() {
+            "<xmlattr>" => {}
+            "<xmlcomment>" => {
+                out.push_str("<!--");
+                out.push_str(&child.data);
+                out.push_str("-->");
+            }
+            "<xmltext>" => encode_char_entities(&child.data, out),
+            _ => write_element(out, name, child, false),
+        }
+    }
+    if !root && !has_attrs_only {
+        out.push_str("</");
+        out.push_str(key);
+        out.push('>');
+    }
+}
+
 /// `read_xml(stream, pt)` on text that came from a `QString`.
 pub fn read_xml(text: &str) -> Result<Ptree, PtreeError> {
     let mut buf: Vec<u32> = text.chars().map(|c| c as u32).collect();

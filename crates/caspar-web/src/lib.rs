@@ -13,6 +13,7 @@
 
 pub mod client;
 pub mod http;
+mod qt_locales;
 pub mod request;
 pub mod response_log;
 

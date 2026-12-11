@@ -98,10 +98,13 @@ comes from glibc's `mktime` rather than from Qt:
   its countdown in that hour jumps between the two moments; here it always
   counts to the next one still to come. Windows' C runtime answers
   differently again, so there is no one original behaviour to copy. <!-- difference: ops/fire-time-inside-repeated-autumn-hour -->
-- Kept as the original does it: a time inside the skipped spring hour is no
-  time that day and waits for tomorrow (it does not fire at 03:00). The one
-  exception, also the original's, is a change at midnight (São Paulo until
-  2019), where `addDays` moves a 00:30 trigger to 01:30 and it fires there. <!-- difference: ops/kept-original-does-time-inside-skipped -->
+- **A time inside the skipped spring hour fires at the end of the gap**
+  (03:00 in Amsterdam), and its countdown counts to that moment. nick
+  decided to fix both clients (decision Q7): the original's `QDateTime` is
+  invalid there, so nothing fires that night and the badge counts to the
+  next day (known issue 46); with a change at midnight (São Paulo until
+  2019) `addDays` moved a 00:30 trigger to 01:30, where it now fires at
+  01:00, the end of that gap. <!-- difference: ops/time-in-skipped-spring-hour-fires-at-gap-end -->
 
 Item 172 added `oracle/dst_triggers` and `tests/dst_differential.rs`: 150
 random (seeded) cases in Europe/Amsterdam and four southern zones (Sydney,
