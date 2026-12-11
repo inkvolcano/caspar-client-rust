@@ -389,7 +389,7 @@ fn stats_text(state: &State) -> String {
 
 /// Run the server until stdin closes (the soak exits or dies). Prints
 /// `AMCP <port>` on stdout once listening. With `stats`, rewrites that file
-/// every two seconds with the commands served ([`stats_text`]), for the
+/// every two seconds with the commands served (`stats_text`), for the
 /// window soak, which cannot see the client's AMCP from inside.
 pub fn run(osc_port: u16, stats: Option<std::path::PathBuf>) -> std::io::Result<()> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
