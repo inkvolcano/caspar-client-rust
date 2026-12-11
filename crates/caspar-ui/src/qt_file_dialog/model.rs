@@ -119,7 +119,7 @@ pub enum Outcome {
     Accept(PathBuf),
     /// Qt's warning box (`QMessageBox::warning`) with this text.
     Warn(String),
-    /// "<name> already exists. Do you want to replace it?" (Yes/No, No default).
+    /// `"<name> already exists. Do you want to replace it?"` (Yes/No, No default).
     ConfirmOverwrite(PathBuf),
 }
 

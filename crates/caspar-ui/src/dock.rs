@@ -151,7 +151,7 @@ const NATURAL_HEIGHT: f32 = 150.0;
 
 /// How much taller a Rust dock leaf is than the C++ panel it shows.
 ///
-/// A C++ panel's height includes its own header row ([`CPP_HEADER`], the
+/// A C++ panel's height includes its own header row (`CPP_HEADER`, the
 /// `QTabWidget` bar or title row). A Rust leaf has the dock's tab bar and
 /// the tab body's margins; panels whose title is the dock tab
 /// ([`header_in_tab_bar`]) draw no header of their own, the others still

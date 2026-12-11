@@ -28,7 +28,7 @@
 //! Recorded from the real widgets by `oracle/tables`; the golden file
 //! `tests/golden/tables.golden` is replayed by `tests/qt_table.rs` here and by
 //! the table tests of caspar-panel-inspector and caspar-panel-settings.
-//! The egui drawing is [`ItemViewUi`] (feature `egui`).
+//! The egui drawing is in this module (feature `egui`).
 
 /// `QApplication::keyboardInputInterval()` (Qt's default, 400 ms).
 pub const KEYBOARD_INPUT_INTERVAL_MS: u64 = 400;
