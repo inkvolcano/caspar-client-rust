@@ -123,6 +123,9 @@ pub struct CasparApp {
     /// scale it was given at.
     min_size: egui::Vec2,
     sent_min_size: Option<(egui::Vec2, f32)>,
+    /// A layout rebuild the bus asked for while the window was hidden
+    /// (minimized): done in the next frame, which knows the window's height.
+    rebuild_pending: bool,
     /// Qt's own cursor pictures and WM_CLASS on the native window.
     native_cursors: crate::native_cursor::NativeCursors,
     /// The layout rows the panels' Size Mode / Anchor / Move / Span entries read.
@@ -511,6 +514,7 @@ impl CasparApp {
             dock,
             min_size,
             sent_min_size: None,
+            rebuild_pending: false,
             native_cursors: crate::native_cursor::NativeCursors::install(window),
             layout_menu_rows: crate::panel_menu::LayoutMenuRows::default(),
             places: Vec::new(),
@@ -1463,6 +1467,13 @@ impl CasparApp {
         );
         self.hosted.ops_playout(self.services.as_ref());
         self.waiting_dialogs(ctx);
+        // StatusBarWidget::statusbar runs for each message as it is fired,
+        // minimized too: stamped with the time it came and cleared on its
+        // own timer, not all at once with the restore time.
+        self.window_events(ctx, false);
+        self.database_failures();
+        let messages = std::mem::take(&mut self.shell.status);
+        self.hosted.post_status(messages, chrono::Local::now());
         if ctx.input(|i| i.viewport().close_requested()) {
             let close = self.with_files(|files, tabs, store, dialogs| {
                 files.close_requested(tabs, store, dialogs)
@@ -1646,8 +1657,13 @@ impl CasparApp {
     }
 
     /// What the core fired for the window: status bar messages and layout
-    /// rebuilds.
-    fn window_events(&mut self, ctx: &egui::Context) {
+    /// rebuilds. `drawn` is false in [`Self::hidden_pass`]: a rebuild then
+    /// waits for the next frame, which knows the window's height.
+    fn window_events(&mut self, ctx: &egui::Context, drawn: bool) {
+        if drawn && std::mem::take(&mut self.rebuild_pending) {
+            let height = ctx.content_rect().height();
+            self.rebuild_dock(height);
+        }
         let Some(services) = self.services.as_mut() else {
             return;
         };
@@ -1666,6 +1682,7 @@ impl CasparApp {
                     message.important = error;
                     self.shell.status.push(message);
                 }
+                WindowEvent::RebuildLayout if !drawn => self.rebuild_pending = true,
                 WindowEvent::RebuildLayout => {
                     let height = ctx.content_rect().height();
                     self.rebuild_dock(height);
@@ -3478,7 +3495,7 @@ impl CasparApp {
         self.rundown_files(&ctx);
         crate::frame_stats::section("rundown-files");
         self.waiting_dialogs(&ctx);
-        self.window_events(&ctx);
+        self.window_events(&ctx, true);
         self.smoke_test(&ctx);
         self.repository_host();
         crate::frame_stats::section("repository");
@@ -5301,6 +5318,26 @@ mod hidden_window_tests {
             !commands.contains(&egui::ViewportCommand::CancelClose),
             "{commands:?}"
         );
+    }
+
+    // StatusBarWidget::statusbar runs for each message as it is fired,
+    // minimized or not: its time is when it came and its timeout runs from
+    // then (deep review of #395).
+    #[test]
+    fn a_status_message_while_minimized_is_posted_when_it_comes() {
+        let (ctx, mut app) = app();
+        shown(&ctx, &mut app);
+        app.shell
+            .status
+            .push(StatusMessage::timed("Refreshing library...", 3000));
+        minimized(&ctx, &mut app, false);
+        assert!(app.shell.status.is_empty());
+        let posted = app.hosted.status_bar.model.history().next().cloned();
+        assert_eq!(
+            posted.map(|entry| entry.message),
+            Some("Refreshing library...".to_string())
+        );
+        assert!(app.hosted.status_bar.model.clear_at().is_some());
     }
 
     #[test]

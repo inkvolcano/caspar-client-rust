@@ -504,6 +504,9 @@ def main():
                         help='record the status bar, window title and tabs at every step over AT-SPI '
                              '(surfaces.py; run under dbus-run-session -- with_atspi.sh, with python3.12)')
     parser.add_argument('--surfaces-report', default=os.path.join(ROOT, 'docs', 'parity', 'status-show.md'))
+    parser.add_argument('--cpp-without-decided-fixes', action='store_true',
+                        help='the C++ client was built without oracle/decided_fixes/apply.py: read its '
+                             'FROZEN lines (known issue 72) as cleared in the surfaces report')
     args = parser.parse_args()
     args.phases = [p for p in args.phases.split(',') if p]
     if args.report is None:
