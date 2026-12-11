@@ -1146,12 +1146,23 @@ impl Section for GatewaySection {
                 if gateway_entrance {
                     ui.separator();
                     ui.end_row();
-                    if section::check(
-                        ui,
-                        &mut self.condition_enabled,
-                        "Enable time condition",
-                        true,
-                    ) {
+                    // An id of its own: the Selected Exit row above comes
+                    // and goes with this box, and auto ids count the widgets
+                    // before (push_id's too), so the box would be another
+                    // field after a flip, which ends the undo gesture (the
+                    // C++ box is one widget throughout; item 349).
+                    let id = ui.scope_id().with("gateway-condition-enabled");
+                    let flipped = ui
+                        .scope_builder(egui::UiBuilder::new().scope_id(id), |ui| {
+                            section::check(
+                                ui,
+                                &mut self.condition_enabled,
+                                "Enable time condition",
+                                true,
+                            )
+                        })
+                        .inner;
+                    if flipped {
                         cx.set(
                             item,
                             "conditionEnabled",
@@ -1474,7 +1485,10 @@ impl Section for GroupSection {
             layout.label(ui, "Folder", true);
             layout.field(ui, |ui| {
                 let edit_w = layout.field_w - 22.0 - ui.spacing().item_spacing.x;
-                let r = section::field_of_width(ui, edit_w, |ui| section::line_edit(ui, &mut self.folder, on, None, ""))
+                // comboWatchFolder is an editable list: the text and the
+                // list button are one QComboBox (two undo fields, item 349).
+                let folder_box = ui.make_persistent_id("group-watch-folder-box");
+                let r = section::field_of_width(ui, edit_w, |ui| section::combo_line_edit(ui, &mut self.folder, on, "", folder_box))
                     .qt_tooltip("A folder inside the server's media folder, e.g. INCOMING. Its subfolders count too.");
                 if caspar_common::text_field::editing_finished(&r) {
                     changed = true;
@@ -1492,7 +1506,8 @@ impl Section for GroupSection {
                     });
                     // comboWatchFolder is a QComboBox (item 428).
                     caspar_common::attention::combo_list_button(ui.ctx(), &menu);
-                    let _ = menu.response.accessible_name("Folders the server has");
+                    let _ = menu.response.clone().accessible_name("Folders the server has");
+                    crate::undo::probe_as(ui, &menu.response, folder_box);
                 });
             });
             ui.end_row();
@@ -2443,8 +2458,11 @@ impl Section for NdiInputSection {
             ui.horizontal(|ui| {
                 // Room is left for the list and Find buttons, so the row
                 // never pushes the grid wider than the panel.
+                // comboSource is an editable list (two undo fields, item
+                // 349); Find is a tool button of its own.
+                let source_box = ui.make_persistent_id("ndi-source-box");
                 let r = section::leaving(ui, 80.0, |ui| {
-                    section::line_edit(ui, &mut self.source, true, None, "MACHINE (Source)")
+                    section::combo_line_edit(ui, &mut self.source, true, "MACHINE (Source)", source_box)
                 })
                 .qt_tooltip(
                     "The NDI source to play, as the server lists it: MACHINE (Source).\nPick one the server found, or type a name for a source that is not up yet.",
@@ -2466,8 +2484,11 @@ impl Section for NdiInputSection {
                 });
                 // comboSource is a QComboBox (item 428).
                 caspar_common::attention::combo_list_button(ui.ctx(), &menu);
-                let _ = menu.response.accessible_name("NDI sources the server found");
-                if ui.add_enabled(self.asking.is_none(), egui::Button::new("Find")).qt_tooltip("Ask this item's server which NDI sources it can see").clicked() {
+                let _ = menu.response.clone().accessible_name("NDI sources the server found");
+                crate::undo::probe_as(ui, &menu.response, source_box);
+                let find = ui.add_enabled(self.asking.is_none(), egui::Button::new("Find")).qt_tooltip("Ask this item's server which NDI sources it can see");
+                crate::undo::probe(ui, &find);
+                if find.clicked() {
                     self.find_sources(cx);
                 }
             });

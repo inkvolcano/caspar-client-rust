@@ -785,17 +785,18 @@ impl Section for OutputSection {
                             )
                         })
                         .inner;
-                    if pressed
-                        && (combo.edit.is_pointer_button_down_on()
-                            || combo.button.is_pointer_button_down_on())
-                    {
+                    // TargetComboBaseWidget::mousePressEvent: only a press
+                    // on the box itself (its drop-down part) keeps the text;
+                    // a press in the text goes to the line edit, a widget of
+                    // its own, and keeps nothing (item 349).
+                    if pressed && combo.button.is_pointer_button_down_on() {
                         self.target_previous = self.target_text.clone();
                     }
                     // TargetComboBaseWidget is a QComboBox (item 428): its
                     // list is a list box to screen readers (editable_combo).
                     let _ = combo.button.clone().accessible_name("Targets");
                     let _ = combo.edit.clone().accessible_name("Target");
-                    crate::undo::probe(ui, &combo.edit);
+                    crate::undo::probe_line_edit(ui, &combo.edit, combo.button.id);
                     crate::undo::probe(ui, &combo.button);
                     let mut changed = combo.edit.changed();
                     if let Some(name) = picked {

@@ -23,6 +23,7 @@
 #include "Rundown/RundownTreeWidget.h"
 
 #include <QtCore/QDir>
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QTemporaryDir>
@@ -157,6 +158,13 @@ static QWidget* sectionWidget(InspectorWidget& inspector, const QString& title)
         // click on its header.
         if (!top->isExpanded())
         {
+            // Two header clicks closer than the double-click interval are a
+            // double click, which expands and collapses again: the operator
+            // does not click that fast (item 349 found this flaking).
+            static QElapsedTimer lastHeaderClick;
+            if (lastHeaderClick.isValid() && lastHeaderClick.elapsed() <= QApplication::doubleClickInterval())
+                QTest::qWait(QApplication::doubleClickInterval() + 20 - int(lastHeaderClick.elapsed()));
+            lastHeaderClick.start();
             tree->scrollToItem(top);
             QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, tree->visualItemRect(top).center());
             settle();
@@ -295,8 +303,13 @@ static QString edit(QWidget* field, const Edit& c)
         if (target == nullptr)
             return "not a text field";
         QTest::mouseClick(target, Qt::LeftButton, Qt::NoModifier, QPoint(4, target->height() / 2));
-        selectAllAndType(target, c.value);
-        QTest::keyClick(target, Qt::Key_Return);
+        // The keys go where the keyboard sends them: the focus widget. A spin
+        // box's or an editable list's text box has its box as focus proxy, so
+        // the press is on the text box and the keys on the box, and
+        // InspectorUndo sees two fields (item 349).
+        QWidget* keys = QApplication::focusWidget() != nullptr ? QApplication::focusWidget() : target;
+        selectAllAndType(keys, c.value);
+        QTest::keyClick(keys, Qt::Key_Return);
         return QString();
     }
     if (c.action == "plain")
@@ -333,20 +346,27 @@ static QString edit(QWidget* field, const Edit& c)
         if (combo == nullptr)
             return "not a combo box";
         const int wanted = combo->findText(c.value);
-        if (wanted < 0)
-        {
-            QStringList items;
-            for (int i = 0; i < combo->count(); i++)
-                items << combo->itemText(i);
-            return "no entry \"" + c.value + "\" in [" + items.join(", ") + "]";
-        }
-        // A click opens the list and a click on the entry picks it.
+        // A click opens the list and a click on the entry picks it. The
+        // operator opens the list before finding the entry is not there (the
+        // press counts: TargetComboBaseWidget keeps the text on it), and
+        // closes it again with Escape.
         QTest::mouseClick(combo, Qt::LeftButton, Qt::NoModifier, QPoint(combo->width() - 6, combo->height() / 2));
         settle();
         QAbstractItemView* view = combo->view();
         if (!view->isVisible())
             combo->showPopup();
         settle();
+        if (wanted < 0)
+        {
+            QStringList items;
+            for (int i = 0; i < combo->count(); i++)
+                items << combo->itemText(i);
+            QTest::keyClick(view, Qt::Key_Escape);
+            settle();
+            if (view->isVisible())
+                combo->hidePopup();
+            return "no entry \"" + c.value + "\" in [" + items.join(", ") + "]";
+        }
         const QModelIndex index = combo->model()->index(wanted, combo->modelColumn(), combo->rootModelIndex());
         view->scrollTo(index);
         view->setCurrentIndex(index);
