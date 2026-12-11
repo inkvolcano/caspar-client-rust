@@ -85,6 +85,9 @@ resvg = { workspace = true }
 muda = { workspace = true }
 # NSEvent.doubleClickInterval, as Qt's Cocoa theme reads it (item 282).
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSEvent"] }
+# The region format for number fields (NSLocale.currentLocale, as Qt's
+# CFLocaleCopyCurrent); Windows calls kernel32 directly; Linux reads LANG like Qt.
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSLocale", "NSString"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # file_dialog: GTK 3's file chooser where Qt's gtk3 theme shows it.

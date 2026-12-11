@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Pictures of the original Inspector, one per item of the visual fixture.
 #
-#   oracle/visual_inspector/build.sh /path/to/casparcg-client [out-dir] [width] [theme]
+#   oracle/visual_inspector/build.sh /path/to/casparcg-client [out-dir] [width] [theme] [scenes]
+#
+# SCALE=2.5 renders at 250 % (QT_SCALE_FACTOR). With a scenes file
+# (tests/visual/inspector/scenes.txt, with fixture tests/visual/inspector/states.xml
+# as FIXTURE=...), one picture per scene instead of one per row.
 #
 # Builds the original client's libraries with its own CMake and links
 # inspector_visual.cpp against them (hook.cmake adds the target without
@@ -17,13 +21,16 @@
 # (git submodule update --init).
 set -euo pipefail
 
-CLIENT="${1:?usage: oracle/visual_inspector/build.sh /path/to/casparcg-client [out-dir] [width] [theme]}"
+CLIENT="${1:?usage: oracle/visual_inspector/build.sh /path/to/casparcg-client [out-dir] [width] [theme] [scenes]}"
 CLIENT="$(cd "$CLIENT" && pwd)"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 OUT="${2:-$ROOT/target/visual/inspector/cpp}"
 WIDTH="${3:-400}"
 THEME="${4:-Flat}"
+SCENES="${5:-}"
+FIXTURE="${FIXTURE:-$ROOT/tests/visual/inspector/fixture.xml}"
+SCALE="${SCALE:-1}"
 BUILD="${BUILD:-$HERE/build}"
 
 VLCCORE="$(ls /usr/lib/*/libvlccore.so* 2> /dev/null | head -1 || true)"
@@ -40,8 +47,8 @@ trap 'kill $XVFB 2> /dev/null || true' EXIT
 sleep 1
 
 rm -rf "$OUT"
-HOME="$(mktemp -d)" DISPLAY="$DISPLAY_NUMBER" "$BUILD/inspector_visual" \
-    "$ROOT/tests/visual/inspector/fixture.xml" "$OUT" "$WIDTH" "$THEME" 2> "$BUILD/run.log"
+STYLESHEETS="${STYLESHEETS:-$CLIENT/src/Widgets/Stylesheets}" HOME="$(mktemp -d)" DISPLAY="$DISPLAY_NUMBER" QT_SCALE_FACTOR="$SCALE" "$BUILD/inspector_visual" \
+    "$FIXTURE" "$OUT" "$WIDTH" "$THEME" ${SCENES:+"$SCENES"} 2> "$BUILD/run.log"
 git -C "$CLIENT" rev-parse HEAD > "$ROOT/tests/visual/inspector/ORIGINAL_COMMIT" 2> /dev/null \
     || echo unknown > "$ROOT/tests/visual/inspector/ORIGINAL_COMMIT"
 echo "C++ pictures in $OUT (original $(cat "$ROOT/tests/visual/inspector/ORIGINAL_COMMIT"))"

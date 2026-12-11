@@ -14,6 +14,7 @@ The client has been rewritten in Rust. It is the same client: the same panels, r
 - Every AMCP command, OSC message and HTTP request is the same text
 - Web requests (HTTP items, Check for Updates, bug reports, sheets, the scanner's media details) go through the computer's proxy settings as before: on Linux `http_proxy`, `https_proxy` and `no_proxy`, on Windows the Internet Options proxy, on macOS the network's proxy settings
 - Odd behaviour that a show may depend on is kept, for example a still item never sends AUTO on Load
+- Inspector edits land when they did: numbers, text and notes with each key, Fire at and typed NDI sources and watch folders on Return or when you leave the field. Sliders move as before too: a click beside the handle moves it one step of ten, and the chroma key sliders change the key only while dragged
 - Moving over, running both clients side by side and going back are described step by step in the [migration guide](https://github.com/inkvolcano/caspar-client-rust/blob/main/docs/user/migrating.md)
 - Rundown rows and Library entries drag between the previous client and this one, both ways, on Windows and on Linux (X11), as between two windows of the previous client
 - Build numbers carry on from the previous client: the first Rust build is build 322, so Check for Updates offers it to a machine on build 321 and can put that build back afterwards

@@ -280,6 +280,19 @@ pub fn content_right_id() -> egui::Id {
     egui::Id::unique("caspar-inspector-content-right")
 }
 
+/// Where the panel keeps the style sheet's plain `QWidget` fill, for rows
+/// that are a bare QWidget the style sheet paints (the reference picture's).
+pub fn widget_fill_id() -> egui::Id {
+    egui::Id::unique("caspar-inspector-widget-fill")
+}
+
+/// The style sheet's `QWidget` `background-color`, as the panel set it this
+/// frame (Flat's rgb(45, 45, 45) outside a panel).
+pub fn widget_fill(ctx: &egui::Context) -> egui::Color32 {
+    ctx.data(|d| d.get_temp(widget_fill_id()))
+        .unwrap_or(egui::Color32::from_rgb(45, 45, 45))
+}
+
 /// The width a stretched field has: set by [`field_of_width`], `None`
 /// outside one (egui's own interact width is far narrower).
 fn field_width(ui: &egui::Ui) -> Option<f32> {
@@ -406,6 +419,7 @@ pub fn spin(
     let response = ui.add_enabled(
         enabled,
         caspar_widgets::SpinBox::new(value)
+            .wheel_needs_focus(true)
             .range(min..=max)
             .suffix(suffix),
     );
@@ -427,7 +441,9 @@ pub fn spin_named(
     let response = ui
         .add_enabled(
             enabled,
-            caspar_widgets::SpinBox::new(value).range(min..=max),
+            caspar_widgets::SpinBox::new(value)
+                .wheel_needs_focus(true)
+                .range(min..=max),
         )
         .accessible_name(name);
     probe(ui, &response);
@@ -447,6 +463,7 @@ pub fn spin_prefixed(
     let response = ui.add_enabled(
         enabled,
         caspar_widgets::SpinBox::new(value)
+            .wheel_needs_focus(true)
             .range(min..=max)
             .prefix(prefix),
     );
@@ -467,6 +484,7 @@ pub fn double_spin(
 ) -> bool {
     let response = ui.add(
         caspar_widgets::SpinBox::new(value)
+            .wheel_needs_focus(true)
             .range(min..=max)
             .step(step)
             .decimals(decimals)
@@ -481,16 +499,44 @@ pub fn double_spin(
     response.changed()
 }
 
-/// A slider without its own number (the spin box beside it shows that).
+/// A slider without its own number (the spin box beside it shows that):
+/// a `QSlider` under the Inspector's `WheelGuard`. Returns whether the value
+/// changed (`valueChanged`).
 pub fn slider(ui: &mut egui::Ui, value: &mut i32, min: i32, max: i32, enabled: bool) -> bool {
-    let response = ui.add_enabled(
-        enabled,
-        egui::Slider::new(value, min..=max.max(min))
-            .show_value(false)
-            .trailing_fill(true),
-    );
-    probe(ui, &response);
-    response.changed()
+    slider_moved(ui, value, min, max, enabled).0
+}
+
+/// [`slider`] with the .ui file's own `singleStep` and `pageStep`.
+pub fn slider_steps(
+    ui: &mut egui::Ui,
+    value: &mut i32,
+    (min, max): (i32, i32),
+    (single, page): (i32, i32),
+) -> bool {
+    let out = caspar_widgets::Slider::new(value, min, max)
+        .single_step(single)
+        .page_step(page)
+        .wheel_needs_focus(true)
+        .show(ui);
+    probe(ui, &out.response);
+    out.changed
+}
+
+/// [`slider`], also telling whether the handle was dragged (`sliderMoved`):
+/// a click on the groove, the keys and the wheel move a slider without it.
+pub fn slider_moved(
+    ui: &mut egui::Ui,
+    value: &mut i32,
+    min: i32,
+    max: i32,
+    enabled: bool,
+) -> (bool, bool) {
+    let out = caspar_widgets::Slider::new(value, min, max)
+        .enabled(enabled)
+        .wheel_needs_focus(true)
+        .show(ui);
+    probe(ui, &out.response);
+    (out.changed, out.moved)
 }
 
 /// A tick box that takes part in undo; returns whether it changed.
@@ -510,6 +556,15 @@ pub fn leaving<R>(ui: &mut egui::Ui, room: f32, add: impl FnOnce(&mut egui::Ui) 
         .inner
 }
 
+/// The space between a line edit's box and its text, sideways (border
+/// included).
+const LINE_EDIT_MARGIN_X: f32 = 4.0;
+/// The same above and below: QLineEdit's 1 px vertical margin and the 1 px
+/// border. One line of the client's font plus these is under 22, so the
+/// style sheet's `min-height: 20px` (22 px with the border) decides, at every
+/// scale, as for the spin and combo boxes.
+const LINE_EDIT_MARGIN_Y: f32 = 2.0;
+
 /// A line edit; `warn` draws the firebrick border.
 pub fn line_edit(
     ui: &mut egui::Ui,
@@ -518,23 +573,61 @@ pub fn line_edit(
     warn: Option<egui::Color32>,
     hint: &str,
 ) -> egui::Response {
-    // desired_width is inside the frame's 4 px margins.
-    let width = field_width(ui).map_or(f32::INFINITY, |w| w - 8.0);
-    let mut edit = caspar_common::text_field::TextField::singleline(text).desired_width(width);
+    let response = unprobed_line_edit(ui, text, enabled, warn, hint);
+    probe(ui, &response);
+    response
+}
+
+/// The line edit of an editable list (a `QComboBox` with `setEditable`):
+/// a press in it is the line edit's undo field, the keys typed in it go to
+/// the list's field `box_id`, which its drop-down button reports too
+/// ([`crate::undo::probe_as`]).
+pub fn combo_line_edit(
+    ui: &mut egui::Ui,
+    text: &mut String,
+    enabled: bool,
+    hint: &str,
+    box_id: egui::Id,
+) -> egui::Response {
+    let response = unprobed_line_edit(ui, text, enabled, None, hint);
+    crate::undo::probe_line_edit(ui, &response, box_id);
+    response
+}
+
+fn unprobed_line_edit(
+    ui: &mut egui::Ui,
+    text: &mut String,
+    enabled: bool,
+    warn: Option<egui::Color32>,
+    hint: &str,
+) -> egui::Response {
+    // A QLineEdit under the style sheets: `min-height: 20px` inside a 1 px
+    // border, 22 px in all, with the text 4 px in from the box's edge (the
+    // border, then QLineEdit's own 3 px). Without a margin egui would pad it
+    // as a button (10 x 3), 24 px high with the text 10 px in.
+    // `desired_width` is the whole box's width, margins included.
+    let width = field_width(ui).unwrap_or(f32::INFINITY);
+    let mut edit = caspar_common::text_field::TextField::singleline(text)
+        .desired_width(width)
+        .margin(egui::Margin::symmetric(
+            LINE_EDIT_MARGIN_X as i8,
+            LINE_EDIT_MARGIN_Y as i8,
+        ))
+        .min_size(egui::vec2(0.0, caspar_widgets::FIELD_HEIGHT));
     if !hint.is_empty() {
         edit = edit.hint_text(hint);
     }
-    let response = ui
-        .scope(|ui| {
-            if let Some(colour) = warn {
-                ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, colour);
-                ui.visuals_mut().widgets.hovered.bg_stroke = egui::Stroke::new(1.0, colour);
-            }
-            ui.add_enabled(enabled, edit)
-        })
-        .inner;
-    probe(ui, &response);
-    response
+    ui.scope(|ui| {
+        // egui keeps a single line edit at least `interact_size.y` high,
+        // which a form row sets to its own 24 px.
+        ui.spacing_mut().interact_size.y = caspar_widgets::FIELD_HEIGHT;
+        if let Some(colour) = warn {
+            ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, colour);
+            ui.visuals_mut().widgets.hovered.bg_stroke = egui::Stroke::new(1.0, colour);
+        }
+        ui.add_enabled(enabled, edit)
+    })
+    .inner
 }
 
 /// A button that takes part in undo; returns whether it was clicked.
@@ -604,6 +697,34 @@ pub fn label(ui: &mut egui::Ui, text: &str, enabled: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A line edit is a QLineEdit box: one line and 2 px above and below,
+    /// never under 22 (exactly 22 with the client's 12 px Open Sans, as the
+    /// combo and spin boxes beside it, at every scale), and not egui's button
+    /// padding.
+    #[test]
+    fn line_edits_are_as_high_as_the_style_sheets_say() {
+        for size in [8.0, 12.0, 20.0] {
+            let ctx = egui::Context::default();
+            ctx.global_style_mut(|style| {
+                for font in style.text_styles.values_mut() {
+                    font.size = size;
+                }
+            });
+            let mut rect = egui::Rect::NOTHING;
+            let mut row = 0.0;
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                row = ui.text_style_height(&egui::TextStyle::Body);
+                let mut text = String::from("AMB");
+                rect =
+                    field_of_width(ui, 300.0, |ui| line_edit(ui, &mut text, true, None, "")).rect;
+            });
+            output.textures_delta.clear();
+            let want = (row + 2.0 * LINE_EDIT_MARGIN_Y).max(caspar_widgets::FIELD_HEIGHT);
+            assert_eq!(rect.height(), want.round(), "{size} px text");
+            assert_eq!(rect.width(), 300.0);
+        }
+    }
 
     /// Draws a combo over `items` at `index` with the keyboard on it and
     /// `key` pressed; returns the index after.

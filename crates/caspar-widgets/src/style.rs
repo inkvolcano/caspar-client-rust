@@ -127,6 +127,59 @@ pub struct ButtonStyle {
     pub min_width: f32,
 }
 
+/// `QSlider` (horizontal): `::groove`, `::sub-page`, `::add-page`, `::handle`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SliderStyle {
+    /// `::groove { background-color }`.
+    pub groove: Option<Brush>,
+    /// `::groove { border-color }`.
+    pub groove_border: Color32,
+    /// `::sub-page { background-color }`: the part left of the handle.
+    pub sub_page: Option<Brush>,
+    /// `::add-page { background-color }`: the part right of it.
+    pub add_page: Option<Brush>,
+    /// `::sub-page`/`::add-page { border-color }`.
+    pub page_border: Color32,
+    /// `border-radius` of the groove and pages.
+    pub radius: f32,
+    /// `::groove:horizontal { height }`, border excluded.
+    pub groove_height: f32,
+    /// `::handle { background-color }`; `None` is transparent.
+    pub handle: Option<Brush>,
+    /// `::handle:hover { background-color }`.
+    pub handle_hover: Option<Brush>,
+    /// `::handle { border-color }`.
+    pub handle_border: Color32,
+    /// `::handle:hover { border-color }`.
+    pub handle_hover_border: Option<Color32>,
+    /// `::handle:horizontal { width }`, border excluded.
+    pub handle_width: f32,
+    /// How far the handle stands out above and below the groove
+    /// (`margin-top: -6px`).
+    pub handle_margin: f32,
+}
+
+impl SliderStyle {
+    /// Flat's `QSlider` rules.
+    pub fn flat() -> Self {
+        SliderStyle {
+            groove: Some(Brush::Solid(grey(28))),
+            groove_border: grey(65),
+            sub_page: Some(Brush::Solid(Color32::from_rgb(70, 115, 195))),
+            add_page: Some(Brush::Solid(grey(28))),
+            page_border: grey(65),
+            radius: 0.0,
+            groove_height: 3.0,
+            handle: Some(Brush::Solid(grey(45))),
+            handle_hover: None,
+            handle_border: grey(65),
+            handle_hover_border: Some(Color32::from_rgb(70, 115, 195)),
+            handle_width: 6.0,
+            handle_margin: 6.0,
+        }
+    }
+}
+
 /// Everything the controls of one theme look like.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ControlStyle {
@@ -142,6 +195,8 @@ pub struct ControlStyle {
     pub indicator: IndicatorStyle,
     /// `QPushButton`.
     pub button: ButtonStyle,
+    /// `QSlider`.
+    pub slider: SliderStyle,
     /// The colour the arrow images are drawn in. The originals are near
     /// white; Light draws them in its text colour (see DIFFERENCES.md).
     pub arrow: Color32,
@@ -208,6 +263,7 @@ impl ControlStyle {
                 content_height: Some(14.0),
                 min_width: 55.0,
             },
+            slider: SliderStyle::flat(),
             arrow: Color32::WHITE,
             disabled_text: grey(128),
             focus: None,
@@ -270,7 +326,7 @@ pub(crate) fn qt_painter(ui: &egui::Ui) -> Painter {
 /// `QWidget:disabled { color }` when it is disabled.
 pub(crate) fn text_colour(ui: &egui::Ui, style: &ControlStyle) -> Color32 {
     if ui.is_enabled() {
-        ui.visuals().text_color()
+        control_text(ui)
     } else {
         style.disabled_text
     }
@@ -292,6 +348,18 @@ pub(crate) fn border(painter: &Painter, rect: Rect, radius: f32, colour: Color32
 /// Snaps a point to whole pixels.
 pub(crate) fn snap(ui_or_painter_ppp: f32, p: egui::Pos2) -> egui::Pos2 {
     egui::emath::GuiRounding::round_to_pixels(p, ui_or_painter_ppp)
+}
+
+/// The colour a control's own text (a button's, a combo box's, a check box's)
+/// is drawn in: the `QWidget` `color` of the theme, which is egui's
+/// interactive text colour. Where a panel lets labels take another colour
+/// than controls (the Inspector's `#treeWidgetInspector QLabel`, by
+/// clearing `override_text_color` and colouring non-interactive text), the
+/// controls keep the theme's text colour.
+pub fn control_text(ui: &egui::Ui) -> egui::Color32 {
+    ui.visuals()
+        .override_text_color
+        .unwrap_or_else(|| ui.visuals().widgets.inactive.text_color())
 }
 
 #[cfg(test)]

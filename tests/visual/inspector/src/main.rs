@@ -3,8 +3,12 @@
 //! same with the C++ client's InspectorWidget:
 //!
 //! ```text
-//! cargo run -p caspar-visual-inspector -- <rundown.xml> <out-dir> [width] [theme]
+//! cargo run -p caspar-visual-inspector -- <rundown.xml> <out-dir> [width] [theme] [scenes.txt]
 //! ```
+//!
+//! With a scenes file (`scenes.txt`, read the same way by the C++ harness), its
+//! `@sql` lines run on the fresh database first and each scene is one picture:
+//! a row selected, several rows selected, a Library row selected, or nothing.
 //!
 //! Needs a display (Xvfb is fine): see `tests/visual/inspector/run.sh`.
 //!
@@ -29,7 +33,7 @@ use caspar_db::Database;
 use caspar_panel_inspector::command_props;
 use caspar_panel_inspector::host::{
     DeviceInfo, FormatInfo, InspectorEvent, InspectorHost, ItemId, ItemKind, LibraryItem, ListKind,
-    Value,
+    MediaInfo, Pending, Value,
 };
 use caspar_panel_inspector::panel::{InspectorPanel, SectionId};
 use caspar_panel_inspector::section::Selection;
@@ -71,7 +75,13 @@ impl InspectorHost for Host {
             ListKind::Chroma => db.get_chromas().into_iter().map(|m| m.value).collect(),
             ListKind::Format => db.get_formats().into_iter().map(|m| m.name).collect(),
             ListKind::OscOutput => db.get_osc_outputs().into_iter().map(|m| m.name).collect(),
-            ListKind::Device => Vec::new(),
+            // Every server, as deviceAdded fills the combo box (no shadows).
+            ListKind::Device => db
+                .get_devices()
+                .into_iter()
+                .filter(|d| d.shadow != "Yes")
+                .map(|d| d.name)
+                .collect(),
         }
     }
 
@@ -86,8 +96,31 @@ impl InspectorHost for Host {
         self.config.insert(name.into(), value.into());
     }
 
-    fn device(&self, _name: &str) -> Option<DeviceInfo> {
-        None
+    fn device(&self, name: &str) -> Option<DeviceInfo> {
+        self.db.get_devices().into_iter().find(|d| d.name == name)
+    }
+
+    /// What the C++ harness shows: the scanner (port 8000, a fresh
+    /// database's casparcg.config default) does not answer, as no server runs.
+    fn media_info(
+        &mut self,
+        device: &str,
+        _name: &str,
+        _still: bool,
+    ) -> Pending<Option<MediaInfo>> {
+        Pending::Ready(self.device(device).map(|d| MediaInfo {
+            text: format!("The scanner on {}:8000 did not answer", d.address),
+            known: false,
+        }))
+    }
+
+    fn library_names(&self, device_id: i32, kind: &str) -> Vec<String> {
+        self.db
+            .get_library_by_device_id(device_id)
+            .into_iter()
+            .filter(|m| m.r#type == kind)
+            .map(|m| m.name)
+            .collect()
     }
 
     fn format(&self, name: &str) -> FormatInfo {
@@ -100,8 +133,20 @@ impl InspectorHost for Host {
 /// What the screenshot callback hands back.
 type Shot = Arc<Mutex<Option<Arc<egui::ColorImage>>>>;
 
+/// What one picture shows.
+enum Scene {
+    /// These rows selected (indexes into `order`); the first is shown.
+    Select(Vec<usize>),
+    /// A Library row with this row's type, name and server selected.
+    Library(usize),
+    /// Nothing selected.
+    Empty,
+}
+
 struct App {
     host: Host,
+    /// The pictures to take, with their file names (without the number).
+    scenes: Vec<(String, Scene)>,
     panel: InspectorPanel,
     order: Vec<ItemId>,
     out: PathBuf,
@@ -126,37 +171,55 @@ impl Viewer<'_> {
 }
 
 impl App {
+    fn library(&self, row: usize) -> LibraryItem {
+        let data = &self.host.items[&self.order[row]];
+        LibraryItem {
+            label: data.label.clone(),
+            name: data.name.clone(),
+            device_name: data.device_name.clone(),
+            r#type: data.item_type.clone(),
+            ..LibraryItem::default()
+        }
+    }
+
     fn select(&mut self) {
-        let id = self.order[self.index];
-        let data = &self.host.items[&id];
-        let selection = Selection {
-            item: id,
-            kind: ItemKind::of(&data.command),
-            library: LibraryItem {
-                label: data.label.clone(),
-                name: data.name.clone(),
-                device_name: data.device_name.clone(),
-                r#type: data.item_type.clone(),
-                ..LibraryItem::default()
-            },
-            all: vec![id],
-        };
-        self.panel
-            .rundown_item_selected(&mut self.host, Some(selection));
+        match &self.scenes[self.index].1 {
+            Scene::Select(rows) => {
+                let id = self.order[rows[0]];
+                let data = &self.host.items[&id];
+                let selection = Selection {
+                    item: id,
+                    kind: ItemKind::of(&data.command),
+                    library: self.library(rows[0]),
+                    all: rows.iter().map(|r| self.order[*r]).collect(),
+                };
+                self.panel
+                    .rundown_item_selected(&mut self.host, Some(selection));
+            }
+            Scene::Library(row) => {
+                let library = LibraryItem {
+                    label: self.library(*row).name,
+                    ..self.library(*row)
+                };
+                self.panel.library_item_selected(&mut self.host, &library);
+            }
+            Scene::Empty => self.panel.empty_rundown(&mut self.host),
+        }
         self.frames = 0;
         self.asked = false;
     }
 
     fn write_picture(&self, image: &egui::ColorImage) {
-        let id = self.order[self.index];
-        let data = &self.host.items[&id];
         let [w, h] = [image.width(), image.height()];
         let pixels = image.pixels();
         // Cut below the last section: the rows at the bottom that look like
         // the empty row near the window's bottom edge are not part of it.
         let row = |y: usize| &pixels[y * w..(y + 1) * w];
-        let empty = row(h - 10);
-        let mut bottom = h - 10;
+        // A row well below every page (the window is far taller than the
+        // tallest), clear of whatever the window's bottom edge draws.
+        let probe = h - h / 20;
+        let empty = row(probe);
+        let mut bottom = probe;
         while bottom > 1 && row(bottom - 1) == empty {
             bottom -= 1;
         }
@@ -171,7 +234,7 @@ impl App {
         let file = self.out.join(format!(
             "{:02}-{}.png",
             self.index + 1,
-            data.item_type.to_lowercase()
+            self.scenes[self.index].0
         ));
         buffer.save(&file).expect("write the picture");
         println!("{} {}", file.display(), bottom);
@@ -204,7 +267,7 @@ impl eframe::App for App {
         if let Some(image) = taken {
             self.write_picture(&image);
             self.index += 1;
-            if self.index == self.order.len() {
+            if self.index == self.scenes.len() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 return;
             }
@@ -238,8 +301,16 @@ fn main() {
     let out = PathBuf::from(&args[2]);
     std::fs::create_dir_all(&out).expect("make the output folder");
     let width: f32 = args.get(3).and_then(|w| w.parse().ok()).unwrap_or(360.0);
+    // Tall enough for the tallest page; at 250 % less, to stay in a GL texture.
+    let height: f32 = std::env::var("HEIGHT")
+        .ok()
+        .and_then(|h| h.parse().ok())
+        .unwrap_or(4000.0);
     let theme = Theme::from_config(args.get(4).map(String::as_str).unwrap_or("Flat"));
 
+    let scenes_text = args
+        .get(5)
+        .map(|p| std::fs::read_to_string(p).expect("read the scenes"));
     let read = read_items(&xml);
     let mut items = HashMap::new();
     let mut order = Vec::new();
@@ -251,6 +322,39 @@ fn main() {
 
     let db = Database::open(":memory:").expect("open a database");
     db.initialize().expect("set the database up");
+    let mut scenes = Vec::new();
+    match &scenes_text {
+        None => {
+            for (i, id) in order.iter().enumerate() {
+                let name = items[id].item_type.to_lowercase();
+                scenes.push((name, Scene::Select(vec![i])));
+            }
+        }
+        Some(text) => {
+            for line in text.lines() {
+                if let Some(sql) = line.strip_prefix("@sql ") {
+                    db.with_connection(|c| c.execute_batch(sql))
+                        .expect("run the scene SQL");
+                } else if !line.trim().is_empty() && !line.starts_with('#') {
+                    let (name, action) = line.split_once('|').expect("<name> | <action>");
+                    let mut words = action.split_whitespace();
+                    let rows = |w: Option<&str>| -> Vec<usize> {
+                        w.unwrap_or_default()
+                            .split(',')
+                            .map(|n| n.parse::<usize>().expect("a row number") - 1)
+                            .collect()
+                    };
+                    let scene = match words.next() {
+                        Some("empty") => Scene::Empty,
+                        Some("library") => Scene::Library(rows(words.next())[0]),
+                        Some("select") => Scene::Select(rows(words.next())),
+                        other => panic!("unknown scene action {other:?}"),
+                    };
+                    scenes.push((name.trim().to_string(), scene));
+                }
+            }
+        }
+    }
     let font_px = theme::font_size(&db.get_configuration_by_name("FontSize").value);
 
     let mut panel = InspectorPanel::new();
@@ -265,6 +369,7 @@ fn main() {
     }
 
     let mut app = App {
+        scenes,
         host: Host {
             items,
             db,
@@ -284,7 +389,7 @@ fn main() {
     let native = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Inspector visual")
-            .with_inner_size([width, 4000.0]),
+            .with_inner_size([width, height]),
         // glow, as the visual parity pictures expect: with wgpu also
         // enabled, eframe would default to wgpu (docs/software-rendering.md).
         renderer: eframe::Renderer::Glow,

@@ -1,0 +1,1999 @@
+# Every main-menu command and hotkey in every state, as the original client
+# (inkvolcano/casparcg-client) does it: oracle/command_states/build.sh writes
+# this file, crates/caspar-client/tests/e2e/command_states.rs checks the Rust
+# window against it. Format: oracle/command_states/transcript.py.
+== none | File>New Rundown
+tabs: New Rundown / Show / New Rundown *
+xml 3: + <?xml version="1.0" encoding="UTF-8"?>
+xml 3: + <items>
+xml 3: + <allowremotetriggering>false</allowremotetriggering>
+xml 3: + </items>
+xml 3: + 
+focus: rundown
+title: CasparCG Client v2.3.1 build N
+
+== none | File>Open Rundown...
+modal: Open Rundown
+focus: rundown
+
+== none | File>Open Rundown from repository...
+modal: Open Rundown from repository
+focus: rundown
+
+== none | File>Open Recent Rundown>Clear Menu
+db: - OpenRecent: Value=@HOME@/Show.xml
+focus: rundown
+
+== none | File>Import Preset...
+modal: Import Preset
+focus: rundown
+
+== none | File>Export Preset...
+enabled: no
+focus: rundown
+
+== none | File>Save as Preset...
+enabled: no
+focus: rundown
+
+== none | File>Save
+status: Saving rundown...
+status: 
+focus: rundown
+
+== none | File>Save As...
+modal: Save Rundown
+focus: rundown
+
+== none | File>Rundown Versions...
+window: Rundown Versions - Show.xml
+focus: window Rundown Versions - Show.xml
+
+== none | File>Export Run Sheet...
+modal: Export Run Sheet
+focus: rundown
+
+== none | File>Export As-Run Log...
+modal: Export As-Run Log | Nothing has gone to air yet, so there is no as-run log to export.\n\nEvery play, stop, next and clear sent to a server is written to it as it happens, one file a day, kept for 30 days.
+focus: rundown
+
+== none | File>Quit
+modal: Quit Application | You have unsaved changes in your Show rundown. Do you want to save it before you quit?
+focus: rundown
+
+== none | Edit>Undo*
+xml 2: -241 +0 lines, 0 items
+focus: rundown
+
+== none | Edit>Redo*
+enabled: no
+focus: rundown
+
+== none | Edit>Find and Replace...
+window: Find and Replace
+focus: window Find and Replace
+
+== none | Edit>Settings...
+modal: Settings
+focus: rundown
+
+== none | View>Compact View
+checked: no -> yes
+compact 2: yes
+focus: rundown
+
+== none | View>Simple Mode
+checked: no -> yes
+db: + Configuration: Name=SimpleMode Value=true
+db: + Configuration: Name=SimpleModeSlotColumns Value=4
+focus: other SimpleModeWidget
+
+== none | View>Split Horizontal
+tabs: New Rundown * / Show
+xml 2: - <allowremotetriggering>true</allowremotetriggering>
+xml 2: + <allowremotetriggering>false</allowremotetriggering>
+focus: server
+title: CasparCG Client v2.3.1 build N
+
+== none | View>Split Vertical
+tabs: New Rundown * / Show
+xml 2: - <allowremotetriggering>true</allowremotetriggering>
+xml 2: + <allowremotetriggering>false</allowremotetriggering>
+focus: server
+title: CasparCG Client v2.3.1 build N
+
+== none | View>Toggle Fullscreen
+focus: rundown
+fullscreen: yes
+
+== none | Library>Refresh Library
+status: Refreshing library...
+focus: rundown
+
+== none | Rundown>Mark Item>As Used
+used 2: 0
+focus: rundown
+
+== none | Rundown>Mark Item>As Unused
+focus: rundown
+
+== none | Rundown>Mark Item>All as Used
+used 2: 0,1,2,3,4,5,6,6.0,6.1
+focus: rundown
+
+== none | Rundown>Mark Item>All as Unused
+focus: rundown
+
+== none | Rundown>Copy Item Properties
+focus: rundown
+
+== none | Rundown>Paste Item Properties
+focus: rundown
+
+== none | Rundown>Go to Top
+focus: rundown
+
+== none | Rundown>Go to Bottom
+selected: - -> 6
+focus: rundown
+
+== none | Rundown>Allow Remote Triggering
+checked: yes -> no
+xml 2: - <allowremotetriggering>true</allowremotetriggering>
+xml 2: + <allowremotetriggering>false</allowremotetriggering>
+focus: rundown
+
+== none | Rundown>Lock Rundown
+checked: no -> yes
+tabs: New Rundown / 🔒 Show *
+focus: rundown
+
+== none | Rundown>Arm Time Triggers
+checked: no -> yes
+status: Time triggers ARMED: items with a Fire at time play when it comes
+focus: rundown
+
+== none | Rundown>Check Before Going Live...
+window: Check Before Going Live
+focus: window Check Before Going Live
+
+== none | Rundown>Presenter View On A Channel...
+window: Presenter View On A Channel
+focus: window Presenter View On A Channel
+
+== none | Rundown>Insert Repository Changes
+enabled: no
+focus: rundown
+
+== none | Rundown>Reload Rundown
+status: Reloading rundown...
+status: Opening rundown...
+status: 
+status: 
+status: 1 of 6 items point at media that was not found - hover a warning mark to see why
+selected: - -> 0
+focus: rundown
+
+== none | Rundown>Close Rundown
+modal: Close Rundown | You have unsaved changes in your Show rundown. Do you want to save before you close?
+focus: rundown
+
+== none | Playout>Stop
+amcp: STOP 1-10
+focus: rundown
+
+== none | Playout>Play
+amcp: PLAY 1-10 "AMB" MIX 12 Linear RIGHT
+focus: rundown
+
+== none | Playout>Load
+amcp: LOADBG 1-10 "AMB" MIX 12 Linear RIGHT
+focus: rundown
+
+== none | Playout>Pause / Resume
+focus: rundown
+
+== none | Playout>Next
+focus: rundown
+
+== none | Playout>Update
+amcp: PLAY 1-10 "AMB" MIX 12 Linear RIGHT
+focus: rundown
+
+== none | Playout>Invoke
+focus: rundown
+
+== none | Playout>Preview
+focus: rundown
+
+== none | Playout>Clear
+amcp: CLEAR 1-10
+focus: rundown
+
+== none | Playout>Clear Video Layer
+amcp: CLEAR 1-10
+focus: rundown
+
+== none | Playout>Clear Channel
+amcp: CLEAR 1
+amcp: MIXER 1 CLEAR
+focus: rundown
+
+== none | Playout>Play Now
+amcp: PLAY 1-10 "AMB" MIX 12 Linear RIGHT
+focus: rundown
+
+== none | Other>Disable Commands
+checked: no -> yes
+focus: rundown
+
+== none | Other>Disconnect Stream
+focus: rundown
+
+== none | Other>Sheet Cache Bypass
+enabled: no
+checked: no -> no
+focus: rundown
+
+== none | Help>View Help
+enabled: no
+focus: rundown
+
+== none | Help>What's New...
+modal: What's New
+focus: rundown
+
+== none | Help>Check for Updates...
+modal: Check for Updates
+focus: rundown
+
+== none | Help>Show Log...
+window: Client Log
+focus: window Client Log
+
+== none | Help>Bug Report>Collect a Bug Report...
+enabled: no
+focus: rundown
+
+== none | Help>About CasparCG Client...
+modal: About
+focus: rundown
+
+== none | keys:Ctrl+1
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>1</triggerbank>
+focus: rundown
+
+== none | keys:Ctrl+2
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>2</triggerbank>
+focus: rundown
+
+== none | keys:Ctrl+3
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>3</triggerbank>
+focus: rundown
+
+== none | keys:Ctrl+4
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>4</triggerbank>
+focus: rundown
+
+== none | keys:Ctrl+5
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>5</triggerbank>
+focus: rundown
+
+== none | keys:Ctrl+6
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>6</triggerbank>
+focus: rundown
+
+== none | keys:Ctrl+7
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>7</triggerbank>
+focus: rundown
+
+== none | keys:Ctrl+8
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>8</triggerbank>
+focus: rundown
+
+== none | keys:Ctrl+9
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>9</triggerbank>
+focus: rundown
+
+== none | keys:Ctrl+P
+status: PVW toggle: 0 → 1
+focus: rundown
+
+== none | keys:Ctrl+Shift+N
+status: STEP toggle: 0 → 1
+focus: rundown
+
+== none | keys:Ctrl+]
+tabs: New Rundown * / Show
+focus: rundown
+title: CasparCG Client v2.3.1 build N
+
+== none | keys:Ctrl+[
+tabs: New Rundown * / Show
+focus: rundown
+title: CasparCG Client v2.3.1 build N
+
+== none | keys:Ctrl+F
+focus: rundown search
+
+== none | keys:Ctrl+F Esc
+focus: rundown
+
+== none | keys:Esc Esc
+focus: rundown
+
+== one | File>New Rundown
+tabs: New Rundown / Show / New Rundown *
+xml 3: + <?xml version="1.0" encoding="UTF-8"?>
+xml 3: + <items>
+xml 3: + <allowremotetriggering>false</allowremotetriggering>
+xml 3: + </items>
+xml 3: + 
+selected: 1 -> -
+focus: rundown
+title: CasparCG Client v2.3.1 build N
+
+== one | File>Open Rundown...
+modal: Open Rundown
+focus: rundown
+
+== one | File>Open Rundown from repository...
+modal: Open Rundown from repository
+focus: rundown
+
+== one | File>Open Recent Rundown>Clear Menu
+db: - OpenRecent: Value=@HOME@/Show.xml
+focus: rundown
+
+== one | File>Import Preset...
+modal: Import Preset
+focus: rundown
+
+== one | File>Export Preset...
+enabled: no
+focus: rundown
+
+== one | File>Save as Preset...
+modal: Save Preset
+focus: rundown
+
+== one | File>Save
+status: Saving rundown...
+status: 
+focus: rundown
+
+== one | File>Save As...
+modal: Save Rundown
+focus: rundown
+
+== one | File>Rundown Versions...
+window: Rundown Versions - Show.xml
+focus: window Rundown Versions - Show.xml
+
+== one | File>Export Run Sheet...
+modal: Export Run Sheet
+focus: rundown
+
+== one | File>Export As-Run Log...
+modal: Export As-Run Log | Nothing has gone to air yet, so there is no as-run log to export.\n\nEvery play, stop, next and clear sent to a server is written to it as it happens, one file a day, kept for 30 days.
+focus: rundown
+
+== one | File>Quit
+modal: Quit Application | You have unsaved changes in your Show rundown. Do you want to save it before you quit?
+focus: rundown
+
+== one | Edit>Undo*
+xml 2: -241 +0 lines, 0 items
+selected: 1 -> -
+focus: rundown
+
+== one | Edit>Redo*
+enabled: no
+focus: rundown
+
+== one | Edit>Find and Replace...
+window: Find and Replace
+focus: window Find and Replace
+
+== one | Edit>Settings...
+modal: Settings
+focus: rundown
+
+== one | View>Compact View
+checked: no -> yes
+compact 2: yes
+focus: rundown
+
+== one | View>Simple Mode
+checked: no -> yes
+db: + Configuration: Name=SimpleMode Value=true
+db: + Configuration: Name=SimpleModeSlotColumns Value=4
+focus: other SimpleModeWidget
+
+== one | View>Split Horizontal
+tabs: New Rundown * / Show
+xml 2: - <allowremotetriggering>true</allowremotetriggering>
+xml 2: + <allowremotetriggering>false</allowremotetriggering>
+selected: 1 -> -
+focus: server
+title: CasparCG Client v2.3.1 build N
+
+== one | View>Split Vertical
+tabs: New Rundown * / Show
+xml 2: - <allowremotetriggering>true</allowremotetriggering>
+xml 2: + <allowremotetriggering>false</allowremotetriggering>
+selected: 1 -> -
+focus: server
+title: CasparCG Client v2.3.1 build N
+
+== one | View>Toggle Fullscreen
+focus: rundown
+fullscreen: yes
+
+== one | Library>Refresh Library
+status: Refreshing library...
+focus: rundown
+
+== one | Rundown>Mark Item>As Used
+used 2: 1
+focus: rundown
+
+== one | Rundown>Mark Item>As Unused
+focus: rundown
+
+== one | Rundown>Mark Item>All as Used
+used 2: 0,1,2,3,4,5,6,6.0,6.1
+focus: rundown
+
+== one | Rundown>Mark Item>All as Unused
+focus: rundown
+
+== one | Rundown>Copy Item Properties
+focus: rundown
+
+== one | Rundown>Paste Item Properties
+focus: rundown
+
+== one | Rundown>Go to Top
+selected: 1 -> 0
+focus: rundown
+
+== one | Rundown>Go to Bottom
+selected: 1 -> 6
+focus: rundown
+
+== one | Rundown>Allow Remote Triggering
+checked: yes -> no
+xml 2: - <allowremotetriggering>true</allowremotetriggering>
+xml 2: + <allowremotetriggering>false</allowremotetriggering>
+focus: rundown
+
+== one | Rundown>Lock Rundown
+checked: no -> yes
+tabs: New Rundown / 🔒 Show *
+focus: rundown
+
+== one | Rundown>Arm Time Triggers
+checked: no -> yes
+status: Time triggers ARMED: items with a Fire at time play when it comes
+focus: rundown
+
+== one | Rundown>Check Before Going Live...
+window: Check Before Going Live
+focus: window Check Before Going Live
+
+== one | Rundown>Presenter View On A Channel...
+window: Presenter View On A Channel
+focus: window Presenter View On A Channel
+
+== one | Rundown>Insert Repository Changes
+enabled: no
+focus: rundown
+
+== one | Rundown>Reload Rundown
+status: Reloading rundown...
+status: Opening rundown...
+status: 
+status: 
+status: 1 of 6 items point at media that was not found - hover a warning mark to see why
+selected: 1 -> 0
+focus: rundown
+
+== one | Rundown>Close Rundown
+modal: Close Rundown | You have unsaved changes in your Show rundown. Do you want to save before you close?
+focus: rundown
+
+== one | Playout>Stop
+amcp: STOP 1-20
+focus: rundown
+
+== one | Playout>Play
+amcp: PLAY 1-20 "CG1080I50" PUSH 25 EaseInSine LEFT
+focus: rundown
+
+== one | Playout>Load
+amcp: LOADBG 1-20 "CG1080I50" PUSH 25 EaseInSine LEFT
+focus: rundown
+
+== one | Playout>Pause / Resume
+focus: rundown
+
+== one | Playout>Next
+focus: rundown
+
+== one | Playout>Update
+focus: rundown
+
+== one | Playout>Invoke
+focus: rundown
+
+== one | Playout>Preview
+focus: rundown
+
+== one | Playout>Clear
+amcp: CLEAR 1-20
+focus: rundown
+
+== one | Playout>Clear Video Layer
+amcp: CLEAR 1-20
+focus: rundown
+
+== one | Playout>Clear Channel
+amcp: CLEAR 1
+amcp: MIXER 1 CLEAR
+focus: rundown
+
+== one | Playout>Play Now
+amcp: PLAY 1-20 "CG1080I50" PUSH 25 EaseInSine LEFT
+focus: rundown
+
+== one | Other>Disable Commands
+checked: no -> yes
+focus: rundown
+
+== one | Other>Disconnect Stream
+focus: rundown
+
+== one | Other>Sheet Cache Bypass
+enabled: no
+checked: no -> no
+focus: rundown
+
+== one | Help>View Help
+enabled: no
+focus: rundown
+
+== one | Help>What's New...
+modal: What's New
+focus: rundown
+
+== one | Help>Check for Updates...
+modal: Check for Updates
+focus: rundown
+
+== one | Help>Show Log...
+window: Client Log
+focus: window Client Log
+
+== one | Help>Bug Report>Collect a Bug Report...
+enabled: no
+focus: rundown
+
+== one | Help>About CasparCG Client...
+modal: About
+focus: rundown
+
+== one | keys:Ctrl+1
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>1</triggerbank>
+focus: rundown
+
+== one | keys:Ctrl+2
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>2</triggerbank>
+focus: rundown
+
+== one | keys:Ctrl+3
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>3</triggerbank>
+focus: rundown
+
+== one | keys:Ctrl+4
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>4</triggerbank>
+focus: rundown
+
+== one | keys:Ctrl+5
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>5</triggerbank>
+focus: rundown
+
+== one | keys:Ctrl+6
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>6</triggerbank>
+focus: rundown
+
+== one | keys:Ctrl+7
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>7</triggerbank>
+focus: rundown
+
+== one | keys:Ctrl+8
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>8</triggerbank>
+focus: rundown
+
+== one | keys:Ctrl+9
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>9</triggerbank>
+focus: rundown
+
+== one | keys:Ctrl+P
+status: PVW toggle: 0 → 1
+focus: rundown
+
+== one | keys:Ctrl+Shift+N
+status: STEP toggle: 0 → 1
+focus: rundown
+
+== one | keys:Ctrl+]
+tabs: New Rundown * / Show
+selected: 1 -> -
+focus: rundown
+title: CasparCG Client v2.3.1 build N
+
+== one | keys:Ctrl+[
+tabs: New Rundown * / Show
+selected: 1 -> -
+focus: rundown
+title: CasparCG Client v2.3.1 build N
+
+== one | keys:Ctrl+F
+focus: rundown search
+
+== one | keys:Ctrl+F Esc
+focus: rundown
+
+== one | keys:Esc Esc
+focus: rundown
+
+== many | File>New Rundown
+tabs: New Rundown / Show / New Rundown *
+xml 3: + <?xml version="1.0" encoding="UTF-8"?>
+xml 3: + <items>
+xml 3: + <allowremotetriggering>false</allowremotetriggering>
+xml 3: + </items>
+xml 3: + 
+selected: 1,2,3 -> -
+focus: rundown
+title: CasparCG Client v2.3.1 build N
+
+== many | File>Open Rundown...
+modal: Open Rundown
+focus: rundown
+
+== many | File>Open Rundown from repository...
+modal: Open Rundown from repository
+focus: rundown
+
+== many | File>Open Recent Rundown>Clear Menu
+db: - OpenRecent: Value=@HOME@/Show.xml
+focus: rundown
+
+== many | File>Import Preset...
+modal: Import Preset
+focus: rundown
+
+== many | File>Export Preset...
+enabled: no
+focus: rundown
+
+== many | File>Save as Preset...
+modal: Save Preset
+focus: rundown
+
+== many | File>Save
+status: Saving rundown...
+status: 
+focus: rundown
+
+== many | File>Save As...
+modal: Save Rundown
+focus: rundown
+
+== many | File>Rundown Versions...
+window: Rundown Versions - Show.xml
+focus: window Rundown Versions - Show.xml
+
+== many | File>Export Run Sheet...
+modal: Export Run Sheet
+focus: rundown
+
+== many | File>Export As-Run Log...
+modal: Export As-Run Log | Nothing has gone to air yet, so there is no as-run log to export.\n\nEvery play, stop, next and clear sent to a server is written to it as it happens, one file a day, kept for 30 days.
+focus: rundown
+
+== many | File>Quit
+modal: Quit Application | You have unsaved changes in your Show rundown. Do you want to save it before you quit?
+focus: rundown
+
+== many | Edit>Undo*
+xml 2: -241 +0 lines, 0 items
+selected: 1,2,3 -> -
+focus: rundown
+
+== many | Edit>Redo*
+enabled: no
+focus: rundown
+
+== many | Edit>Find and Replace...
+window: Find and Replace
+focus: window Find and Replace
+
+== many | Edit>Settings...
+modal: Settings
+focus: rundown
+
+== many | View>Compact View
+checked: no -> yes
+compact 2: yes
+focus: rundown
+
+== many | View>Simple Mode
+checked: no -> yes
+db: + Configuration: Name=SimpleMode Value=true
+db: + Configuration: Name=SimpleModeSlotColumns Value=4
+focus: other SimpleModeWidget
+
+== many | View>Split Horizontal
+tabs: New Rundown * / Show
+xml 2: - <allowremotetriggering>true</allowremotetriggering>
+xml 2: + <allowremotetriggering>false</allowremotetriggering>
+selected: 1,2,3 -> -
+focus: server
+title: CasparCG Client v2.3.1 build N
+
+== many | View>Split Vertical
+tabs: New Rundown * / Show
+xml 2: - <allowremotetriggering>true</allowremotetriggering>
+xml 2: + <allowremotetriggering>false</allowremotetriggering>
+selected: 1,2,3 -> -
+focus: server
+title: CasparCG Client v2.3.1 build N
+
+== many | View>Toggle Fullscreen
+focus: rundown
+fullscreen: yes
+
+== many | Library>Refresh Library
+status: Refreshing library...
+focus: rundown
+
+== many | Rundown>Mark Item>As Used
+used 2: 3
+focus: rundown
+
+== many | Rundown>Mark Item>As Unused
+focus: rundown
+
+== many | Rundown>Mark Item>All as Used
+used 2: 0,1,2,3,4,5,6,6.0,6.1
+focus: rundown
+
+== many | Rundown>Mark Item>All as Unused
+focus: rundown
+
+== many | Rundown>Copy Item Properties
+focus: rundown
+
+== many | Rundown>Paste Item Properties
+focus: rundown
+
+== many | Rundown>Go to Top
+selected: 1,2,3 -> 0
+focus: rundown
+
+== many | Rundown>Go to Bottom
+selected: 1,2,3 -> 6
+focus: rundown
+
+== many | Rundown>Allow Remote Triggering
+checked: yes -> no
+xml 2: - <allowremotetriggering>true</allowremotetriggering>
+xml 2: + <allowremotetriggering>false</allowremotetriggering>
+focus: rundown
+
+== many | Rundown>Lock Rundown
+checked: no -> yes
+tabs: New Rundown / 🔒 Show *
+focus: rundown
+
+== many | Rundown>Arm Time Triggers
+checked: no -> yes
+status: Time triggers ARMED: items with a Fire at time play when it comes
+focus: rundown
+
+== many | Rundown>Check Before Going Live...
+window: Check Before Going Live
+focus: window Check Before Going Live
+
+== many | Rundown>Presenter View On A Channel...
+window: Presenter View On A Channel
+focus: window Presenter View On A Channel
+
+== many | Rundown>Insert Repository Changes
+enabled: no
+focus: rundown
+
+== many | Rundown>Reload Rundown
+status: Reloading rundown...
+status: Opening rundown...
+status: 
+status: 
+status: 1 of 6 items point at media that was not found - hover a warning mark to see why
+selected: 1,2,3 -> 0
+focus: rundown
+
+== many | Rundown>Close Rundown
+modal: Close Rundown | You have unsaved changes in your Show rundown. Do you want to save before you close?
+focus: rundown
+
+== many | Playout>Stop
+amcp: STOP 1-5
+focus: rundown
+
+== many | Playout>Play
+amcp: PLAY 1-5 "#ffff0000" CUT 0 Linear RIGHT
+focus: rundown
+
+== many | Playout>Load
+amcp: PLAY 1-5 "#ffff0000" CUT 0 Linear RIGHT
+focus: rundown
+
+== many | Playout>Pause / Resume
+focus: rundown
+
+== many | Playout>Next
+amcp: PLAY 1-5 "#ffff0000" CUT 0 Linear RIGHT
+focus: rundown
+
+== many | Playout>Update
+focus: rundown
+
+== many | Playout>Invoke
+focus: rundown
+
+== many | Playout>Preview
+focus: rundown
+
+== many | Playout>Clear
+amcp: CLEAR 1-5
+focus: rundown
+
+== many | Playout>Clear Video Layer
+amcp: CLEAR 1-5
+focus: rundown
+
+== many | Playout>Clear Channel
+amcp: CLEAR 1
+amcp: MIXER 1 CLEAR
+focus: rundown
+
+== many | Playout>Play Now
+amcp: PLAY 1-5 "#ffff0000" CUT 0 Linear RIGHT
+focus: rundown
+
+== many | Other>Disable Commands
+checked: no -> yes
+focus: rundown
+
+== many | Other>Disconnect Stream
+focus: rundown
+
+== many | Other>Sheet Cache Bypass
+enabled: no
+checked: no -> no
+focus: rundown
+
+== many | Help>View Help
+enabled: no
+focus: rundown
+
+== many | Help>What's New...
+modal: What's New
+focus: rundown
+
+== many | Help>Check for Updates...
+modal: Check for Updates
+focus: rundown
+
+== many | Help>Show Log...
+window: Client Log
+focus: window Client Log
+
+== many | Help>Bug Report>Collect a Bug Report...
+enabled: no
+focus: rundown
+
+== many | Help>About CasparCG Client...
+modal: About
+focus: rundown
+
+== many | keys:Ctrl+1
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>1</triggerbank>
+focus: rundown
+
+== many | keys:Ctrl+2
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>2</triggerbank>
+focus: rundown
+
+== many | keys:Ctrl+3
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>3</triggerbank>
+focus: rundown
+
+== many | keys:Ctrl+4
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>4</triggerbank>
+focus: rundown
+
+== many | keys:Ctrl+5
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>5</triggerbank>
+focus: rundown
+
+== many | keys:Ctrl+6
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>6</triggerbank>
+focus: rundown
+
+== many | keys:Ctrl+7
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>7</triggerbank>
+focus: rundown
+
+== many | keys:Ctrl+8
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>8</triggerbank>
+focus: rundown
+
+== many | keys:Ctrl+9
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>9</triggerbank>
+focus: rundown
+
+== many | keys:Ctrl+P
+status: PVW toggle: 0 → 1
+focus: rundown
+
+== many | keys:Ctrl+Shift+N
+status: STEP toggle: 0 → 1
+focus: rundown
+
+== many | keys:Ctrl+]
+tabs: New Rundown * / Show
+selected: 1,2,3 -> -
+focus: rundown
+title: CasparCG Client v2.3.1 build N
+
+== many | keys:Ctrl+[
+tabs: New Rundown * / Show
+selected: 1,2,3 -> -
+focus: rundown
+title: CasparCG Client v2.3.1 build N
+
+== many | keys:Ctrl+F
+focus: rundown search
+
+== many | keys:Ctrl+F Esc
+focus: rundown
+
+== many | keys:Esc Esc
+focus: rundown
+
+== onair | File>New Rundown
+tabs: New Rundown / Show / New Rundown *
+xml 3: + <?xml version="1.0" encoding="UTF-8"?>
+xml 3: + <items>
+xml 3: + <allowremotetriggering>false</allowremotetriggering>
+xml 3: + </items>
+xml 3: + 
+selected: 0 -> -
+focus: rundown
+title: CasparCG Client v2.3.1 build N
+
+== onair | File>Open Rundown...
+modal: Open Rundown
+focus: rundown
+
+== onair | File>Open Rundown from repository...
+modal: Open Rundown from repository
+focus: rundown
+
+== onair | File>Open Recent Rundown>Clear Menu
+db: - OpenRecent: Value=@HOME@/Show.xml
+focus: rundown
+
+== onair | File>Import Preset...
+modal: Import Preset
+focus: rundown
+
+== onair | File>Export Preset...
+enabled: no
+focus: rundown
+
+== onair | File>Save as Preset...
+modal: Save Preset
+focus: rundown
+
+== onair | File>Save
+status: Saving rundown...
+status: 
+focus: rundown
+
+== onair | File>Save As...
+modal: Save Rundown
+focus: rundown
+
+== onair | File>Rundown Versions...
+window: Rundown Versions - Show.xml
+focus: window Rundown Versions - Show.xml
+
+== onair | File>Export Run Sheet...
+modal: Export Run Sheet
+focus: rundown
+
+== onair | File>Export As-Run Log...
+modal: Export As-Run Log
+focus: rundown
+
+== onair | File>Quit
+modal: Quit Application | You have unsaved changes in your Show rundown. Do you want to save it before you quit?
+focus: rundown
+
+== onair | Edit>Undo*
+xml 2: -241 +0 lines, 0 items
+selected: 0 -> -
+focus: rundown
+
+== onair | Edit>Redo*
+enabled: no
+focus: rundown
+
+== onair | Edit>Find and Replace...
+window: Find and Replace
+focus: window Find and Replace
+
+== onair | Edit>Settings...
+modal: Settings
+focus: rundown
+
+== onair | View>Compact View
+checked: no -> yes
+compact 2: yes
+focus: rundown
+
+== onair | View>Simple Mode
+checked: no -> yes
+db: + Configuration: Name=SimpleMode Value=true
+db: + Configuration: Name=SimpleModeSlotColumns Value=4
+focus: other SimpleModeWidget
+
+== onair | View>Split Horizontal
+tabs: New Rundown * / Show
+xml 2: - <allowremotetriggering>true</allowremotetriggering>
+xml 2: + <allowremotetriggering>false</allowremotetriggering>
+selected: 0 -> -
+focus: server
+title: CasparCG Client v2.3.1 build N
+
+== onair | View>Split Vertical
+tabs: New Rundown * / Show
+xml 2: - <allowremotetriggering>true</allowremotetriggering>
+xml 2: + <allowremotetriggering>false</allowremotetriggering>
+selected: 0 -> -
+focus: server
+title: CasparCG Client v2.3.1 build N
+
+== onair | View>Toggle Fullscreen
+focus: rundown
+fullscreen: yes
+
+== onair | Library>Refresh Library
+status: Refreshing library...
+focus: rundown
+
+== onair | Rundown>Mark Item>As Used
+used 2: 0
+focus: rundown
+
+== onair | Rundown>Mark Item>As Unused
+focus: rundown
+
+== onair | Rundown>Mark Item>All as Used
+used 2: 0,1,2,3,4,5,6,6.0,6.1
+focus: rundown
+
+== onair | Rundown>Mark Item>All as Unused
+focus: rundown
+
+== onair | Rundown>Copy Item Properties
+focus: rundown
+
+== onair | Rundown>Paste Item Properties
+focus: rundown
+
+== onair | Rundown>Go to Top
+focus: rundown
+
+== onair | Rundown>Go to Bottom
+selected: 0 -> 6
+focus: rundown
+
+== onair | Rundown>Allow Remote Triggering
+checked: yes -> no
+xml 2: - <allowremotetriggering>true</allowremotetriggering>
+xml 2: + <allowremotetriggering>false</allowremotetriggering>
+focus: rundown
+
+== onair | Rundown>Lock Rundown
+checked: no -> yes
+tabs: New Rundown / 🔒 Show *
+focus: rundown
+
+== onair | Rundown>Arm Time Triggers
+checked: no -> yes
+status: Time triggers ARMED: items with a Fire at time play when it comes
+focus: rundown
+
+== onair | Rundown>Check Before Going Live...
+window: Check Before Going Live
+focus: window Check Before Going Live
+
+== onair | Rundown>Presenter View On A Channel...
+window: Presenter View On A Channel
+focus: window Presenter View On A Channel
+
+== onair | Rundown>Insert Repository Changes
+enabled: no
+focus: rundown
+
+== onair | Rundown>Reload Rundown
+status: Reloading rundown...
+status: Opening rundown...
+status: 
+status: 
+status: 1 of 6 items point at media that was not found - hover a warning mark to see why
+focus: rundown
+
+== onair | Rundown>Close Rundown
+modal: Close Rundown | You have unsaved changes in your Show rundown. Do you want to save before you close?
+focus: rundown
+
+== onair | Playout>Stop
+amcp: STOP 1-10
+focus: rundown
+
+== onair | Playout>Play
+amcp: PLAY 1-10 "AMB" MIX 12 Linear RIGHT
+focus: rundown
+
+== onair | Playout>Load
+amcp: LOADBG 1-10 "AMB" MIX 12 Linear RIGHT
+focus: rundown
+
+== onair | Playout>Pause / Resume
+amcp: PAUSE 1-10
+focus: rundown
+
+== onair | Playout>Next
+focus: rundown
+
+== onair | Playout>Update
+amcp: PLAY 1-10 "AMB" MIX 12 Linear RIGHT
+focus: rundown
+
+== onair | Playout>Invoke
+focus: rundown
+
+== onair | Playout>Preview
+focus: rundown
+
+== onair | Playout>Clear
+amcp: CLEAR 1-10
+focus: rundown
+
+== onair | Playout>Clear Video Layer
+amcp: CLEAR 1-10
+focus: rundown
+
+== onair | Playout>Clear Channel
+amcp: CLEAR 1
+amcp: MIXER 1 CLEAR
+focus: rundown
+
+== onair | Playout>Play Now
+amcp: PLAY 1-10 "AMB" MIX 12 Linear RIGHT
+focus: rundown
+
+== onair | Other>Disable Commands
+checked: no -> yes
+focus: rundown
+
+== onair | Other>Disconnect Stream
+focus: rundown
+
+== onair | Other>Sheet Cache Bypass
+enabled: no
+checked: no -> no
+focus: rundown
+
+== onair | Help>View Help
+enabled: no
+focus: rundown
+
+== onair | Help>What's New...
+modal: What's New
+focus: rundown
+
+== onair | Help>Check for Updates...
+modal: Check for Updates
+focus: rundown
+
+== onair | Help>Show Log...
+window: Client Log
+focus: window Client Log
+
+== onair | Help>Bug Report>Collect a Bug Report...
+enabled: no
+focus: rundown
+
+== onair | Help>About CasparCG Client...
+modal: About
+focus: rundown
+
+== onair | keys:Ctrl+1
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>1</triggerbank>
+focus: rundown
+
+== onair | keys:Ctrl+2
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>2</triggerbank>
+focus: rundown
+
+== onair | keys:Ctrl+3
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>3</triggerbank>
+focus: rundown
+
+== onair | keys:Ctrl+4
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>4</triggerbank>
+focus: rundown
+
+== onair | keys:Ctrl+5
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>5</triggerbank>
+focus: rundown
+
+== onair | keys:Ctrl+6
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>6</triggerbank>
+focus: rundown
+
+== onair | keys:Ctrl+7
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>7</triggerbank>
+focus: rundown
+
+== onair | keys:Ctrl+8
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>8</triggerbank>
+focus: rundown
+
+== onair | keys:Ctrl+9
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>9</triggerbank>
+focus: rundown
+
+== onair | keys:Ctrl+P
+status: PVW toggle: 0 → 1
+focus: rundown
+
+== onair | keys:Ctrl+Shift+N
+status: STEP toggle: 0 → 1
+focus: rundown
+
+== onair | keys:Ctrl+]
+tabs: New Rundown * / Show
+selected: 0 -> -
+focus: rundown
+title: CasparCG Client v2.3.1 build N
+
+== onair | keys:Ctrl+[
+tabs: New Rundown * / Show
+selected: 0 -> -
+focus: rundown
+title: CasparCG Client v2.3.1 build N
+
+== onair | keys:Ctrl+F
+focus: rundown search
+
+== onair | keys:Ctrl+F Esc
+focus: rundown
+
+== onair | keys:Esc Esc
+focus: rundown
+
+== locked | File>New Rundown
+tabs: New Rundown / 🔒 Show / New Rundown *
+xml 3: + <?xml version="1.0" encoding="UTF-8"?>
+xml 3: + <items>
+xml 3: + <allowremotetriggering>false</allowremotetriggering>
+xml 3: + </items>
+xml 3: + 
+selected: 1 -> -
+focus: rundown
+title: CasparCG Client v2.3.1 build N
+
+== locked | File>Open Rundown...
+modal: Open Rundown
+focus: rundown
+
+== locked | File>Open Rundown from repository...
+modal: Open Rundown from repository
+focus: rundown
+
+== locked | File>Open Recent Rundown>Clear Menu
+db: - OpenRecent: Value=@HOME@/Show.xml
+focus: rundown
+
+== locked | File>Import Preset...
+modal: Import Preset
+focus: rundown
+
+== locked | File>Export Preset...
+enabled: no
+focus: rundown
+
+== locked | File>Save as Preset...
+modal: Save Preset
+focus: rundown
+
+== locked | File>Save
+status: Saving rundown...
+status: 
+focus: rundown
+
+== locked | File>Save As...
+modal: Save Rundown
+focus: rundown
+
+== locked | File>Rundown Versions...
+window: Rundown Versions - Show.xml
+focus: window Rundown Versions - Show.xml
+
+== locked | File>Export Run Sheet...
+modal: Export Run Sheet
+focus: rundown
+
+== locked | File>Export As-Run Log...
+modal: Export As-Run Log | Nothing has gone to air yet, so there is no as-run log to export.\n\nEvery play, stop, next and clear sent to a server is written to it as it happens, one file a day, kept for 30 days.
+focus: rundown
+
+== locked | File>Quit
+modal: Quit Application | You have unsaved changes in your 🔒 Show rundown. Do you want to save it before you quit?
+focus: rundown
+
+== locked | Edit>Undo*
+xml 2: -241 +0 lines, 0 items
+selected: 1 -> -
+focus: rundown
+
+== locked | Edit>Redo*
+enabled: no
+focus: rundown
+
+== locked | Edit>Find and Replace...
+window: Find and Replace
+focus: window Find and Replace
+
+== locked | Edit>Settings...
+modal: Settings
+focus: rundown
+
+== locked | View>Compact View
+checked: no -> yes
+compact 2: yes
+focus: rundown
+
+== locked | View>Simple Mode
+checked: no -> yes
+db: + Configuration: Name=SimpleMode Value=true
+db: + Configuration: Name=SimpleModeSlotColumns Value=4
+focus: other SimpleModeWidget
+
+== locked | View>Split Horizontal
+tabs: New Rundown * / 🔒 Show
+xml 2: - <allowremotetriggering>true</allowremotetriggering>
+xml 2: + <allowremotetriggering>false</allowremotetriggering>
+selected: 1 -> -
+focus: server
+title: CasparCG Client v2.3.1 build N
+
+== locked | View>Split Vertical
+tabs: New Rundown * / 🔒 Show
+xml 2: - <allowremotetriggering>true</allowremotetriggering>
+xml 2: + <allowremotetriggering>false</allowremotetriggering>
+selected: 1 -> -
+focus: server
+title: CasparCG Client v2.3.1 build N
+
+== locked | View>Toggle Fullscreen
+focus: rundown
+fullscreen: yes
+
+== locked | Library>Refresh Library
+status: Refreshing library...
+focus: rundown
+
+== locked | Rundown>Mark Item>As Used
+used 2: 1
+focus: rundown
+
+== locked | Rundown>Mark Item>As Unused
+focus: rundown
+
+== locked | Rundown>Mark Item>All as Used
+used 2: 0,1,2,3,4,5,6,6.0,6.1
+focus: rundown
+
+== locked | Rundown>Mark Item>All as Unused
+focus: rundown
+
+== locked | Rundown>Copy Item Properties
+focus: rundown
+
+== locked | Rundown>Paste Item Properties
+focus: rundown
+
+== locked | Rundown>Go to Top
+selected: 1 -> 0
+focus: rundown
+
+== locked | Rundown>Go to Bottom
+selected: 1 -> 6
+focus: rundown
+
+== locked | Rundown>Allow Remote Triggering
+checked: yes -> no
+xml 2: - <allowremotetriggering>true</allowremotetriggering>
+xml 2: + <allowremotetriggering>false</allowremotetriggering>
+focus: rundown
+
+== locked | Rundown>Lock Rundown
+checked: yes -> no
+tabs: New Rundown / Show *
+focus: rundown
+
+== locked | Rundown>Arm Time Triggers
+checked: no -> yes
+status: Time triggers ARMED: items with a Fire at time play when it comes
+focus: rundown
+
+== locked | Rundown>Check Before Going Live...
+window: Check Before Going Live
+focus: window Check Before Going Live
+
+== locked | Rundown>Presenter View On A Channel...
+window: Presenter View On A Channel
+focus: window Presenter View On A Channel
+
+== locked | Rundown>Insert Repository Changes
+enabled: no
+focus: rundown
+
+== locked | Rundown>Reload Rundown
+status: Reloading rundown...
+status: Opening rundown...
+status: 
+status: 
+status: 1 of 6 items point at media that was not found - hover a warning mark to see why
+selected: 1 -> 0
+focus: rundown
+
+== locked | Rundown>Close Rundown
+modal: Close Rundown | You have unsaved changes in your 🔒 Show rundown. Do you want to save before you close?
+focus: rundown
+
+== locked | Playout>Stop
+amcp: STOP 1-20
+focus: rundown
+
+== locked | Playout>Play
+amcp: PLAY 1-20 "CG1080I50" PUSH 25 EaseInSine LEFT
+focus: rundown
+
+== locked | Playout>Load
+amcp: LOADBG 1-20 "CG1080I50" PUSH 25 EaseInSine LEFT
+focus: rundown
+
+== locked | Playout>Pause / Resume
+focus: rundown
+
+== locked | Playout>Next
+focus: rundown
+
+== locked | Playout>Update
+focus: rundown
+
+== locked | Playout>Invoke
+focus: rundown
+
+== locked | Playout>Preview
+focus: rundown
+
+== locked | Playout>Clear
+amcp: CLEAR 1-20
+focus: rundown
+
+== locked | Playout>Clear Video Layer
+amcp: CLEAR 1-20
+focus: rundown
+
+== locked | Playout>Clear Channel
+amcp: CLEAR 1
+amcp: MIXER 1 CLEAR
+focus: rundown
+
+== locked | Playout>Play Now
+amcp: PLAY 1-20 "CG1080I50" PUSH 25 EaseInSine LEFT
+focus: rundown
+
+== locked | Other>Disable Commands
+checked: no -> yes
+focus: rundown
+
+== locked | Other>Disconnect Stream
+focus: rundown
+
+== locked | Other>Sheet Cache Bypass
+enabled: no
+checked: no -> no
+focus: rundown
+
+== locked | Help>View Help
+enabled: no
+focus: rundown
+
+== locked | Help>What's New...
+modal: What's New
+focus: rundown
+
+== locked | Help>Check for Updates...
+modal: Check for Updates
+focus: rundown
+
+== locked | Help>Show Log...
+window: Client Log
+focus: window Client Log
+
+== locked | Help>Bug Report>Collect a Bug Report...
+enabled: no
+focus: rundown
+
+== locked | Help>About CasparCG Client...
+modal: About
+focus: rundown
+
+== locked | keys:Ctrl+1
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>1</triggerbank>
+focus: rundown
+
+== locked | keys:Ctrl+2
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>2</triggerbank>
+focus: rundown
+
+== locked | keys:Ctrl+3
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>3</triggerbank>
+focus: rundown
+
+== locked | keys:Ctrl+4
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>4</triggerbank>
+focus: rundown
+
+== locked | keys:Ctrl+5
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>5</triggerbank>
+focus: rundown
+
+== locked | keys:Ctrl+6
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>6</triggerbank>
+focus: rundown
+
+== locked | keys:Ctrl+7
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>7</triggerbank>
+focus: rundown
+
+== locked | keys:Ctrl+8
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>8</triggerbank>
+focus: rundown
+
+== locked | keys:Ctrl+9
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>9</triggerbank>
+focus: rundown
+
+== locked | keys:Ctrl+P
+status: PVW toggle: 0 → 1
+focus: rundown
+
+== locked | keys:Ctrl+Shift+N
+status: STEP toggle: 0 → 1
+focus: rundown
+
+== locked | keys:Ctrl+]
+tabs: New Rundown * / 🔒 Show
+selected: 1 -> -
+focus: rundown
+title: CasparCG Client v2.3.1 build N
+
+== locked | keys:Ctrl+[
+tabs: New Rundown * / 🔒 Show
+selected: 1 -> -
+focus: rundown
+title: CasparCG Client v2.3.1 build N
+
+== locked | keys:Ctrl+F
+focus: rundown search
+
+== locked | keys:Ctrl+F Esc
+focus: rundown
+
+== locked | keys:Esc Esc
+focus: rundown
+
+== noservers | File>New Rundown
+tabs: New Rundown / Show / New Rundown *
+xml 3: + <?xml version="1.0" encoding="UTF-8"?>
+xml 3: + <items>
+xml 3: + <allowremotetriggering>false</allowremotetriggering>
+xml 3: + </items>
+xml 3: + 
+selected: 1 -> -
+focus: rundown
+title: CasparCG Client v2.3.1 build N
+
+== noservers | File>Open Rundown...
+modal: Open Rundown
+focus: rundown
+
+== noservers | File>Open Rundown from repository...
+modal: Open Rundown from repository
+focus: rundown
+
+== noservers | File>Open Recent Rundown>Clear Menu
+db: - OpenRecent: Value=@HOME@/Show.xml
+focus: rundown
+
+== noservers | File>Import Preset...
+modal: Import Preset
+focus: rundown
+
+== noservers | File>Export Preset...
+enabled: no
+focus: rundown
+
+== noservers | File>Save as Preset...
+modal: Save Preset
+focus: rundown
+
+== noservers | File>Save
+status: Saving rundown...
+status: 
+focus: rundown
+
+== noservers | File>Save As...
+modal: Save Rundown
+focus: rundown
+
+== noservers | File>Rundown Versions...
+window: Rundown Versions - Show.xml
+focus: window Rundown Versions - Show.xml
+
+== noservers | File>Export Run Sheet...
+modal: Export Run Sheet
+focus: rundown
+
+== noservers | File>Export As-Run Log...
+modal: Export As-Run Log | Nothing has gone to air yet, so there is no as-run log to export.\n\nEvery play, stop, next and clear sent to a server is written to it as it happens, one file a day, kept for 30 days.
+focus: rundown
+
+== noservers | File>Quit
+modal: Quit Application | You have unsaved changes in your Show rundown. Do you want to save it before you quit?
+focus: rundown
+
+== noservers | Edit>Undo*
+xml 2: -241 +0 lines, 0 items
+selected: 1 -> -
+focus: rundown
+
+== noservers | Edit>Redo*
+enabled: no
+focus: rundown
+
+== noservers | Edit>Find and Replace...
+window: Find and Replace
+focus: window Find and Replace
+
+== noservers | Edit>Settings...
+modal: Settings
+focus: rundown
+
+== noservers | View>Compact View
+checked: no -> yes
+compact 2: yes
+focus: rundown
+
+== noservers | View>Simple Mode
+checked: no -> yes
+db: + Configuration: Name=SimpleMode Value=true
+db: + Configuration: Name=SimpleModeSlotColumns Value=4
+focus: other SimpleModeWidget
+
+== noservers | View>Split Horizontal
+tabs: New Rundown * / Show
+xml 2: - <allowremotetriggering>true</allowremotetriggering>
+xml 2: + <allowremotetriggering>false</allowremotetriggering>
+selected: 1 -> -
+focus: rundown qt_tabwidget_tabbar
+title: CasparCG Client v2.3.1 build N
+
+== noservers | View>Split Vertical
+tabs: New Rundown * / Show
+xml 2: - <allowremotetriggering>true</allowremotetriggering>
+xml 2: + <allowremotetriggering>false</allowremotetriggering>
+selected: 1 -> -
+focus: rundown qt_tabwidget_tabbar
+title: CasparCG Client v2.3.1 build N
+
+== noservers | View>Toggle Fullscreen
+focus: rundown
+fullscreen: yes
+
+== noservers | Library>Refresh Library
+focus: rundown
+
+== noservers | Rundown>Mark Item>As Used
+used 2: 1
+focus: rundown
+
+== noservers | Rundown>Mark Item>As Unused
+focus: rundown
+
+== noservers | Rundown>Mark Item>All as Used
+used 2: 0,1,2,3,4,5,6,6.0,6.1
+focus: rundown
+
+== noservers | Rundown>Mark Item>All as Unused
+focus: rundown
+
+== noservers | Rundown>Copy Item Properties
+focus: rundown
+
+== noservers | Rundown>Paste Item Properties
+focus: rundown
+
+== noservers | Rundown>Go to Top
+selected: 1 -> 0
+focus: rundown
+
+== noservers | Rundown>Go to Bottom
+selected: 1 -> 6
+focus: rundown
+
+== noservers | Rundown>Allow Remote Triggering
+checked: yes -> no
+xml 2: - <allowremotetriggering>true</allowremotetriggering>
+xml 2: + <allowremotetriggering>false</allowremotetriggering>
+focus: rundown
+
+== noservers | Rundown>Lock Rundown
+checked: no -> yes
+tabs: New Rundown / 🔒 Show *
+focus: rundown
+
+== noservers | Rundown>Arm Time Triggers
+checked: no -> yes
+status: Time triggers ARMED: items with a Fire at time play when it comes
+focus: rundown
+
+== noservers | Rundown>Check Before Going Live...
+window: Check Before Going Live
+focus: window Check Before Going Live
+
+== noservers | Rundown>Presenter View On A Channel...
+window: Presenter View On A Channel
+focus: window Presenter View On A Channel
+
+== noservers | Rundown>Insert Repository Changes
+enabled: no
+focus: rundown
+
+== noservers | Rundown>Reload Rundown
+status: Reloading rundown...
+status: Opening rundown...
+status: 
+status: 
+selected: 1 -> 0
+focus: rundown
+
+== noservers | Rundown>Close Rundown
+modal: Close Rundown | You have unsaved changes in your Show rundown. Do you want to save before you close?
+focus: rundown
+
+== noservers | Playout>Stop
+focus: rundown
+
+== noservers | Playout>Play
+focus: rundown
+
+== noservers | Playout>Load
+focus: rundown
+
+== noservers | Playout>Pause / Resume
+focus: rundown
+
+== noservers | Playout>Next
+focus: rundown
+
+== noservers | Playout>Update
+focus: rundown
+
+== noservers | Playout>Invoke
+focus: rundown
+
+== noservers | Playout>Preview
+focus: rundown
+
+== noservers | Playout>Clear
+focus: rundown
+
+== noservers | Playout>Clear Video Layer
+focus: rundown
+
+== noservers | Playout>Clear Channel
+focus: rundown
+
+== noservers | Playout>Play Now
+focus: rundown
+
+== noservers | Other>Disable Commands
+checked: no -> yes
+focus: rundown
+
+== noservers | Other>Disconnect Stream
+focus: rundown
+
+== noservers | Other>Sheet Cache Bypass
+enabled: no
+checked: no -> no
+focus: rundown
+
+== noservers | Help>View Help
+enabled: no
+focus: rundown
+
+== noservers | Help>What's New...
+modal: What's New
+focus: rundown
+
+== noservers | Help>Check for Updates...
+modal: Check for Updates
+focus: rundown
+
+== noservers | Help>Show Log...
+window: Client Log
+focus: window Client Log
+
+== noservers | Help>Bug Report>Collect a Bug Report...
+enabled: no
+focus: rundown
+
+== noservers | Help>About CasparCG Client...
+modal: About
+focus: rundown
+
+== noservers | keys:Ctrl+1
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>1</triggerbank>
+focus: rundown
+
+== noservers | keys:Ctrl+2
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>2</triggerbank>
+focus: rundown
+
+== noservers | keys:Ctrl+3
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>3</triggerbank>
+focus: rundown
+
+== noservers | keys:Ctrl+4
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>4</triggerbank>
+focus: rundown
+
+== noservers | keys:Ctrl+5
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>5</triggerbank>
+focus: rundown
+
+== noservers | keys:Ctrl+6
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>6</triggerbank>
+focus: rundown
+
+== noservers | keys:Ctrl+7
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>7</triggerbank>
+focus: rundown
+
+== noservers | keys:Ctrl+8
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>8</triggerbank>
+focus: rundown
+
+== noservers | keys:Ctrl+9
+xml 2: - <triggerbank>0</triggerbank>
+xml 2: + <triggerbank>9</triggerbank>
+focus: rundown
+
+== noservers | keys:Ctrl+P
+status: PVW toggle: 0 → 1
+focus: rundown
+
+== noservers | keys:Ctrl+Shift+N
+status: STEP toggle: 0 → 1
+focus: rundown
+
+== noservers | keys:Ctrl+]
+tabs: New Rundown * / Show
+selected: 1 -> -
+focus: rundown
+title: CasparCG Client v2.3.1 build N
+
+== noservers | keys:Ctrl+[
+tabs: New Rundown * / Show
+selected: 1 -> -
+focus: rundown
+title: CasparCG Client v2.3.1 build N
+
+== noservers | keys:Ctrl+F
+focus: rundown search
+
+== noservers | keys:Ctrl+F Esc
+focus: rundown
+
+== noservers | keys:Esc Esc
+focus: rundown
+

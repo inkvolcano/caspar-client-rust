@@ -759,6 +759,7 @@ dependencies = [
  "caspar-db",
  "caspar-log",
  "caspar-rundown-io",
+ "caspar-rundown-tabs",
  "caspar-settings",
  "caspar-ui",
  "caspar-updater",
@@ -770,6 +771,7 @@ dependencies = [
  "log",
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
+ "rusqlite",
  "tempfile",
  "windows-sys 0.61.2",
  "x11rb",
@@ -1049,6 +1051,7 @@ dependencies = [
  "caspar-common",
  "caspar-core",
  "caspar-db",
+ "caspar-widgets",
  "eframe",
  "egui",
  "qtcompat",
@@ -1434,6 +1437,7 @@ dependencies = [
  "log",
  "muda",
  "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
  "qtcompat",
  "raw-window-handle",
  "read-fonts",
@@ -1575,6 +1579,8 @@ version = "2.3.1"
 dependencies = [
  "eframe",
  "egui",
+ "qtcompat",
+ "unicode-segmentation",
 ]
 
 [[package]]

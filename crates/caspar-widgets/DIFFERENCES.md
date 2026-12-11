@@ -17,17 +17,26 @@ they differ:
 - **Combo boxes do not change their entry with the wheel or the arrow keys**
   while closed, as `QComboBox` does; the list opens on a click and on
   Space/Enter. Spin boxes do take the wheel and the keys, as `QSpinBox` does. <!-- difference: widgets/combo-boxes-do-not-change-their -->
-- **A spin box's typed text that is out of range is kept until the field
-  loses focus**, then the value is shown again; Qt's validator refuses such
-  keystrokes outright. The value only ever changes to a number in range. <!-- difference: widgets/spin-box-s-typed-text-out -->
 - **Gradient fills have square corners** (Curve and Light buttons, 2 px
   radius in the sheet). <!-- difference: widgets/gradient-fills-have-square-corners -->
+- **With macOS natural scrolling on, the wheel moves a slider the other
+  way.** `QAbstractSlider::wheelEvent` undoes the system's natural-scrolling
+  flip (`QWheelEvent::inverted()`), so a slider moves with the finger's
+  physical direction; winit hands egui the flipped delta without saying it
+  was flipped. Other systems have no such setting. <!-- difference: widgets/slider-wheel-natural-scrolling-macos -->
 - **Focus is a ring around the control** in the selection colour; Qt's
   Fusion draws its own focus frame. <!-- difference: widgets/focus-ring-around-control -->
 
 ## Method parity
 
-`QAbstractSpinBox::stepBy`, `wheelEvent`, `keyPressEvent` = `spin_box.rs`
-(`stepped`, the wheel and key handling in `SpinBox::ui`);
-`QSpinBox::textFromValue`/`valueFromText` = `format_value`/`parse_value`;
-`setSpecialValueText` = `SpinBox::special_value_text`.
+Spin boxes edit through `qtcompat::spin` (`SpinConfig`, `SpinEdit`), a port
+of `QAbstractSpinBox`/`QSpinBox`/`QDoubleSpinBox` and their validator:
+`validateAndInterpret` = `SpinConfig::validate`, `fixup` = `SpinConfig::fixup`,
+`stepBy` = `SpinEdit::step_by`, `wheelEvent` = `SpinEdit::wheel`,
+`keyPressEvent` (Up/Down/Page Up/Page Down, Ctrl) = `SpinEdit::key_step`,
+`interpretText`/`editingFinished` = `SpinEdit::interpret`/`enter`/`focus_out`,
+`textFromValue` = `SpinConfig::text_from_value`, `setSpecialValueText` =
+`SpinBox::special_value_text`. Numbers are shown and read in the system
+locale (`set_number_locale`, `qtcompat::locale`), as `QLocale()` does.
+`tests/spin_oracle.rs` replays real `QSpinBox` sessions under nine locales
+(oracle/number_fields/build.sh); they match keystroke for keystroke.

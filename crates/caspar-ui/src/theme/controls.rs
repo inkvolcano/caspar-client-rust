@@ -6,14 +6,15 @@
 //! sets them; the lookups below fall back the same way.
 
 use caspar_widgets::{
-    Brush, ButtonStyle, ControlStyle, FieldStyle, IndicatorStyle, SubButtonStyle,
+    Brush, ButtonStyle, ControlStyle, FieldStyle, IndicatorStyle, SliderStyle, SubButtonStyle,
 };
 use eframe::egui::Color32;
+
+use crate::color::ToColor32;
 
 use super::qss::{Fill, Stylesheet};
 use super::states::{look, Kind, State};
 use super::Theme;
-use crate::color::ToColor32;
 
 /// The brush a `background-color` paints: `None` for transparent. A
 /// gradient becomes its colours at the widget's top and bottom edge (the
@@ -221,6 +222,38 @@ pub fn from_stylesheet(sheet: &Stylesheet, theme: Theme) -> ControlStyle {
     let disabled_text = look(sheet, Kind::PushButton, State::NORMAL.disabled())
         .text
         .to_color32();
+    let slider = SliderStyle {
+        groove: fill_of(sheet, "QSlider::groove"),
+        groove_border: colour(
+            sheet,
+            &["QSlider::groove"],
+            "border-color",
+            Color32::TRANSPARENT,
+        ),
+        sub_page: fill_of(sheet, "QSlider::sub-page"),
+        add_page: fill_of(sheet, "QSlider::add-page"),
+        page_border: colour(
+            sheet,
+            &["QSlider::sub-page"],
+            "border-color",
+            Color32::TRANSPARENT,
+        ),
+        radius: px(sheet, &["QSlider::groove"], "border-radius").unwrap_or(0.0),
+        groove_height: px(sheet, &["QSlider::groove:horizontal"], "height").unwrap_or(3.0),
+        handle: fill_of(sheet, "QSlider::handle"),
+        handle_hover: fill_of(sheet, "QSlider::handle:hover"),
+        handle_border: colour(
+            sheet,
+            &["QSlider::handle"],
+            "border-color",
+            Color32::TRANSPARENT,
+        ),
+        handle_hover_border: sheet
+            .color("QSlider::handle:hover", "border-color")
+            .map(|c| c.to_color32()),
+        handle_width: px(sheet, &["QSlider::handle:horizontal"], "width").unwrap_or(6.0),
+        handle_margin: -px(sheet, &["QSlider::handle:horizontal"], "margin-top").unwrap_or(-6.0),
+    };
     ControlStyle {
         spin,
         spin_buttons,
@@ -228,6 +261,7 @@ pub fn from_stylesheet(sheet: &Stylesheet, theme: Theme) -> ControlStyle {
         drop_down,
         indicator,
         button,
+        slider,
         arrow: image_tint,
         disabled_text,
         focus: None,

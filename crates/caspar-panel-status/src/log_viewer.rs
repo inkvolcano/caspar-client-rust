@@ -415,9 +415,8 @@ impl LogViewer {
                     {
                         self.search_changed_at = Some(now);
                     }
-                    caspar_widgets::checkbox(ui, &mut self.following, "Follow").qt_tooltip(
-                        "Add new lines as the client writes them (today's log only).",
-                    );
+                    caspar_widgets::checkbox(ui, &mut self.following, "Follow")
+                        .qt_tooltip("Add new lines as the client writes them (today's log only).");
                 });
 
                 let bottom = 28.0;

@@ -126,6 +126,14 @@ key Tab
 key Space
 key Tab
 
+case return on a focused arrow does nothing
+key Ctrl+F
+type amb
+key Tab
+key Return
+key KP_Enter
+key Space
+
 case typing after a match goes back to the first
 key Ctrl+F
 type o

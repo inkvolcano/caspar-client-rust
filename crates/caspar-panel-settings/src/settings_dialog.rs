@@ -25,8 +25,8 @@ use std::time::Instant;
 
 use crate::host::{DeviceModel, OscOutputModel};
 use caspar_common::item_view;
-use caspar_common::qt_table::{Header, ItemView};
 use caspar_common::os_window::OsWindow;
+use caspar_common::qt_table::{Header, ItemView};
 use caspar_widgets::SpinBox;
 use egui::{Color32, RichText, ScrollArea, Ui};
 
@@ -1760,10 +1760,14 @@ impl SettingsDialog {
                 suffix,
                 read,
             } => {
-                // Font size and Interval have their unit as a label beside a
-                // spin box as wide as the combo boxes (`new QLabel("pixels")`,
-                // `labelSeconds`); the others use `setSuffix`.
-                let beside = matches!(row.id, "FontSize" | "RefreshLibraryInterval");
+                // Font size, Interval and Network cache have their unit as a
+                // label beside a spin box as wide as the combo boxes (`new
+                // QLabel("pixels")`, `labelSeconds`, `labelMilliseconds`); the
+                // others use `setSuffix`.
+                let beside = matches!(
+                    row.id,
+                    "FontSize" | "RefreshLibraryInterval" | "NetworkCache"
+                );
                 // The interval is only editable while the Library refreshes
                 // on its own (autoSynchronizeChanged).
                 let enabled = row.id != "RefreshLibraryInterval"
@@ -1790,11 +1794,7 @@ impl SettingsDialog {
                     return;
                 }
                 let mut value = int_value(&env.backend.config(row.id), min, max, read);
-                // The interval is only editable while the Library refreshes
-                // on its own (autoSynchronizeChanged).
-                let enabled = row.id != "RefreshLibraryInterval"
-                    || env.backend.config("AutoRefreshLibrary") == "true";
-                let response = ui.add_enabled_ui(enabled, |ui| spin(&mut value, ui)).inner;
+                let response = spin(&mut value, ui);
                 if response.changed() {
                     self.write(env, row.id, &value.to_string());
                 }
