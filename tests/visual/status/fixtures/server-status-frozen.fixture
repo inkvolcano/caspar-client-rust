@@ -1,0 +1,12 @@
+# Server Status: a frozen clip on Studio A channel 1, its lock button in the
+# flash's bright half.
+panel | ServerStatus
+size | 300 | hint
+now | 2026-12-10T12:34:56Z
+config | ShowServers | true
+config | ShowChannelLocks | true
+config | ShowPVWButton | true
+config | ShowSTEPButton | false
+config | DisconnectMode | direct
+server | Studio A | live | 2 | 2.3.3 LTS
+frozen | Studio A | 1

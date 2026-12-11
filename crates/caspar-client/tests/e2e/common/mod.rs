@@ -50,17 +50,25 @@ pub fn ctrl() -> Modifiers {
 /// process's: one window at a time.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
-/// The answers the next Open and Save dialogs give, in order.
+/// The answers the next Open and Save dialogs give, in order. Once
+/// [`Operator::cancel_file_dialogs`] is on, a dialog with no answer waiting
+/// is written down by its title and cancelled, as Esc does.
 #[derive(Clone, Default)]
-pub struct Dialogs(Arc<Mutex<VecDeque<String>>>);
+pub struct Dialogs(
+    Arc<Mutex<VecDeque<String>>>,
+    Arc<Mutex<Option<Vec<String>>>>,
+);
 
 impl Dialogs {
     fn next(&mut self, dialog: &FileDialog) -> String {
-        self.0
-            .lock()
-            .unwrap()
-            .pop_front()
-            .unwrap_or_else(|| panic!("a file dialog nobody expected: {}", dialog.title))
+        if let Some(answer) = self.0.lock().unwrap().pop_front() {
+            return answer;
+        }
+        if let Some(seen) = self.1.lock().unwrap().as_mut() {
+            seen.push(dialog.title.to_string());
+            return String::new();
+        }
+        panic!("a file dialog nobody expected: {}", dialog.title)
     }
 }
 
@@ -74,6 +82,20 @@ impl FileDialogs for Dialogs {
     }
 }
 
+/// How [`Operator::start_setup`] starts the client.
+pub struct Setup<'a> {
+    /// The server's media folder.
+    pub clips: Vec<Clip>,
+    /// Settings (`Key`, `Value`) in the database.
+    pub settings: &'a [(&'a str, &'a str)],
+    /// The server's name in the database; `None` for a database with no
+    /// server.
+    pub server: Option<&'a str>,
+    /// Writes a rundown into the home folder (given) and returns its path,
+    /// which the client opens at start.
+    pub rundown: Option<fn(&Path) -> String>,
+}
+
 /// The person at the desk.
 pub struct Operator {
     pub harness: Harness<'static, CasparApp>,
@@ -81,6 +103,13 @@ pub struct Operator {
     dialogs: Dialogs,
     renderer: SoftRenderer,
     home: tempfile::TempDir,
+    /// The window asked to close (ViewportCommand::Close) and the
+    /// operating system's close request is on its way back.
+    closing: bool,
+    /// The window closed: it asked to, and did not cancel the request.
+    pub quit: bool,
+    /// The window is full screen (the last ViewportCommand::Fullscreen).
+    pub fullscreen: bool,
     _one: MutexGuard<'static, ()>,
 }
 
@@ -95,6 +124,25 @@ impl Operator {
     /// [`start`](Self::start) with these settings (`Key`, `Value`) in the
     /// database, as Settings would have saved them.
     pub fn start_with(clips: Vec<Clip>, settings: &[(&str, &str)]) -> Operator {
+        Operator::start_setup(Setup {
+            clips,
+            settings,
+            server: Some(SERVER),
+            rundown: None,
+        })
+    }
+
+    /// Starts the client as [`Setup`] says: the server's name (or no
+    /// server at all) and a rundown opened at start (`--rundown`). With a
+    /// server it waits for the Library's listing, with a rundown for its
+    /// rows.
+    pub fn start_setup(setup: Setup<'_>) -> Operator {
+        let Setup {
+            clips,
+            settings,
+            server: server_name,
+            rundown,
+        } = setup;
         let one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let home = tempfile::tempdir().unwrap();
         // `home_dir()` in caspar-core and Qt's QDir::homePath in
@@ -110,22 +158,29 @@ impl Operator {
         {
             let db = caspar_db::Database::open(&database).unwrap();
             db.initialize().unwrap();
-            db.insert_device(&caspar_db::DeviceModel::new(
-                0,
-                SERVER,
-                "127.0.0.1",
-                i32::from(server.port()),
-                "",
-                "",
-                "",
-                "",
-                "No",
-                2,
-                "1080i5000,1080i5000",
-                0,
-                0,
-            ))
-            .unwrap();
+            // Only the fake server: on Windows `initialize` seeds a
+            // 'Localhost' device, which would reach a real local server.
+            for device in db.get_devices() {
+                db.delete_device(device.id);
+            }
+            if let Some(name) = server_name {
+                db.insert_device(&caspar_db::DeviceModel::new(
+                    0,
+                    name,
+                    "127.0.0.1",
+                    i32::from(server.port()),
+                    "",
+                    "",
+                    "",
+                    "",
+                    "No",
+                    2,
+                    "1080i5000,1080i5000",
+                    0,
+                    0,
+                ))
+                .unwrap();
+            }
             // The desk ticked "Don't show on startup" long ago: no What's
             // New window ten seconds in.
             db.update_configuration(&caspar_db::ConfigurationModel::new(
@@ -139,6 +194,8 @@ impl Operator {
         }
 
         let renderer = SoftRenderer::default();
+        let home_path = home.path().to_path_buf();
+        let operator_has_rundown = rundown.is_some();
         let dialogs = Dialogs::default();
         let answers = dialogs.clone();
         let harness = Harness::builder()
@@ -156,6 +213,7 @@ impl Operator {
                     cc,
                     Options {
                         database: Some(DatabaseSource::File(database)),
+                        rundown: rundown.map(|path| path(home_path.as_path())),
                         // The snapshots are drawn with the bundled fonts
                         // whatever emoji font the machine has.
                         no_system_emoji: true,
@@ -171,18 +229,55 @@ impl Operator {
             dialogs,
             renderer,
             home,
+            closing: false,
+            quit: false,
+            fullscreen: false,
             _one: one,
         };
-        let videos = format!("Videos ({})", videos);
-        operator.wait_for(&format!("the Library to list {videos}"), |op| {
-            op.text_rect(&videos).is_some()
-        });
+        if server_name.is_some() {
+            let videos = format!("Videos ({})", videos);
+            operator.wait_for(&format!("the Library to list {videos}"), |op| {
+                op.text_rect(&videos).is_some()
+            });
+        }
+        if operator_has_rundown {
+            operator.wait_for("the rundown's rows", |op| !op.rundown_rows().is_empty());
+        }
         operator
     }
 
     /// The client's home folder for this run.
     pub fn home(&self) -> &Path {
         self.home.path()
+    }
+
+    /// From now on, file dialogs nobody answered with
+    /// [`will_choose`](Self::will_choose) are cancelled and their titles kept
+    /// for [`take_file_dialogs`](Self::take_file_dialogs).
+    /// The window's other dialogs (`caspar_ui::picker`: Export Run Sheet,
+    /// Settings' folders...) are cancelled the same way.
+    pub fn cancel_file_dialogs(&self) {
+        *self.dialogs.1.lock().unwrap() = Some(Vec::new());
+        let seen = self.dialogs.1.clone();
+        caspar_ui::picker::set_launcher(Box::new(move |request| {
+            if let Some(titles) = seen.lock().unwrap().as_mut() {
+                titles.push(request.title.clone());
+            }
+            let (send, receive) = std::sync::mpsc::channel();
+            let _ = send.send(None);
+            receive
+        }));
+    }
+
+    /// The titles of the file dialogs cancelled since the last call.
+    pub fn take_file_dialogs(&self) -> Vec<String> {
+        self.dialogs
+            .1
+            .lock()
+            .unwrap()
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
     }
 
     /// Answers the next file dialog with `path`.
@@ -197,8 +292,63 @@ impl Operator {
     /// One frame of the window, then a short real pause, so the client's
     /// timers and its server connection (on their own threads) move on.
     pub fn frame(&mut self) {
+        let asked = self.closing;
+        if asked {
+            // What the operating system does with ViewportCommand::Close:
+            // it asks the window again (close_requested), which may cancel.
+            self.harness
+                .input_mut()
+                .viewports
+                .entry(egui::ViewportId::ROOT)
+                .or_default()
+                .events
+                .push(egui::ViewportEvent::Close);
+        }
         self.harness.step();
+        let commands: Vec<egui::ViewportCommand> = self
+            .harness
+            .output()
+            .viewport_output
+            .values()
+            .flat_map(|v| v.commands.iter().cloned())
+            .collect();
+        let close = commands.contains(&egui::ViewportCommand::Close);
+        for command in &commands {
+            if let egui::ViewportCommand::Fullscreen(on) = command {
+                self.fullscreen = *on;
+            }
+        }
+        let cancel = commands.contains(&egui::ViewportCommand::CancelClose);
+        if asked {
+            self.closing = false;
+            if !cancel {
+                self.quit = true;
+            }
+        } else if close && !self.quit {
+            self.closing = true;
+        }
         std::thread::sleep(Duration::from_millis(10));
+    }
+
+    /// Frames for `time`, as the window draws while the operator waits.
+    pub fn frames_for(&mut self, time: Duration) {
+        let end = Instant::now() + time;
+        while Instant::now() < end {
+            self.frame();
+        }
+    }
+
+    /// Clicks the rundown's `n`th row (top to bottom, as shown) with
+    /// `modifiers`.
+    pub fn click_row(&mut self, n: usize, modifiers: Modifiers) {
+        let at = self
+            .harness
+            .query_all_by_role(Role::TreeItem)
+            .nth(n)
+            .unwrap_or_else(|| panic!("no rundown row {n}: {:?}", self.rundown_rows()))
+            .rect()
+            .center();
+        self.click_at(at, modifiers);
     }
 
     /// `n` frames.

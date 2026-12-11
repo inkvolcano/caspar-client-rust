@@ -87,11 +87,6 @@ pub struct KeyEvent {
     pub pressed: bool,
     /// An auto-repeat.
     pub repeat: bool,
-    /// The key on the same key cap without Shift, when Shift made it another
-    /// symbol (`|` typed as Shift+`\` on a US keyboard). Qt's
-    /// `QXkbCommon::possibleKeys` offers the shortcut map both, so a menu's
-    /// `Ctrl+Shift+\` fires on that key press as well as a `Ctrl+Shift+|`.
-    pub base_key: Option<i32>,
 }
 
 impl KeyEvent {
@@ -102,7 +97,6 @@ impl KeyEvent {
             mods: combo.mods,
             pressed: true,
             repeat: false,
-            base_key: None,
         }
     }
 
@@ -113,7 +107,6 @@ impl KeyEvent {
             mods: combo.mods,
             pressed: false,
             repeat: false,
-            base_key: None,
         }
     }
 
@@ -318,6 +311,13 @@ impl Keyboard {
 
     /// One key event, through everything Qt runs it through.
     pub fn key(&mut self, event: KeyEvent, at: Situation) -> Vec<Effect> {
+        self.key_with(event, &[], at)
+    }
+
+    /// [`key`](Self::key) with the other keys the keyboard layout makes of
+    /// the press ([`egui_input::possible_keys`]), which the shortcut map
+    /// tries too, as Qt's does.
+    pub fn key_with(&mut self, event: KeyEvent, also: &[Combo], at: Situation) -> Vec<Effect> {
         let mut out = Vec::new();
         let combo = event.combo();
         let release_here = self.loaded.on_release && at.context.main_window_active;
@@ -330,11 +330,7 @@ impl Keyboard {
                 && (event.key == key::ESCAPE || event.key == self.arming.armed_key());
             let field_takes = field::claims(at.focus, combo);
             if !held_key && !field_takes {
-                let mut outcome = self.map.press(combo, at.context);
-                if let (map::Outcome::NotShortcut, Some(base)) = (&outcome, event.base_key) {
-                    outcome = self.map.press(Combo::new(event.mods, base), at.context);
-                }
-                match outcome {
+                match self.map.press_any(combo, also, at.context) {
                     map::Outcome::Fired(action) => {
                         out.push(Effect::Run {
                             action,
@@ -551,7 +547,7 @@ pub fn key_events(events: &[egui::Event], last: &mut egui::Modifiers) -> Vec<Key
     for event in events {
         let egui::Event::Key {
             key: k,
-            physical_key,
+            physical_key: _,
             pressed,
             repeat,
             modifiers,
@@ -575,16 +571,11 @@ pub fn key_events(events: &[egui::Event], last: &mut egui::Modifiers) -> Vec<Key
             continue;
         }
         if let Some(code) = egui_input::qt_key_with(*k, *modifiers) {
-            let base_key = physical_key
-                .filter(|p| modifiers.shift && p != k)
-                .and_then(|p| egui_input::qt_key_with(p, *modifiers))
-                .filter(|&b| b != code);
             out.push(KeyEvent {
                 key: code,
                 mods: egui_input::mods(*modifiers),
                 pressed: *pressed,
                 repeat: *repeat,
-                base_key,
             });
         }
     }
@@ -608,7 +599,6 @@ pub fn modifier_changes(last: &mut egui::Modifiers, now: egui::Modifiers, out: &
                 mods: after,
                 pressed: is,
                 repeat: false,
-                base_key: None,
             });
         }
     }
@@ -858,6 +848,65 @@ pub fn table_markdown(rows: &[Row]) -> String {
         ));
     }
     s
+}
+
+/// The keys of the application's own shortcuts (`Qt::ApplicationShortcut`),
+/// shared with the dialog windows (`caspar_common::os_window`): a modeless
+/// dialog window with the keyboard leaves these for the shortcut map and
+/// keeps every other key itself.
+#[derive(Clone, Default)]
+pub struct ApplicationKeys {
+    combos: std::sync::Arc<std::sync::Mutex<Vec<Combo>>>,
+    installed: bool,
+}
+
+impl ApplicationKeys {
+    /// Brings the shared keys up to date with `map` (enabled application
+    /// shortcuts of one key) and hands them to the dialog windows once.
+    /// Allocates only when they change.
+    pub fn sync(&mut self, ctx: &egui::Context, map: &ShortcutMap) {
+        let live = || {
+            map.entries()
+                .iter()
+                .filter(|e| e.scope == Scope::Application && e.enabled)
+                .filter_map(|e| match e.sequence.keys.as_slice() {
+                    [one] => Some(*one),
+                    _ => None,
+                })
+        };
+        if let Ok(mut combos) = self.combos.lock() {
+            if !combos.iter().copied().eq(live()) {
+                combos.clear();
+                combos.extend(live());
+            }
+        }
+        if !self.installed {
+            self.installed = true;
+            let combos = self.combos.clone();
+            caspar_common::os_window::set_application_keys(
+                ctx,
+                caspar_common::os_window::ApplicationKeys(std::sync::Arc::new(
+                    move |event: &egui::Event| application_key(&combos, event),
+                )),
+            );
+        }
+    }
+}
+
+/// Whether `event` presses one of `combos`, or releases its key.
+fn application_key(combos: &std::sync::Mutex<Vec<Combo>>, event: &egui::Event) -> bool {
+    let egui::Event::Key { pressed, .. } = event else {
+        return false;
+    };
+    let mut held = egui::Modifiers::default();
+    let Some(own) = key_events(std::slice::from_ref(event), &mut held).pop() else {
+        return false;
+    };
+    combos.lock().is_ok_and(|combos| {
+        combos
+            .iter()
+            .any(|c| c.key == own.key && (!pressed || c.mods == own.mods))
+    })
 }
 
 #[cfg(test)]
@@ -1201,8 +1250,9 @@ mod tests {
         }];
         let keys = key_events(&events, &mut last);
         assert_eq!(keys.len(), 1);
+        let also = egui_input::possible_keys(&events[0]);
         assert_eq!(
-            k.key(keys[0], Situation::default()),
+            k.key_with(keys[0], &also, Situation::default()),
             [Effect::Run {
                 action: Action::Command(Command::SplitVertical),
                 mods: Mods::CTRL | Mods::SHIFT,
@@ -1229,14 +1279,12 @@ mod tests {
                     mods: Mods::SHIFT,
                     pressed: true,
                     repeat: false,
-                    base_key: None,
                 },
                 KeyEvent {
                     key: key::F2,
                     mods: Mods::SHIFT,
                     pressed: true,
                     repeat: false,
-                    base_key: None,
                 },
             ]
         );
@@ -1254,5 +1302,47 @@ mod tests {
             have == wanted,
             "SHORTCUTS.md is out of date: run with UPDATE_SHORTCUTS_MD=1"
         );
+    }
+
+    #[test]
+    fn dialog_windows_leave_only_the_application_keys() {
+        let config = crate::config::Config::default();
+        let keyboard = Keyboard::new(&config, &crate::menu::menu_bar());
+        let ctx = egui::Context::default();
+        let mut keys = ApplicationKeys::default();
+        keys.sync(&ctx, keyboard.map());
+        let combos = keys.combos.clone();
+        let press = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let esc = press(egui::Key::Escape, egui::Modifiers::NONE);
+        let panic_on = keyboard.loaded().panic_enabled;
+        assert_eq!(application_key(&combos, &esc), panic_on);
+        // Ctrl+] cycles the rundown tabs from any window.
+        let ctrl = egui::Modifiers::COMMAND;
+        assert!(application_key(
+            &combos,
+            &press(egui::Key::CloseBracket, ctrl)
+        ));
+        // Window shortcuts and plain keys stay the dialog's.
+        for key in [
+            egui::Key::Delete,
+            egui::Key::ArrowUp,
+            egui::Key::F2,
+            egui::Key::Home,
+        ] {
+            assert!(
+                !application_key(&combos, &press(key, egui::Modifiers::NONE)),
+                "{key:?}"
+            );
+        }
+        assert!(!application_key(
+            &combos,
+            &press(egui::Key::ArrowLeft, ctrl)
+        ));
     }
 }

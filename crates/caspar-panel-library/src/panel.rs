@@ -85,15 +85,24 @@ pub enum MenuEntry {
     Separator,
 }
 
-/// How [`LibraryPanel::scroll_to`] brings a row into view, as Qt's
-/// `QAbstractItemView::ScrollHint`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ScrollHint {
-    /// The least scrolling that shows the whole row.
-    EnsureVisible,
-    /// The row becomes the first in view.
-    PositionAtTop,
+/// A mouse press on a tree row, as the panel noted it.
+#[derive(Debug, Clone)]
+pub(crate) struct Press {
+    page: Page,
+    /// The tree's generation at the press.
+    generation: u64,
+    /// The row pressed, as it was.
+    entry: Row,
+    /// The press made it the current row (it was not before).
+    made_current: bool,
+    /// Already announced after a refresh.
+    announced: bool,
 }
+
+/// How [`LibraryPanel::scroll_to`] brings a row into view, as Qt's
+/// `QAbstractItemView::ScrollHint`, as `caspar_common::scroll_to` places
+/// rows by it.
+pub use caspar_common::scroll_to::ScrollHint;
 
 /// One tree: its rows, which are selected (in the order they were selected,
 /// as `selectedItems()` returns them), the current row and the anchor for
@@ -108,6 +117,10 @@ pub struct Tree {
     /// For the Tools tree: whether each category row is expanded.
     expanded: Vec<bool>,
     view: ItemView<usize>,
+    /// How many times the rows were replaced: a press taken before a
+    /// refresh no longer points at a row (Qt's `pressedIndex` is a
+    /// persistent index that `clear()` invalidates).
+    generation: u64,
 }
 
 /// A tree's rows as [`item_view::Model`] sees them: keyed by row index (a
@@ -171,6 +184,7 @@ impl Tree {
         self.parents.clear();
         self.expanded.clear();
         self.view.clear();
+        self.generation += 1;
     }
 
     fn model(&mut self) -> (TreeRows<'_>, &mut ItemView<usize>) {
@@ -322,9 +336,9 @@ pub struct LibraryPanel<V: LibraryViewModel> {
     pub(crate) sort_combo_id: Option<egui::Id>,
     /// Colours from the host's theme.
     pub(crate) style: crate::style::LibraryStyle,
-    /// Whether the panel draws its own "Library ≡" header row. The shell
-    /// turns it off and puts the ≡ menu in its dock tab bar, where the
-    /// original's `QTabWidget` corner widget is.
+    /// Whether the panel draws its own `tabWidgetLibrary` tab bar, with
+    /// the ≡ menu in its corner like the original's `QTabWidget`. The shell
+    /// leaves it on; a host that draws the bar itself turns it off.
     pub(crate) own_header: bool,
     loaded: bool,
     /// The media read running on another thread, if any.
@@ -334,11 +348,22 @@ pub struct LibraryPanel<V: LibraryViewModel> {
     /// Each tree's visible height and scroll offset when last drawn: what
     /// Page Up/Down move by, and where a row is out of view.
     pub(crate) tree_views: [(f32, f32); 7],
+    /// The visible rows each tree last drew, for the no-blank-rows check
+    /// after a refresh.
+    pub(crate) drawn_rows: [std::ops::Range<usize>; 7],
     /// A row (page, row index) the tree must scroll to on its next frame,
     /// and how (`scrollTo` after a keyboard move, or [`LibraryPanel::scroll_to`]).
     pub(crate) reveal: Option<(Page, usize, ScrollHint)>,
+    /// The last mouse press on a row (page, row, `egui` time): Qt scrolls
+    /// the row into view only `delayed_auto_scroll_ms` later, if it is still
+    /// current and no key was pressed (`delayedAutoScroll`, item 424).
+    pub(crate) pressed: Option<(Page, usize, f64)>,
     /// The tree focus the next frame gives was asked for by a click.
     pub(crate) focus_by_click: bool,
+    /// The last two mouse presses on a tree row (earlier, later), with the
+    /// tree's generation then: a click, double click or drag whose press
+    /// came before a refresh acts on nothing, as in the original.
+    pub(crate) presses: [Option<Press>; 2],
 }
 
 /// A media read on another thread: its number, and where its rows come.
@@ -385,8 +410,11 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             media_read: None,
             media_reads: 0,
             tree_views: [(0.0, 0.0); 7],
+            drawn_rows: std::array::from_fn(|_| 0..0),
             reveal: None,
+            pressed: None,
             focus_by_click: false,
+            presses: [None, None],
         }
     }
 
@@ -668,9 +696,21 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         self.media_read = None;
         let devices = self.device_addresses();
         let mut models = if self.filter.is_empty() && devices.is_empty() {
-            self.vm.library_media()
+            let all = self.vm.library_media();
+            if let Some(reader) = self.vm.media_reader() {
+                reader.note_size(all.len());
+            }
+            all
         } else {
-            self.vm.library_media_by_filter(&self.filter, &devices)
+            let some = self.vm.library_media_by_filter(&self.filter, &devices);
+            // A filtered read says nothing about the library's size: count
+            // it on the view model's own connection (never the reader's), so
+            // a library that grows under a filter or a server pick still
+            // moves its reads off this thread.
+            if let (Some(reader), Some(size)) = (self.vm.media_reader(), self.vm.media_count()) {
+                reader.note_size(size);
+            }
+            some
         };
 
         rows::apply_sort(
@@ -914,6 +954,69 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         self.reveal = Some((page, visible[to], ScrollHint::EnsureVisible));
     }
 
+    /// A mouse press on `row` of `page`'s tree, before its click, double
+    /// click or drag: remembers which rows the tree held then, and the
+    /// entry pressed (what Qt's press made current at once).
+    pub fn note_press(&mut self, page: Page, row: usize) {
+        let tree = &self.trees[page.index()];
+        let Some(entry) = tree.rows.get(row) else {
+            return;
+        };
+        let press = Press {
+            page,
+            generation: tree.generation,
+            entry: entry.clone(),
+            made_current: tree.current() != Some(row),
+            announced: false,
+        };
+        self.presses = [self.presses[1].take(), Some(press)];
+    }
+
+    /// Whether press `which` (0 the earlier, 1 the later) still points at
+    /// the rows `page` shows: no refresh rebuilt the list since. A press
+    /// never noted (a caller that drives the panel without the mouse)
+    /// counts as current.
+    pub(crate) fn press_current(&self, page: Page, which: usize) -> bool {
+        match &self.presses[which] {
+            Some(p) => p.page != page || p.generation == self.trees[page.index()].generation,
+            None => true,
+        }
+    }
+
+    /// Whether both presses of a double click were on `page`'s rows as they
+    /// were before the same refresh: Qt ran the double click at the second
+    /// press, before the list was rebuilt.
+    pub(crate) fn presses_same_rows(&self, page: Page) -> bool {
+        match (&self.presses[0], &self.presses[1]) {
+            (Some(a), Some(b)) => a.page == page && b.page == page && a.generation == b.generation,
+            _ => false,
+        }
+    }
+
+    /// A press whose release, double click or drag came after a refresh:
+    /// what Qt's press did before the list was rebuilt. The pressed entry
+    /// became current (`currentItemChanged`), and with `double` the second
+    /// press of a double click also added it (`itemDoubleClicked`). Nothing
+    /// is selected afterwards: `clear()` dropped it.
+    pub(crate) fn press_before_refresh(&mut self, double: bool) {
+        if self.lock {
+            return;
+        }
+        let Some(press) = self.presses[1].as_mut() else {
+            return;
+        };
+        // Once per press, whatever egui reports after it (a drag, then no
+        // click at the release).
+        let announce = press.made_current && !std::mem::replace(&mut press.announced, true);
+        let press = press.clone();
+        if announce {
+            self.announce_current(press.page, &press.entry);
+        }
+        if double {
+            self.double_click_entry(press.page, &press.entry);
+        }
+    }
+
     /// `QAbstractItemView::scrollTo`: on its next frame, `page`'s tree
     /// scrolls so `row` (an index into its rows) is in view as `hint` asks.
     /// A row inside a collapsed category is not revealed.
@@ -940,13 +1043,18 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         let Some(current) = tree.current() else {
             return;
         };
+        let entry = tree.rows[current].clone();
+        self.announce_current(page, &entry);
+    }
 
+    /// What `currentItemChanged` fires for `entry` becoming current.
+    fn announce_current(&mut self, page: Page, entry: &Row) {
         if page == Page::Preset {
             self.vm.fire(LibraryEvent::ExportPresetMenu(true));
             return;
         }
 
-        let model = tree.rows[current].to_model();
+        let model = entry.to_model();
         if page == Page::Data {
             return;
         }
@@ -958,9 +1066,15 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         if self.lock {
             return;
         }
-        let Some(item) = self.tree(page).rows.get(row) else {
+        let Some(item) = self.tree(page).rows.get(row).cloned() else {
             return;
         };
+        self.double_click_entry(page, &item);
+    }
+
+    /// `itemDoubleClicked` on `item`, a row of `page` (perhaps one a refresh
+    /// has since removed).
+    fn double_click_entry(&mut self, page: Page, item: &Row) {
         let event = match page {
             Page::Data => LibraryEvent::AddTemplateData {
                 value: item.text(col::NAME).to_string(),

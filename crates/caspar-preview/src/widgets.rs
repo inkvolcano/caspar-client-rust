@@ -5,23 +5,13 @@ use egui::{Color32, Rect, Response, Sense, Ui, Vec2};
 /// The "Expand" / "Collapse" entry every panel menu ends with. True when
 /// it was picked.
 pub fn expand_collapse_entry(ui: &mut Ui, collapsed: bool) -> bool {
-    let picked = ui
-        .button(if collapsed { "Expand" } else { "Collapse" })
-        .clicked();
-    if picked {
-        ui.close();
-    }
-    picked
+    caspar_common::menu::entry(ui, if collapsed { "Expand" } else { "Collapse" }).clicked()
 }
 
 /// A checkable menu entry (`QAction::setCheckable`). True when it was picked.
 pub fn check_entry(ui: &mut Ui, checked: bool, text: &str) -> bool {
-    let mut value = checked;
-    let picked = ui.checkbox(&mut value, text).clicked();
-    if picked {
-        ui.close();
-    }
-    picked
+    // Drawn as `QMenu` draws a checkable action; the click closes the menu.
+    caspar_common::menu::check_entry(ui, true, checked, text).clicked()
 }
 
 /// Reserve `size` and return its rectangle, sensing clicks.

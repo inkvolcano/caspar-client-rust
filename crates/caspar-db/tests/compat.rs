@@ -339,5 +339,10 @@ fn a_new_database_skips_change_scripts_240_to_262() {
         .iter()
         .filter(|r| !up_settings.contains(r))
         .collect();
-    assert_eq!(only_new.len(), 3, "{only_new:?}");
+    // The three above, and the DurationUnit row a new database is given
+    // (nick's decision Q12): Schema.sql has none and the script that adds
+    // it, 232, is below the 239 Schema.sql declares.
+    assert_eq!(only_new.len(), 4, "{only_new:?}");
+    assert_eq!(value(&new_settings, "DurationUnit"), ["Milliseconds"]);
+    assert_eq!(value(&up_settings, "DurationUnit"), Vec::<String>::new());
 }

@@ -67,6 +67,10 @@ pub struct Options {
     /// (`crate::emoji_font`): for tests whose pictures must not depend on
     /// the machine's fonts, or on when the font search ends.
     pub no_system_emoji: bool,
+    /// The last start never finished (`StartupGuard::Last::StartFailed`) and
+    /// Shift was not held: the window opens as `main`'s "did not finish
+    /// starting" question first, and `safe_start` is its answer.
+    pub ask_safe_start: bool,
 }
 
 /// A window step waiting for its file dialog, run again each pass until the
@@ -100,9 +104,13 @@ pub struct CasparApp {
     shell: Shell,
     menus: Vec<Menu>,
     keyboard: Keyboard,
+    /// The application shortcuts' keys, for the dialog windows.
+    application_keys: shortcuts::ApplicationKeys,
     /// Keys after a row move wait a frame ([`crate::key_order`]).
     key_order: crate::key_order::KeyOrder,
     last_modifiers: egui::Modifiers,
+    /// An input method's open pre-edit: its keys reach no shortcut.
+    composition: shortcuts::egui_input::Composition,
     /// The modifiers last seen in the Live window's keys.
     live_modifiers: egui::Modifiers,
     /// The modifiers egui held at the end of the last frame.
@@ -111,9 +119,10 @@ pub struct CasparApp {
     /// The panels, laid out as `rebuildLayout` lays them out.
     dock: dock::PanelDock,
     /// The window's minimum size from the layout (`QMainWindow`'s
-    /// `minimumSizeHint`), and the one the window was last given.
+    /// `minimumSizeHint`), and the one the window was last given with the
+    /// scale it was given at.
     min_size: egui::Vec2,
-    sent_min_size: Option<egui::Vec2>,
+    sent_min_size: Option<(egui::Vec2, f32)>,
     /// Qt's own cursor pictures and WM_CLASS on the native window.
     native_cursors: crate::native_cursor::NativeCursors,
     /// The layout rows the panels' Size Mode / Anchor / Move / Span entries read.
@@ -183,6 +192,9 @@ pub struct CasparApp {
     smoke: Option<crate::smoke::Smoke>,
     /// The rows' server names and which were connected, last frame.
     connections_seen: ConnectionsSeen,
+    /// [`caspar_db::Database::devices_revision`] when the rows' channel frame
+    /// rates and preview channels were last read.
+    fps_read_at: Option<u64>,
     /// The visual sweep harness's area hook, when its variable is set.
     visual_areas: Option<crate::visual_areas::VisualAreas>,
     /// Menu entries whose text changed since the menus were built
@@ -300,12 +312,40 @@ fn build_dock(config: &Config, available_height: i32) -> dock::PanelDock {
 
 /// The window's minimum size for the layout `dock` holds
 /// ([`crate::window_chrome::min_window_size`]).
+/// The minimum size to give the window now, if any: when it changed, or when
+/// the scale changed since it was last given (winit keeps it in physical
+/// pixels). Remembers what it returns in `sent`.
+fn min_size_to_send(
+    sent: &mut Option<(egui::Vec2, f32)>,
+    min_size: egui::Vec2,
+    pixels_per_point: f32,
+) -> Option<egui::Vec2> {
+    if *sent == Some((min_size, pixels_per_point)) {
+        return None;
+    }
+    *sent = Some((min_size, pixels_per_point));
+    Some(min_size)
+}
+
 fn min_size_for(config: &Config, dock: &dock::PanelDock) -> egui::Vec2 {
     // ClockSettings::from_config's reading of ClockDualMode/ClockStacked.
     let dual = config.get("ClockDualMode");
     let clock_side_by_side =
         (dual.is_empty() || dual == "true") && config.get("ClockStacked") != "true";
     crate::window_chrome::min_window_size(dock.layout(), clock_side_by_side)
+}
+
+/// The window's minimum, no larger than the room its inside has once the
+/// title bar and borders are counted in the work area (`max`,
+/// [`ScreenClamp::max_inner`](crate::window::ScreenClamp::max_inner)). The C++ minimum wins over its maximum, so
+/// on a screen smaller than the layout's minimum the C++ window runs off the
+/// screen; the Rust one stays inside it and its columns are squeezed (nick's
+/// choice, item 409).
+fn fitting_min_size(min: egui::Vec2, max: Option<egui::Vec2>) -> egui::Vec2 {
+    match max {
+        Some(max) => min.min(max),
+        None => min,
+    }
 }
 
 /// How long after start a different screen height still re-fits the layout
@@ -343,20 +383,40 @@ impl CasparApp {
 
     /// Builds the window from `options`.
     pub fn new(cc: &eframe::CreationContext<'_>, options: Options) -> Self {
+        Self::build(&cc.egui_ctx, cc.gl.as_deref(), cc, options)
+    }
+
+    /// [`Self::new`] from the window's context: [`run`] builds the window in
+    /// its first pass, behind the splash screen.
+    /// `window` is eframe's window (the creation context, or a frame).
+    pub fn build(
+        ctx: &egui::Context,
+        gl: Option<&eframe::glow::Context>,
+        window: &dyn raw_window_handle::HasWindowHandle,
+        options: Options,
+    ) -> Self {
         let building = Instant::now();
-        let waker = crate::repaint::RepaintWaker::new(cc.egui_ctx.clone());
+        let waker = crate::repaint::RepaintWaker::new(ctx.clone());
         waker.install();
-        cc.egui_ctx.set_fonts(theme::fonts());
+        ctx.set_fonts(theme::fonts());
         // ClearType like Qt on Windows, where the OpenGL context can blend it.
-        theme::cleartype::allow(cc.gl.as_deref());
+        theme::cleartype::allow(gl);
         if !options.no_system_emoji {
-            crate::emoji_font::install(&cc.egui_ctx);
+            crate::emoji_font::install(ctx);
         }
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
-        egui_extras::install_image_loaders(&cc.egui_ctx);
+        egui_extras::install_image_loaders(ctx);
+        // Spin boxes show numbers as Qt's system locale does (item 277).
+        caspar_widgets::set_number_locale(ctx, crate::number_locale::system());
+        // Context menus from the keyboard (Shift+F10 on Windows) and the
+        // text fields' standard menu (work item 423).
+        ctx.add_plugin(caspar_common::context_key::ContextMenus::new({
+            let clipboard = crate::rundown_vm::ShellClipboard::default();
+            move || caspar_rundown_tabs::clipboard::SystemClipboard::text(&clipboard)
+        }));
         // Links open in the browser like QDesktopServices::openUrl.
-        cc.egui_ctx.add_plugin(crate::open_url::OpenUrls::system());
-        crate::rundown_vm::install_text_field_clipboard(&cc.egui_ctx);
+        ctx.add_plugin(crate::open_url::OpenUrls::system());
+        crate::rundown_vm::install_text_field_clipboard(ctx);
         let mut opened = None;
         let mut database_error = None;
         if let Some(source) = &options.database {
@@ -374,26 +434,27 @@ impl CasparApp {
                 .unwrap_or_else(Config::schema_defaults)
         });
         // Main.cpp loadConfiguration: `-f`, or Settings > Start in fullscreen.
+        // The screen clamp makes the window fullscreen on its first frame,
+        // after putting it where Qt creates the C++ window, so that it fills
+        // that screen and comes back there (ScreenClamp::start_fullscreen).
         let fullscreen = options.fullscreen || config.get("StartFullscreen") == "true";
-        if fullscreen && !options.fullscreen {
-            cc.egui_ctx
-                .send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
-        }
         let mut shell = Shell::new(config, options.safe_start);
         let menus = menu::menu_bar();
         let keyboard = Keyboard::new(&shell.config, &menus);
         let mut screen = crate::window::ScreenClamp::default();
         if fullscreen {
-            // Not placed until it leaves fullscreen, as the C++ window.
             screen.start_fullscreen();
         }
+        // QT_SCALE_FACTOR (egui's zoom, set before the app is made) makes
+        // the screens that much smaller in points.
+        screen.set_zoom(ctx.zoom_factor());
         let fitted_to = screen_height(&mut screen);
         let dock = build_dock(&shell.config, fitted_to);
         let min_size = min_size_for(&shell.config, &dock);
         let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
         if let Some(services) = opened.as_mut() {
             // An OSC trigger takes the next frame now, not the next timed one.
-            let ctx = cc.egui_ctx.clone();
+            let ctx = ctx.clone();
             services
                 .remote_triggers()
                 .set_waker(move || ctx.request_repaint());
@@ -426,11 +487,8 @@ impl CasparApp {
         }
         // loadConfiguration: the command line, then Settings > General >
         // Start in fullscreen.
+        // (Made fullscreen by the screen clamp, above.)
         let fullscreen = options.fullscreen || shell.config.get("StartFullscreen") == "true";
-        if fullscreen && !options.fullscreen {
-            cc.egui_ctx
-                .send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
-        }
         // windowBuilt: the window's construction, before loadConfiguration.
         let window_built = window_clock.elapsed();
         let files = RundownFiles::new(
@@ -443,15 +501,17 @@ impl CasparApp {
             shell,
             menus,
             keyboard,
+            application_keys: shortcuts::ApplicationKeys::default(),
             key_order: Default::default(),
             last_modifiers: egui::Modifiers::NONE,
+            composition: Default::default(),
             live_modifiers: egui::Modifiers::NONE,
             frame_modifiers: egui::Modifiers::NONE,
             had_focus: true,
             dock,
             min_size,
             sent_min_size: None,
-            native_cursors: crate::native_cursor::NativeCursors::install(cc),
+            native_cursors: crate::native_cursor::NativeCursors::install(window),
             layout_menu_rows: crate::panel_menu::LayoutMenuRows::default(),
             places: Vec::new(),
             chrome: crate::dock::Chrome::DEFAULT,
@@ -504,17 +564,18 @@ impl CasparApp {
             preset_dialog: caspar_panel_library::PresetDialog::new(),
             smoke: crate::smoke::Smoke::from_env(),
             connections_seen: ConnectionsSeen::default(),
+            fps_read_at: None,
             visual_areas: crate::visual_areas::VisualAreas::from_env(),
             menu_labels: BTreeMap::new(),
             lit_title: None,
             focus_return: Default::default(),
             habits: {
                 let habits = crate::pointer::Habits::from_os();
-                habits.apply(&cc.egui_ctx);
+                habits.apply(ctx);
                 habits
             },
             #[cfg(target_os = "macos")]
-            native_menu: native_menu(&cc.egui_ctx),
+            native_menu: native_menu(ctx),
             #[cfg(target_os = "macos")]
             recent_read: None,
             menu_keys: Default::default(),
@@ -590,9 +651,11 @@ impl CasparApp {
         self.with_files_reading_fps(true, f)
     }
 
-    /// [`with_files`](Self::with_files); `read_fps` false skips reading the
-    /// channel rates from the database, for the every-frame call (the
-    /// auto-save and recovery timers make no rows).
+    /// [`with_files`](Self::with_files); `read_fps` false reads the channel
+    /// rates and preview channels from the database only when its devices
+    /// changed, for the every-frame call: two queries a frame cost hundreds
+    /// of allocations, but a server's INFO reply (after Settings closed, or
+    /// a server connecting) changes them while no rundown is opened.
     fn with_files_reading_fps<R>(
         &mut self,
         read_fps: bool,
@@ -607,7 +670,13 @@ impl CasparApp {
             Some(services) => &*services.core.database,
             None => &NoStore,
         };
+        let revision = self
+            .services
+            .as_ref()
+            .map(|services| services.core.database.devices_revision());
+        let read_fps = read_fps || revision != self.fps_read_at;
         if let Some(services) = self.services.as_ref().filter(|_| read_fps) {
+            self.fps_read_at = revision;
             // The rows' frame rates, read when rundowns are opened, made or
             // reloaded.
             let table = channel_fps(&services.core.database);
@@ -741,7 +810,9 @@ impl CasparApp {
     fn file_command(&mut self, command: Command) -> bool {
         match command {
             Command::NewRundown => {
-                self.with_files(|files, tabs, store, _| files.new_rundown(tabs, store))
+                self.with_files(|files, tabs, store, _| files.new_rundown(tabs, store));
+                // The new tab's tree has the keys, as in the C++ client.
+                self.hosted.rundown.model.focus_active_tree();
             }
             Command::OpenRundown => {
                 self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, ""));
@@ -799,6 +870,14 @@ impl CasparApp {
             _ => return false,
         }
         true
+    }
+
+    /// Tabs a part of the window asked to read again (Rundown Versions' Put
+    /// Back for its own tab when another is in front).
+    fn reload_requested_tabs(&mut self) {
+        for tab in self.hosted.rundown_vm_mut().take_tab_reloads() {
+            self.with_files(|files, tabs, store, _| files.reload_tab(tabs, store, &tab));
+        }
     }
 
     /// Open Recent in the rundown's own menu: the chosen path opens as
@@ -1310,6 +1389,26 @@ impl CasparApp {
         }
     }
 
+    /// Ctrl+] / Ctrl+[ (`Qt::ApplicationShortcut`, so from any widget).
+    /// `QStackedLayout::setCurrentIndex` moves the focus to the new page only
+    /// when it was on the old one (`focusWasOnOldPage`): a field outside the
+    /// rundown keeps it.
+    fn cycle_rundown_tab(&mut self, ctx: &egui::Context, forward: bool) {
+        let old = self.hosted.rundown_vm_mut().active_tab();
+        let focused = ctx.memory(|m| m.focused());
+        let was_on_old_page = old.is_some_and(|tab| {
+            focused
+                == Some(caspar_panel_rundown::panel::tree_focus_id(
+                    caspar_panel_rundown::model::TabId(tab.0),
+                ))
+        });
+        let vm = self.hosted.rundown_vm_mut();
+        vm.cycle_tab(forward);
+        if !was_on_old_page {
+            vm.take_focus();
+        }
+    }
+
     /// `App::logic`: before each frame, and the only thing eframe runs while
     /// the window is minimized or hidden. What the frame would otherwise do
     /// for playout runs here then ([`Self::hidden_pass`]).
@@ -1320,6 +1419,8 @@ impl CasparApp {
         // Esc ends a drag with any modifiers held, as Qt's, before anything
         // else reads the key (egui ends one on a bare Esc only).
         caspar_common::drag_look::cancel_on_escape(ctx);
+        // egui's `active` look: pressed while a mouse button is down.
+        theme::follow_press(ctx);
         crate::geometry_dump::enable_if_asked(ctx);
         self.screen.apply(ctx);
         crate::frame_stats::section("screen");
@@ -1605,10 +1706,25 @@ impl CasparApp {
     fn follow_menus(&mut self) {
         self.follow_undo();
         let rundown = self.hosted.rundown.model.rundown();
+        let selection = {
+            use std::hash::{Hash, Hasher};
+            let mut hash = std::collections::hash_map::DefaultHasher::new();
+            self.hosted.rundown.model.active_tab().hash(&mut hash);
+            rundown.current().map(|i| i.raw()).hash(&mut hash);
+            for id in rundown.selected() {
+                id.raw().hash(&mut hash);
+            }
+            // A click on the row that is already current and selected counts
+            // too: the open of the rundown may have taken the entry away
+            // (EmptyRundownEvent of the tab it replaced) after it was set.
+            self.hosted.rundown.model.select_count().hash(&mut hash);
+            hash.finish()
+        };
         let events = self.selection_menu.follow(
             rundown.current().is_some(),
             rundown.selected().len(),
             rundown.tree().len(),
+            selection,
         );
         for event in &events {
             for (command, enabled) in crate::host::main_menu::changes_for(event) {
@@ -1662,13 +1778,16 @@ impl CasparApp {
         theme::set_font_hinting(ctx, theme::font_hinting(high_dpi));
         // Qt on Windows lays text out with GDI (whole-pixel advances) until then.
         theme::set_whole_pixel_advances(theme::whole_pixel_advances(high_dpi));
-        let library = (
-            self.shell.theme,
-            self.shell.appearance.library_section_line.clone(),
-        );
-        if self.library_styled.as_ref() != Some(&library) {
-            self.hosted.library.set_theme(library.0, &library.1);
-            self.library_styled = Some(library);
+        // Compared by reference: the section line is cloned only when it
+        // changed, not every frame.
+        let line = &self.shell.appearance.library_section_line;
+        let styled = self
+            .library_styled
+            .as_ref()
+            .is_some_and(|(theme, styled_line)| *theme == self.shell.theme && styled_line == line);
+        if !styled {
+            self.hosted.library.set_theme(self.shell.theme, line);
+            self.library_styled = Some((self.shell.theme, line.clone()));
         }
     }
 
@@ -1773,6 +1892,37 @@ impl CasparApp {
     /// Every key through [`shortcuts::Keyboard`], in the order Qt runs it:
     /// the focused field, the shortcut map, the window's filter, the widget.
     /// Keys a shortcut took are removed, so no widget sees them as well.
+    /// What the keyboard context menus need to know of the shortcuts now:
+    /// whether Shift+F10 is one (then on Windows it opens no menu), and which
+    /// standard edit keys are (a text field's menu leaves their key out).
+    fn tell_context_menus(&self, ctx: &egui::Context, context: shortcuts::map::Context) {
+        use caspar_common::context_key::{set_bound, Bound, Platform};
+        use shortcuts::keys::{key, Combo, Mods};
+        let has = |mods: Mods, k: i32| {
+            self.keyboard
+                .map()
+                .has_shortcut(Combo::new(mods, k), context)
+        };
+        let ctrl = Mods::CTRL;
+        let redo = if caspar_common::context_key::platform(ctx) == Platform::Windows {
+            has(ctrl, key::Y)
+        } else {
+            has(ctrl | Mods::SHIFT, key::Z)
+        };
+        set_bound(
+            ctx,
+            Bound {
+                shift_f10: has(Mods::SHIFT, key::F10),
+                undo: has(ctrl, key::Z),
+                redo,
+                cut: has(ctrl, key::X),
+                copy: has(ctrl, key::C),
+                paste: has(ctrl, key::V),
+                select_all: has(ctrl, key::A),
+            },
+        );
+    }
+
     fn handle_keys(&mut self, ctx: &egui::Context) {
         let shortcut_only = self.menu_keys.take_shortcut_only();
         // What the rundowns' selection reads as Qt's selection model reads
@@ -1796,10 +1946,13 @@ impl CasparApp {
         // Keys a modeless dialog window (Client Log, Presenter View) with
         // the keyboard did not use: the application shortcuts still see
         // them, as Qt's do for any of the client's windows.
+        // They go to the shortcut map only, after this window's own keys;
+        // never into this window's input, where the rundown would read them.
+        self.application_keys.sync(ctx, self.keyboard.map());
         let forwarded = caspar_common::os_window::take_forwarded_keys(ctx);
-        if !forwarded.is_empty() {
-            ctx.input_mut(|i| i.events.extend(forwarded));
-        }
+        // A modal dialog window is up over this one: Qt sends a blocked
+        // window no keys (Alt+Tab back to it, or a click under Wayland).
+        caspar_common::os_window::drop_blocked_keys(ctx);
         let focused = ctx.input(|i| i.focused);
         if self.had_focus && !focused {
             let effects = self.keyboard.focus_lost();
@@ -1830,7 +1983,8 @@ impl CasparApp {
         self.was_modal = modal_open;
         // An open menu takes Esc, the arrows and Enter itself (QMenu accepts
         // their `ShortcutOverride`), so no shortcut sees them.
-        let popup_open = egui::Popup::is_any_open(ctx);
+        // So does an open combo box list (its own, not an egui popup).
+        let popup_open = egui::Popup::is_any_open(ctx) || caspar_widgets::combo_list_open(ctx);
         // A modeless dialog (Find and Replace, Check Before Going Live,
         // Rundown Versions; `show()`n in the original) with the keys is the
         // active window: the main window's window shortcuts stop, the
@@ -1870,6 +2024,11 @@ impl CasparApp {
         {
             self.last_context = Some(situation.context);
         }
+        // Qt asks `hasShortcutForKeySequence` as the menu is built, before it
+        // is up; with a menu up the window's shortcuts are off here.
+        if !popup_open {
+            self.tell_context_menus(ctx, situation.context);
+        }
         // eframe sends Ctrl+X/C/V as Cut, Copy and Paste with no key press;
         // outside a text field they are the keys the rundown and the
         // shortcut map read (found by tests/keys.rs: the rundown's Ctrl+C
@@ -1878,14 +2037,59 @@ impl CasparApp {
             let start = self.frame_modifiers;
             ctx.input_mut(|i| shortcuts::egui_input::clipboard_keys(&mut i.events, start));
         }
+        // The application shortcuts' keys a dialog window took: only the
+        // application's shortcuts may fire on them, and nothing else sees
+        // them (Qt sends the key to the active dialog, whose own widgets
+        // never pass it to this window).
+        if !forwarded.is_empty() {
+            let mut at = situation;
+            at.context.main_window_active = false;
+            at.context.application_active = !modal_open;
+            at.focus = shortcuts::field::Focus::Other;
+            for event in &forwarded {
+                // The key itself only: the modifiers it was pressed with
+                // came down in the dialog's window, so no synthetic Ctrl
+                // press may reach the preview modifier here (it would never
+                // see the release and leave the preview redirect on).
+                let egui::Event::Key { modifiers, .. } = event else {
+                    continue;
+                };
+                let mut held = *modifiers;
+                let Some(key_event) =
+                    shortcuts::key_events(std::slice::from_ref(event), &mut held).pop()
+                else {
+                    continue;
+                };
+                let ran: Vec<_> = self
+                    .keyboard
+                    .key(key_event, at)
+                    .into_iter()
+                    .filter(|e| {
+                        !matches!(
+                            e,
+                            shortcuts::Effect::ToWidget(_)
+                                | shortcuts::Effect::PreviewModifierHeld(_)
+                        )
+                    })
+                    .collect();
+                self.apply_key_effects(ctx, ran);
+            }
+        }
         // Where the next frame's clipboard presses start: the modifiers egui
         // holds at the end of this one (`ModifiersChanged` included; a
         // modifier's own key event can be stamped before its change).
         self.frame_modifiers = ctx.input(|i| i.modifiers);
         let events = ctx.input(|i| i.events.clone());
+        let replayed = caspar_common::text_menu::replayed(ctx);
         let mut taken = vec![false; events.len()];
         let mut effects = Vec::new();
         for (index, event) in events.iter().enumerate() {
+            // What a text field's context menu put in for its entry (Undo,
+            // Select All, ...): Qt calls the field, no key reaches the window,
+            // and the modifiers in them are not held (the preview modifier).
+            if replayed.contains(event) {
+                continue;
+            }
             if popup_open
                 && matches!(
                     event,
@@ -1912,8 +2116,13 @@ impl CasparApp {
                 None
             };
             let count = key_events.len();
+            let also = shortcuts::egui_input::possible_keys(event);
             for (n, key_event) in key_events.into_iter().enumerate() {
-                let out = self.keyboard.key(key_event, situation);
+                let out = if n + 1 == count {
+                    self.keyboard.key_with(key_event, &also, situation)
+                } else {
+                    self.keyboard.key(key_event, situation)
+                };
                 if n + 1 == count
                     && own == Some(key_event.key)
                     && !out
@@ -2038,11 +2247,11 @@ impl CasparApp {
                 shortcuts::Effect::Run {
                     action: Action::NextRundownTab,
                     ..
-                } => self.hosted.rundown_vm_mut().cycle_tab(true),
+                } => self.cycle_rundown_tab(ctx, true),
                 shortcuts::Effect::Run {
                     action: Action::PreviousRundownTab,
                     ..
-                } => self.hosted.rundown_vm_mut().cycle_tab(false),
+                } => self.cycle_rundown_tab(ctx, false),
                 // `RundownWidget::showSearch`: the window took Ctrl+F, so the
                 // rundown's search field is focused from here.
                 shortcuts::Effect::Run {
@@ -2079,13 +2288,7 @@ impl CasparApp {
         }
     }
 
-    fn menu_entries(
-        &mut self,
-        ui: &mut Ui,
-        chrome: &MenuChrome,
-        entries: &[Entry],
-        fired: &mut Vec<Command>,
-    ) {
+    fn menu_entries(&mut self, ui: &mut Ui, entries: &[Entry], fired: &mut Vec<Command>) {
         // The actions' texts and responses, for letters typed into the open
         // menu: a label is a QAction text, so an `&` in it (an undo step
         // named "Drag & Drop" makes "Undo Drag & Drop") is a mnemonic.
@@ -2093,72 +2296,59 @@ impl CasparApp {
         for entry in entries {
             match entry {
                 Entry::Separator => {
-                    chrome.separator(ui);
+                    caspar_common::menu::separator(ui);
                 }
                 Entry::Submenu { label, entries } => {
-                    let button = caspar_common::menu::menu_button(ui, *label, |ui| {
+                    let button = caspar_common::menu::submenu(ui, label, |ui| {
                         crate::a11y::name_menu(ui, label);
-                        self.menu_entries(ui, chrome, entries, fired)
+                        self.menu_entries(ui, entries, fired)
                     });
-                    crate::a11y::menu_role(
-                        ui.ctx(),
-                        button.response.id,
-                        egui::accesskit::Role::MenuItem,
-                        None,
-                    );
                     self.menu_keys.submenu_button(button.response.id);
                 }
                 Entry::OpenRecent => {
-                    let button =
-                        caspar_common::menu::menu_button(ui, "Open Recent Rundown", |ui| {
-                            crate::a11y::name_menu(ui, "Open Recent Rundown");
-                            // `openRecentMenuHovered`: the list is read from the
-                            // database again each time the submenu shows.
-                            if !self.recent_menu_open {
-                                self.refresh_recent();
+                    let button = caspar_common::menu::submenu(ui, "Open Recent Rundown", |ui| {
+                        crate::a11y::name_menu(ui, "Open Recent Rundown");
+                        // `openRecentMenuHovered`: the list is read from the
+                        // database again each time the submenu shows.
+                        if !self.recent_menu_open {
+                            self.refresh_recent();
+                        }
+                        self.recent_menu_seen = true;
+                        // The paths are QAction texts: an `&` in a path is a
+                        // mnemonic (drawn underlined, its letter triggers the
+                        // entry), as in the C++ menu (caspar_common::mnemonic).
+                        let recent = self.files.recent();
+                        let mut responses = Vec::with_capacity(recent.len() + 1);
+                        for (i, path) in recent.iter().enumerate() {
+                            let r = caspar_common::menu::entry(ui, path);
+                            if r.clicked() {
+                                fired.push(Command::OpenRecent(i));
                             }
-                            self.recent_menu_seen = true;
-                            // The paths are QAction texts: an `&` in a path is a
-                            // mnemonic (drawn underlined, its letter triggers the
-                            // entry), as in the C++ menu (caspar_common::mnemonic).
-                            let recent = self.files.recent();
-                            let mut responses = Vec::with_capacity(recent.len() + 1);
-                            for (i, path) in recent.iter().enumerate() {
-                                let text = mnemonic::text(
-                                    ui,
-                                    path,
-                                    egui::TextStyle::Button,
-                                    mnemonic::Place::Menu,
-                                );
-                                let r = ui.button(text);
-                                if r.clicked() {
-                                    fired.push(Command::OpenRecent(i));
-                                }
-                                responses.push(r);
+                            responses.push(r);
+                        }
+                        if !recent.is_empty() {
+                            caspar_common::menu::separator(ui);
+                            let r = caspar_common::menu::entry(ui, "Clear Menu");
+                            if r.clicked() {
+                                fired.push(Command::ClearOpenRecent);
                             }
-                            if !recent.is_empty() {
-                                chrome.separator(ui);
-                                let r = ui.button("Clear Menu");
-                                if r.clicked() {
-                                    fired.push(Command::ClearOpenRecent);
-                                }
-                                responses.push(r);
-                            }
-                            let mut texts: Vec<&str> = recent.iter().map(String::as_str).collect();
-                            if !texts.is_empty() {
-                                texts.push("Clear Menu");
-                            }
-                            let entries: Vec<(&str, &egui::Response)> =
-                                texts.iter().copied().zip(responses.iter()).collect();
-                            if let Some(i) = mnemonic::menu_letters(ui, &entries) {
-                                fired.push(if i < recent.len() {
-                                    Command::OpenRecent(i)
-                                } else {
-                                    Command::ClearOpenRecent
-                                });
-                                ui.close();
-                            }
-                        });
+                            responses.push(r);
+                        }
+                        let mut texts: Vec<&str> = recent.iter().map(String::as_str).collect();
+                        if !texts.is_empty() {
+                            texts.push("Clear Menu");
+                        }
+                        let entries: Vec<(&str, &egui::Response)> =
+                            texts.iter().copied().zip(responses.iter()).collect();
+                        if let Some(i) = mnemonic::menu_letters(ui, &entries) {
+                            fired.push(if i < recent.len() {
+                                Command::OpenRecent(i)
+                            } else {
+                                Command::ClearOpenRecent
+                            });
+                            ui.close();
+                        }
+                    });
                     crate::a11y::menu_role(
                         ui.ctx(),
                         button.response.id,
@@ -2173,7 +2363,9 @@ impl CasparApp {
                     command,
                     checkable,
                     enabled,
-                    tooltip,
+                    // Kept as the C++ sets it, but a QMenu shows no tooltips
+                    // (`toolTipsVisible` is off): nothing on hover.
+                    tooltip: _,
                 } => {
                     // The playout entries show their hotkeys as loadHotkeys set them.
                     let loaded = self
@@ -2201,50 +2393,20 @@ impl CasparApp {
                             None,
                         ),
                     };
-                    // The text sits in `QMenu::item`'s 20 px left padding; a
-                    // checkable entry's indicator is drawn there.
-                    // A QAction's accessible name is its text without the
-                    // mnemonic's `&`.
-                    let name = mnemonic::strip(&label);
-                    let text =
-                        mnemonic::text(ui, &label, egui::TextStyle::Button, mnemonic::Place::Menu);
-                    let mut button = egui::Button::new(text);
-                    let keys = hotkey.or_else(|| shortcut.map(|text| menu_shortcut_text(ui, text)));
-                    if let Some(keys) = &keys {
-                        button = button.shortcut_text(keys.clone());
-                    }
+                    // Laid out as QMenu lays out a QAction: check column,
+                    // text, then the menu's shortcut column.
+                    let keys = match hotkey {
+                        Some(keys) => Some(keys),
+                        None => shortcut.map(|text| menu_shortcut_text(ui, text)),
+                    };
                     let enabled = self.menu_enabled.get(command).copied().unwrap_or(*enabled);
-                    let mut response = ui.add_enabled(enabled, button);
-                    // A QAction's accessible name is its text; the shortcut
-                    // is its key binding, which a screen reader reads apart
-                    // (egui puts both in the name: "New Rundown Ctrl+N").
-                    ui.ctx().accesskit_node_builder(response.id, |node| {
-                        node.set_label(name);
-                        match keys {
-                            Some(keys) => node.set_keyboard_shortcut(keys),
-                            None => node.clear_keyboard_shortcut(),
-                        }
-                    });
+                    let mut item = caspar_common::menu::Item::new(&label)
+                        .shortcut(keys.as_deref())
+                        .enabled(enabled);
                     if *checkable {
-                        let checked = self.shell.is_checked(*command);
-                        chrome.paint_indicator(ui, response.rect, checked, enabled);
-                        crate::a11y::menu_role(
-                            ui.ctx(),
-                            response.id,
-                            egui::accesskit::Role::MenuItemCheckBox,
-                            Some(checked),
-                        );
-                    } else {
-                        crate::a11y::menu_role(
-                            ui.ctx(),
-                            response.id,
-                            egui::accesskit::Role::MenuItem,
-                            None,
-                        );
+                        item = item.checkable(self.shell.is_checked(*command));
                     }
-                    if let Some(tip) = tooltip {
-                        response = response.on_hover_text(*tip).on_disabled_hover_text(*tip);
-                    }
+                    let response = item.ui(ui);
                     if response.clicked() {
                         fired.push(*command);
                     }
@@ -2414,9 +2576,7 @@ impl CasparApp {
         let chrome = MenuChrome::of(self.shell.theme, &self.shell.theme.effective_palette());
         chrome.paint_bar_line(ui, ui.max_rect());
         let bar_style = chrome;
-        let menu_style = chrome;
-        let config = egui::containers::menu::MenuConfig::new()
-            .style(move |style: &mut egui::Style| menu_style.apply_menu(style));
+        let config = caspar_common::menu::config_with(chrome.look());
         let mut lit = None;
         let mut titles = Vec::with_capacity(menus.len());
         self.menu_keys.before_bar(ui.ctx());
@@ -2453,7 +2613,15 @@ impl CasparApp {
                             );
                             self.follow_undo();
                         }
-                        self.menu_entries(ui, &chrome, &menu.entries, &mut fired);
+                        // `#menuView::item, #menuRundown::item, #menuOther::item
+                        // { padding-left: 0px; }`
+                        if matches!(menu.title, "View" | "Rundown" | "Other") {
+                            caspar_common::menu::set_menu_look(
+                                ui,
+                                chrome.look().with_padding_left(0.0),
+                            );
+                        }
+                        self.menu_entries(ui, &menu.entries, &mut fired);
                     });
                     titles.push(id);
                     if now {
@@ -2644,23 +2812,28 @@ impl CasparApp {
                         .show(ui, |ui| {
                             ui.label("Theme:");
                             let current = self.shell.theme;
-                            egui::ComboBox::from_id_salt("theme")
+                            let themes = theme::Theme::ALL;
+                            let mut index = themes
+                                .iter()
+                                .position(|t| *t == current)
+                                .unwrap_or(usize::MAX);
+                            if caspar_widgets::ComboBox::from_id_salt("theme")
                                 .selected_text(current.name())
-                                .show_ui(ui, |ui| {
-                                    for t in theme::Theme::ALL {
-                                        if ui.selectable_label(t == current, t.name()).clicked()
-                                            && t != current
-                                        {
-                                            self.shell.config.set("Theme", t.name());
-                                            changed = true;
-                                        }
-                                    }
-                                });
+                                .show_index(ui, &mut index, themes.len(), |i| themes[i].name())
+                                .changed()
+                            {
+                                self.shell.config.set("Theme", themes[index].name());
+                                changed = true;
+                            }
                             ui.end_row();
                             ui.label("Font size:");
                             let mut size = self.shell.font_px as i32;
                             if ui
-                                .add(egui::DragValue::new(&mut size).range(8..=24).suffix(" px"))
+                                .add(
+                                    caspar_widgets::SpinBox::new(&mut size)
+                                        .range(8..=24)
+                                        .suffix(" px"),
+                                )
                                 .changed()
                             {
                                 self.shell.config.set("FontSize", size.to_string());
@@ -2696,6 +2869,7 @@ impl CasparApp {
                     .settings
                     .clone();
                 settings.tree = self.shell.theme.rundown_tree_colors();
+                settings.tab_row = self.shell.theme.rundown_tab_row();
                 vm.set_settings(settings);
             }
         }
@@ -2906,7 +3080,7 @@ impl Viewer<'_> {
         let header = own_tab_widget_header(tab, cx);
         let ctx = ui.ctx().clone();
         caspar_common::panel_tabs::with_header(&ctx, header, || {
-            caspar_panel_status::style::in_tab(ui, frame.bar, |ui| {
+            caspar_widgets::in_tab(ui, frame.bar, |ui| {
                 guard.show(ui, &key, &name, |ui| match tab {
                     Tab::Panel(id) => match PanelKind::from_id(id) {
                         Some(kind) => panels::draw(kind, ui, cx),
@@ -2994,10 +3168,64 @@ impl eframe::App for CasparApp {
         }
     }
 
+    /// While an input method composes in a text field, the keys are its own
+    /// (Qt's `QInputMethod` sees them before the shortcut map and the field).
+    /// Taken out before egui reads them: egui already drops the focus on
+    /// Esc when the frame begins. Then the menu bar's own keys.
+    ///
     /// Item 282: wheel notches scroll as Qt's lists do.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        let field = ctx
+            .text_edit_focused()
+            .then(|| ctx.memory(|m| m.focused()))
+            .flatten();
+        self.composition.filter(field, &mut raw_input.events);
         self.menu_raw_input(ctx, raw_input);
-        let notches = self.habits.rewrite_wheel(raw_input);
+        // A combo or spin box under the mouse steps once a notch (ten with
+        // Ctrl): it gets the notches as they came, not as pixels.
+        let pointer = raw_input
+            .events
+            .iter()
+            .rev()
+            .find_map(|e| {
+                if let egui::Event::PointerMoved(p) = e {
+                    Some(*p)
+                } else {
+                    None
+                }
+            })
+            .or_else(|| ctx.input(|i| i.pointer.latest_pos()));
+        let notches = if caspar_widgets::take_wheel_claim(ctx, pointer) {
+            caspar_widgets::set_frame_notches(ctx, &[]);
+            false
+        } else {
+            // The notches as they came, for a combo or spin box the wheel
+            // lands on before it could claim it.
+            let mut raw_notches = [caspar_widgets::Notch {
+                lines: 0.0,
+                ctrl: false,
+            }; 8];
+            let mut count = 0;
+            for event in &raw_input.events {
+                if let egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Line,
+                    delta,
+                    modifiers,
+                    ..
+                } = event
+                {
+                    if delta.y != 0.0 && !modifiers.alt && count < raw_notches.len() {
+                        raw_notches[count] = caspar_widgets::Notch {
+                            lines: delta.y,
+                            ctrl: modifiers.ctrl || modifiers.command,
+                        };
+                        count += 1;
+                    }
+                }
+            }
+            caspar_widgets::set_frame_notches(ctx, &raw_notches[..count]);
+            self.habits.rewrite_wheel(raw_input)
+        };
         caspar_common::wheel::mark_notches(ctx, notches);
         self.os_drags.raw_input(ctx, raw_input);
     }
@@ -3046,6 +3274,8 @@ impl eframe::App for CasparApp {
                 true
             }
         };
+        // The text fields' standard context menu (work item 423).
+        caspar_common::context_key::end_frame(ui);
         // What this frame's keys, clicks, menus and OSC triggers played goes
         // to the servers now, as the original sends from inside the key or
         // signal handler, not at the start of the next frame, which may be
@@ -3114,6 +3344,8 @@ impl CasparApp {
         let blocked = !raw_input.focused
             || self.modal_open(ctx)
             || caspar_common::dialog::modeless_active(ctx);
+        self.menu_keys
+            .set_main_focus(self.focus_return.main_focus());
         self.menu_keys.raw_input(ctx, raw_input, blocked);
     }
 
@@ -3128,13 +3360,20 @@ impl CasparApp {
             || self.preset_dialog.is_open()
             || self.show_settings
             || self.services.as_ref().is_some_and(|s| s.settings_open())
-            || self.help.any_open()
+            // Server Download and Server Config are `show()`n, not modal.
+            || self.help.modal_open()
             || self.repository.dialog_open()
             || self.as_run_export.is_open()
             // A native file dialog is up (crate::picker).
             || crate::picker::busy()
             || caspar_common::dialog::modal_box_open(ctx)
             || self.dialog_covers(ctx)
+    }
+
+    /// The window title as last sent to the window (`None` before the first
+    /// frame).
+    pub fn window_title(&self) -> Option<&str> {
+        self.window_title.as_deref()
     }
 
     /// Quit ([`crate::shutdown`]): once, after the window agreed to close.
@@ -3180,15 +3419,20 @@ impl CasparApp {
         // Only when it changes: every viewport command asks egui for another
         // frame at once, so sending it each frame kept the window drawing
         // flat out (item 119).
-        if self.sent_min_size != Some(self.min_size) {
+        // Again when the scale changes: winit keeps the minimum in physical
+        // pixels, so a minimum sent at the old scale is wrong on the new one
+        // (Qt keeps its minimum in device-independent pixels).
+        let fitted = fitting_min_size(self.min_size, self.screen.max_inner());
+        if let Some(min_size) =
+            min_size_to_send(&mut self.sent_min_size, fitted, ctx.pixels_per_point())
+        {
             // The drawn Wayland frame sits inside the window's surface.
             let min = if caspar_common::wayland_frame::drawn() {
-                caspar_common::wayland_frame::outer_size(self.min_size)
+                caspar_common::wayland_frame::outer_size(min_size)
             } else {
-                self.min_size
+                min_size
             };
             ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(min));
-            self.sent_min_size = Some(self.min_size);
         }
         if self.window_title.as_deref() != Some(title.as_str()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
@@ -3223,6 +3467,7 @@ impl CasparApp {
         let main_keys = !self.modal_open(&ctx)
             && !caspar_common::dialog::modeless_active(&ctx)
             && !egui::Popup::is_any_open(&ctx)
+            && !caspar_widgets::combo_list_open(&ctx)
             && !self.menu_keys.active();
         mnemonic::set_main_window_keys(&ctx, main_keys);
         mnemonic::begin_pass(&ctx);
@@ -3240,10 +3485,13 @@ impl CasparApp {
         self.follow_menus();
         crate::frame_stats::mark("pre");
 
+        let chrome = MenuChrome::of(self.shell.theme, &self.shell.theme.effective_palette());
+        // Every menu of the window (bar, ≡, right-click) in the theme's QMenu
+        // look; on macOS the bar is the system's but the panels' menus are ours.
+        caspar_common::menu::provide(&ctx, chrome.look());
         let fired = if self.has_native_menu() {
             self.native_menu_frame(&ctx)
         } else {
-            let chrome = MenuChrome::of(self.shell.theme, &self.shell.theme.effective_palette());
             egui::Panel::top("menu-bar")
                 .frame(chrome.bar_frame())
                 .exact_size(chrome.bar_height)
@@ -3266,7 +3514,6 @@ impl CasparApp {
         let messages = std::mem::take(&mut self.shell.status);
         self.hosted.post_status(messages, local_now);
         let palette = self.shell.theme.effective_palette();
-        let theme_name = self.shell.theme.name();
         // Curve and Light box each panel (`QTabWidget::pane`).
         let frame_style = palette
             .frame_style(&ctx.global_style())
@@ -3319,8 +3566,9 @@ impl CasparApp {
                 // A QSplitter column is never narrower than its panels (#52).
                 let clock = &viewer.cx.hosted.clock.settings;
                 self.dock.clock_side_by_side = clock.dual && !clock.stacked;
-                // The handle between columns is the theme's splitter image.
-                self.dock.column_handle = dock::column_handle(theme_name);
+                // Flat's 77 px lock buttons make the lock grid wider than the
+                // panel's usual minimum.
+                self.dock.server_status_min_width = viewer.cx.hosted.server_status.min_width();
                 // The Status Bar is as tall as its row (collapsed) or its
                 // history (open), as its fixed size policy makes it in Qt.
                 let wanted = viewer.cx.hosted.status_bar.wanted_height();
@@ -3344,6 +3592,14 @@ impl CasparApp {
                     .into_iter()
                     .filter_map(|tab| Some((tab.clone(), shown.geometry.rect(&tab)?)))
                     .collect();
+                // The lock grid's width as just drawn: a change (channels
+                // arriving, Show Channel Locks, Expand/Collapse) lays the
+                // columns out again at once, not at the next repaint.
+                let grid_min = viewer.cx.hosted.server_status.min_width();
+                if grid_min != self.dock.server_status_min_width {
+                    self.dock.server_status_min_width = grid_min;
+                    ui.ctx().request_repaint();
+                }
                 // A panel that grows with its rows lays its column out again
                 // (`updateGeometry`).
                 for (id, height) in std::mem::take(&mut viewer.content_heights) {
@@ -3410,6 +3666,7 @@ impl CasparApp {
         for command in self.hosted.rundown_vm_mut().take_shell_commands() {
             self.execute(&ctx, command);
         }
+        self.reload_requested_tabs();
         self.open_recent_from_rundown();
         for path in self.hosted.ops.take_open_requests() {
             self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, &path));
@@ -3482,7 +3739,7 @@ impl CasparApp {
         );
         // Simple Mode, time triggers and the Shotbox play now.
         self.hosted.ops_playout(self.services.as_ref());
-        crate::host::commands::sync_checks(&mut self.shell, &self.hosted);
+        crate::host::commands::sync_checks(&mut self.shell, &mut self.hosted);
         crate::host::sheets::sync_checks(&mut self.shell, &self.hosted);
         crate::frame_stats::mark("ops-pump");
         self.overlays(&ctx, central.response.rect);
@@ -3499,6 +3756,7 @@ impl CasparApp {
         for command in self.hosted.rundown_vm_mut().take_shell_commands() {
             self.execute(&ctx, command);
         }
+        self.reload_requested_tabs();
         self.open_recent_from_rundown();
         // A field with a label just left of it is read out by that label's
         // text, as Qt's form layouts name their fields.
@@ -3510,6 +3768,9 @@ impl CasparApp {
         if crate::picker::busy() {
             block_input(&ctx);
         }
+        // A modal box shown from a dialog (Put Back's question over Rundown
+        // Versions) blocks this window too, as Qt's exec() does.
+        caspar_common::os_window::block_behind_nested_modal(&ctx);
         crate::picker::end_pass();
         // A screen reader names the window by its title, as Qt's
         // QAccessibleWidget for a top-level window does (item 357).
@@ -3565,8 +3826,13 @@ pub(crate) fn settings_from(services: &Services) -> Config {
 }
 
 /// Opens the window and runs until it closes (`main` after the splash).
-pub fn run(options: Options) -> eframe::Result {
+///
+/// The window draws with OpenGL where it can and falls back to wgpu, down
+/// to a software adapter, where it cannot (Remote Desktop, VMs, basic
+/// display drivers): see `caspar-renderer`.
+pub fn run(options: Options) -> Result<(), caspar_renderer::Error> {
     let zoom = qt_scale_factor(std::env::var_os("QT_SCALE_FACTOR").as_deref());
+    let ask = options.ask_safe_start;
     // On a Wayland desktop without server-side frames (GNOME) the window
     // draws Qt's own frame around the contents (caspar_common::wayland_frame).
     let own_frame = caspar_common::wayland_frame::decide();
@@ -3576,16 +3842,31 @@ pub fn run(options: Options) -> eframe::Result {
     } else {
         crate::window::DEFAULT_SIZE * zoom
     };
-    let viewport = egui::ViewportBuilder::default()
-        .with_title(crate::shell::window_title(options.safe_start))
-        .with_decorations(!own_frame && !caspar_common::wayland_frame::frameless())
-        .with_transparent(own_frame)
-        // MainWindow.ui's size; the minimum comes from the layout once it is
-        // built (window_chrome::min_window_size, #50).
-        .with_inner_size(inner)
-        .with_fullscreen(options.fullscreen)
-        // MainWindow::setWindowIcon: Widgets/Images/CasparCG.png.
-        .with_icon(crate::window_chrome::window_icon());
+    let viewport = if ask {
+        // `QMessageBox box; box.exec()` before the splash and the window: the
+        // window opens as the box, titled as it is, and grows into the main
+        // window once it is answered (`Starting`).
+        egui::ViewportBuilder::default()
+            .with_title(crate::shell::APPLICATION_NAME)
+            // Qt gives the box the same decoration as the main window (the
+            // drawn bradient frame on GNOME, none with
+            // QT_WAYLAND_DISABLE_WINDOWDECORATION).
+            .with_decorations(!own_frame && !caspar_common::wayland_frame::frameless())
+            .with_transparent(own_frame)
+            .with_inner_size(question_size(own_frame) * zoom)
+            .with_resizable(false)
+            .with_icon(crate::window_chrome::window_icon())
+    } else {
+        egui::ViewportBuilder::default()
+            .with_title(crate::shell::window_title(options.safe_start))
+            .with_decorations(!own_frame && !caspar_common::wayland_frame::frameless())
+            .with_transparent(own_frame)
+            // MainWindow.ui's size; the minimum comes from the layout once it
+            // is built (window_chrome::min_window_size, #50).
+            .with_inner_size(inner)
+            // MainWindow::setWindowIcon: Widgets/Images/CasparCG.png.
+            .with_icon(crate::window_chrome::window_icon())
+    };
     // The app id Qt gives the window (the executable's base name).
     let viewport = match std::env::current_exe()
         .ok()
@@ -3596,18 +3877,288 @@ pub fn run(options: Options) -> eframe::Result {
     };
     let native = eframe::NativeOptions {
         viewport,
+        // The question sits in the middle of the screen, as a parentless
+        // QMessageBox does.
+        centered: ask,
         ..Default::default()
     };
-    eframe::run_native(
+    caspar_renderer::run(
         crate::shell::APPLICATION_NAME,
         native,
-        Box::new(move |cc| {
+        options,
+        move |cc, options| {
             if zoom != 1.0 {
                 cc.egui_ctx.set_zoom_factor(zoom);
             }
-            Ok(Box::new(CasparApp::new(cc, options)))
-        }),
+            if ask {
+                Box::new(Starting::asking(options)) as Box<dyn eframe::App>
+            } else {
+                Box::new(Boot::new(options))
+            }
+        },
     )
+}
+
+/// The window behind the splash screen (`main`'s `QSplashScreen` ...
+/// `MainWindow window;` ... `splashScreen.finish(&window); window.show();`).
+///
+/// eframe keeps the main window hidden until its first pass has painted.
+/// That first pass shows the splash (an immediate viewport, painted before
+/// [`crate::splash::Splash::show`] returns), then builds [`CasparApp`] - the
+/// database, the services and every panel, the work the original does under
+/// its splash - and draws it, so the window appears already built. The
+/// splash is not asked for again, so eframe closes it in the next pass.
+struct Boot {
+    options: Option<Options>,
+    splash: crate::splash::Splash,
+    app: Option<CasparApp>,
+    /// The pass the splash was shown in, for its see-through clear colour.
+    splash_up: bool,
+}
+
+impl Boot {
+    fn new(options: Options) -> Self {
+        Boot {
+            options: Some(options),
+            splash: crate::splash::Splash::default(),
+            app: None,
+            splash_up: false,
+        }
+    }
+}
+
+impl eframe::App for Boot {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        // The window's menu keys, wheel habits and OS drags see every
+        // event from its first pass on.
+        if let Some(app) = self.app.as_mut() {
+            eframe::App::raw_input_hook(app, ctx, raw_input);
+        }
+    }
+
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if let Some(app) = self.app.as_mut() {
+            eframe::App::logic(app, ctx, frame);
+        }
+    }
+
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        if self.app.is_none() {
+            let ctx = ui.ctx().clone();
+            self.splash_up = true;
+            self.splash.show(&ctx);
+            if let Some(options) = self.options.take() {
+                let gl = frame.gl().cloned();
+                self.app = Some(CasparApp::build(&ctx, gl.as_deref(), &*frame, options));
+            }
+            // The window's own first frame, as if it had been built before
+            // the pass began.
+            if let Some(app) = self.app.as_mut() {
+                eframe::App::logic(app, &ctx, frame);
+            }
+        } else {
+            self.splash_up = false;
+        }
+        if let Some(app) = self.app.as_mut() {
+            eframe::App::ui(app, ui, frame);
+        }
+    }
+
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        match self.app.as_ref() {
+            // The window's own (see-through round Qt's drawn Wayland frame).
+            Some(app) if !self.splash_up => eframe::App::clear_color(app, visuals),
+            // The splash is see-through around its picture.
+            _ => [0.0; 4],
+        }
+    }
+
+    fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
+        if let Some(app) = self.app.as_mut() {
+            eframe::App::on_exit(app, gl);
+        }
+    }
+}
+
+/// The window's size for the safe start box, with Qt's drawn frame round
+/// it when the window draws one.
+fn question_size(own_frame: bool) -> egui::Vec2 {
+    if own_frame {
+        caspar_common::wayland_frame::outer_size(crate::startup::QUESTION_SIZE)
+    } else {
+        crate::startup::QUESTION_SIZE
+    }
+}
+
+/// The window while `main`'s safe start question is up, then [`Boot`].
+/// winit opens one event loop per process, so the question cannot be a
+/// window of its own before the client's: it is the same window, the size
+/// of the C++ box until it is answered. As in `Main.cpp` (`box.exec()`,
+/// then the markers and `startClock`, then the splash, then the window),
+/// the box goes away on the answer: the window is hidden, [`Boot`] shows
+/// the splash and builds the client in the hidden window's next pass, and
+/// the window comes back as the client, already built.
+pub struct Starting {
+    asking: Option<(caspar_common::dialog::MessageBox, Options)>,
+    frame: caspar_common::wayland_frame::Frame,
+    sized: u8,
+    boot: Option<Boot>,
+    /// The window was hidden on the answer and is not shown again yet.
+    hidden: bool,
+}
+
+impl Starting {
+    /// The question, waiting to build the client from `options`.
+    /// `QT_SCALE_FACTOR` is already the context's zoom factor, so viewport
+    /// sizes sent from here are plain points.
+    pub fn asking(options: Options) -> Self {
+        Self {
+            asking: Some((crate::startup::safe_start_box(), options)),
+            frame: caspar_common::wayland_frame::Frame::new(crate::window_chrome::WINDOW_ICON_PNG),
+            sized: 0,
+            boot: None,
+            hidden: false,
+        }
+    }
+
+    /// The client, once the question is answered and the client built.
+    pub fn app(&self) -> Option<&CasparApp> {
+        self.boot.as_ref().and_then(|b| b.app.as_ref())
+    }
+
+    /// The question: `Some(safe)` once it is answered.
+    fn question(&mut self, ui: &mut Ui) -> Option<bool> {
+        let (question, _) = self.asking.as_mut()?;
+        let ctx = ui.ctx().clone();
+        crate::startup::style_question(&ctx);
+        let drawn = caspar_common::wayland_frame::drawn();
+        if drawn {
+            self.frame.show(ui, crate::shell::APPLICATION_NAME);
+        }
+        // Closing the box is its escape button, Start Normally.
+        let mut answer = None;
+        if ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            answer = question.escape_answer();
+        }
+        ui.painter()
+            .rect_filled(ui.max_rect(), 0.0, crate::startup::QUESTION_FILL);
+        // The box's warning sound (`QMessageBox::showEvent`): nothing else
+        // plays the queue before the client exists.
+        crate::attention::pump(&ctx);
+        let used = egui::Frame::new()
+            .fill(crate::startup::QUESTION_FILL)
+            .inner_margin(egui::Margin::same(11))
+            .show(ui, |ui| {
+                if let Some(given) = question.show_in(ui) {
+                    answer = Some(given);
+                }
+            })
+            .response
+            .rect;
+        // The box takes the size its texts need, as Qt's layout does: once
+        // the first frames have laid them out at the box's width.
+        let want = egui::vec2(crate::startup::QUESTION_SIZE.x, used.height());
+        let want = if drawn {
+            caspar_common::wayland_frame::outer_size(want)
+        } else {
+            want
+        };
+        let inner = ctx.input(|i| i.viewport().inner_rect.map(|r| r.size()));
+        if self.sized < 3 && inner.is_some_and(|inner| (inner.y - want.y).abs() > 1.0) {
+            self.sized += 1;
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(want));
+        }
+        answer.map(|a| a.index == crate::startup::SAFE_START_BUTTON)
+    }
+
+    /// The answer: the box goes, the window turns into the main window's
+    /// (hidden), and [`Boot`] takes over.
+    fn answered(&mut self, ctx: &egui::Context, safe: bool) {
+        let Some((_, mut options)) = self.asking.take() else {
+            return;
+        };
+        options.safe_start = safe;
+        if safe {
+            log::warn!("{}", crate::startup::safe_start_log_line());
+        }
+        // Main.cpp after the box: the markers, then `startClock`.
+        if let Some(guard) = &options.startup {
+            guard.begin();
+        }
+        options.started_at = Some(Instant::now());
+        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(crate::shell::window_title(
+            safe,
+        )));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Resizable(true));
+        let size = if caspar_common::wayland_frame::drawn() {
+            caspar_common::wayland_frame::outer_size(crate::window::DEFAULT_SIZE)
+        } else {
+            crate::window::DEFAULT_SIZE
+        };
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+        // `-f` and Start in fullscreen: the screen clamp makes the window
+        // fullscreen once it is built (ScreenClamp::start_fullscreen).
+        self.boot = Some(Boot::new(options));
+        self.hidden = true;
+        // eframe runs no ui pass for a hidden window unless asked to.
+        ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
+        ctx.request_repaint();
+    }
+}
+
+impl eframe::App for Starting {
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        match self.boot.as_ref() {
+            Some(boot) => eframe::App::clear_color(boot, visuals),
+            // See-through round the drawn frame's corners.
+            None if caspar_common::wayland_frame::drawn() => [0.0; 4],
+            // The question paints its whole window.
+            None => crate::startup::QUESTION_FILL.to_normalized_gamma_f32(),
+        }
+    }
+
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if let Some(boot) = self.boot.as_mut() {
+            eframe::App::raw_input_hook(boot, ctx, raw_input);
+        }
+    }
+
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if let Some(boot) = self.boot.as_mut() {
+            if boot.app.is_none() {
+                // Hidden until it is built: ask again for the pass that
+                // builds it.
+                ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
+                ctx.request_repaint();
+            }
+            eframe::App::logic(boot, ctx, frame);
+        }
+    }
+
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        if let Some(boot) = self.boot.as_mut() {
+            eframe::App::ui(boot, ui, frame);
+            if self.hidden && boot.app.is_some() {
+                // `window.show()` once it is built.
+                self.hidden = false;
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            }
+            return;
+        }
+        if let Some(safe) = self.question(ui) {
+            let ctx = ui.ctx().clone();
+            self.answered(&ctx, safe);
+        }
+    }
+
+    fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
+        if let Some(boot) = self.boot.as_mut() {
+            eframe::App::on_exit(boot, gl);
+        }
+    }
 }
 
 /// The `QT_SCALE_FACTOR` environment variable, which the C++ client (Qt)
@@ -3622,6 +4173,78 @@ pub(crate) fn qt_scale_factor(value: Option<&std::ffi::OsStr>) -> f32 {
         .and_then(|v| v.trim().parse::<f64>().ok())
         .filter(|f| f.is_finite() && *f > 0.0)
         .map_or(1.0, |f| f as f32)
+}
+
+#[cfg(test)]
+mod boot_tests {
+    use super::*;
+    use crate::config::Config;
+
+    fn wheel() -> egui::RawInput {
+        egui::RawInput {
+            events: vec![egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Line,
+                delta: egui::vec2(0.0, 1.0),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::NONE,
+                source: egui::MouseWheelSource::Wheel,
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_window_built_behind_the_splash_keeps_its_wheel_and_alt_keys() {
+        let ctx = egui::Context::default();
+        let mut boot = Boot::new(Options {
+            config: Some(Config::schema_defaults()),
+            ..Default::default()
+        });
+        // Before the window is built, input passes as it is.
+        let mut raw = wheel();
+        eframe::App::raw_input_hook(&mut boot, &ctx, &mut raw);
+        assert_eq!(raw.events, wheel().events);
+        // The first pass shows the splash and builds the window behind it.
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            eframe::App::logic(&mut boot, ui.ctx(), &mut frame);
+            eframe::App::ui(&mut boot, ui, &mut frame);
+        });
+        out.textures_delta.clear();
+        assert!(boot.app.is_some() && boot.options.is_none());
+        // From then on the window's own hook sees every event: a wheel
+        // notch becomes Qt's scroll (item 282), as without the splash.
+        let mut raw = wheel();
+        eframe::App::raw_input_hook(&mut boot, &ctx, &mut raw);
+        assert_ne!(raw.events, wheel().events);
+        // And a tap of Alt alone gives the menu bar the keyboard, as
+        // QMenuBar does (not on macOS, whose bar is the system's).
+        if !cfg!(target_os = "macos") {
+            let mut raw = egui::RawInput {
+                focused: true,
+                events: vec![
+                    egui::Event::ModifiersChanged(egui::Modifiers::ALT),
+                    egui::Event::ModifiersChanged(egui::Modifiers::NONE),
+                ],
+                ..Default::default()
+            };
+            eframe::App::raw_input_hook(&mut boot, &ctx, &mut raw);
+            assert!(boot.app.as_ref().is_some_and(|app| app.menu_keys.active()));
+        }
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            eframe::App::logic(&mut boot, ui.ctx(), &mut frame);
+            eframe::App::ui(&mut boot, ui, &mut frame);
+        });
+        out.textures_delta.clear();
+        assert!(!boot.splash_up);
+        // Once the splash is gone the window clears as it would on its own.
+        let visuals = egui::Visuals::dark();
+        let window = boot.app.as_ref().expect("built");
+        assert_eq!(
+            eframe::App::clear_color(&boot, &visuals),
+            eframe::App::clear_color(window, &visuals)
+        );
+    }
 }
 
 #[cfg(test)]
@@ -3728,7 +4351,7 @@ mod window_prompt_tests {
 
     fn frame_with(ctx: &egui::Context, app: &mut CasparApp, events: Vec<egui::Event>) {
         let mut frame = eframe::Frame::_new_kittest();
-        let raw = egui::RawInput {
+        let mut raw = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
                 egui::vec2(1460.0, 900.0),
@@ -3736,6 +4359,9 @@ mod window_prompt_tests {
             events,
             ..Default::default()
         };
+        // As eframe does: the window sees the input first (the menu bar's
+        // keys).
+        eframe::App::raw_input_hook(app, ctx, &mut raw);
         let mut out = ctx.run_ui(raw, |ui| {
             eframe::App::logic(app, ui.ctx(), &mut frame);
             eframe::App::ui(app, ui, &mut frame)
@@ -3797,11 +4423,11 @@ mod window_prompt_tests {
             None => "none",
         };
         let mut seen = Vec::new();
-        let mut check = |step: &'static str, ctx: &egui::Context| {
-            assert_eq!(Some(&name(ctx)), expected.get(step), "after {step}");
+        let mut check = |step: &'static str, got: &'static str| {
+            assert_eq!(Some(&got), expected.get(step), "after {step}");
             seen.push(step);
         };
-        check("start", &ctx);
+        check("start", name(&ctx));
 
         app.show_settings = true;
         frame_with(&ctx, &mut app, Vec::new());
@@ -3809,7 +4435,7 @@ mod window_prompt_tests {
         app.show_settings = false;
         frame_with(&ctx, &mut app, Vec::new());
         frame_with(&ctx, &mut app, Vec::new());
-        check("settings-dialog-esc", &ctx);
+        check("settings-dialog-esc", name(&ctx));
 
         app.shell
             .notices
@@ -3819,7 +4445,7 @@ mod window_prompt_tests {
         app.window_prompt = None;
         frame_with(&ctx, &mut app, Vec::new());
         frame_with(&ctx, &mut app, Vec::new());
-        check("message-box-esc", &ctx);
+        check("message-box-esc", name(&ctx));
 
         // The File menu, opened with a click on its title and closed with Esc.
         frame_with(&ctx, &mut app, click(egui::pos2(14.0, 10.0)));
@@ -3828,14 +4454,27 @@ mod window_prompt_tests {
         frame_with(&ctx, &mut app, key(egui::Key::Escape));
         frame_with(&ctx, &mut app, Vec::new());
         frame_with(&ctx, &mut app, Vec::new());
-        check("menu-esc", &ctx);
+        // Esc put the bar into keyboard mode with File lit (QMenu: a menu
+        // of a QMenuBar). Qt's focus widget stays the rundown meanwhile (the
+        // bar grabs the keys, not the focus); egui keeps that grab as the
+        // title's focus, and the bar gives the keys back to the rundown.
+        assert!(
+            matches!(app.menu_keys.mode(), crate::menu_keys::Mode::Bar(_)),
+            "the bar has the keys"
+        );
+        let qt_focus = match app.menu_keys.return_focus() {
+            Some(id) if id == rundown => "rundown",
+            Some(_) => "other",
+            None => "none",
+        };
+        check("menu-esc", qt_focus);
 
         frame_with(&ctx, &mut app, key(egui::Key::F2));
         frame_with(&ctx, &mut app, Vec::new());
-        check("f2-play", &ctx);
+        check("f2-play", name(&ctx));
         frame_with(&ctx, &mut app, key(egui::Key::F3));
         frame_with(&ctx, &mut app, Vec::new());
-        check("f3-stop", &ctx);
+        check("f3-stop", name(&ctx));
 
         // Find and Replace (`show()`n, modeless): its Find field takes the
         // keys; when it closes the rundown has them again.
@@ -3866,7 +4505,7 @@ mod window_prompt_tests {
         app.hosted.ops.find = None;
         frame_with(&ctx, &mut app, Vec::new());
         frame_with(&ctx, &mut app, Vec::new());
-        check("find-replace-closed", &ctx);
+        check("find-replace-closed", name(&ctx));
 
         // Steps driven elsewhere: find-replace-open is checked above (a field
         // of its own, not "other"); a menu command closes the menu like Esc;
@@ -3981,6 +4620,82 @@ mod window_prompt_tests {
         out.textures_delta.clear();
     }
 
+    /// Deep review batch 14: with a modeless dialog window in front (Find
+    /// and Replace, Client Log), the panic's double Esc is the
+    /// application's: the search bar's Esc is a main-window shortcut and
+    /// does not compete, so two presses clear. The keys go to the shortcut
+    /// map only, never into the main window's input where the rundown
+    /// would read them.
+    #[test]
+    fn a_double_esc_from_a_dialog_window_is_the_panic_clear() {
+        let (ctx, mut app) = panic_app();
+        frame(&ctx, &mut app);
+        let esc = |pressed| egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        caspar_common::os_window::leave_for_main_window(&ctx, vec![esc(true), esc(false)]);
+        frame(&ctx, &mut app);
+        assert!(app.shell.panic_is_armed());
+        assert!(!ctx.input(|i| i
+            .events
+            .iter()
+            .any(|e| matches!(e, egui::Event::Key { .. }))));
+    }
+
+    /// A chord a dialog window left (Ctrl+] for the next rundown tab) is
+    /// the key alone: no synthetic Ctrl press turns the preview modifier
+    /// on, which nothing would ever turn off again.
+    #[test]
+    fn a_chord_from_a_dialog_window_leaves_the_preview_modifier_alone() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut config = Config::schema_defaults();
+        config.set("PreviewModifier", "Ctrl");
+        let mut app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(config),
+                ..Default::default()
+            },
+        );
+        frame(&ctx, &mut app);
+        let chord = |pressed| egui::Event::Key {
+            key: egui::Key::CloseBracket,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        };
+        caspar_common::os_window::leave_for_main_window(&ctx, vec![chord(true), chord(false)]);
+        frame(&ctx, &mut app);
+        assert!(!app.shell.preview_modifier_held);
+    }
+
+    /// A key a dialog window left never lands in the main window's input,
+    /// where the rundown tree would read it (Delete would remove rows).
+    #[test]
+    fn a_window_key_from_a_dialog_window_runs_nothing() {
+        let (ctx, mut app) = app();
+        frame(&ctx, &mut app);
+        let delete = egui::Event::Key {
+            key: egui::Key::Delete,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        caspar_common::os_window::leave_for_main_window(&ctx, vec![delete]);
+        frame(&ctx, &mut app);
+        assert!(!ctx.input(|i| i
+            .events
+            .iter()
+            .any(|e| matches!(e, egui::Event::Key { .. }))));
+    }
+
     /// The original's search bar is never hidden and its Esc is a window
     /// shortcut, so in the main window Esc is the search's and the panic's
     /// at once: Qt calls that ambiguous and neither fires, whatever has the
@@ -4066,6 +4781,24 @@ mod window_prompt_tests {
                 ..
             }
         ))));
+        assert!(!app.shell.panic_is_armed());
+        assert!(app.keyboard.armed_action().is_none());
+    }
+
+    /// An open combo box list has the keys (QComboBoxPrivateContainer):
+    /// Esc closes it and never counts toward the panic's double Esc.
+    #[test]
+    fn esc_on_an_open_combo_list_is_the_lists() {
+        let (ctx, mut app) = panic_app();
+        frame(&ctx, &mut app);
+        for _ in 0..2 {
+            caspar_widgets::note_combo_list_open(&ctx);
+            assert!(caspar_widgets::combo_list_open(&ctx));
+            key_frame(&ctx, &mut app, egui::Key::Escape, true);
+            let context = app.last_context.unwrap();
+            assert!(!context.main_window_active, "{context:?}");
+            key_frame(&ctx, &mut app, egui::Key::Escape, false);
+        }
         assert!(!app.shell.panic_is_armed());
         assert!(app.keyboard.armed_action().is_none());
     }
@@ -4974,11 +5707,14 @@ mod rundown_menu_open_recent_tests {
         }
 
         fn frame(&mut self, events: Vec<Event>) {
-            let raw = egui::RawInput {
+            let mut raw = egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SIZE)),
                 events,
                 ..Default::default()
             };
+            // As eframe does: the window sees the input first (the menu
+            // bar's keys).
+            eframe::App::raw_input_hook(&mut self.app, &self.ctx, &mut raw);
             let mut frame = eframe::Frame::_new_kittest();
             let app = &mut self.app;
             let mut out = self.ctx.run_ui(raw, |ui| {
@@ -5049,6 +5785,76 @@ mod rundown_menu_open_recent_tests {
                     .collect::<Vec<_>>()
             );
         }
+    }
+
+    /// QMenuBar opens a menu on the press, not the click: press on Help,
+    /// and the menu is there before the button comes up; letting go on the
+    /// title keeps it open; press on the title, drag to an entry and let go
+    /// triggers it (QMenu::mouseReleaseEvent). Found by #368's timing
+    /// measurements (egui opened on the release).
+    #[test]
+    fn a_menu_bar_menu_opens_on_the_press_and_takes_press_drag_release() {
+        let mut win = Win::new();
+        win.idle(3);
+        let help = win.find("Help").expect("the Help title");
+        let press = |pressed, at| Event::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        win.frame(vec![Event::PointerMoved(help.center())]);
+        win.frame(vec![press(true, help.center())]);
+        win.idle(2);
+        let about = win
+            .find("About CasparCG Client...")
+            .expect("the Help menu is open while the button is still down");
+        win.frame(vec![press(false, help.center())]);
+        win.idle(2);
+        assert!(
+            win.find("About CasparCG Client...").is_some(),
+            "letting go on the title keeps the menu open"
+        );
+        assert!(!win.app.help.about);
+        // Shut it (a press on the open title) and do it again by dragging.
+        win.click(help.center());
+        assert!(win.find("About CasparCG Client...").is_none(), "shut again");
+        win.frame(vec![press(true, help.center())]);
+        win.idle(2);
+        let mid = Pos2::new(about.center().x, (help.bottom() + about.top()) / 2.0);
+        win.frame(vec![Event::PointerMoved(mid)]);
+        win.frame(vec![Event::PointerMoved(about.center())]);
+        win.frame(vec![press(false, about.center())]);
+        win.idle(2);
+        assert!(win.app.help.about, "let go over About: it ran");
+        win.app.help.about = false;
+
+        // Esc in a menu opened with the mouse: the menu shuts and the bar
+        // keeps the keys with Help lit (QMenu: setKeyboardMode(true)); the
+        // next Esc leaves the bar.
+        let esc = || Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        win.click(help.center());
+        assert!(win.find("About CasparCG Client...").is_some(), "open");
+        win.frame(vec![esc()]);
+        win.idle(2);
+        assert!(
+            win.find("About CasparCG Client...").is_none(),
+            "Esc shut it"
+        );
+        assert!(
+            matches!(win.app.menu_keys.mode(), crate::menu_keys::Mode::Bar(_)),
+            "{:?}",
+            win.app.menu_keys.mode()
+        );
+        win.frame(vec![esc()]);
+        win.idle(1);
+        assert_eq!(win.app.menu_keys.mode(), crate::menu_keys::Mode::Off);
     }
 
     #[test]
@@ -5143,5 +5949,201 @@ fn mark_taken_text(events: &[egui::Event], taken: &mut [bool]) {
             }
             pending = false;
         }
+    }
+}
+
+#[cfg(test)]
+mod starting_tests {
+    use super::*;
+    use crate::config::Config;
+    use eframe::App as _;
+
+    /// One pass of `app` with `events`, as eframe runs it.
+    fn pass(ctx: &egui::Context, app: &mut Starting, events: Vec<egui::Event>) {
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut input = egui::RawInput {
+            events,
+            ..Default::default()
+        };
+        app.raw_input_hook(ctx, &mut input);
+        let mut output = ctx.run_ui(input, |ui| {
+            app.logic(ui.ctx(), &mut frame);
+            app.ui(ui, &mut frame);
+        });
+        output.textures_delta.clear();
+    }
+
+    fn key(key: egui::Key) -> Vec<egui::Event> {
+        vec![egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]
+    }
+
+    fn wheel() -> egui::RawInput {
+        egui::RawInput {
+            events: vec![egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Line,
+                delta: egui::vec2(0.0, -1.0),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::NONE,
+                source: egui::MouseWheelSource::Wheel,
+            }],
+            ..Default::default()
+        }
+    }
+
+    /// Main.cpp's question, answered by Esc (Start Normally), then the
+    /// window built behind it: it must keep every raw-input habit of the
+    /// client (Qt wheel steps, the Alt menu keys, OS drags), as a window
+    /// that started without the question does.
+    #[test]
+    fn the_window_built_after_the_question_keeps_its_raw_input() {
+        let ctx = egui::Context::default();
+        let options = Options {
+            config: Some(Config::schema_defaults()),
+            ask_safe_start: true,
+            ..Default::default()
+        };
+        let mut starting = Starting::asking(options.clone());
+        pass(&ctx, &mut starting, Vec::new());
+        assert!(starting.app().is_none(), "the question waits");
+        pass(&ctx, &mut starting, key(egui::Key::Escape));
+        assert!(starting.app().is_none(), "built in the next, hidden, pass");
+        pass(&ctx, &mut starting, Vec::new());
+        let app = starting
+            .app()
+            .expect("the client is built after the answer");
+        assert!(!app.shell.safe_start, "Esc is Start Normally");
+
+        let mut through_starting = wheel();
+        starting.raw_input_hook(&ctx, &mut through_starting);
+        let direct_ctx = egui::Context::default();
+        let direct_cc = eframe::CreationContext::_new_kittest(direct_ctx.clone());
+        let mut direct = CasparApp::new(&direct_cc, options);
+        let mut through_client = wheel();
+        direct.raw_input_hook(&direct_ctx, &mut through_client);
+        assert_ne!(
+            through_client.events,
+            wheel().events,
+            "the client rewrites a wheel notch"
+        );
+        assert_eq!(through_starting.events, through_client.events);
+    }
+}
+
+#[cfg(test)]
+mod min_size_scale_tests {
+    //! The window's minimum size is given again when the display scale
+    //! changes: winit keeps it in physical pixels, while Qt keeps its
+    //! minimum in device-independent pixels, so a minimum given at the old
+    //! scale would be too small or too big on the new one.
+
+    use super::*;
+    use crate::config::Config;
+    use egui::{Pos2, Rect, ViewportCommand, ViewportId, ViewportInfo};
+
+    #[test]
+    fn min_size_is_given_again_only_when_it_or_the_scale_changes() {
+        let mut sent = None;
+        let min = egui::vec2(685.0, 762.0);
+        assert_eq!(min_size_to_send(&mut sent, min, 1.0), Some(min));
+        assert_eq!(min_size_to_send(&mut sent, min, 1.0), None);
+        assert_eq!(min_size_to_send(&mut sent, min, 1.5), Some(min));
+        assert_eq!(min_size_to_send(&mut sent, min, 1.5), None);
+        let simple = egui::vec2(876.0, 164.0);
+        assert_eq!(min_size_to_send(&mut sent, simple, 1.5), Some(simple));
+        assert_eq!(min_size_to_send(&mut sent, simple, 1.0), Some(simple));
+    }
+
+    /// The minimum-size commands one window frame sends at `scale`.
+    fn min_size_commands(ctx: &egui::Context, app: &mut CasparApp, scale: f32) -> Vec<egui::Vec2> {
+        let mut raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1400.0, 900.0))),
+            ..Default::default()
+        };
+        raw.viewports.insert(
+            ViewportId::ROOT,
+            ViewportInfo {
+                native_pixels_per_point: Some(scale),
+                ..Default::default()
+            },
+        );
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut out = ctx.run_ui(raw, |ui| {
+            eframe::App::logic(app, ui.ctx(), &mut frame);
+            eframe::App::ui(app, ui, &mut frame)
+        });
+        out.textures_delta.clear();
+        out.viewport_output
+            .values()
+            .flat_map(|v| v.commands.iter())
+            .filter_map(|c| {
+                if let ViewportCommand::MinInnerSize(size) = c {
+                    Some(*size)
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_window_gives_its_minimum_again_after_a_scale_change() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(Config::schema_defaults()),
+                database: Some(caspar_core::client::DatabaseSource::Memory),
+                ..Default::default()
+            },
+        );
+        let first: Vec<_> = (0..3)
+            .flat_map(|_| min_size_commands(&ctx, &mut app, 1.0))
+            .collect();
+        assert_eq!(first.len(), 1, "given once at the start: {first:?}");
+        let steady: Vec<_> = (0..3)
+            .flat_map(|_| min_size_commands(&ctx, &mut app, 1.0))
+            .collect();
+        assert!(steady.is_empty(), "not given again each frame: {steady:?}");
+        let rescaled: Vec<_> = (0..3)
+            .flat_map(|_| min_size_commands(&ctx, &mut app, 2.0))
+            .collect();
+        assert!(
+            !rescaled.is_empty(),
+            "given again after the scale changed to 200 %"
+        );
+        assert_eq!(rescaled.last(), first.last(), "same size in points");
+        let after: Vec<_> = (0..3)
+            .flat_map(|_| min_size_commands(&ctx, &mut app, 2.0))
+            .collect();
+        assert!(after.is_empty(), "once per scale change: {after:?}");
+    }
+}
+
+#[cfg(test)]
+mod min_size_tests {
+    use super::*;
+
+    // difference: ui/window-fits-screen-below-layout-minimum
+    #[test]
+    fn the_minimum_never_outgrows_the_work_area() {
+        // The default layout's C++ minimum on a 1366x768 Windows laptop at
+        // 100 %: a 728 px work area, less 16x39 of borders and title bar.
+        let min = egui::vec2(685.0, 762.0);
+        let room = egui::vec2(1366.0 - 16.0, 728.0 - 39.0);
+        assert_eq!(fitting_min_size(min, Some(room)), egui::vec2(685.0, 689.0));
+        assert_eq!(
+            fitting_min_size(min, Some(egui::vec2(512.0, 258.0))),
+            egui::vec2(512.0, 258.0)
+        );
+        // Work area not known yet, or big enough: the layout's own.
+        assert_eq!(fitting_min_size(min, None), min);
+        assert_eq!(fitting_min_size(min, Some(egui::vec2(1904.0, 1001.0))), min);
     }
 }

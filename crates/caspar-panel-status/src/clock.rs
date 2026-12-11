@@ -235,12 +235,12 @@ impl ClockPanel {
             "ClockTimezone2"
         };
         let mut chosen: Option<(Zone, String)> = None;
-        if ui.button("Local").clicked() {
+        if caspar_common::menu::entry(ui, "Local").clicked() {
             chosen = Some((Zone::Local, "Local".into()));
         }
-        ui.separator();
+        caspar_common::menu::separator(ui);
         for (label, id) in timezone_menu() {
-            if ui.button(label).clicked() {
+            if caspar_common::menu::entry(ui, label).clicked() {
                 chosen = Some((Zone::parse(&id), id));
             }
         }
@@ -264,9 +264,8 @@ impl ClockPanel {
             caspar_common::menu::menu_button(ui, "Clock 2 Timezone", |ui| {
                 self.zone_menu(ui, host, 2)
             });
-            ui.separator();
-            if ui
-                .button(if self.collapsed { "Expand" } else { "Collapse" })
+            caspar_common::menu::separator(ui);
+            if caspar_common::menu::entry(ui, if self.collapsed { "Expand" } else { "Collapse" })
                 .clicked()
             {
                 self.collapsed = !self.collapsed;

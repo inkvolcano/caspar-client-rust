@@ -120,6 +120,9 @@ pub struct QtTiming {
     clock: TooltipClock,
     focused: Option<egui::Id>,
     hidden: HashSet<LayerId>,
+    /// What the shown tip painted last pass, drawn again while it lingers
+    /// after the pointer left (`QTipLabel::hideTip`'s 300 ms).
+    last_tip: Vec<egui::epaint::ClippedShape>,
 }
 
 impl Default for QtTiming {
@@ -128,8 +131,17 @@ impl Default for QtTiming {
             clock: TooltipClock::new(),
             focused: None,
             hidden: HashSet::new(),
+            last_tip: Vec::new(),
         }
     }
+}
+
+/// The layer a lingering tip is drawn on.
+fn linger_layer() -> LayerId {
+    LayerId::new(
+        Order::Tooltip,
+        egui::Id::unique("caspar_ui::qt_timing::linger"),
+    )
 }
 
 impl QtTiming {
@@ -181,6 +193,9 @@ impl QtTiming {
             .filter(|l| {
                 !exempt.contains(&l.id)
                     && !egui::AreaState::load(ctx, l.id).is_some_and(|a| a.interactable)
+                    // Drawn this pass (`is_visible` also counts last pass's,
+                    // which would keep a left tip one frame too long).
+                    && ctx.graphics(|g| g.get(*l).is_some_and(|p| !p.is_empty()))
             })
             .collect();
         // A layer that stopped being a tip (gone, or now exempt) goes back.
@@ -192,8 +207,45 @@ impl QtTiming {
             keep
         });
         let wanted = tips.first().map(|l| l.id.value());
+        // The expiry depends on the length of the text the C++ sets
+        // (caspar_common::tool_tip records it for each tip it draws).
+        self.clock.set_chars(
+            tips.first()
+                .and_then(|l| caspar_common::tool_tip::tip_chars(ctx, l.id))
+                .unwrap_or(0),
+        );
         self.clock.step(now, input, wanted);
         let show = held || self.clock.visible();
+        // Tell caspar_common::tool_tip which tip shows, so it pins the tip
+        // where the pointer was when it came.
+        caspar_common::tool_tip::set_gate(
+            ctx,
+            if self.clock.visible() {
+                tips.first().map(|l| l.id)
+            } else {
+                None
+            },
+        );
+        if self.clock.visible() {
+            if let Some(layer) = tips.first() {
+                self.last_tip = ctx.graphics(|g| {
+                    g.get(*layer)
+                        .map(|list| list.all_entries().cloned().collect())
+                        .unwrap_or_default()
+                });
+            }
+        } else if self.clock.lingering() {
+            // The tip the pointer left stays up 300 ms, as it was.
+            let shapes = self.last_tip.clone();
+            ctx.graphics_mut(|g| {
+                let list = g.entry(linger_layer());
+                for clipped in shapes {
+                    list.add(clipped.clip_rect, clipped.shape);
+                }
+            });
+        } else {
+            self.last_tip.clear();
+        }
         if show {
             for layer in self.hidden.drain() {
                 ctx.set_transform_layer(layer, TSTransform::IDENTITY);
@@ -260,6 +312,7 @@ mod os {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use caspar_common::tool_tip::QtToolTip;
     use egui::{Pos2, RawInput};
 
     /// A window with one button that has a tooltip, run at 120 frames a
@@ -271,6 +324,11 @@ mod tests {
         time: f64,
         button: egui::Rect,
         blocker: bool,
+        /// The first button's tooltip.
+        tip: String,
+        /// Whether last frame drew the first button's tip on screen with no
+        /// egui tooltip up: the copy kept while it lingers.
+        lingered: std::cell::Cell<bool>,
     }
 
     impl Window {
@@ -282,6 +340,8 @@ mod tests {
                 time: 0.0,
                 button: egui::Rect::NOTHING,
                 blocker: false,
+                tip: "Refresh the library".to_string(),
+                lingered: std::cell::Cell::new(false),
             };
             w.frame(vec![]);
             w
@@ -300,13 +360,11 @@ mod tests {
             };
             let mut button = egui::Rect::NOTHING;
             let blocker = self.blocker;
+            let tip = self.tip.clone();
             let mut out = self.ctx.run_ui(input, |ui| {
-                button = ui
-                    .button("Refresh")
-                    .on_hover_text("Refresh the library")
-                    .rect;
+                button = ui.button("Refresh").qt_tooltip(tip.as_str()).rect;
                 ui.add_space(40.0);
-                let _ = ui.button("Other").on_hover_text("Another tip");
+                let _ = ui.button("Other").qt_tooltip("Another tip");
                 if blocker {
                     not_a_tooltip(ui.ctx(), egui::Id::unique("blocker"));
                     egui::Area::new(egui::Id::unique("blocker"))
@@ -319,6 +377,11 @@ mod tests {
                 }
             });
             out.textures_delta.clear();
+            let drawn = out.shapes.iter().any(|c| match &c.shape {
+                egui::Shape::Text(t) => t.galley.text() == self.tip && t.pos.x > -1.0e5,
+                _ => false,
+            });
+            self.lingered.set(drawn && !self.tooltip_on_screen());
             self.button = button;
             self.time += 1.0 / 120.0;
         }
@@ -363,7 +426,6 @@ mod tests {
         assert!((0.69..0.72).contains(&waited), "after {waited} s");
     }
 
-    // difference: ui/tooltip-expiry-10-s-every-length
     #[test]
     fn a_tip_expires_after_10_s_at_rest() {
         let mut w = Window::new();
@@ -375,6 +437,84 @@ mod tests {
             up += 1.0 / 120.0;
         }
         assert!((9.95..10.05).contains(&up), "up {up} s");
+    }
+
+    #[test]
+    fn a_tip_comes_where_the_pointer_rested_not_where_it_paused() {
+        // One timer: the gate's. The tip is drawn at the pointer of the pass
+        // the gate shows it in, then stays.
+        let mut w = Window::new();
+        let b = w.button;
+        w.frame(vec![Event::PointerMoved(
+            b.left_center() + egui::vec2(3.0, 0.0),
+        )]);
+        for _ in 0..12 {
+            w.frame(vec![]);
+        }
+        let rest = b.center().round();
+        w.frame(vec![Event::PointerMoved(rest)]);
+        let waited = w.wait_for_tip(2.0).expect("a tooltip");
+        assert!((0.69..0.72).contains(&waited), "after {waited} s");
+        let layer = w.ctx.memory(|m| {
+            m.layer_ids()
+                .find(|l| l.order == Order::Tooltip && m.areas().visible_last_frame(l))
+        });
+        let rect = egui::AreaState::load(&w.ctx, layer.expect("tip layer").id)
+            .expect("tip area")
+            .rect();
+        assert_eq!(rect.min, rest + caspar_common::tool_tip::CURSOR_OFFSET);
+        // Moving inside the widget keeps it there.
+        w.frame(vec![Event::PointerMoved(rest + egui::vec2(10.0, 0.0))]);
+        w.frame(vec![]);
+        let again = egui::AreaState::load(&w.ctx, layer.unwrap().id)
+            .unwrap()
+            .rect();
+        assert_eq!(again.min, rect.min);
+    }
+
+    #[test]
+    fn a_long_tip_stays_up_its_qt_time() {
+        // 150 characters: 10 s + 40 ms x 50 = 12 s.
+        let mut w = Window::new();
+        w.tip = "x".repeat(150);
+        w.frame(vec![Event::PointerMoved(w.button.center())]);
+        w.wait_for_tip(2.0).expect("a tooltip");
+        let mut up = 0.0;
+        while w.tooltip_on_screen() && up < 14.0 {
+            w.frame(vec![]);
+            up += 1.0 / 120.0;
+        }
+        assert!((11.95..12.05).contains(&up), "up {up} s");
+    }
+
+    #[test]
+    fn a_tip_lingers_300_ms_after_the_pointer_leaves() {
+        let mut w = Window::new();
+        w.frame(vec![Event::PointerMoved(w.button.center())]);
+        w.wait_for_tip(2.0).expect("a tooltip");
+        w.frame(vec![]);
+        // Off every widget.
+        w.frame(vec![Event::PointerMoved(Pos2::new(390.0, 290.0))]);
+        let mut up = 0.0;
+        while w.lingered.get() && up < 1.0 {
+            w.frame(vec![]);
+            up += 1.0 / 120.0;
+        }
+        assert!((0.28..0.31).contains(&up), "lingered {up} s");
+        // A click hides it at once.
+        w.frame(vec![Event::PointerMoved(w.button.center())]);
+        w.wait_for_tip(2.0).expect("a tooltip again");
+        w.frame(vec![]);
+        let away = Pos2::new(390.0, 290.0);
+        w.frame(vec![Event::PointerMoved(away)]);
+        assert!(w.lingered.get());
+        w.frame(vec![Event::PointerButton {
+            pos: away,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+        assert!(!w.lingered.get());
     }
 
     // Qt: a press hides the tip and stops its timers (QTipLabel::eventFilter).

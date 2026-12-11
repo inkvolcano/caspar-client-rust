@@ -210,6 +210,54 @@ pub fn qt_key_with_on(k: Key, m: Modifiers, mac: bool) -> Option<i32> {
     qt_key_on(k, mac)
 }
 
+/// The other keys Qt's shortcut map would try for this press under the
+/// keyboard layout in use (item 279).
+///
+/// Qt asks the layout for every key a press can mean
+/// (`QXkbCommon::possibleKeys`, `QWindowsKeyMapper::possibleKeys`): the key
+/// at the unshifted level with all the modifiers held, and the key the held
+/// Shift produced with Shift taken off. So on French AZERTY, Ctrl+Shift with
+/// the `&`/`1` key is Ctrl+1 (bank 1), and on a US keyboard Ctrl+Shift with
+/// `\`/`|` is `Ctrl+Shift+\`. egui gives only the key the layout produced
+/// (Shift applied) and where it is on a US keyboard, so with Shift held on a
+/// digit or punctuation key the two extra keys are: that key without Shift,
+/// and the key at that place with the modifiers held. Letters and named keys
+/// need nothing: Shift only changes a letter's case, which Qt's key ignores.
+/// The oracle (`oracle/keyboard_layouts`) checks this on eight layouts.
+pub fn possible_keys(event: &egui::Event) -> Vec<super::keys::Combo> {
+    let egui::Event::Key {
+        key: k,
+        physical_key,
+        modifiers,
+        pressed: true,
+        ..
+    } = event
+    else {
+        return Vec::new();
+    };
+    let shifted_char = |k: Key| {
+        qt_key(k).is_some_and(|code| (0x20..0x7f).contains(&code) && !(0x41..=0x5a).contains(&code))
+    };
+    // When egui's key is the key at that place on a US keyboard, the layout
+    // gave a character egui has no key for (US Shift+2 is `@`), or the same
+    // key; either way egui does not say what Shift made, so nothing is added
+    // (AZERTY's Shift+`&` is `1` at the `1` place: Ctrl+`&` is Ctrl+1 there).
+    if !modifiers.shift || !shifted_char(*k) || *physical_key == Some(*k) {
+        return Vec::new();
+    }
+    let mods = super::egui_input::mods(*modifiers);
+    let mut out = Vec::new();
+    if let Some(code) = qt_key(*k) {
+        out.push(super::keys::Combo::new(mods.without(Mods::SHIFT), code));
+    }
+    if let Some(p) = physical_key.filter(|p| p != k && shifted_char(*p)) {
+        if let Some(code) = qt_key(p) {
+            out.push(super::keys::Combo::new(mods, code));
+        }
+    }
+    out
+}
+
 /// eframe turns the clipboard keys (Ctrl+X, Ctrl+C, Ctrl+V; on Windows also
 /// Shift+Del, Ctrl+Ins, Shift+Ins) into [`egui::Event::Cut`], `Copy` and
 /// `Paste` and sends no key press for them (`egui-winit`'s
@@ -362,9 +410,113 @@ pub fn portable_text_on(k: Key, m: Modifiers, mac: bool) -> String {
     }
 }
 
+/// Whether an input method is composing in the focused text field (item 275).
+///
+/// While a pre-edit is open (Chinese pinyin, Japanese kana, Korean hangul,
+/// a dead-key sequence on some systems), the input method owns the keys:
+/// Qt hands them to `QInputMethod` first, so no shortcut fires and the field
+/// does not see them as edits; Space, Enter or Esc pick or cancel the
+/// candidate. winit holds most such keys back already (Windows sends them
+/// as `VK_PROCESSKEY`, which egui-winit drops), but not every input method
+/// does, so the window drops any key that still arrives while composing.
+///
+/// Some systems never close a pre-edit that loses focus (macOS sends
+/// nothing when the operator clicks elsewhere), so the composition also
+/// ends when the focus moves to another widget.
+#[derive(Clone, Debug, Default)]
+pub struct Composition {
+    /// The field the pre-edit is open in.
+    open_in: Option<egui::Id>,
+}
+
+impl Composition {
+    /// True while a pre-edit is open in `focused`.
+    pub fn is_open(&self, focused: Option<egui::Id>) -> bool {
+        self.open_in.is_some() && self.open_in == focused
+    }
+
+    /// Follows `events` for the field that has the focus (`None` when no
+    /// text field has it) and removes the keys the input method holds.
+    /// Returns how many were removed.
+    pub fn filter(&mut self, focused: Option<egui::Id>, events: &mut Vec<egui::Event>) -> usize {
+        if self.open_in != focused {
+            self.open_in = None;
+        }
+        let before = events.len();
+        events.retain(|event| match event {
+            egui::Event::Ime(egui::ImeEvent::Preedit { text, .. }) => {
+                self.open_in = if text.is_empty() { None } else { focused };
+                true
+            }
+            egui::Event::Ime(egui::ImeEvent::Commit(_)) => {
+                self.open_in = None;
+                true
+            }
+            egui::Event::Key { .. } => self.open_in.is_none(),
+            _ => true,
+        });
+        before - events.len()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn preedit(text: &str) -> egui::Event {
+        egui::Event::Ime(egui::ImeEvent::Preedit {
+            text: text.into(),
+            active_range_chars: None,
+        })
+    }
+
+    fn press(key: Key, modifiers: Modifiers) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    #[test]
+    fn keys_during_a_pre_edit_belong_to_the_input_method() {
+        let field = Some(egui::Id::NULL.with("label"));
+        let mut c = Composition::default();
+        // Windows Pinyin: F2 and Esc while "ce" is open never reach the map.
+        let mut events = vec![preedit("ce"), press(Key::F2, Modifiers::NONE)];
+        assert_eq!(c.filter(field, &mut events), 1);
+        assert!(c.is_open(field));
+        let mut events = vec![press(Key::Escape, Modifiers::NONE), preedit("")];
+        assert_eq!(c.filter(field, &mut events), 1);
+        assert!(!c.is_open(field));
+        // After the commit keys are keys again.
+        let mut events = vec![
+            preedit("ce"),
+            preedit(""),
+            egui::Event::Ime(egui::ImeEvent::Commit("é".into())),
+            press(Key::F2, Modifiers::NONE),
+        ];
+        assert_eq!(c.filter(field, &mut events), 0);
+    }
+
+    #[test]
+    fn a_pre_edit_left_open_ends_when_the_focus_moves() {
+        let mut c = Composition::default();
+        let label = Some(egui::Id::NULL.with("label"));
+        c.filter(label, &mut vec![preedit("ka")]);
+        assert!(c.is_open(label));
+        // macOS sends nothing when the operator clicks into another field.
+        let search = Some(egui::Id::NULL.with("search"));
+        let mut events = vec![press(Key::F2, Modifiers::NONE)];
+        assert_eq!(c.filter(search, &mut events), 0);
+        assert!(!c.is_open(label));
+        assert_eq!(
+            c.filter(None, &mut vec![press(Key::F3, Modifiers::NONE)]),
+            0
+        );
+    }
     use crate::shortcuts::keys::{key_name, KeySequence};
 
     #[test]
