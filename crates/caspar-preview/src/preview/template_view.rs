@@ -105,6 +105,7 @@ mod wry_view {
         /// `data_folder` is where the web view keeps its profile. WebView2
         /// needs one it can write: by default it uses a folder beside the exe,
         /// which fails when the client is unpacked under Program Files.
+        /// Without one the view is incognito and writes nothing.
         pub fn new(
             window: &impl raw_window_handle::HasWindowHandle,
             data_folder: Option<std::path::PathBuf>,
@@ -116,8 +117,15 @@ mod wry_view {
             init_gtk()?;
 
             let (sender, finished) = mpsc::channel();
+            // Without a folder the view keeps nothing on disk, as Qt 6's
+            // default QWebEngineProfile (off the record) keeps nothing:
+            // WebKitGTK's own default profile wrote under
+            // ~/.local/share/casparcg-client (mediakeys/v1/salt), outside
+            // ~/.CasparCG where the client keeps all its files.
+            let incognito = data_folder.is_none();
             let mut context = wry::WebContext::new(data_folder);
             let view = wry::WebViewBuilder::new_with_web_context(&mut context)
+                .with_incognito(incognito)
                 .with_background_color((0, 0, 0, 255))
                 .with_visible(false)
                 .with_initialization_script(NO_SCROLL_BARS)
