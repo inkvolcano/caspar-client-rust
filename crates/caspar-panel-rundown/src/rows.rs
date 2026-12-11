@@ -346,6 +346,13 @@ pub enum ExitButton {
 pub const EXIT_BUTTON_HEIGHT: f32 = 18.0;
 /// Space between exit buttons.
 pub const EXIT_BUTTON_SPACING: f32 = 2.0;
+/// Where the exit buttons start in the row: x 62 in `frameItem`, under the
+/// icon (`buttonContainer->setGeometry(62, ...)`), not moved with the badge.
+pub const EXIT_BUTTONS_X: f32 = 62.0;
+/// What the buttons' box leaves of the row's width (`frameItem->width() - 70`).
+pub const EXIT_BUTTONS_RIGHT: f32 = 70.0;
+/// The buttons' width when the row is made: the form's 678 less 70.
+pub const EXIT_BUTTONS_FIRST_WIDTH: f32 = 678.0 - EXIT_BUTTONS_RIGHT;
 
 /// `rebuildExitButtons`: one button per exit on an entrance, Return on an
 /// exit, nothing on any other row.

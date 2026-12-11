@@ -21,3 +21,10 @@ FONTCONFIG_FILE="$HERE/fonts.conf" QT_QPA_PLATFORM=offscreen \
     > "$OUT/qt.txt"
 pkg-config --modversion Qt6Core > "$OUT/QT_VERSION"
 echo "$OUT/qt.txt"
+# Which font Qt draws each symbol from, with several fallback fonts
+# (symbols.conf; also needs fonts-inter, fonts-freefont-ttf, fonts-unifont):
+# crates/caspar-ui/tests/fallback_fonts.rs.
+FONTCONFIG_FILE="$HERE/symbols.conf" QT_QPA_PLATFORM=offscreen \
+    "$BUILD/emoji_fonts_oracle" "$ROOT/crates/caspar-ui/assets/fonts" "$HERE/symbols.txt" families \
+    > "$OUT/qt_families.txt"
+echo "$OUT/qt_families.txt"

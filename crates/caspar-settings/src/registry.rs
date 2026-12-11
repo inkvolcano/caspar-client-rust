@@ -363,7 +363,7 @@ mod backend {
                 Ok((k, _)) => {
                     let (kind, bytes) = encode(&value);
                     let raw = RegValue {
-                        bytes,
+                        bytes: bytes.into(),
                         vtype: to_winreg(kind),
                     };
                     if k.set_raw_value(&name, &raw).is_err() {

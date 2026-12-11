@@ -57,6 +57,24 @@ with its own fonts. Checked with `xprop` on a Qt 6.4.2 window and winit's
   face of their first character lacks one. Before, the rest was dropped:
   `❤️‍🔥` drew only the heart.
 
+### Every symbol from Qt's font (item 377 leftovers)
+
+Qt's fallback is not only for emoji: every character Open Sans lacks (`⚠`,
+`🔒`, `🔌`, `🚫`, `⧉`, `⏳`, ...) comes from the first font in fontconfig's
+order that has it. `emoji_font::fontconfig_fallbacks` runs `fc-match -s
+"Open Sans"` (the `FcFontSort` Qt's `fallbacksForFamily` asks for), takes
+one font per family in that order and `theme::fonts_with_fallbacks` puts
+them all between the client's faces and the bundled symbols. The colour
+font is in that list where fontconfig puts it, so `skip_in_fallback` is not
+needed on this path. fontique's own `sans-serif` list is not fontconfig's
+sort (it put Unifont before FreeSerif), so it is not used for the order.
+
+`oracle/emoji_fonts/build.sh` also writes `qt_families.txt`: the family Qt
+draws each of `symbols.txt` from with Inter, DejaVu Sans, FreeFont, Unifont
+and Noto Color Emoji (`symbols.conf`); `crates/caspar-ui/tests/fallback_fonts.rs`
+checks the window's chain picks the same family for all 48. Without
+`fc-match` the window keeps the colour-font-only order above.
+
 ## Difference
 
 `ui/emoji-sequence-drawn-whole`: `🏳️‍🌈` `❤️‍🔥` `1️⃣` `#️⃣` and other sequences

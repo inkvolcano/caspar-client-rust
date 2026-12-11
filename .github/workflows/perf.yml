@@ -48,7 +48,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: System packages
@@ -99,7 +99,7 @@ jobs:
       - name: Job summary
         if: always()
         run: cat perf-out/summary.md >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: perf-${{ github.run_id }}
@@ -118,7 +118,7 @@ jobs:
       LABEL: ${{ github.event_name == 'push' && 'main' || 'nightly' }}
       IDLE_SECONDS: ${{ github.event_name == 'push' && '30' || inputs.idle_seconds || '3600' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: System packages
         run: |
           sudo apt-get update -q
@@ -188,7 +188,7 @@ jobs:
             sleep $((attempt * 5))
           done
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: perf-${{ github.run_id }}

@@ -50,7 +50,7 @@ jobs:
       # insisted for the C++ client: a release tagged 322 holding a binary that
       # says 321 is offered to every venue again after it installs. The
       # numbers are caspar-ui's shell::version (the port of Version.h).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Tag matches the source
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -82,7 +82,7 @@ jobs:
     needs: meta
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the tool reads the history of shell.rs and CHANGES.md
       - uses: dtolnay/rust-toolchain@stable
@@ -94,7 +94,7 @@ jobs:
           cargo build -q -p caspar-docs --bin release-notes
           RELEASE_NOTES=target/debug/release-notes packaging/release-body.sh "$VERSION" > release-body.md
           cat release-body.md
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-body
           path: release-body.md
@@ -121,11 +121,11 @@ jobs:
     needs: meta
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: |
           packaging/ffmpeg/fetch.sh source dist
           packaging/ffmpeg/fetch.sh zlib dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-ffmpeg-source
           path: dist/*
@@ -137,7 +137,7 @@ jobs:
     needs: [meta, windows, unix, ffmpeg-source]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: release-*
           merge-multiple: true
@@ -150,7 +150,7 @@ jobs:
           cat SHA256SUMS.txt
           ls -l
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-dist
           path: dist/*
@@ -176,14 +176,14 @@ jobs:
       # RELEASE_REPO, which the env context cannot give a job's env.
       CASPAR_UPDATE_SOURCE: inkvolcano/casparcg-builds
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           # Pull requests restore the cache but never save one (docs/testing/ci-speed.md).
           save-if: ${{ github.event_name != 'pull_request' }}
           key: release-updater
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-dist
           path: ${{ runner.temp }}/dist
@@ -245,18 +245,18 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-dist
           path: dist
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-body
           path: notes
 
       # How to install, as publish-build.ps1 wrote it for the C++ releases.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: src
       # The last word before venues see it: still above every published

@@ -76,4 +76,4 @@ path = "tests/e2e/main.rs"
 
 # A test holds Shift through XTEST under Xvfb.
 [target.'cfg(all(unix, not(target_os = "macos")))'.dev-dependencies]
-x11rb = { version = "0.13", default-features = false, features = ["xtest"] }
+x11rb = { version = "0.14", default-features = false, features = ["xtest"] }

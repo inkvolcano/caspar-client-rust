@@ -74,7 +74,7 @@ uuid = { version = "1", default-features = false, features = ["std", "v4"] }
 # winit already links it; caspar-ui asks the compositor for its globals.
 wayland-client = "0.31"
 windows-sys = "0.61"
-x11rb = { version = "0.13", default-features = false }
+x11rb = { version = "0.14", default-features = false }
 # Deflate through flate2's Rust backend (miniz_oxide, which caspar-common's
 # flate2 already builds), not zip's "deflate" (zlib-rs plus the zopfli
 # compressor): the client only reads zips.

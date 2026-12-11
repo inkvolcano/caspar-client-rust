@@ -1052,7 +1052,7 @@ fn forward_keys(ctx: &Context) {
     // An open combo list or menu in the dialog takes Esc, Enter and the
     // arrows itself (QComboBox's container and QMenu accept their
     // ShortcutOverride), as the main window's keys leave them to a popup.
-    let popup = egui::Popup::is_any_open(ctx);
+    let popup = egui::Popup::is_any_open(ctx) || caspar_widgets::combo_list_open(ctx);
     let takes = |e: &egui::Event| match e {
         egui::Event::Key { key, .. }
             if popup
@@ -1710,6 +1710,44 @@ mod tests {
             OsWindow::new("Client Log")
                 .id(id)
                 .show(ui.ctx(), |ui| seen = native::keys_seen(ui));
+        });
+        assert_eq!(seen, [egui::Key::Escape]);
+        assert!(take_forwarded_keys(&ctx).is_empty());
+    }
+
+    /// Final deep pass: the Client Log's Day and Show lists are
+    /// caspar-widgets combo lists (`show_index`), which are not egui popups
+    /// and say they are open through `combo_list_open`. Esc closes the list
+    /// and does not arm the panic.
+    #[test]
+    fn a_dialogs_open_qt_combo_list_keeps_its_esc() {
+        let ctx = native::context();
+        set_application_keys(
+            &ctx,
+            ApplicationKeys(std::sync::Arc::new(|e: &egui::Event| {
+                matches!(
+                    e,
+                    egui::Event::Key {
+                        key: egui::Key::Escape,
+                        ..
+                    }
+                )
+            })),
+        );
+        let id = Id::unique("client-log-qt-combo");
+        native::give(id, focused(vec![]));
+        native::frame(&ctx, |ui| {
+            OsWindow::new("Client Log").id(id).show(ui.ctx(), |ui| {
+                caspar_widgets::note_combo_list_open(ui.ctx());
+            });
+        });
+        native::give(id, focused(vec![native::key(egui::Key::Escape)]));
+        let mut seen = Vec::new();
+        native::frame(&ctx, |ui| {
+            OsWindow::new("Client Log").id(id).show(ui.ctx(), |ui| {
+                caspar_widgets::note_combo_list_open(ui.ctx());
+                seen = native::keys_seen(ui);
+            });
         });
         assert_eq!(seen, [egui::Key::Escape]);
         assert!(take_forwarded_keys(&ctx).is_empty());

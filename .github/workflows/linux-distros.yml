@@ -40,7 +40,7 @@ jobs:
     # and scripts, so what passes here is what ships.
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -66,7 +66,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/appimagetool"
           packaging/linux/make-deb.sh "$VERSION" target/release/caspar-client dist
           APPIMAGETOOL="$RUNNER_TEMP/appimagetool" packaging/linux/make-appimage.sh "$VERSION" target/release/caspar-client dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-distros-packages
           path: dist/*
@@ -92,8 +92,8 @@ jobs:
           - { image: "ubuntu:20.04", kind: appimage-too-old }
     name: ${{ matrix.kind }} on ${{ matrix.image }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: linux-distros-packages
           path: dist

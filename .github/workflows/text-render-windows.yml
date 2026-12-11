@@ -34,7 +34,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: jurplel/install-qt-action@v4
         with:
@@ -78,7 +78,7 @@ jobs:
               2>&1 > /dev/null | grep -i -E 'engine|directwrite|createEngine' | head -n 20 || true
           rm -f "$out/engine.png"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: text-render-windows
           path: target/visual/text/windows/

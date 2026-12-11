@@ -43,8 +43,46 @@ pub(crate) fn qnam_sockets(builder: reqwest::ClientBuilder) -> reqwest::ClientBu
     // reqwest has (and sets) the user timeout only on these systems.
     #[cfg(any(target_os = "android", target_os = "fuchsia", target_os = "linux"))]
     let builder = builder.tcp_user_timeout(None);
-    builder
+    builder.redirect(qt_redirect_policy())
 }
+
+/// Qt 6's default `NoLessSafeRedirectPolicy`, in place of reqwest's (ten
+/// redirects, `https` to `http` allowed): at most 50, only to `http` or
+/// `https`, and never from `https` to `http`, which would send the relay's
+/// `X-Relay-Token` in clear. The same as `caspar_updater::http`'s policy.
+pub(crate) fn qt_redirect_policy() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        // previous() holds the first URL and every redirect so far.
+        let followed = attempt.previous().len().saturating_sub(1);
+        let from = attempt.previous().last().map(|u| u.scheme().to_string());
+        // parseRedirectResponse: only an http or https target is followed.
+        if !matches!(attempt.url().scheme(), "http" | "https") {
+            return attempt.error(RedirectRefused(
+                qtcompat::network::UNKNOWN_PROTOCOL_SPECIFIED,
+            ));
+        }
+        match qtcompat::network::redirect_refused(
+            followed,
+            from.as_deref().unwrap_or(""),
+            attempt.url().scheme(),
+        ) {
+            Some(text) => attempt.error(RedirectRefused(text)),
+            None => attempt.follow(),
+        }
+    })
+}
+
+/// A redirect Qt would not follow, worded as Qt words it.
+#[derive(Debug)]
+pub(crate) struct RedirectRefused(pub(crate) &'static str);
+
+impl std::fmt::Display for RedirectRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl std::error::Error for RedirectRefused {}
 
 /// The client `make` describes, without panicking where the system's CA
 /// certificates can't be loaded: then the same client trusting no certificate
@@ -62,6 +100,7 @@ pub(crate) fn build_client(
                 // Reads no system state (no certificate store, no proxy), so
                 // it can't fail the way the two above did.
                 reqwest::Client::builder()
+                    .redirect(qt_redirect_policy())
                     .tls_certs_only([])
                     .build()
                     .expect("an HTTP client trusting no certificate authority")
