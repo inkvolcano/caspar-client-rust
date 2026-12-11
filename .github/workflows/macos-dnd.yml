@@ -29,7 +29,10 @@ concurrency:
 
 jobs:
   drags:
-    runs-on: macos-latest
+    # Not macos-latest: that is macOS 26 with Xcode 26, whose SDK has no AGL
+    # framework, and Qt 6.5.3's Qt6::OpenGL link line still names it
+    # ("ld: framework 'AGL' not found"). macos-15 has Xcode 16.
+    runs-on: macos-15
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
