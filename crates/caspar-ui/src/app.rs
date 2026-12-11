@@ -411,9 +411,9 @@ impl CasparApp {
         // Context menus from the keyboard (Shift+F10 on Windows) and the
         // text fields' standard menu (work item 423).
         ctx.add_plugin(caspar_common::context_key::ContextMenus::new({
-                let clipboard = crate::rundown_vm::ShellClipboard::default();
-                move || caspar_rundown_tabs::clipboard::SystemClipboard::text(&clipboard)
-            }));
+            let clipboard = crate::rundown_vm::ShellClipboard::default();
+            move || caspar_rundown_tabs::clipboard::SystemClipboard::text(&clipboard)
+        }));
         // Links open in the browser like QDesktopServices::openUrl.
         ctx.add_plugin(crate::open_url::OpenUrls::system());
         crate::rundown_vm::install_text_field_clipboard(ctx);

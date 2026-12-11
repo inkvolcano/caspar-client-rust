@@ -92,11 +92,8 @@ impl ShotboxPanel {
                 ui.close();
             }
             caspar_common::menu::separator(ui);
-            if caspar_common::menu::entry(
-                ui,
-                if self.collapsed { "Expand" } else { "Collapse" },
-            )
-            .clicked()
+            if caspar_common::menu::entry(ui, if self.collapsed { "Expand" } else { "Collapse" })
+                .clicked()
             {
                 // toggleExpandCollapse: PanelHelper::setPanelCollapsed.
                 self.collapsed = !self.collapsed;

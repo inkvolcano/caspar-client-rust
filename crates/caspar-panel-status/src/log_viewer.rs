@@ -380,7 +380,9 @@ impl LogViewer {
                 caspar_common::qt_grid::combo_width(ui, self.days.iter().map(|(l, _)| l.as_str()));
             let day = caspar_widgets::ComboBox::from_id_salt("log-day")
                 .width(day_width)
-                .show_index(ui, &mut chosen, self.days.len(), |i| self.days[i].0.as_str());
+                .show_index(ui, &mut chosen, self.days.len(), |i| {
+                    self.days[i].0.as_str()
+                });
             caspar_common::os_window::focus_on_open(day);
             if chosen != self.day {
                 self.day = chosen;
@@ -432,15 +434,8 @@ impl LogViewer {
             ))
             .inner_margin(egui::Margin::same(4));
         let height = (ui.available_height() - bottom - 8.0).max(0.0);
-        let text_rect = field
-            .show(ui, |ui| self.text_area(ui, height).1)
-            .inner;
-        caspar_common::focus::tab_stop(
-            ui,
-            text_rect,
-            egui::Id::unique("log-viewer-text"),
-            "Log",
-        );
+        let text_rect = field.show(ui, |ui| self.text_area(ui, height).1).inner;
+        caspar_common::focus::tab_stop(ui, text_rect, egui::Id::unique("log-viewer-text"), "Log");
 
         ui.horizontal(|ui| {
             ui.label(&self.shown.1);

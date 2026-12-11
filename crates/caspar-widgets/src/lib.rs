@@ -43,8 +43,8 @@ pub use button::{button, Button};
 pub use check_box::{checkbox, CheckBox};
 pub use combo_box::{
     combo_list_open, drops_below, editable_combo, install_scroll_bars, note_combo_list_open,
-    set_combo_lists_drop_below, set_combo_wheel_steps, wheel_steps_combos, ComboBox,
-    EditableCombo, ScrollBars,
+    set_combo_lists_drop_below, set_combo_wheel_steps, wheel_steps_combos, ComboBox, EditableCombo,
+    ScrollBars,
 };
 pub use elide::{elide_right, elide_right_with, ELLIPSIS};
 pub use slider::{Slider, SliderResponse};
@@ -55,7 +55,9 @@ pub use style::{
     control_text, set_style, style, Brush, ButtonStyle, ControlStyle, FieldStyle, IndicatorStyle,
     SliderStyle, SubButtonStyle,
 };
-pub use tab_menu::{corner_menu, in_tab, install_menu_config, menu_button, panel_header, MenuConfig};
+pub use tab_menu::{
+    corner_menu, in_tab, install_menu_config, menu_button, panel_header, MenuConfig,
+};
 pub use wheel::{set_frame_notches, take_wheel_claim, Notch, TOUCHPAD_POINTS_PER_NOTCH};
 
 /// The height of a spin box or combo box: the style sheets' `min-height:

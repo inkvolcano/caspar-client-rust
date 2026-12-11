@@ -71,13 +71,13 @@ pub fn install_menu_config(ctx: &egui::Context, config: MenuConfig) {
 pub fn menu_button<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> Response {
     let button = egui::Button::new("").min_size(egui::vec2(MENU_BUTTON, MENU_BUTTON));
     let mut menu = egui::containers::menu::MenuButton::from_button(button);
-    if let Some(config) = ui.ctx().data(|d| d.get_temp::<MenuConfig>(menu_config_id())) {
+    if let Some(config) = ui
+        .ctx()
+        .data(|d| d.get_temp::<MenuConfig>(menu_config_id()))
+    {
         menu = menu.config(config(ui.ctx()));
     }
-    let response = menu
-        .ui(ui, add_contents)
-        .0
-        .accessible_name("Menu");
+    let response = menu.ui(ui, add_contents).0.accessible_name("Menu");
     let colour = ui.style().interact(&response).fg_stroke.color;
     let r = response.rect.shrink(5.0);
     let (c, u) = (r.center(), r.width().min(r.height()) / 2.0);

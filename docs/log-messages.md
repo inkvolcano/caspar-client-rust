@@ -54,7 +54,7 @@ found; the crate that owns that file has not written it, or worded it differentl
 | AsRunLogWriter.cpp:89 | qWarning | `As-run log: could not open %s` | ported | crates/caspar-ops/src/as_run_writer.rs:116 |
 | DurationWidget.cpp:56 | qDebug | `DurationWidget::durationChanged %s` | ported | crates/caspar-panel-status/src/duration.rs:53 |
 | FindReplaceDialog.cpp:406 | qInfo | `Find and replace: "%s" -> "%s", %d replaced in %d items` | ported | crates/caspar-ops/src/find_replace.rs:366 |
-| InspectorUndo.cpp:101 | qDebug | `Capturing the rundown for Inspector undo took %lld ms` | ported | crates/caspar-ui/src/host/inspector.rs:957 |
+| InspectorUndo.cpp:101 | qDebug | `Capturing the rundown for Inspector undo took %lld ms` | ported | crates/caspar-ui/src/host/inspector.rs:965 |
 | LiveWidget.cpp:216 | qDebug | `Setting VLC_PLUGIN_PATH to: %s` | differs on purpose | crates/caspar-preview/src/live.rs:10 (`preview/ffmpeg-child-process`) |
 | LoudnessMonitor.cpp:164 | qInfo | `Loudness: %s channel %d measured from NDI (%s)` | text only | crates/caspar-preview/src/loudness_monitor.rs:218 |
 | LoudnessMonitor.cpp:182 | qInfo | `Loudness: %s channel %d - no NDI audio for 5 s, estimating from OSC` | text only | crates/caspar-preview/src/loudness_monitor.rs:173 |
@@ -239,7 +239,7 @@ found; the crate that owns that file has not written it, or worded it differentl
 | DatabaseManager.cpp:1833 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
 | DeviceManager.cpp:132 | qWarning | `No DeviceModel found for name: %s` | ported | crates/caspar-core/src/device_manager.rs:337 |
 | DeviceManager.cpp:145 | qWarning | `No DeviceModel found for address: %s` | ported | crates/caspar-core/src/device_manager.rs:350 |
-| EventManager.cpp:194 | qDebug | `Selecting a rundown item took %lld ms in its listeners` | ported | crates/caspar-ui/src/host/inspector.rs:540 |
+| EventManager.cpp:194 | qDebug | `Selecting a rundown item took %lld ms in its listeners` | ported | crates/caspar-ui/src/host/inspector.rs:548 |
 | LibraryManager.cpp:232 | qDebug | `LibraryManager::mediaChanged %lld msec` | ported | crates/caspar-core/src/library_manager.rs:770 |
 | LibraryManager.cpp:275 | qDebug | `LibraryManager::templateChanged %lld msec` | ported | crates/caspar-core/src/library_manager.rs:794 |
 | LibraryManager.cpp:318 | qDebug | `LibraryManager::dataChanged %lld msec` | ported | crates/caspar-core/src/library_manager.rs:818 |
@@ -253,11 +253,11 @@ found; the crate that owns that file has not written it, or worded it differentl
 | Main.cpp:171 | qDebug | `Using SQLite in memory database` | ported | crates/caspar-core/src/client.rs:86 |
 | Main.cpp:178 | qDebug | `Using SQLite database` | ported | crates/caspar-core/src/client.rs:92 |
 | Main.cpp:189 | qCritical | `Unable to open database` | ported | crates/caspar-core/src/client.rs:99 |
-| Main.cpp:384 | qDebug | `Starting %s %s` | ported | crates/caspar-client/src/main.rs:165 |
-| Main.cpp:393 | qCritical | `Unable to parse command line: %s` | ported | crates/caspar-client/src/main.rs:172 |
-| Main.cpp:456 | qWarning | `Safe start: %s are off` | text only | crates/caspar-ui/src/startup.rs:140 |
+| Main.cpp:384 | qDebug | `Starting %s %s` | ported | crates/caspar-client/src/main.rs:171 |
+| Main.cpp:393 | qCritical | `Unable to parse command line: %s` | ported | crates/caspar-client/src/main.rs:178 |
+| Main.cpp:456 | qWarning | `Safe start: %s are off` | text only | crates/caspar-ui/src/startup.rs:141 |
 | Main.cpp:458 | qWarning | `The last session did not close normally` | ported | crates/caspar-client/src/main.rs:126 |
-| Main.cpp:508 | qDebug | `Starting the client took %lld ms, of which the window took %lld ms` | ported | crates/caspar-ui/src/app.rs:625 |
+| Main.cpp:508 | qDebug | `Starting the client took %lld ms, of which the window took %lld ms` | ported | crates/caspar-ui/src/app.rs:629 |
 
 ## src/Web
 

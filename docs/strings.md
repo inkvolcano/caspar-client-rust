@@ -20,7 +20,7 @@ crate does not exist yet.
 
 Rust checkouts scanned: `caspar-client-rust`.
 
-Rust sources scanned: 1 checkout(s), 40 crates, 32,714 string literals. C++: 1,841 user-visible strings.
+Rust sources scanned: 1 checkout(s), 40 crates, 32,744 string literals. C++: 1,841 user-visible strings.
 
 ## Hand-checked findings
 
@@ -50,10 +50,10 @@ Rows read against both sources. The rest of the report is mechanical.
 | caspar-push | 54 |  | 3 | 2 |  |  |  |  |  | 59 | 96% |
 | caspar-rundown | 2 |  | 1 |  |  |  |  |  |  | 3 | 100% |
 | caspar-sheets | 30 |  | 2 |  |  |  |  |  |  | 32 | 100% |
-| caspar-ui, caspar-client | 123 |  | 4 |  |  |  | 1 |  |  | 128 | 99% |
+| caspar-ui, caspar-client | 124 |  | 4 |  |  |  |  |  |  | 128 | 100% |
 | caspar-ui, caspar-panel-rundown | 4 |  |  |  |  | 2 |  |  |  | 6 | 100% |
 | caspar-updater | 43 |  | 13 |  |  |  |  |  |  | 56 | 100% |
-| **all** | 1660 | 0 | 159 | 5 | 2 | 14 | 1 | 0 | 0 | 1841 | 99% |
+| **all** | 1661 | 0 | 159 | 5 | 2 | 14 | 0 | 0 | 0 | 1841 | 99% |
 
 "Same wording" counts exact, mnemonic, format, fragments and not shown. Strings found only in another crate count
 as ported (the column "Found in" below names that crate); a host crate often draws text that the
@@ -65,7 +65,6 @@ original keeps in the widget's own file.
 |---|---|---|---|---|
 | caspar-push | `src/Push/PushWindow.cpp:273` | Three kinds of address, told apart by how they are written:⏎⏎  10.0.0.5:3000                 a client, token from its Settings -&gt; Templates⏎  https://host/r… | `caspar-push/src/main.rs:22` | (differs in case or spacing only) |
 | caspar-push | `src/Push/PushWindow.cpp:399` | token | `caspar-push/src/main.rs:115` | (differs in case or spacing only) |
-| caspar-ui, caspar-client | `src/Shell/Main.cpp:444` | The client did not finish starting last time. | `caspar-ui/src/startup.rs:157` | The client did not finish starting last time.⏎⏎{} |
 | caspar-panel-settings, caspar-settings | `src/Widgets/SettingsDialog.cpp:2255` | pixels | `caspar-panel-settings/src/catalog.rs:589` | (differs in case or spacing only) |
 | caspar-panel-settings, caspar-settings | `src/Widgets/SettingsDialog.cpp:2277` | seconds | `caspar-panel-settings/src/catalog.rs:593` | (differs in case or spacing only) |
 | caspar-playout | `src/Widgets/Rundown/RundownTemplateWidget.ui:75` | Template | `caspar-playout/src/media/template.rs:523` | (differs in case or spacing only) |
@@ -158,15 +157,15 @@ None.
 
 </details>
 
-<details><summary><code>src/Shell/Main.cpp</code>: 4/5 same wording (caspar-ui, caspar-client)</summary>
+<details><summary><code>src/Shell/Main.cpp</code>: 5/5 same wording (caspar-ui, caspar-client)</summary>
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
 | 443 | setWindowTitle | CasparCG Client | exact | `caspar-ui/src/shell.rs:55` |
-| 444 | setText | The client did not finish starting last time. | similar | `caspar-ui/src/startup.rs:157` |
-| 445 | setInformativeText | Start safely? A safe start leaves off:⏎⏎- %1⏎⏎No setting is changed, and the next start is a normal one. Holding Shift while the client starts asks for a safe … | format | `caspar-ui/src/startup.rs:119` |
-| 448 | addButton | Safe Start | exact | `caspar-ui/src/startup.rs:161` |
-| 449 | addButton | Start Normally | exact | `caspar-ui/src/startup.rs:162` |
+| 444 | setText | The client did not finish starting last time. | exact | `caspar-ui/src/startup.rs:147` |
+| 445 | setInformativeText | Start safely? A safe start leaves off:⏎⏎- %1⏎⏎No setting is changed, and the next start is a normal one. Holding Shift while the client starts asks for a safe … | format | `caspar-ui/src/startup.rs:120` |
+| 448 | addButton | Safe Start | exact | `caspar-ui/src/startup.rs:168` |
+| 449 | addButton | Start Normally | exact | `caspar-ui/src/startup.rs:169` |
 
 </details>
 
@@ -1287,9 +1286,9 @@ None.
 |---:|---|---|---|---|
 | 23 | text | Mode | exact | `caspar-panel-inspector/src/key_value_dialog.rs:177` |
 | 36 | text | Values | exact | `caspar-panel-inspector/src/key_value_dialog.rs:177` |
-| 46 | placeholderText | option1\|option2\|option3 | exact | `caspar-panel-inspector/src/key_value_dialog.rs:246` |
+| 46 | placeholderText | option1\|option2\|option3 | exact | `caspar-panel-inspector/src/key_value_dialog.rs:241` |
 | 66 | text | Value | exact | `caspar-panel-inspector/src/key_value_dialog.rs:177` |
-| 85 | text | &OK | exact | `caspar-panel-inspector/src/key_value_dialog.rs:263` |
+| 85 | text | &OK | exact | `caspar-panel-inspector/src/key_value_dialog.rs:258` |
 | 95 | text | Key | exact | `caspar-panel-inspector/src/form.rs:455` |
 
 </details>
@@ -1475,15 +1474,15 @@ None.
 |---:|---|---|---|---|
 | 55 | setWindowTitle | Client Log | exact | `caspar-panel-status/src/log_viewer.rs:341` |
 | 61 | QLabel | Day | exact | `caspar-panel-status/src/log_viewer.rs:377` |
-| 65 | QLabel | Show | exact | `caspar-panel-status/src/log_viewer.rs:400` |
-| 67 | addItem | Everything | exact | `caspar-panel-status/src/log_viewer.rs:401` |
-| 68 | addItem | Warnings and errors | exact | `caspar-panel-status/src/log_viewer.rs:401` |
-| 69 | addItem | Errors only | exact | `caspar-panel-status/src/log_viewer.rs:401` |
-| 73 | setPlaceholderText | Search | exact | `caspar-panel-status/src/log_viewer.rs:425` |
-| 76 | QCheckBox | Follow | exact | `caspar-panel-status/src/log_viewer.rs:432` |
-| 78 | setToolTip | Add new lines as the client writes them (today's log only). | exact | `caspar-panel-status/src/log_viewer.rs:433` |
-| 93 | QPushButton | Open Folder | exact | `caspar-panel-status/src/log_viewer.rs:465` |
-| 98 | QPushButton | Close | exact | `caspar-panel-status/src/log_viewer.rs:471` |
+| 65 | QLabel | Show | exact | `caspar-panel-status/src/log_viewer.rs:392` |
+| 67 | addItem | Everything | exact | `caspar-panel-status/src/log_viewer.rs:393` |
+| 68 | addItem | Warnings and errors | exact | `caspar-panel-status/src/log_viewer.rs:393` |
+| 69 | addItem | Errors only | exact | `caspar-panel-status/src/log_viewer.rs:393` |
+| 73 | setPlaceholderText | Search | exact | `caspar-panel-status/src/log_viewer.rs:413` |
+| 76 | QCheckBox | Follow | exact | `caspar-panel-status/src/log_viewer.rs:420` |
+| 78 | setToolTip | Add new lines as the client writes them (today's log only). | exact | `caspar-panel-status/src/log_viewer.rs:421` |
+| 93 | QPushButton | Open Folder | exact | `caspar-panel-status/src/log_viewer.rs:446` |
+| 98 | QPushButton | Close | exact | `caspar-panel-status/src/log_viewer.rs:452` |
 | 225 | setText | The newest %1 of %2 matching entries, of %3 in this log. | format | `caspar-panel-status/src/log_viewer.rs:68` |
 | 226 | setText | %1 matching entries, of %2 in this log. | format | `caspar-panel-status/src/log_viewer.rs:70` |
 
@@ -1512,7 +1511,7 @@ None.
 | 309 | addButton | Open | exact | `caspar-ui/src/shortcuts/key_names.rs:223` |
 | 310 | addButton | Delete | exact | `caspar-ui/src/shortcuts/key_names.rs:284` |
 | 311 | addButton | Not Now | exact | `caspar-rundown-io/src/recovery.rs:43` |
-| 356 | setTitle | Open Recent Rundown | exact | `caspar-ui/src/app.rs:2304` |
+| 356 | setTitle | Open Recent Rundown | exact | `caspar-ui/src/app.rs:2309` |
 | 360 | addAction | New Rundown | exact | `caspar-ui/src/menu.rs:242` |
 | 360 | addAction | Ctrl+N | exact | `caspar-ui/src/menu.rs:242` |
 | 361 | addAction | Open Rundown... | exact | `caspar-ui/src/menu.rs:243` |
@@ -1537,7 +1536,7 @@ None.
 | 410 | addAction | Settings... | exact | `caspar-ui/src/menu.rs:272` |
 | 410 | addAction | Ctrl+, | exact | `caspar-ui/src/menu.rs:272` |
 | 414 | addAction | Compact View | exact | `caspar-ui/src/menu.rs:278` |
-| 419 | addAction | Simple Mode | exact | `caspar-ui/src/app.rs:2988` |
+| 419 | addAction | Simple Mode | exact | `caspar-ui/src/app.rs:2994` |
 | 428 | addAction | Split Horizontal | exact | `caspar-ui/src/menu.rs:282` |
 | 428 | addAction | Ctrl+\\ | exact | `caspar-ui/src/menu.rs:282` |
 | 429 | addAction | Split Vertical | exact | `caspar-ui/src/menu.rs:283` |
@@ -1599,19 +1598,19 @@ None.
 | 559 | addAction | About CasparCG Client... | exact | `caspar-ui/src/menu.rs:384` |
 | 604 | setText | File | exact | `caspar-ui/src/menu.rs:240` |
 | 605 | setText | Edit | exact | `caspar-ui/src/menu.rs:265` |
-| 606 | setText | View | exact | `caspar-ui/src/app.rs:2613` |
+| 606 | setText | View | exact | `caspar-ui/src/app.rs:2618` |
 | 607 | setText | Library | exact | `caspar-ui/src/a11y.rs:913` |
 | 608 | setText | Rundown | exact | `caspar-ui/src/a11y.rs:613` |
 | 609 | setText | Playout | exact | `caspar-ui/src/menu.rs:325` |
-| 610 | setText | Other | exact | `caspar-ui/src/app.rs:2613` |
+| 610 | setText | Other | exact | `caspar-ui/src/app.rs:2618` |
 | 611 | setText | Help | exact | `caspar-ui/src/menu.rs:358` |
-| 628 | addAction | Clear Menu | exact | `caspar-ui/src/app.rs:2326` |
+| 628 | addAction | Clear Menu | exact | `caspar-ui/src/app.rs:2331` |
 | 784 | information, getItem, getSaveFileName, warning | Export As-Run Log | exact | `caspar-ui/src/host/as_run_export.rs:28` |
 | 785 | information | Nothing has gone to air yet, so there is no as-run log to export.⏎⏎Every play, stop, next and clear sent to a server is written to it as it happens, one file a… | exact | `caspar-ui/src/host/as_run_export.rs:35` |
 | 792 | getItem | Day to export: | exact | `caspar-ui/src/host/as_run_export.rs:190` |
 | 798 | getSaveFileName | CSV files (\*.csv) | exact | `caspar-ui/src/host/as_run_export.rs:31` |
 | 809 | warning | Could not write %1. | format | `caspar-ui/src/host/as_run_export.rs:84` |
-| 1235 | question | Restart the Client? | exact | `caspar-ui/src/app.rs:2753` |
+| 1235 | question | Restart the Client? | exact | `caspar-ui/src/app.rs:2758` |
 | 1236 | question | These changes take effect when the client starts again:⏎⏎%1⏎⏎Restart it now? Rundowns with unsaved changes are asked about first. | format | `caspar-panel-settings/src/settings_dialog.rs:362` |
 
 </details>
@@ -1740,7 +1739,7 @@ None.
 | 77 | QLabel | The presenter view - what is on air with its countdown, and what comes next with its note - played by a server on one of its channels, for a confidence monitor… | exact | `caspar-preview/src/presenter_output.rs:33` |
 | 87 | QPushButton | Serve The Live Run Sheet | exact | `caspar-preview/src/presenter_output.rs:421` |
 | 88 | setToolTip | Turns on Settings &gt; General &gt; Serve a live run sheet on the network.⏎Anyone on the network can then open the run sheet; it changes nothing. | exact | `caspar-preview/src/presenter_output.rs:38` |
-| 123 | addButton | Put On | exact | `caspar-preview/src/presenter_output.rs:500` |
+| 123 | addButton | Put On | exact | `caspar-preview/src/presenter_output.rs:498` |
 | 124 | addButton, setText | Take Off | exact | `caspar-preview/src/presenter_output.rs:270` |
 | 153 | setText | The live run sheet is served on port %1. | format | `caspar-preview/src/presenter_output.rs:252` |
 | 155 | setText | The live run sheet is on, but the client's web server is not running - port %1 may be in use by another program. | format | `caspar-preview/src/presenter_output.rs:255` |
@@ -2428,26 +2427,26 @@ None.
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
 | 143 | setWindowTitle | Server Config - %1 | format | `caspar-panel-settings/src/server_config.rs:709` |
-| 168 | QLabel | Settings of server version | exact | `caspar-panel-settings/src/server_config.rs:1408` |
+| 168 | QLabel | Settings of server version | exact | `caspar-panel-settings/src/server_config.rs:1411` |
 | 175 | setToolTip | Which server version's settings are shown and checked. The server has not reported its version yet. | exact | `caspar-panel-settings/src/server_config.rs:693` |
 | 176 | setToolTip | Which server version's settings are shown and checked. The server reports %1. | format | `caspar-panel-settings/src/server_config.rs:696` |
-| 208 | QPushButton, question | Remove | exact | `caspar-panel-settings/src/server_config.rs:1500` |
-| 211 | QPushButton | Up | exact | `caspar-panel-settings/src/server_config.rs:1505` |
-| 214 | QPushButton | Down | exact | `caspar-panel-settings/src/server_config.rs:1508` |
+| 208 | QPushButton, question | Remove | exact | `caspar-panel-settings/src/server_config.rs:1503` |
+| 211 | QPushButton | Up | exact | `caspar-panel-settings/src/server_config.rs:1508` |
+| 214 | QPushButton | Down | exact | `caspar-panel-settings/src/server_config.rs:1511` |
 | 229 | addTab, setTabText | Problems | exact | `caspar-panel-settings/src/server_config.rs:474` |
-| 236 | addTab | File as it will be saved | exact | `caspar-panel-settings/src/server_config.rs:1549` |
-| 247 | QPushButton | Open Other File... | exact | `caspar-panel-settings/src/server_config.rs:1577` |
-| 249 | question | Open Other File | exact | `caspar-panel-settings/src/server_config.rs:1580` |
-| 249 | question | Discard the changes made here? | exact | `caspar-panel-settings/src/server_config.rs:1580` |
+| 236 | addTab | File as it will be saved | exact | `caspar-panel-settings/src/server_config.rs:1552` |
+| 247 | QPushButton | Open Other File... | exact | `caspar-panel-settings/src/server_config.rs:1580` |
+| 249 | question | Open Other File | exact | `caspar-panel-settings/src/server_config.rs:1583` |
+| 249 | question | Discard the changes made here? | exact | `caspar-panel-settings/src/server_config.rs:1583` |
 | 252 | getOpenFileName | Open casparcg.config | exact | `caspar-panel-settings/src/server_config.rs:628` |
 | 253 | getOpenFileName | CasparCG config (\*.config);;All files (\*) | exact | `caspar-panel-settings/src/server_config.rs:629` |
-| 258 | QPushButton, question | Reload | exact | `caspar-panel-settings/src/server_config.rs:1588` |
-| 259 | setToolTip | Read the file again, dropping changes not saved. | exact | `caspar-panel-settings/src/server_config.rs:1589` |
-| 267 | QPushButton | Open Folder | exact | `caspar-panel-settings/src/server_config.rs:1602` |
+| 258 | QPushButton, question | Reload | exact | `caspar-panel-settings/src/server_config.rs:1591` |
+| 259 | setToolTip | Read the file again, dropping changes not saved. | exact | `caspar-panel-settings/src/server_config.rs:1592` |
+| 267 | QPushButton | Open Folder | exact | `caspar-panel-settings/src/server_config.rs:1605` |
 | 273 | QPushButton, question | Save | exact | `caspar-panel-settings/src/server_config.rs:1283` |
-| 276 | QPushButton | Save and Restart Server | exact | `caspar-panel-settings/src/server_config.rs:1611` |
-| 277 | setToolTip | The server reads its config only when it starts. | exact | `caspar-panel-settings/src/server_config.rs:1612` |
-| 280 | QPushButton | Close | exact | `caspar-panel-settings/src/server_config.rs:1606` |
+| 276 | QPushButton | Save and Restart Server | exact | `caspar-panel-settings/src/server_config.rs:1614` |
+| 277 | setToolTip | The server reads its config only when it starts. | exact | `caspar-panel-settings/src/server_config.rs:1615` |
+| 280 | QPushButton | Close | exact | `caspar-panel-settings/src/server_config.rs:1609` |
 | 306 | question | Server Config | exact | `caspar-panel-settings/src/server_config.rs:1311` |
 | 307 | question | Save the changes to casparcg.config? | exact | `caspar-panel-settings/src/server_config.rs:1311` |
 | 337 | setText | No file. | exact | `caspar-panel-settings/src/server_config.rs:733` |
@@ -2455,18 +2454,18 @@ None.
 | 530 | addMenu | Output on Channel %1 | format | `caspar-panel-settings/src/server_config.rs:908` |
 | 530 | addMenu | channels | exact | `caspar-panel-settings/src/server_config.rs:294` |
 | 662 | QListWidgetItem | Stops the server -  | exact | `caspar-panel-settings/src/server_config.rs:485` |
-| 668 | QListWidgetItem | Nothing found that would stop the server or lose an output. | exact | `caspar-panel-settings/src/server_config.rs:1537` |
+| 668 | QListWidgetItem | Nothing found that would stop the server or lose an output. | exact | `caspar-panel-settings/src/server_config.rs:1540` |
 | 670 | setTabText | Problems (%1, %2 stopping the server) | format | `caspar-panel-settings/src/server_config.rs:469` |
 | 671 | setTabText | Problems (%1) | format | `caspar-panel-settings/src/server_config.rs:476` |
-| 716 | QPushButton | Add %1 | format | `caspar-panel-settings/src/server_config.rs:1640` |
-| 838 | QCheckBox | On | exact | `caspar-panel-settings/src/server_config.rs:1664` |
+| 716 | QPushButton | Add %1 | format | `caspar-panel-settings/src/server_config.rs:1643` |
+| 838 | QCheckBox | On | exact | `caspar-panel-settings/src/server_config.rs:1667` |
 | 855 | addItem | Default (%1) | format | `caspar-panel-settings/src/server_config.rs:386` |
 | 860 | addItem | Yes | exact | `caspar-panel-settings/src/device_dialog.rs:111` |
 | 861 | addItem | No | exact | `caspar-panel-settings/src/device_dialog.rs:144` |
 | 887 | addItem | %1 (not a value the server takes) | format | `caspar-panel-settings/src/server_config.rs:429` |
 | 900 | setPlaceholderText | Required | exact | `caspar-panel-settings/src/server_config.rs:1115` |
 | 900 | setPlaceholderText | Default: %1 | format | `caspar-panel-settings/src/server_config.rs:1117` |
-| 914 | getExistingDirectory | Choose Folder | exact | `caspar-panel-settings/src/server_config.rs:1710` |
+| 914 | getExistingDirectory | Choose Folder | exact | `caspar-panel-settings/src/server_config.rs:1708` |
 | 945 | question | %1 of the problems listed would stop the server from starting. Save anyway? | format | `caspar-panel-settings/src/server_config.rs:1284` |
 | 987 | question | Restart Server | exact | `caspar-panel-settings/src/server_config.rs:1293` |
 | 988 | question | Restart '%1' and its scanner now?⏎⏎Every output of this server stops until it is back. | format | `caspar-panel-settings/src/server_config.rs:1232` |
@@ -2580,8 +2579,8 @@ None.
 | 331 | QLabel | Try: | exact | `caspar-panel-settings/src/catalog.rs:776` |
 | 354 | QLabel | None of these can be verified from here - they are starting points to test. | exact | `caspar-panel-settings/src/catalog.rs:777` |
 | 393 | QGroupBox | Panel Sizing | exact | `caspar-panel-settings/src/catalog.rs:783` |
-| 403 | QLabel | Panel | exact | `caspar-panel-settings/src/settings_dialog.rs:2507` |
-| 404 | QLabel | Size Mode | exact | `caspar-panel-settings/src/settings_dialog.rs:2508` |
+| 403 | QLabel | Panel | exact | `caspar-panel-settings/src/settings_dialog.rs:2499` |
+| 404 | QLabel | Size Mode | exact | `caspar-panel-settings/src/settings_dialog.rs:2500` |
 | 430 | addItem | Fixed | exact | `caspar-panel-settings/src/catalog.rs:575` |
 | 431 | addItem | Resizable | exact | `caspar-panel-settings/src/catalog.rs:576` |
 | 432 | addItem | Expanding | exact | `caspar-panel-settings/src/catalog.rs:577` |
@@ -2597,7 +2596,7 @@ None.
 | 549 | addTab | Simple Mode | exact | `caspar-panel-settings/src/catalog.rs:24` |
 | 557 | QGroupBox | Cache Service | exact | `caspar-panel-settings/src/catalog.rs:794` |
 | 561 | QLabel | Service URL: | exact | `caspar-panel-settings/src/catalog.rs:795` |
-| 563 | setPlaceholderText | http://localhost:3000/local\_server.php | exact | `caspar-panel-settings/src/settings_dialog.rs:2644` |
+| 563 | setPlaceholderText | http://localhost:3000/local\_server.php | exact | `caspar-panel-settings/src/settings_dialog.rs:2636` |
 | 565 | setToolTip | The cache the client reads before it spends a call on the sheet API.⏎A 404 from here simply means a live read follows, which is what bypass mode does. | exact | `caspar-panel-settings/src/catalog.rs:795` |
 | 568 | setText | SheetsCacheUrl | exact | `caspar-panel-settings/src/catalog.rs:795` |
 | 571 | QLabel | Reads per minute: | exact | `caspar-panel-settings/src/catalog.rs:796` |
@@ -2607,18 +2606,18 @@ None.
 | 591 | setToolTip | Answers the same spreadsheetId and sheetNumber parameters the PHP service answers,⏎so a template pointed at this port needs no change. Takes effect on restart. | exact | `caspar-panel-settings/src/catalog.rs:798` |
 | 597 | QLabel | Port: | exact | `caspar-panel-settings/src/catalog.rs:773` |
 | 604 | QLabel | Cache folder: | exact | `caspar-panel-settings/src/catalog.rs:800` |
-| 606 | setPlaceholderText | %0/sheets\_data | format | `caspar-panel-settings/src/settings_dialog.rs:2670` |
+| 606 | setPlaceholderText | %0/sheets\_data | format | `caspar-panel-settings/src/settings_dialog.rs:2662` |
 | 608 | setToolTip | File names match the PHP service, so an existing sheets\_data folder can be used as it stands. | exact | `caspar-panel-settings/src/catalog.rs:800` |
 | 610 | setText | SheetsCacheDirectory | exact | `caspar-panel-settings/src/catalog.rs:800` |
 | 616 | QCheckBox | Bypass — answer nothing, keep writing | exact | `caspar-panel-settings/src/catalog.rs:801` |
 | 618 | setToolTip | Reads answer 404 so graphics go live to the sheet, while writes still land.⏎The cache stays warm for the moment it is switched back on.⏎Also reachable at /bypa… | exact | `caspar-panel-settings/src/catalog.rs:801` |
-| 631 | setToolTip | Deletes the cached sheet files. Nothing is lost that a read will not fetch again —⏎the next request for each tab goes to the sheet and warms it back up. | exact | `caspar-panel-settings/src/settings_dialog.rs:2675` |
-| 643 | setWindowTitle | Clear Sheet Cache | exact | `caspar-panel-settings/src/settings_dialog.rs:2697` |
-| 645 | setText | Delete %1 cached sheet file(s)? | format | `caspar-panel-settings/src/settings_dialog.rs:2698` |
-| 646 | setInformativeText | %1⏎⏎Each tab is read from the sheet again the next time something asks for it, so this costs reads rather than data. | format | `caspar-panel-settings/src/settings_dialog.rs:2692` |
+| 631 | setToolTip | Deletes the cached sheet files. Nothing is lost that a read will not fetch again —⏎the next request for each tab goes to the sheet and warms it back up. | exact | `caspar-panel-settings/src/settings_dialog.rs:2667` |
+| 643 | setWindowTitle | Clear Sheet Cache | exact | `caspar-panel-settings/src/settings_dialog.rs:2689` |
+| 645 | setText | Delete %1 cached sheet file(s)? | format | `caspar-panel-settings/src/settings_dialog.rs:2690` |
+| 646 | setInformativeText | %1⏎⏎Each tab is read from the sheet again the next time something asks for it, so this costs reads rather than data. | format | `caspar-panel-settings/src/settings_dialog.rs:2684` |
 | 680 | QGroupBox | Template Projects | exact | `caspar-panel-settings/src/catalog.rs:802` |
 | 685 | QLabel | Ticked, a project's templates read the cache at localhost:3000 (local = true).⏎Unticked they use a relative path, which fails inside CasparCG and sends them⏎st… | exact | `caspar-panel-settings/src/catalog.rs:803` |
-| 694 | QPushButton | Rescan | exact | `caspar-panel-settings/src/settings_dialog.rs:2744` |
+| 694 | QPushButton | Rescan | exact | `caspar-panel-settings/src/settings_dialog.rs:2736` |
 | 707 | QGroupBox | Warming | exact | `caspar-panel-settings/src/catalog.rs:804` |
 | 711 | QLabel | Treat a tab as stale after: | exact | `caspar-panel-settings/src/catalog.rs:805` |
 | 716 | setToolTip | A tab asked for again within this window is left alone; past it, the next demand refreshes it. | exact | `caspar-panel-settings/src/catalog.rs:805` |
@@ -2628,7 +2627,7 @@ None.
 | 739 | QGroupBox | Strain Reporting | exact | `caspar-panel-settings/src/catalog.rs:808` |
 | 744 | QLabel | This client can only count its own reads exactly; reads made inside graphics are⏎estimated from the plays it fires. Publishing those figures lets something wit… | exact | `caspar-panel-settings/src/catalog.rs:809` |
 | 750 | QLabel | Report to URL: | exact | `caspar-panel-settings/src/catalog.rs:810` |
-| 752 | setPlaceholderText | leave empty to publish nothing | exact | `caspar-panel-settings/src/settings_dialog.rs:2791` |
+| 752 | setPlaceholderText | leave empty to publish nothing | exact | `caspar-panel-settings/src/settings_dialog.rs:2783` |
 | 754 | setToolTip | A JSON body is POSTed here every ten seconds while sheets are in use.⏎Nothing is sent when this is empty, or when no sheet has been read in the last minute. | exact | `caspar-panel-settings/src/catalog.rs:810` |
 | 757 | setText | SheetsStrainReportUrl | exact | `caspar-panel-settings/src/catalog.rs:810` |
 | 764 | addTab | Sheets | exact | `caspar-panel-settings/src/catalog.rs:23` |
@@ -2637,9 +2636,9 @@ None.
 | 800 | QCheckBox | Let a dev machine install template packs on this client | exact | `caspar-panel-settings/src/catalog.rs:815` |
 | 802 | setToolTip | A template is HTML that CasparCG runs, so this stays off until it is wanted.⏎It uses the same port as the sheet cache, and turning it on starts that server⏎eve… | exact | `caspar-panel-settings/src/catalog.rs:815` |
 | 808 | QLabel | Token: | exact | `caspar-panel-settings/src/catalog.rs:816` |
-| 810 | setPlaceholderText | press Generate | exact | `caspar-panel-settings/src/settings_dialog.rs:2808` |
+| 810 | setPlaceholderText | press Generate | exact | `caspar-panel-settings/src/settings_dialog.rs:2800` |
 | 812 | setToolTip | The pusher has to send this. An empty token never matches, so switching the⏎feature on without setting one leaves the endpoint shut rather than open. | exact | `caspar-panel-settings/src/catalog.rs:816` |
-| 816 | QPushButton | Generate | exact | `caspar-panel-settings/src/settings_dialog.rs:2809` |
+| 816 | QPushButton | Generate | exact | `caspar-panel-settings/src/settings_dialog.rs:2801` |
 | 825 | QLabel | Install into: | exact | `caspar-panel-settings/src/catalog.rs:817` |
 | 830 | setToolTip | Left empty, packs go to the template path of the first device that has one,⏎which on an ordinary setup is the right answer and needs nothing filled in. | exact | `caspar-panel-settings/src/catalog.rs:817` |
 | 835 | QLabel | Needs the dev machine to be able to reach this one, so it suits a venue on the same⏎network. Where it cannot, use the box below instead - do not use both.⏎⏎pro… | exact | `caspar-panel-settings/src/catalog.rs:818` |
@@ -2647,9 +2646,9 @@ None.
 | 849 | QCheckBox | Check for new template packs | exact | `caspar-panel-settings/src/catalog.rs:820` |
 | 851 | setToolTip | This client asks what is there and fetches only the files that differ.⏎It works from behind any firewall, because nothing has to reach in to this machine.⏎File… | exact | `caspar-panel-settings/src/catalog.rs:820` |
 | 857 | QLabel | Source: | exact | `caspar-panel-settings/src/catalog.rs:821` |
-| 859 | setPlaceholderText | https://example.com/relay/relay.php   or   github:owner/repo | exact | `caspar-panel-settings/src/settings_dialog.rs:2831` |
+| 859 | setPlaceholderText | https://example.com/relay/relay.php   or   github:owner/repo | exact | `caspar-panel-settings/src/settings_dialog.rs:2823` |
 | 861 | setToolTip | A relay: the full address of its relay.php.⏎⏎A private GitHub repository: github:owner/repo, or github:owner/repo@branch⏎for a branch other than the default. E… | exact | `caspar-panel-settings/src/catalog.rs:821` |
-| 870 | setPlaceholderText | read-only token for whichever source is above | exact | `caspar-panel-settings/src/settings_dialog.rs:2838` |
+| 870 | setPlaceholderText | read-only token for whichever source is above | exact | `caspar-panel-settings/src/settings_dialog.rs:2830` |
 | 872 | setToolTip | For a relay: its DOWNLOAD\_TOKEN, the one that can only read. The upload token⏎belongs on the dev machine and should never be put here.⏎⏎For GitHub: a fine-gra… | exact | `caspar-panel-settings/src/catalog.rs:822` |
 | 881 | QLabel | GitHub: avatar → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.⏎Give it only this one repository, with Cont… | exact | `caspar-panel-settings/src/catalog.rs:823` |
 | 890 | QLabel | Check every: | exact | `caspar-panel-settings/src/catalog.rs:824` |
@@ -2657,62 +2656,62 @@ None.
 | 899 | QLabel | Files per check: | exact | `caspar-panel-settings/src/catalog.rs:825` |
 | 903 | setToolTip | At most this many files are fetched per check; the rest follow on the next. | exact | `caspar-panel-settings/src/catalog.rs:825` |
 | 906 | QLabel | GitHub API: | exact | `caspar-panel-settings/src/catalog.rs:826` |
-| 908 | setPlaceholderText | https://api.github.com | exact | `caspar-panel-settings/src/settings_dialog.rs:2850` |
+| 908 | setPlaceholderText | https://api.github.com | exact | `caspar-panel-settings/src/settings_dialog.rs:2842` |
 | 909 | setToolTip | Empty for github.com. A GitHub Enterprise Server: https://&lt;host&gt;/api/v3.⏎Also used to look for client updates. | exact | `caspar-panel-settings/src/catalog.rs:826` |
 | 917 | QLabel | Packs: | exact | `caspar-panel-settings/src/catalog.rs:827` |
 | 922 | setToolTip | Tick the packs this client takes. Nothing ticked follows every pack at the source.⏎Get packs asks the source what it has; until then the list is what was saved… | exact | `caspar-panel-settings/src/catalog.rs:827` |
-| 926 | QPushButton | Get packs | exact | `caspar-panel-settings/src/settings_dialog.rs:2884` |
-| 929 | setToolTip | Ask the source which packs it has. Installs nothing. | exact | `caspar-panel-settings/src/settings_dialog.rs:2885` |
+| 926 | QPushButton | Get packs | exact | `caspar-panel-settings/src/settings_dialog.rs:2876` |
+| 929 | setToolTip | Ask the source which packs it has. Installs nothing. | exact | `caspar-panel-settings/src/settings_dialog.rs:2877` |
 | 948 | setText | Nothing ticked: this client follows every pack at the source. Press Get packs to choose. | exact | `caspar-panel-settings/src/session.rs:581` |
 | 949 | setText | As saved on this machine. Press Get packs to see what the source has. | exact | `caspar-panel-settings/src/session.rs:583` |
 | 953 | QCheckBox | Ignore what this machine is assigned and use the list above | exact | `caspar-panel-settings/src/catalog.rs:828` |
 | 955 | setToolTip | Normally the source decides which packs this machine takes, so one⏎person can run the whole estate from one place. Tick this and the⏎field above wins here inst… | exact | `caspar-panel-settings/src/catalog.rs:828` |
-| 967 | QPushButton | Test | exact | `caspar-panel-settings/src/settings_dialog.rs:2896` |
-| 970 | setToolTip | Reach the source and say what it is. Writes nothing. | exact | `caspar-panel-settings/src/settings_dialog.rs:2897` |
-| 973 | QPushButton | Check now | exact | `caspar-panel-settings/src/settings_dialog.rs:2900` |
-| 976 | setToolTip | Check now and install anything that differs. | exact | `caspar-panel-settings/src/settings_dialog.rs:2901` |
+| 967 | QPushButton | Test | exact | `caspar-panel-settings/src/settings_dialog.rs:2888` |
+| 970 | setToolTip | Reach the source and say what it is. Writes nothing. | exact | `caspar-panel-settings/src/settings_dialog.rs:2889` |
+| 973 | QPushButton | Check now | exact | `caspar-panel-settings/src/settings_dialog.rs:2892` |
+| 976 | setToolTip | Check now and install anything that differs. | exact | `caspar-panel-settings/src/settings_dialog.rs:2893` |
 | 980 | QLabel | The same packs as a push, fetched instead of received, so nothing inbound has to be⏎opened at the venue. A relay is a PHP file you host; GitHub costs nothing t… | exact | `caspar-panel-settings/src/catalog.rs:830` |
 | 987 | QLabel | Use a PRIVATE repository. Anyone can read a public one. | exact | `caspar-panel-settings/src/catalog.rs:829` |
-| 1035 | setText | Asking the relay... | exact | `caspar-panel-settings/src/settings_dialog.rs:2910` |
-| 1042 | setText | Already checking, or nothing is configured. | exact | `caspar-panel-settings/src/settings_dialog.rs:2916` |
-| 1047 | setText | Asking the source... | exact | `caspar-panel-settings/src/settings_dialog.rs:2921` |
+| 1035 | setText | Asking the relay... | exact | `caspar-panel-settings/src/settings_dialog.rs:2902` |
+| 1042 | setText | Already checking, or nothing is configured. | exact | `caspar-panel-settings/src/settings_dialog.rs:2908` |
+| 1047 | setText | Asking the source... | exact | `caspar-panel-settings/src/settings_dialog.rs:2913` |
 | 1059 | setText | Could not list the packs: %1 | format | `caspar-panel-settings/src/settings_dialog.rs:1120` |
 | 1071 | QGroupBox | Push From This Client (Master) | exact | `caspar-panel-settings/src/catalog.rs:831` |
 | 1076 | QCheckBox | This client is a master: it may push its own template edits to the source | exact | `caspar-panel-settings/src/catalog.rs:832` |
 | 1078 | setToolTip | Edits made to the packs on this machine can be sent back to the GitHub⏎repository every venue pulls from. Only from the button below, never on⏎its own. Leave t… | exact | `caspar-panel-settings/src/catalog.rs:832` |
 | 1084 | QLabel | Write token: | exact | `caspar-panel-settings/src/catalog.rs:833` |
-| 1086 | setPlaceholderText | a second GitHub token with Contents: read and write - not the pull token | exact | `caspar-panel-settings/src/settings_dialog.rs:2933` |
+| 1086 | setPlaceholderText | a second GitHub token with Contents: read and write - not the pull token | exact | `caspar-panel-settings/src/settings_dialog.rs:2925` |
 | 1088 | setToolTip | A fine-grained token for this one repository with Contents: read and write.⏎The pull token above is read-only on purpose and cannot be used here. | exact | `caspar-panel-settings/src/catalog.rs:833` |
 | 1093 | QLabel | Only from the button, never automatically. Sends the files that differ, as one commit,⏎after showing them and asking for a message. Never deletes anything at t… | exact | `caspar-panel-settings/src/catalog.rs:834` |
-| 1102 | QPushButton | Push my changes... | exact | `caspar-panel-settings/src/settings_dialog.rs:2941` |
-| 1105 | setToolTip | Read the repository, show what differs, ask for a commit message, then send. | exact | `caspar-panel-settings/src/settings_dialog.rs:2939` |
-| 1123 | setText | Reading the repository... | exact | `caspar-panel-settings/src/settings_dialog.rs:2954` |
+| 1102 | QPushButton | Push my changes... | exact | `caspar-panel-settings/src/settings_dialog.rs:2933` |
+| 1105 | setToolTip | Read the repository, show what differs, ask for a commit message, then send. | exact | `caspar-panel-settings/src/settings_dialog.rs:2931` |
+| 1123 | setText | Reading the repository... | exact | `caspar-panel-settings/src/settings_dialog.rs:2946` |
 | 1145 | setText | Nothing differs: the repository already has everything this machine has. | exact | `caspar-panel-settings/src/settings_dialog.rs:1142` |
 | 1157 | getText | Push to the source | exact | `caspar-panel-settings/src/settings_dialog.rs:1148` |
 | 1158 | getText | %1 file(s) will be committed to %2:⏎⏎%3⏎⏎Commit message: | format | `caspar-panel-settings/src/session.rs:596` |
 | 1164 | setText | Not pushed. | exact | `caspar-panel-settings/src/settings_dialog.rs:1184` |
 | 1187 | QGroupBox | Report Back To A Relay | exact | `caspar-panel-settings/src/catalog.rs:835` |
 | 1192 | QLabel | Report to: | exact | `caspar-panel-settings/src/catalog.rs:836` |
-| 1195 | setPlaceholderText | optional - a relay address, for the estate view | exact | `caspar-panel-settings/src/settings_dialog.rs:2965` |
+| 1195 | setPlaceholderText | optional - a relay address, for the estate view | exact | `caspar-panel-settings/src/settings_dialog.rs:2957` |
 | 1197 | setToolTip | Where this machine says what it holds, so one person can see the whole⏎estate instead of visiting every venue.⏎⏎A relay you pull from is its own logbook and ne… | exact | `caspar-panel-settings/src/catalog.rs:836` |
 | 1206 | QLabel | Download token: | exact | `caspar-panel-settings/src/catalog.rs:837` |
-| 1209 | setPlaceholderText | the relay's DOWNLOAD\_TOKEN, from line 60 of relay.php - not the GitHub token | exact | `caspar-panel-settings/src/settings_dialog.rs:2972` |
+| 1209 | setPlaceholderText | the relay's DOWNLOAD\_TOKEN, from line 60 of relay.php - not the GitHub token | exact | `caspar-panel-settings/src/settings_dialog.rs:2964` |
 | 1211 | setToolTip | The relay's DOWNLOAD\_TOKEN - the second of the two defined at the top of⏎relay.php, line 60. Not the UPLOAD\_TOKEN above it: that one can write⏎templates to e… | exact | `caspar-panel-settings/src/catalog.rs:837` |
 | 1220 | QLabel | Report at least every: | exact | `caspar-panel-settings/src/catalog.rs:838` |
-| 1223 | setSuffix |  minutes | exact | `caspar-panel-settings/src/settings_dialog.rs:3063` |
-| 1224 | setSpecialValueText | only when something changes | exact | `caspar-panel-settings/src/settings_dialog.rs:3062` |
+| 1223 | setSuffix |  minutes | exact | `caspar-panel-settings/src/settings_dialog.rs:3055` |
+| 1224 | setSpecialValueText | only when something changes | exact | `caspar-panel-settings/src/settings_dialog.rs:3054` |
 | 1227 | setToolTip | How long this machine may stay quiet before it reports anyway.⏎⏎A check-in goes out as soon as anything changes - a template installed, or⏎a poll that started … | exact | `caspar-panel-settings/src/catalog.rs:838` |
-| 1239 | setToolTip | Reach the address above with the token above and say what answered.⏎Writes nothing, and tells you if the token is the wrong one of the two. | exact | `caspar-panel-settings/src/settings_dialog.rs:2982` |
+| 1239 | setToolTip | Reach the address above with the token above and say what answered.⏎Writes nothing, and tells you if the token is the wrong one of the two. | exact | `caspar-panel-settings/src/settings_dialog.rs:2974` |
 | 1244 | QLabel | This machine reports what it holds, which build it runs and how its last poll⏎went. It sends nothing else, and nothing here changes where templates come⏎from. … | exact | `caspar-panel-settings/src/catalog.rs:839` |
 | 1289 | QGroupBox | Update This Client | exact | `caspar-panel-settings/src/catalog.rs:840` |
 | 1296 | QLabel | Update source: | exact | `caspar-panel-settings/src/catalog.rs:841` |
 | 1303 | setToolTip | Where builds of the client itself come from: one of the sources this build accepts.⏎⏎A template is a file the server reads. A build is a program that runs on⏎t… | exact | `caspar-panel-settings/src/catalog.rs:841` |
 | 1311 | QLabel | Update token: | exact | `caspar-panel-settings/src/catalog.rs:842` |
-| 1313 | setPlaceholderText | only needed if that repository is private | exact | `caspar-panel-settings/src/settings_dialog.rs:3025` |
+| 1313 | setPlaceholderText | only needed if that repository is private | exact | `caspar-panel-settings/src/settings_dialog.rs:3017` |
 | 1315 | setToolTip | Only needed if that repository is private. A public one - which is the⏎ordinary case for builds - needs nothing here.⏎⏎Read-only is enough. This never writes t… | exact | `caspar-panel-settings/src/catalog.rs:842` |
 | 1321 | QLabel | The program, not the graphics, and from its own repository rather than the one⏎above. Templates arrive on their own every few minutes because a template is a f… | exact | `caspar-panel-settings/src/catalog.rs:843` |
-| 1326 | QPushButton | Check for Updates... | exact | `caspar-panel-settings/src/settings_dialog.rs:3030` |
-| 1329 | setToolTip | The same as Help -&gt; Check for Updates. | exact | `caspar-panel-settings/src/settings_dialog.rs:3031` |
+| 1326 | QPushButton | Check for Updates... | exact | `caspar-panel-settings/src/settings_dialog.rs:3022` |
+| 1329 | setToolTip | The same as Help -&gt; Check for Updates. | exact | `caspar-panel-settings/src/settings_dialog.rs:3023` |
 | 1340 | addTab | Templates | exact | `caspar-panel-settings/src/catalog.rs:23` |
 | 1545 | setPlaceholderText | Search settings | exact | `caspar-panel-settings/src/settings_dialog.rs:1294` |
 | 1652 | setText | \* takes effect when the client starts again; OK offers to restart it. Blue: changed from the default. Server, GPI and OSC output lists save as you change them. | exact | `caspar-panel-settings/src/settings_dialog.rs:101` |
@@ -2745,7 +2744,7 @@ None.
 | 2368 | setToolTip | http://&lt;host&gt;:&lt;port&gt;/urllist/&lt;profile&gt; | exact | `caspar-panel-settings/src/catalog.rs:619` |
 | 2380 | addSection, setWindowTitle | Database | exact | `caspar-panel-settings/src/catalog.rs:600` |
 | 2381 | QCheckBox | Store thumbnails in database | exact | `caspar-panel-settings/src/catalog.rs:601` |
-| 2387 | QPushButton | &Delete Now! | exact | `caspar-panel-settings/src/settings_dialog.rs:1935` |
+| 2387 | QPushButton | &Delete Now! | exact | `caspar-panel-settings/src/settings_dialog.rs:1929` |
 | 2393 | addSection | Rundown | exact | `caspar-panel-settings/src/catalog.rs:15` |
 | 2394 | QCheckBox | Keep a recovery copy of unsaved rundowns | exact | `caspar-panel-settings/src/catalog.rs:622` |
 | 2396 | setToolTip | Writes a copy of any rundown with unsaved changes, and offers it back if the client did not shut down cleanly.⏎Your own rundown files are never written to by t… | exact | `caspar-panel-settings/src/catalog.rs:623` |
@@ -2851,18 +2850,18 @@ None.
 | 3150 | setText | Render templates in the Preview panel (needs Qt WebEngine) | exact | `caspar-panel-settings/src/settings_dialog.rs:1742` |
 | 3151 | setToolTip | This client was built without Qt WebEngine, so it cannot render a template. Everything else in the panel works. | exact | `caspar-panel-settings/src/settings_dialog.rs:1741` |
 | 3628 | getOpenFileName | Import CasparCG Servers | exact | `caspar-panel-settings/src/catalog.rs:747` |
-| 3628 | getOpenFileName | CasparCG (\*.xml) | exact | `caspar-panel-settings/src/settings_dialog.rs:3099` |
+| 3628 | getOpenFileName | CasparCG (\*.xml) | exact | `caspar-panel-settings/src/settings_dialog.rs:3091` |
 | 3666 | warning | Add Device | exact | `caspar-panel-settings/src/device_dialog.rs:213` |
 | 3667 | warning | Failed to add device to database.⏎⏎%1 | format | `caspar-panel-settings/src/settings_dialog.rs:1480` |
 | 3835 | QListWidgetItem | %0  —  not at the source | format | `caspar-panel-settings/src/session.rs:549` |
 | 3844 | setText | The source assigns this machine NO packs. That is what a poll uses, unless the box below is ticked. | exact | `caspar-panel-settings/src/session.rs:556` |
 | 3846 | setText | The source assigns this machine: %1. That is what a poll uses, unless the box below is ticked. | format | `caspar-panel-settings/src/session.rs:559` |
 | 3852 | setText | The source does not assign this machine, so the ticked packs are what it takes. Nothing ticked follows every pack. | exact | `caspar-panel-settings/src/session.rs:564` |
-| 4199 | setText | Successfully deleted all thumbnails from the database. | exact | `caspar-panel-settings/src/settings_dialog.rs:1944` |
+| 4199 | setText | Successfully deleted all thumbnails from the database. | exact | `caspar-panel-settings/src/settings_dialog.rs:1938` |
 | 4247 | addTab | Hotkeys | exact | `caspar-panel-settings/src/catalog.rs:16` |
 | 4257 | QLabel | Action | exact | `caspar-panel-settings/src/catalog.rs:734` |
-| 4258 | QLabel | Primary Hotkey | exact | `caspar-panel-settings/src/settings_dialog.rs:2203` |
-| 4259 | QLabel | Alternative Hotkey | exact | `caspar-panel-settings/src/settings_dialog.rs:2204` |
+| 4258 | QLabel | Primary Hotkey | exact | `caspar-panel-settings/src/settings_dialog.rs:2190` |
+| 4259 | QLabel | Alternative Hotkey | exact | `caspar-panel-settings/src/settings_dialog.rs:2191` |
 | 4327 | QPushButton | Restore Defaults | exact | `caspar-panel-settings/src/catalog.rs:735` |
 | 4333 | QLabel | Preview Modifier Key (hold): | exact | `caspar-panel-settings/src/catalog.rs:736` |
 | 4353 | QCheckBox | Fire playout hotkeys when the key is let go | exact | `caspar-panel-settings/src/catalog.rs:737` |
@@ -2871,14 +2870,14 @@ None.
 | 4384 | QLabel | Second Esc within: | exact | `caspar-panel-settings/src/catalog.rs:740` |
 | 4391 | setToolTip | How quickly the second Esc must follow the first (build 314). | exact | `caspar-panel-settings/src/catalog.rs:740` |
 | 4400 | QLabel | Pressing Esc twice within the time set above clears every channel on every connected server. It works in every window of the client, so while it is on Esc does… | exact | `caspar-panel-settings/src/catalog.rs:741` |
-| 4605 | QLabel | No project.js found under any device's template path. | exact | `caspar-panel-settings/src/settings_dialog.rs:2713` |
-| 4629 | setPlaceholderText | Google API key | exact | `caspar-panel-settings/src/settings_dialog.rs:2724` |
-| 4631 | setToolTip | The API key in %1/project.js. Written as you type, so a half-typed key is a half-typed key on disk. Templates pick it up the next time they load. | format | `caspar-panel-settings/src/settings_dialog.rs:2721` |
-| 4651 | QCheckBox | Use cache | exact | `caspar-panel-settings/src/settings_dialog.rs:2739` |
-| 4655 | setToolTip | local = %1 — ticked, this project's templates read the cache at localhost | format | `caspar-panel-settings/src/settings_dialog.rs:2729` |
+| 4605 | QLabel | No project.js found under any device's template path. | exact | `caspar-panel-settings/src/settings_dialog.rs:2705` |
+| 4629 | setPlaceholderText | Google API key | exact | `caspar-panel-settings/src/settings_dialog.rs:2716` |
+| 4631 | setToolTip | The API key in %1/project.js. Written as you type, so a half-typed key is a half-typed key on disk. Templates pick it up the next time they load. | format | `caspar-panel-settings/src/settings_dialog.rs:2713` |
+| 4651 | QCheckBox | Use cache | exact | `caspar-panel-settings/src/settings_dialog.rs:2731` |
+| 4655 | setToolTip | local = %1 — ticked, this project's templates read the cache at localhost | format | `caspar-panel-settings/src/settings_dialog.rs:2721` |
 | 4655 | setToolTip | true | exact | `caspar-panel-settings/src/appearance.rs:142` |
 | 4655 | setToolTip | false | exact | `caspar-panel-settings/src/catalog.rs:345` |
-| 4656 | setToolTip | No 'local = true/false' in %1/project.js, so there is nothing to switch. | format | `caspar-panel-settings/src/settings_dialog.rs:2734` |
+| 4656 | setToolTip | No 'local = true/false' in %1/project.js, so there is nothing to switch. | format | `caspar-panel-settings/src/settings_dialog.rs:2726` |
 | 4662 | setToolTip | local = %1 | fragments | `caspar-panel-settings/src/catalog.rs:803` |
 | 4690 | setText | Clear cache  (empty) | exact | `caspar-panel-settings/src/session.rs:608` |
 | 4699 | setText | Clear cache  (%1 file%2, %3) | format | `caspar-panel-settings/src/session.rs:620` |
@@ -2897,7 +2896,7 @@ None.
 | 173 | text | Player log level: | exact | `caspar-panel-settings/src/catalog.rs:770` |
 | 189 | text | Port: | exact | `caspar-panel-settings/src/catalog.rs:773` |
 | 208 | text | Disable audio in live stream | exact | `caspar-panel-settings/src/catalog.rs:774` |
-| 262 | text | milliseconds | exact | `caspar-panel-settings/src/settings_dialog.rs:2476` |
+| 262 | text | milliseconds | exact | `caspar-panel-settings/src/settings_dialog.rs:2468` |
 | 268 | title | Servers | exact | `caspar-panel-settings/src/catalog.rs:21` |
 | 293 | text | Id | exact | `caspar-panel-settings/src/settings_dialog.rs:145` |
 | 298 | text | Icon | not shown | header text replaced with "" in the constructor |
@@ -2951,7 +2950,7 @@ None.
 | 1600 | text | GPI Output 7: | format | `caspar-panel-settings/src/session.rs:418` |
 | 1616 | text | GPI Output 8: | format | `caspar-panel-settings/src/session.rs:418` |
 | 1840 | text | GPI Device | exact | `caspar-panel-settings/src/catalog.rs:764` |
-| 1882 | text | Pulse Length: | exact | `caspar-panel-settings/src/settings_dialog.rs:2474` |
+| 1882 | text | Pulse Length: | exact | `caspar-panel-settings/src/settings_dialog.rs:2466` |
 | 2253 | text | Serial Port: | exact | `caspar-panel-settings/src/catalog.rs:765` |
 | 2269 | text | Baud Rate: | exact | `caspar-panel-settings/src/catalog.rs:766` |
 | 2314 | text | COM1 | exact | `caspar-panel-settings/src/catalog.rs:765` |
@@ -3015,10 +3014,10 @@ None.
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
 | 38 | title | Google Sheets | exact | `caspar-common/src/panel_registry.rs:104` |
-| 64 | toolTip | Project (folder with project.js in a device template path) | exact | `caspar-sheets/src/panel_ui.rs:120` |
-| 71 | toolTip | Sheet tab | exact | `caspar-sheets/src/panel_ui.rs:142` |
-| 84 | toolTip | Refresh sheet data | exact | `caspar-sheets/src/panel_ui.rs:152` |
-| 97 | toolTip | Auto-refresh interval | exact | `caspar-sheets/src/panel_ui.rs:179` |
+| 64 | toolTip | Project (folder with project.js in a device template path) | exact | `caspar-sheets/src/panel_ui.rs:113` |
+| 71 | toolTip | Sheet tab | exact | `caspar-sheets/src/panel_ui.rs:127` |
+| 84 | toolTip | Refresh sheet data | exact | `caspar-sheets/src/panel_ui.rs:137` |
+| 97 | toolTip | Auto-refresh interval | exact | `caspar-sheets/src/panel_ui.rs:159` |
 
 </details>
 
@@ -3026,7 +3025,7 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 100 | QLabel | Drag up to 8 items here from a rundown or the Library. | exact | `caspar-ops/src/ui/shotbox.rs:145` |
+| 100 | QLabel | Drag up to 8 items here from a rundown or the Library. | exact | `caspar-ops/src/ui/shotbox.rs:142` |
 | 107 | addTab | Shotbox | exact | `caspar-ops/src/ui/shotbox.rs:88` |
 | 116 | setText | Expand | exact | `caspar-ops/src/trigger_banks.rs:185` |
 | 137 | addAction | Clear Shotbox... | exact | `caspar-ops/src/ui/shotbox.rs:90` |
@@ -3035,10 +3034,10 @@ None.
 | 380 | setToolTip | %1 on %2 | not shown | tooltip on a label that is WA\_TransparentForMouseEvents, so Qt never shows it (the row frame's note shows), item 402 |
 | 396 | addButton | Play | exact | `caspar-ops/src/host.rs:231` |
 | 397 | addButton | Stop | exact | `caspar-ops/src/host.rs:230` |
-| 398 | addButton | Next - does what the item's own Next does, and nothing for an item without one | exact | `caspar-ops/src/ui/shotbox.rs:205` |
-| 466 | question | Clear Shotbox | exact | `caspar-ops/src/ui/shotbox.rs:120` |
+| 398 | addButton | Next - does what the item's own Next does, and nothing for an item without one | exact | `caspar-ops/src/ui/shotbox.rs:202` |
+| 466 | question | Clear Shotbox | exact | `caspar-ops/src/ui/shotbox.rs:117` |
 | 466 | question | Remove every item from the Shotbox?⏎⏎The items in your rundowns are not affected. | exact | `caspar-ops/src/shotbox.rs:451` |
-| 682 | addAction | Remove "%1" | format | `caspar-ops/src/ui/shotbox.rs:273` |
+| 682 | addAction | Remove "%1" | format | `caspar-ops/src/ui/shotbox.rs:270` |
 
 </details>
 
@@ -3073,13 +3072,13 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 111 | QLabel | Grid: | exact | `caspar-ops/src/ui/simple_mode.rs:573` |
-| 118 | setToolTip | Columns | exact | `caspar-ops/src/ui/simple_mode.rs:584` |
-| 130 | setToolTip | Rows | exact | `caspar-ops/src/ui/simple_mode.rs:597` |
-| 149 | QPushButton | Move | exact | `caspar-ops/src/ui/simple_mode.rs:606` |
-| 153 | setToolTip | Move the selected button: press, then click a free slot | exact | `caspar-ops/src/ui/simple_mode.rs:607` |
-| 170 | QPushButton | Remove | exact | `caspar-ops/src/ui/simple_mode.rs:615` |
-| 173 | setToolTip | Remove the selected button from the grid (the rundown item itself is kept) | exact | `caspar-ops/src/ui/simple_mode.rs:617` |
+| 111 | QLabel | Grid: | exact | `caspar-ops/src/ui/simple_mode.rs:584` |
+| 118 | setToolTip | Columns | exact | `caspar-ops/src/ui/simple_mode.rs:595` |
+| 130 | setToolTip | Rows | exact | `caspar-ops/src/ui/simple_mode.rs:608` |
+| 149 | QPushButton | Move | exact | `caspar-ops/src/ui/simple_mode.rs:617` |
+| 153 | setToolTip | Move the selected button: press, then click a free slot | exact | `caspar-ops/src/ui/simple_mode.rs:618` |
+| 170 | QPushButton | Remove | exact | `caspar-ops/src/ui/simple_mode.rs:626` |
+| 173 | setToolTip | Remove the selected button from the grid (the rundown item itself is kept) | exact | `caspar-ops/src/ui/simple_mode.rs:628` |
 | 181 | QLabel, setText | Arrow keys move the cursor. Select a button to move or remove it; save the rundown to keep the arrangement. | exact | `caspar-ops/src/simple_mode.rs:56` |
 | 883 | QLabel | No rundown open. | exact | `caspar-ops/src/ui/simple_mode.rs:98` |
 | 954 | QLabel | No items flagged for Simple Mode yet — switch to the normal interface,⏎select an item and enable "Show as button" in the inspector's Output section. | exact | `caspar-ops/src/simple_mode.rs:62` |
@@ -3092,7 +3091,7 @@ None.
 | 1370 | addMenu | Width | exact | `caspar-ops/src/ui/simple_mode.rs:360` |
 | 1385 | addMenu | Height | exact | `caspar-ops/src/ui/simple_mode.rs:375` |
 | 1400 | addAction | Set Icon... | exact | `caspar-ops/src/ui/simple_mode.rs:391` |
-| 1567 | setToolTip | Choose which item in this group Play/F2 fires | exact | `caspar-ops/src/ui/simple_mode.rs:532` |
+| 1567 | setToolTip | Choose which item in this group Play/F2 fires | exact | `caspar-ops/src/ui/simple_mode.rs:541` |
 
 </details>
 
@@ -3121,7 +3120,7 @@ None.
 | 107 | addAction | None | exact | `caspar-ops/src/ui/trigger_banks.rs:45` |
 | 107 | addAction | %1 px | format | `caspar-ops/src/ui/trigger_banks.rs:47` |
 | 123 | addAction, setText | Collapse | exact | `caspar-ops/src/trigger_banks.rs:187` |
-| 150 | setText | B%1 | format | `caspar-ops/src/ui/trigger_banks.rs:97` |
+| 150 | setText | B%1 | format | `caspar-ops/src/ui/trigger_banks.rs:96` |
 | 175 | setText | Expand | exact | `caspar-ops/src/trigger_banks.rs:185` |
 
 </details>
@@ -3130,7 +3129,7 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 26 | title | Trigger Banks | exact | `caspar-ops/src/ui/trigger_banks.rs:68` |
+| 26 | title | Trigger Banks | exact | `caspar-ops/src/ui/trigger_banks.rs:67` |
 
 </details>
 

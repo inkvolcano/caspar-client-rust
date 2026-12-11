@@ -46,8 +46,7 @@ impl TriggerBanksPanel {
                 } else {
                     format!("{h} px")
                 };
-                if caspar_common::menu::radio_entry(ui, self.banks.min_height == h, text)
-                    .clicked()
+                if caspar_common::menu::radio_entry(ui, self.banks.min_height == h, text).clicked()
                 {
                     self.banks.set_min_height(config, h);
                     ui.close();
