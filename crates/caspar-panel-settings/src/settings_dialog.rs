@@ -1768,17 +1768,21 @@ impl SettingsDialog {
                     row.id,
                     "FontSize" | "RefreshLibraryInterval" | "NetworkCache"
                 );
+                // The interval is only editable while the Library refreshes
+                // on its own (autoSynchronizeChanged).
+                let enabled = row.id != "RefreshLibraryInterval"
+                    || env.backend.config("AutoRefreshLibrary") == "true";
                 let spin = |value: &mut i32, ui: &mut Ui| {
                     let spin = SpinBox::new(value).range(min..=max).step(f64::from(step));
                     if beside {
                         ui.horizontal(|ui| {
-                            let r = ui.add(spin.width(ui.spacing().combo_width));
-                            ui.label(suffix.trim());
+                            let r = ui.add_enabled(enabled, spin.width(ui.spacing().combo_width));
+                            ui.add_enabled(enabled, egui::Label::new(suffix.trim()));
                             r
                         })
                         .inner
                     } else {
-                        ui.add(spin.suffix(suffix))
+                        ui.add_enabled(enabled, spin.suffix(suffix))
                     }
                 };
                 if row.id == "FontSize" {
@@ -1790,11 +1794,7 @@ impl SettingsDialog {
                     return;
                 }
                 let mut value = int_value(&env.backend.config(row.id), min, max, read);
-                // The interval is only editable while the Library refreshes
-                // on its own (autoSynchronizeChanged).
-                let enabled = row.id != "RefreshLibraryInterval"
-                    || env.backend.config("AutoRefreshLibrary") == "true";
-                let response = ui.add_enabled_ui(enabled, |ui| spin(&mut value, ui)).inner;
+                let response = spin(&mut value, ui);
                 if response.changed() {
                     self.write(env, row.id, &value.to_string());
                 }

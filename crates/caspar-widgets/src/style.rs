@@ -200,6 +200,11 @@ pub struct ControlStyle {
     /// The colour the arrow images are drawn in. The originals are near
     /// white; Light draws them in its text colour (see DIFFERENCES.md).
     pub arrow: Color32,
+    /// `QWidget:disabled { color }`: the text of every disabled control.
+    pub disabled_text: Color32,
+    /// The 1 px frame round a control with keyboard focus; `None` is the
+    /// selection stroke's colour (high contrast sets the highlight).
+    pub focus: Option<Color32>,
 }
 
 impl Default for ControlStyle {
@@ -260,12 +265,20 @@ impl ControlStyle {
             },
             slider: SliderStyle::flat(),
             arrow: Color32::WHITE,
+            disabled_text: grey(128),
+            focus: None,
         }
     }
 }
 
 fn style_id() -> egui::Id {
     egui::Id::unique("caspar-widgets/style")
+}
+
+/// The frame drawn round a control with keyboard focus.
+pub(crate) fn focus_stroke(ui: &egui::Ui, style: &ControlStyle) -> egui::Stroke {
+    let selection = ui.visuals().selection.stroke;
+    egui::Stroke::new(selection.width, style.focus.unwrap_or(selection.color))
 }
 
 /// Installs the style every control in `ctx` draws with.
@@ -279,6 +292,44 @@ pub fn style(ctx: &egui::Context) -> Arc<ControlStyle> {
         d.get_temp_mut_or_insert_with(style_id(), || Arc::new(ControlStyle::flat()))
             .clone()
     })
+}
+
+/// The opacity a control of `ui` paints with once egui's fade of a disabled
+/// `Ui` is taken off: Qt does not fade a disabled control, it paints it
+/// with its `:disabled` rules (transparent fill, grey text, same border).
+///
+/// egui fades again each time a `Ui` inside a disabled one is disabled
+/// (`add_enabled_ui(false, ..)`, `UiBuilder::disabled`), so the fade is
+/// `disabled_alpha` to the power of how many scopes are disabled: that many
+/// are taken off.
+pub(crate) fn unfaded_opacity(ui: &egui::Ui) -> f32 {
+    unfade(ui.opacity(), ui.is_enabled(), ui.visuals().disabled_alpha())
+}
+
+fn unfade(opacity: f32, enabled: bool, alpha: f32) -> f32 {
+    if enabled || alpha >= 0.999 || opacity <= 0.0 {
+        return opacity;
+    }
+    let alpha = alpha.max(0.01);
+    let scopes = (opacity.ln() / alpha.ln()).round().max(1.0);
+    (opacity / alpha.powf(scopes)).min(1.0)
+}
+
+/// `ui`'s painter without egui's disabled fade ([`unfaded_opacity`]).
+pub(crate) fn qt_painter(ui: &egui::Ui) -> Painter {
+    let mut painter = ui.painter().clone();
+    painter.set_opacity(unfaded_opacity(ui));
+    painter
+}
+
+/// The colour of a control's text: the `Ui`'s text colour, or
+/// `QWidget:disabled { color }` when it is disabled.
+pub(crate) fn text_colour(ui: &egui::Ui, style: &ControlStyle) -> Color32 {
+    if ui.is_enabled() {
+        control_text(ui)
+    } else {
+        style.disabled_text
+    }
 }
 
 /// Draws a 1 px border inside `rect`, as Qt's `border-width: 1px` does.
@@ -309,4 +360,37 @@ pub fn control_text(ui: &egui::Ui) -> egui::Color32 {
     ui.visuals()
         .override_text_color
         .unwrap_or_else(|| ui.visuals().widgets.inactive.text_color())
+}
+
+#[cfg(test)]
+mod unfade_tests {
+    use super::unfade;
+
+    #[test]
+    fn every_disabled_scope_is_taken_off() {
+        assert_eq!(unfade(0.8, true, 0.5), 0.8);
+        for scopes in 1..=4 {
+            let faded = 0.5f32.powi(scopes);
+            assert!((unfade(faded, false, 0.5) - 1.0).abs() < 1e-4, "{scopes}");
+        }
+        assert!((unfade(0.6 * 0.6, false, 0.6) - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn nested_disabled_scopes_paint_at_full_opacity() {
+        let ctx = egui::Context::default();
+        let mut seen = Vec::new();
+        ctx.run_ui(Default::default(), |ui| {
+            ui.add_enabled_ui(false, |ui| {
+                ui.add_enabled_ui(false, |ui| seen.push(super::unfaded_opacity(ui)));
+                seen.push(super::unfaded_opacity(ui));
+            });
+        })
+        .textures_delta
+        .clear();
+        assert_eq!(seen.len(), 2);
+        for s in seen {
+            assert!((s - 1.0).abs() < 1e-4, "{s}");
+        }
+    }
 }

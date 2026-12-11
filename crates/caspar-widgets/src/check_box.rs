@@ -16,7 +16,7 @@
 use egui::{Key, Rect, Response, Role, Sense, TextStyle, Ui, Vec2, Widget, WidgetInfo, WidgetText};
 
 use crate::images::Image;
-use crate::style::{border, style};
+use crate::style::{border, qt_painter, style, text_colour};
 
 /// The indicator: `*::indicator { width: 11px; height: 11px }` plus its 1 px
 /// border.
@@ -245,7 +245,7 @@ impl Widget for CheckBox<'_> {
 
         if ui.is_rect_visible(rect) {
             let s = style(ui.ctx());
-            let painter = ui.painter();
+            let painter = &qt_painter(ui);
             let enabled = ui.is_enabled();
             let top = painter.round_to_pixel_center(rect.center().y - INDICATOR / 2.0) - 0.5;
             let indicator = Rect::from_min_size(
@@ -265,8 +265,7 @@ impl Widget for CheckBox<'_> {
                 Image::CheckboxChecked.paint_at(painter, indicator.min + Vec2::splat(1.0), tick);
             }
             if let Some(galley) = galley {
-                // A disabled Ui fades everything it paints, text included.
-                let colour = crate::style::control_text(ui);
+                let colour = text_colour(ui, &s);
                 let pos = egui::pos2(
                     rect.left() + TEXT_OFFSET,
                     rect.center().y - galley.size().y / 2.0,
@@ -281,7 +280,7 @@ impl Widget for CheckBox<'_> {
                 painter.rect_stroke(
                     indicator.expand(1.0),
                     0.0,
-                    ui.visuals().selection.stroke,
+                    crate::style::focus_stroke(ui, &s),
                     egui::StrokeKind::Outside,
                 );
             }
