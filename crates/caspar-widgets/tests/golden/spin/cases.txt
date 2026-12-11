@@ -1,0 +1,201 @@
+# id | config | prefix | suffix | special | value | ops
+1 | int 0 10000 1 |  |  |  | 5 | up cdown down down t:4 out in out
+2 | int 0 10000 1 |  |  |  | 5 | bs sel t:\u066c-0\u20196 enter sel t:87.23 enter out in out in sel t:44 w:120 sel t:9\u066b\u06f540 sel t:38 end out
+3 | int 0 10000 1 |  |  |  | 5 | enter sel t:10522\u066c del pgdn sel t:095\u202f06 sel t:27\u2212 enter out
+4 | int 0 10000 1 |  |  |  | 5 | sel t:.4 t:'352 sel t:\u0020\u2019 out
+5 | int 0 10000 1 |  |  |  | 5 | sel t:3 right enter out in t:-. w:60 t:\u2212 sel t:4 sel t:207819 sel t:7 out in enter enter bs out
+6 | int 0 10000 1 |  |  |  | 5 | up cup sel t:.61\u20190\u066b out in cup enter out
+7 | int 0 10000 1 |  |  |  | 5 | t:22+ cw:120 down pgup del right w:-120 out in out in cdown sel t:85\u0661\u0661\u2212+ enter out
+8 | int 0 10000 1 |  |  |  | 5 | sel t:3\u066b5\u066c+ down cup down enter sel t:0\u2019\u066c\u00a0\u06611 cw:-120 t:2\u066b502 t:\u20198\u2019 sel t:,0 home out
+9 | int 0 10000 1 |  |  |  | 5 | t:\u221244\u066b\u066c\u066b enter out in home enter cdown down sel t:0 enter sel t:,\u0661555\u2019 t:\u00a029\u06613\u06f5 pgup out
+10 | int 0 10000 1 |  |  |  | 5 | enter cup sel t:6 sel t:50583 t:\u066c947 t:1-6-0 home cdown out in enter sel t:\u06f571\u06f5\u2019\u0020 cup del out
+11 | int 0 10000 1 |  |  |  | 5 | sel t:\u0661381- sel t:\u06f5744 sel t:.\u00205 sel t:\u06610 out in sel t:1\u066c2 out
+12 | int 0 10000 1 |  |  |  | 5 | w:-120 enter t:\u00a0\u06f5-58 out
+13 | int 0 10000 1 |  |  |  | 5 | sel t:4'75 t:\u00a069\u06619\u2019 end enter down pgdn down out in sel t:29515 cup sel t:9,7778 bs home out
+14 | int 0 10000 1 |  |  |  | 5 | sel t:8 enter up sel t:640 enter enter enter enter cup sel t:\u00a0173 sel t:\u00a04 out
+15 | int 0 10000 1 |  |  |  | 5 | out in del out
+16 | int 0 10000 1 |  |  |  | 5 | enter enter end cup t:02\u06f5\u202f8- cw:120 sel t:'718+1 enter enter sel t:4'758 t:2 out
+17 | int 0 10000 1 |  |  |  | 5 | w:-120 down cdown enter w:60 w:240 enter out
+18 | int 0 10000 1 |  |  |  | 5 | w:-120 pgup sel t:\u20194\u066c'40 cdown w:-60 sel t:49 enter sel t:1\u002046 out in sel t:,\u202f\u066c007 enter enter t:5'9 cup out
+19 | int 0 10000 1 |  |  |  | 5 | sel t:\u0020872 sel t:1 sel t:02\u0661443 sel t:016.47 t:\u0020024\u2019 cup down down del del cdown out in t:\u221259\u00a02 out
+20 | int 0 10000 1 |  |  |  | 5 | sel t:7 t:\u06613,\u002099 cup out in sel t:7 out in sel t:824511 out
+21 | int 0 10000 1 |  |  |  | 5 | out in cw:120 out in down w:-60 enter out in cdown sel t:+871-1 sel t:648 home home del out
+22 | int 0 10000 1 |  |  |  | 5 | bs t:-,987\u202f cup out
+23 | int 0 10000 1 |  |  |  | 5 | cdown sel t:\u221203\u2019\u202f out in enter t:\u00a04736 out in w:240 pgdn pgdn t:0\u00a059 sel t:70\u066b out
+24 | int 0 10000 1 |  |  |  | 5 | sel t:+1 t:\u2212\u066c,8 t:. left t:\u2019'\u06f5\u2212 sel t:\u0020228 sel t:49 t:2552. enter sel t:3\u2019 down pgdn sel t:5-8\u066163 out
+25 | int 0 10000 1 |  |  |  | 5 | enter t:-470 sel t:6769 sel t:\u00207 sel t:4894\u066c\u2019 enter enter out
+26 | int -1000 1000 10 |  |  |  | -5 | cw:-120 sel t:\u2019 enter cup t:234 out in pgdn right left out in out in end out
+27 | int -1000 1000 10 |  |  |  | -5 | sel t:.38019 enter pgdn out in sel t:++5 w:240 enter out
+28 | int -1000 1000 10 |  |  |  | -5 | w:-120 sel t:+60+4 out in t:\u066b,8\u2212 pgup out in cdown sel t:6\u066b w:240 out
+29 | int -1000 1000 10 |  |  |  | -5 | out in w:-120 left up t:7\u20199\u066b cdown sel t:641 t:5\u06f5\u00a0 out
+30 | int -1000 1000 10 |  |  |  | -5 | t:79 up down out in down home sel t:89 out in out in down home out in out in pgdn out
+31 | int -1000 1000 10 |  |  |  | -5 | sel t:\u2212, sel t:\u06f5 sel t:42 w:-60 enter bs right out
+32 | int -1000 1000 10 |  |  |  | -5 | sel t:2640 cw:-120 sel t:952'15 out
+33 | int -1000 1000 10 |  |  |  | -5 | enter del cw:120 cdown cup out
+34 | int -1000 1000 10 |  |  |  | -5 | pgdn sel t:4.1\u066c5 home w:120 w:-120 cup pgup out
+35 | int -1000 1000 10 |  |  |  | -5 | end enter sel t:8+ out
+36 | int -1000 1000 10 |  |  |  | -5 | up pgdn up sel t:2,\u2019 pgdn end sel t:250420 pgup enter enter out
+37 | int -1000 1000 10 |  |  |  | -5 | out in enter out in out in enter sel t:3133 sel t:0 t:+\u066c\u20196 w:60 w:60 sel t:\u2019+98 pgup out
+38 | int -1000 1000 10 |  |  |  | -5 | w:240 enter sel t:7'\u0661 bs enter home cw:120 w:-60 out
+39 | int -1000 1000 10 |  |  |  | -5 | pgdn down pgdn enter left out
+40 | int -1000 1000 10 |  |  |  | -5 | sel t:2 pgdn pgdn cw:-120 sel t:959899 enter t:186 del out
+41 | int -1000 1000 10 |  |  |  | -5 | w:120 sel t:954-6 pgdn out in out in down pgup end sel t:4\u066b0,0 t:+9-3 sel t:.0 sel t:.\u2212+1 down out
+42 | int -1000 1000 10 |  |  |  | -5 | out in up enter enter enter sel t:3298 enter w:-60 enter enter cup enter sel t:\u0661 out
+43 | int -1000 1000 10 |  |  |  | -5 | t:30\u06614 enter t:1878\u20190 cdown out in sel t:1432 t:- end out
+44 | int -1000 1000 10 |  |  |  | -5 | t:675 bs home down left sel t:\u066c11 right out
+45 | int -1000 1000 10 |  |  |  | -5 | down out in enter out
+46 | int -1000 1000 10 |  |  |  | -5 | sel t:4.-\u06f5 cdown down out in cw:-120 w:-60 t:5 pgup cdown sel t:93' down down out
+47 | int -1000 1000 10 |  |  |  | -5 | end out in pgup w:240 w:120 enter enter sel t:812' sel t:0\u202f2 t:7+63 sel t:8 out in pgdn sel t:.5 out
+48 | int -1000 1000 10 |  |  |  | -5 | out in w:240 out in sel t:505 out
+49 | int -1000 1000 10 |  |  |  | -5 | enter enter pgdn enter sel t:0\u066c25\u2019 left sel t:\u221202'7 sel t:\u00a09 down out
+50 | int -1000 1000 10 |  |  |  | -5 | t:\u0020 enter enter out
+51 | int 0 999999 1 |  |  |  | 1000 | out in enter out in sel t:\u06f5+\u2019\u066c cw:120 out in out in sel t:8\u06616\u06f52 out in pgup out
+52 | int 0 999999 1 |  |  |  | 1000 | sel t:26 up del out in pgup out
+53 | int 0 999999 1 |  |  |  | 1000 | end sel t:05123 cup t:+ t:1\u202f05 cdown cw:120 t:97 sel t:06 enter cdown t:,\u22120.73 pgup out
+54 | int 0 999999 1 |  |  |  | 1000 | out in out in sel t:\u20196 left sel t:39412\u0020 cup out in up w:120 sel t:1\u2019 out in pgdn out
+55 | int 0 999999 1 |  |  |  | 1000 | sel t:7 sel t:094\u2212 w:-60 cdown t:2\u202f cdown right cw:120 sel t:\u06f58.804 out in cup cup out
+56 | int 0 999999 1 |  |  |  | 1000 | cup down pgdn w:-120 enter out in t:627405 sel t:1, cdown pgup sel t:42121 home enter out
+57 | int 0 999999 1 |  |  |  | 1000 | sel t:22\u06618 out in left enter sel t:3\u00a0 sel t:1 down out in t:52\u202f enter out in t:167\u066166 sel t:-227\u2212 out
+58 | int 0 999999 1 |  |  |  | 1000 | sel t:38 t:257 out in del enter t:' t:\u00a02 out in sel t:0 end out
+59 | int 0 999999 1 |  |  |  | 1000 | sel t:,018 enter sel t:2026 cdown cw:-120 t:\u002011 w:240 end sel t:5 right enter out
+60 | int 0 999999 1 |  |  |  | 1000 | sel t:.037 sel t:67 t:800\u066c sel t:+ sel t:\u066168 enter down sel t:04\u20198 cw:-120 cup sel t:11,8 pgup cdown out
+61 | int 0 999999 1 |  |  |  | 1000 | sel t:7313 up pgup enter w:240 out
+62 | int 0 999999 1 |  |  |  | 1000 | pgdn sel t:058\u066c, enter del enter sel t:2 down enter t:45\u221229 pgdn out in sel t:\u00a083848 out
+63 | int 0 999999 1 |  |  |  | 1000 | sel t:,\u00a04\u066b9 out in up up w:240 cw:120 down sel t:\u22125 pgup pgdn t:\u202f744\u00a01 out
+64 | int 0 999999 1 |  |  |  | 1000 | up sel t:37941 pgdn down out in t:9 down cw:-120 w:-60 out in out in enter out
+65 | int 0 999999 1 |  |  |  | 1000 | sel t:'3 enter cdown sel t:'\u00204 end cup down down t:\u066b..\u00a05 t:8 enter sel t:\u06f5 t:\u066196\u06f5\u00a0 out
+66 | int 0 999999 1 |  |  |  | 1000 | enter left t:237 t:\u066b out in enter sel t:\u066c50 cdown right enter pgdn out
+67 | int 0 999999 1 |  |  |  | 1000 | enter sel t:6+ enter enter t:15\u066b8 w:-120 enter left w:240 out
+68 | int 0 999999 1 |  |  |  | 1000 | out in out in pgdn bs out in up t:\u221213\u066c enter pgup enter out in w:240 out
+69 | int 0 999999 1 |  |  |  | 1000 | cdown out in sel t:0 up sel t:5 bs sel t:1.+5+ sel t:42 t:3'545\u202f out
+70 | int 0 999999 1 |  |  |  | 1000 | pgdn sel t:,+\u0661-\u202f right t:78 out in end sel t:,7+95 pgup cdown right out in sel t:7004 out
+71 | int 0 999999 1 |  |  |  | 1000 | t:7.\u202f6 enter cdown sel t:1\u00a03528 home home t:076 out in down out in sel t:+7 out in sel t:25\u06f5 out
+72 | int 0 999999 1 |  |  |  | 1000 | t:\u066c23 cup down pgdn sel t:83-\u201900 out
+73 | int 0 999999 1 |  |  |  | 1000 | w:60 out in out in enter sel t:4 out
+74 | int 0 999999 1 |  |  |  | 1000 | enter w:-60 sel t:96, t:\u202f out
+75 | int 0 999999 1 |  |  |  | 1000 | sel t:51' sel t:50\u00a0\u00a0 down down sel t:20+ sel t:+86 w:120 cw:120 out
+76 | int 0 9 1 | # |  |  | 3 | sel t:61 del enter down del down enter enter out in sel t:.\u00a0 sel t:9 cw:120 w:120 del out
+77 | int 0 9 1 | # |  |  | 3 | sel t:+2 up t:4 sel t:4\u06f5\u00a09 pgup cup enter t:189\u221230 out
+78 | int 0 9 1 | # |  |  | 3 | up del up enter out
+79 | int 0 9 1 | # |  |  | 3 | end t:125-25 t:7,\u221207 sel t:40 up cdown sel t:5810 right home out in out in cw:-120 t:28\u202f3 out
+80 | int 0 9 1 | # |  |  | 3 | cup sel t:\u0661 down down home t:\u06f51 out in cw:120 enter enter sel t:5 out
+81 | int 0 9 1 | # |  |  | 3 | out in w:-60 enter pgdn sel t:143' t:3 out in sel t:6\u202f\u06610 t:\u06615+\u202f2 sel t:4 w:-120 w:60 out
+82 | int 0 9 1 | # |  |  | 3 | sel t:\u00a0\u20190 w:120 down out
+83 | int 0 9 1 | # |  |  | 3 | w:-60 out in out in out in cw:120 out
+84 | int 0 9 1 | # |  |  | 3 | w:-60 cup sel t:92, t:19-3 out
+85 | int 0 9 1 | # |  |  | 3 | out in cdown enter enter sel t:7 pgdn pgdn w:60 sel t:2\u06f5.2\u20199 enter t:'85- w:60 sel t:660 out
+86 | int 0 9 1 | # |  |  | 3 | t:5924 end enter sel t:812-00 enter sel t:89- w:240 cdown up sel t:10\u00a0\u002087 del w:60 out
+87 | int 0 9 1 | # |  |  | 3 | sel t:-\u066c\u06f5 cdown sel t:\u202f84 pgdn out
+88 | int 0 9 1 | # |  |  | 3 | cup pgdn up sel t:\u066173\u06617 sel t:-94 enter t:\u06f5\u066b enter t:--20 out in out in enter out
+89 | int 0 9 1 | # |  |  | 3 | bs out in t:8397 up sel t:\u066b41 cdown enter cdown up enter down out
+90 | int 0 9 1 | # |  |  | 3 | t:\u06612510 sel t:843\u202f\u2212 w:-120 end pgup cup w:120 cw:120 up bs sel t:641 cdown out
+91 | int 0 9 1 | # |  |  | 3 | cup sel t:604 enter pgup pgdn w:240 cup bs home cdown w:240 pgdn out
+92 | int 0 9 1 | # |  |  | 3 | cdown w:120 sel t:1 sel t:754181 left out
+93 | int 0 9 1 | # |  |  | 3 | enter w:-120 sel t:\u20192 enter end sel t:56 sel t:14663 bs down t:0012\u2212 enter w:-60 t:00 up out
+94 | int 0 9 1 | # |  |  | 3 | right cup t:. out in bs out
+95 | int 0 9 1 | # |  |  | 3 | t:\u2212.\u066b\u00a0'\u202f cdown w:240 up t:\u0020\u202f\u066b3 enter sel t:1\u00203\u202f enter sel t:30\u066b\u2212 out
+96 | int 0 9 1 | # |  |  | 3 | enter enter enter t:30 out in sel t:+\u0020\u0661, home sel t:\u0661 cw:-120 out
+97 | int 0 9 1 | # |  |  | 3 | cdown down t:69 out
+98 | int 0 9 1 | # |  |  | 3 | t:346 left right cup t:3'5\u0661\u066c w:-60 left sel t:982 sel t:60 t:4,20 sel t:.04 sel t:156+3 out
+99 | int 0 9 1 | # |  |  | 3 | cup w:120 sel t:56.286 sel t:50 t:2\u22124 cw:-120 sel t:9-\u2212 out in cdown sel t:4 sel t:2\u202f\u066148 out
+100 | int 0 9 1 | # |  |  | 3 | up sel t:532 sel t:507\u2212 sel t:1\u066b3 enter sel t:664 sel t:7 sel t:50\u06614 sel t:652 out
+101 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | pgup t:5390 left up bs del out
+102 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | w:240 t:63160 enter w:60 t:\u0020419 w:240 sel t:\u2212\u06f5\u2019 enter t:\u0020 out
+103 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | enter t:3\u002000 t:0 sel t:82\u066b2\u00a0 enter enter bs pgdn sel t:59\u0661+ out
+104 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | enter out in w:60 out in bs sel t:2'\u066c6 up end del sel t:\u201943 bs out in w:-60 pgup out
+105 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | sel t:534 pgdn end down sel t:\u066b\u066c368 enter bs cup out
+106 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | cdown t:018 enter end enter out
+107 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | enter sel t:2\u20198 sel t:\u20197' sel t:73 out in sel t:\u00a0 sel t:5\u202f077 out in enter out
+108 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | cup t:05 sel t:63 t:654 out in enter enter cw:120 out
+109 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | t:\u00a0\u2019\u20196 sel t:3394\u2212 enter t:7 t:7\u066c enter out
+110 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | sel t:\u00a0\u2212\u00205\u202f4 sel t:1 t:8\u2212665 sel t:3786\u00202 out in left up pgup enter sel t:\u20193' out
+111 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | out in sel t:94\u2019\u0020 pgup cw:-120 end pgup out in pgup cdown sel t:85\u202f+7 out
+112 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | right w:-120 cdown t:2\u00a06+9 out in cdown t:4,\u2212\u066b\u2212 out
+113 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | t:3966, right cup pgdn t:07+ out
+114 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | sel t:9.9\u0661 cdown w:-120 out
+115 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | sel t:691\u0020 pgup del sel t:5.7 t:30\u0020 cw:120 pgdn out in out in w:120 pgdn pgup sel t:1 sel t:373\u06610 out
+116 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | pgdn down pgup pgdn cup sel t:,0 out
+117 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | end sel t:, pgup enter out
+118 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | cw:120 sel t:-\u00a09 down up out
+119 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | del out in sel t:-474 sel t:51 left out
+120 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | t:\u066c enter sel t:2,9 cup sel t:22.3 enter sel t:2\u066c6\u066b6+ enter out
+121 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | cdown sel t:3\u06f53\u066b'3 pgdn sel t:\u20195'1 sel t:\u0661,0394 pgdn right t:201 sel t:2 out in out
+122 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | cw:-120 out in t:\u202f5\u221288 sel t:\u2019 sel t:4\u22129\u066115 enter t:\u066c3 enter home up w:60 del enter sel t:36 out
+123 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | out in t:\u066158\u066c t:8,\u06611'0 w:60 sel t:9\u2212\u2019\u06f5\u066b cup t:46663 right sel t:561 cdown up out
+124 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | t:587\u066c out in sel t:+3, t:\u0661\u2019'220 cdown sel t:121142 out in enter out in down out
+125 | double -40 -5 0.5 1 |  | \u0020LUFS |  | -23 | down sel t:5\u06617 pgup t:5 down w:-120 out
+126 | double 0 10000 0.5 2 |  |  |  | 1234.5 | out in home sel t:7\u2019\u066c1- out
+127 | double 0 10000 0.5 2 |  |  |  | 1234.5 | enter pgdn out in sel t:33544\u0020 out
+128 | double 0 10000 0.5 2 |  |  |  | 1234.5 | sel t:3'7\u00202 sel t:\u00a01- pgdn t:24327\u066c cup out in bs sel t:\u00a06'\u066c\u06f54 sel t:+2 end cup sel t:3 out in sel t:1-7 out
+129 | double 0 10000 0.5 2 |  |  |  | 1234.5 | pgdn pgup sel t:4092 enter enter sel t:\u066b2 w:60 home out
+130 | double 0 10000 0.5 2 |  |  |  | 1234.5 | sel t:2\u0020385 del t:159, enter cup end pgup out in out in t:7\u2212342 sel t:196 out
+131 | double 0 10000 0.5 2 |  |  |  | 1234.5 | enter bs t:,\u066b9.0 out
+132 | double 0 10000 0.5 2 |  |  |  | 1234.5 | sel t:\u066b\u066b27\u066c9 out in sel t:606212 sel t:8 up out in sel t:\u00a0-23\u06614 enter out in del w:240 sel t:656 out in enter out
+133 | double 0 10000 0.5 2 |  |  |  | 1234.5 | enter sel t:5 enter w:240 out
+134 | double 0 10000 0.5 2 |  |  |  | 1234.5 | t:. left t:7\u06612796 sel t:1 sel t:2+ sel t:\u202f\u06f577 pgdn out in right sel t:\u00a0 cup out
+135 | double 0 10000 0.5 2 |  |  |  | 1234.5 | out in end t:9\u201943 down out in enter enter t:3655 cw:120 left cw:120 down out
+136 | double 0 10000 0.5 2 |  |  |  | 1234.5 | out in enter pgup sel t:0 sel t:4 sel t:05 out
+137 | double 0 10000 0.5 2 |  |  |  | 1234.5 | cw:-120 cdown enter enter t:3 t:620 cdown enter out in up out
+138 | double 0 10000 0.5 2 |  |  |  | 1234.5 | sel t:1 sel t:121 t:83\u2019+ out
+139 | double 0 10000 0.5 2 |  |  |  | 1234.5 | sel t:\u0661 sel t:\u0020455 sel t:\u066b79 pgdn sel t:58 sel t:9'268\u066b out
+140 | double 0 10000 0.5 2 |  |  |  | 1234.5 | sel t:64055 enter sel t:260 sel t:0 out in t:28\u221277- sel t:,3 end out
+141 | double 0 10000 0.5 2 |  |  |  | 1234.5 | t:\u0020+4 cdown out in t:\u06616 enter out in del sel t:65 del w:240 out in del sel t:264 out
+142 | double 0 10000 0.5 2 |  |  |  | 1234.5 | enter pgup down t:82\u00a0\u20192 t:,00266 enter out in w:240 t:3'333\u0661 w:60 t:12 out
+143 | double 0 10000 0.5 2 |  |  |  | 1234.5 | out in up right t:\u22122\u066b7 w:240 out
+144 | double 0 10000 0.5 2 |  |  |  | 1234.5 | w:120 sel t:338868 t:3770 out in out in enter out in w:240 cup enter out
+145 | double 0 10000 0.5 2 |  |  |  | 1234.5 | cw:-120 pgdn cdown t:0.4 t:4.\u20191- sel t:11 out
+146 | double 0 10000 0.5 2 |  |  |  | 1234.5 | out in left sel t:,4 w:60 out in sel t:213 w:240 enter w:-120 out
+147 | double 0 10000 0.5 2 |  |  |  | 1234.5 | t:7.86\u2019 enter sel t:\u06f59 sel t:72 down right sel t:04\u066c-79 right out
+148 | double 0 10000 0.5 2 |  |  |  | 1234.5 | cdown w:-120 out in sel t:93 enter sel t:16 up sel t:5 left out
+149 | double 0 10000 0.5 2 |  |  |  | 1234.5 | sel t:3\u066c0\u00a0 pgdn sel t:4 sel t:\u066b t:5+ cup sel t:4\u2019 enter out
+150 | double 0 10000 0.5 2 |  |  |  | 1234.5 | out in t:8 sel t:18 w:60 out
+151 | double -2 2 0.01 3 |  |  |  | 0 | sel t:1\u066b5\u2019, pgdn down enter sel t:8 enter sel t:42 sel t:1 right out
+152 | double -2 2 0.01 3 |  |  |  | 0 | up t:662 enter w:240 sel t:-991 sel t:9\u221292\u066c7 enter up sel t:84\u06f5\u202f\u066b del enter sel t:9 sel t:545078 out
+153 | double -2 2 0.01 3 |  |  |  | 0 | up end sel t:52 enter cw:-120 cup w:-60 w:120 out
+154 | double -2 2 0.01 3 |  |  |  | 0 | enter cdown w:240 out in pgup sel t:\u066c643 cdown right out in enter up out in out in sel t:41 out
+155 | double -2 2 0.01 3 |  |  |  | 0 | end sel t:6470 out in enter w:60 pgdn pgdn down up del pgup out
+156 | double -2 2 0.01 3 |  |  |  | 0 | sel t:\u066c cdown sel t:26\u066b2 sel t:9609 out in sel t:80'082 enter w:60 w:60 w:60 enter pgdn enter cdown out
+157 | double -2 2 0.01 3 |  |  |  | 0 | t:287-5\u066c enter out in pgdn cdown t:3 sel t:\u2019 out
+158 | double -2 2 0.01 3 |  |  |  | 0 | bs t:555977 pgdn t:37\u2212 down out in sel t:+54\u00a0\u06f5 cup w:-120 out
+159 | double -2 2 0.01 3 |  |  |  | 0 | cdown enter left t:456554 right sel t:\u0661 sel t:4\u2212- out
+160 | double -2 2 0.01 3 |  |  |  | 0 | sel t:8 out in left t:.0252 out
+161 | double -2 2 0.01 3 |  |  |  | 0 | out in enter t:06 cw:-120 sel t:4' out
+162 | double -2 2 0.01 3 |  |  |  | 0 | sel t:, t:75 t:016 home t:2946 cw:120 sel t:4+98-. out in t:7 out in t:96\u066c5 bs out
+163 | double -2 2 0.01 3 |  |  |  | 0 | up sel t:\u066c5\u202f1 sel t:2'65\u2019 out
+164 | double -2 2 0.01 3 |  |  |  | 0 | del left t:14' del t:72 down out
+165 | double -2 2 0.01 3 |  |  |  | 0 | enter right pgdn enter out
+166 | double -2 2 0.01 3 |  |  |  | 0 | sel t:,92600 del pgdn t:49 home sel t:7\u0020\u066b out
+167 | double -2 2 0.01 3 |  |  |  | 0 | t:\u0661\u2019\u00a09 cw:-120 out in enter cdown out in sel t:8 sel t:31 sel t:5 sel t:.0105 t:\u06619 out
+168 | double -2 2 0.01 3 |  |  |  | 0 | t:4\u00a0857\u2019 enter bs cup t:7628 pgdn out in sel t:\u00a01381 del down cdown pgup w:60 sel t:\u202f23 out
+169 | double -2 2 0.01 3 |  |  |  | 0 | out in out in cdown pgdn sel t:+3950 sel t:,2\u066c6\u066c9 cw:120 right t:87\u06f5 up sel t:\u00a0 sel t:\u06f54 out
+170 | double -2 2 0.01 3 |  |  |  | 0 | t:19626\u2212 cdown pgdn enter cw:-120 pgup cup t:68 sel t:'58\u202f69 out
+171 | double -2 2 0.01 3 |  |  |  | 0 | out in sel t:2 out in cdown out
+172 | double -2 2 0.01 3 |  |  |  | 0 | enter out in w:-60 cup down end w:-120 enter sel t:3,737 up sel t:45\u221249 sel t:4 cup t:4 out
+173 | double -2 2 0.01 3 |  |  |  | 0 | pgup out in t:9.4 enter t:7 sel t:65 down out in enter out
+174 | double -2 2 0.01 3 |  |  |  | 0 | sel t:'8 sel t:683\u2212 out in end pgup w:240 sel t:\u202f144- cw:120 out
+175 | double -2 2 0.01 3 |  |  |  | 0 | cup out in out in pgdn cw:-120 t:85005\u066b cw:120 out in sel t:4\u00203 t:\u002012.\u202f t:90 out
+176 | double -360 360 1 2 |  |  |  | 0 | up out in out in t:-0580 sel t:33\u066c9 cdown cdown out in enter out
+177 | double -360 360 1 2 |  |  |  | 0 | enter enter cup cup enter sel t:607 w:60 sel t:1 out
+178 | double -360 360 1 2 |  |  |  | 0 | sel t:1\u066b21 enter enter right cup enter sel t:26-,\u20195 cdown out in t:+ out
+179 | double -360 360 1 2 |  |  |  | 0 | sel t:\u0661\u2212.09 enter enter w:-60 bs pgup enter out
+180 | double -360 360 1 2 |  |  |  | 0 | out in right up left pgdn down t:43+1 t:0\u00a022 end sel t:0 out
+181 | double -360 360 1 2 |  |  |  | 0 | sel t:607\u2212, out in t:6\u066c', out
+182 | double -360 360 1 2 |  |  |  | 0 | out in w:-120 t:+' sel t:2,3 home sel t:\u2019\u202f out in sel t:1 t:2031 enter enter end out
+183 | double -360 360 1 2 |  |  |  | 0 | w:-60 cw:120 cw:-120 up t:819 enter out in sel t:187\u2212 pgdn pgup out in up enter out
+184 | double -360 360 1 2 |  |  |  | 0 | w:-60 out in pgup cup cw:-120 right t:97 out in w:120 end sel t:-,350\u00a0 out
+185 | double -360 360 1 2 |  |  |  | 0 | pgup cdown out
+186 | double -360 360 1 2 |  |  |  | 0 | enter t:23\u0661 enter out in pgdn sel t:+\u0661\u2019 out
+187 | double -360 360 1 2 |  |  |  | 0 | down enter w:240 sel t:54\u2019\u00202 out in pgup cw:-120 sel t:0\u202f5317 bs w:-120 out
+188 | double -360 360 1 2 |  |  |  | 0 | sel t:9011\u00203 t:0 sel t:'-\u066b3 enter cup sel t:3 sel t:115\u201962 sel t:9609\u066b5 out in cdown sel t:\u22123354 t:\u201957 pgup pgup out
+189 | double -360 360 1 2 |  |  |  | 0 | enter cup up left w:120 w:240 out
+190 | double -360 360 1 2 |  |  |  | 0 | pgup cdown sel t:87 sel t:533371 t:3 right enter out in sel t:4 out
+191 | double -360 360 1 2 |  |  |  | 0 | t:04-3 sel t:98\u201965 cdown enter pgup enter pgdn pgdn sel t:34\u06f59\u2019 out
+192 | double -360 360 1 2 |  |  |  | 0 | up enter sel t:1\u2212 cdown out in right pgdn w:-60 sel t:52\u0020 sel t:23\u2212 cup enter out
+193 | double -360 360 1 2 |  |  |  | 0 | out in sel t:623' w:120 pgup sel t:5117 sel t:-0\u06f51 pgup up out
+194 | double -360 360 1 2 |  |  |  | 0 | out in cw:-120 w:-60 sel t:\u00a0\u0661\u2212\u066b50 w:240 w:120 t:4 del pgdn w:120 out
+195 | double -360 360 1 2 |  |  |  | 0 | t:' out in down t:20679 out in pgdn enter out in sel t:\u0020 w:120 sel t:\u0020203\u2212\u202f out
+196 | double -360 360 1 2 |  |  |  | 0 | sel t:7 left t:9\u002067 t:84003+ out
+197 | double -360 360 1 2 |  |  |  | 0 | enter cup t:854 enter cw:120 sel t:\u066b74 down sel t:9918\u06f51 enter enter out
+198 | double -360 360 1 2 |  |  |  | 0 | enter out in cup sel t:5\u066c out
+199 | double -360 360 1 2 |  |  |  | 0 | up w:240 sel t:9\u06613 t:\u06f5\u2019\u066198+ sel t:8190\u202f7 right sel t:\u066b\u00201\u06f5 up up enter enter t:\u2019557,7 sel t:\u2019\u06f50, out
+200 | double -360 360 1 2 |  |  |  | 0 | cw:-120 sel t:\u22121\u00a0\u2212 home sel t:0 enter out in enter out

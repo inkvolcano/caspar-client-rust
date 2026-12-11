@@ -55,6 +55,8 @@ pub fn install(ctx: &Context, chrome: Chrome) {
         style.spacing.scroll = scroll;
     });
     ctx.data_mut(|d| d.insert_temp(chrome_id(), std::sync::Arc::new(chrome)));
+    // Combo box lists live in caspar-widgets, below this crate.
+    caspar_widgets::install_scroll_bars(ctx, scroll::paint_bars);
 }
 
 /// The look the theme stored, if it stored one. Without it (Template Push,

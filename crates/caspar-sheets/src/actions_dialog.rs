@@ -379,7 +379,7 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                             // QComboBox, one Tab stop: its list button here
                             // takes clicks only.
                             caspar_common::focus::click_focus(ui, |ui| {
-                                egui::ComboBox::from_id_salt("sheets-template-pick")
+                                caspar_widgets::ComboBox::from_id_salt("sheets-template-pick")
                                     .selected_text("")
                                     .width(20.0)
                                     .show_ui(ui, |ui| {
@@ -398,20 +398,11 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                         ui.end_row();
 
                         ui.label("Channel:");
-                        let response =
-                            ui.add(egui::DragValue::new(&mut form.channel).range(1..=99));
-                        caspar_common::text_menu::stepped(response, &mut form.channel, 1..=99, 1.0);
+                        ui.add(caspar_widgets::SpinBox::new(&mut form.channel).range(1..=99));
                         ui.end_row();
 
                         ui.label("Video layer:");
-                        let response =
-                            ui.add(egui::DragValue::new(&mut form.videolayer).range(1..=999));
-                        caspar_common::text_menu::stepped(
-                            response,
-                            &mut form.videolayer,
-                            1..=999,
-                            1.0,
-                        );
+                        ui.add(caspar_widgets::SpinBox::new(&mut form.videolayer).range(1..=999));
                         ui.end_row();
 
                         ui.label("Data:");
@@ -424,7 +415,7 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                         // Placeholder helper: a column picked is added to the data.
                         if !headers.is_empty() {
                             ui.label("");
-                            egui::ComboBox::from_id_salt("sheets-placeholder-pick")
+                            caspar_widgets::ComboBox::from_id_salt("sheets-placeholder-pick")
                                 .selected_text("Insert column placeholder...")
                                 .show_ui(ui, |ui| {
                                     for header in &headers {
@@ -437,7 +428,7 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                         }
 
                         ui.label("Action:");
-                        egui::ComboBox::from_id_salt("sheets-action-pick")
+                        caspar_widgets::ComboBox::from_id_salt("sheets-action-pick")
                             .selected_text(form.action.clone())
                             .show_ui(ui, |ui| {
                                 for action in ["play", "stop", "update", "toggle"] {

@@ -49,6 +49,7 @@ pub fn tab_bar_corner(ui: &egui::Ui, id: egui::Id, add: impl FnOnce(&mut egui::U
     let bar_top = body.top() - bar;
     let right = body.right();
     let pos = egui::pos2(right, bar_top + 1.0 + ((bar - BUTTON) / 2.0).max(0.0));
+    crate::focus_return::not_a_window(ui.ctx(), id);
     egui::Area::new(id)
         .order(egui::Order::Middle)
         .pivot(egui::Align2::RIGHT_TOP)
