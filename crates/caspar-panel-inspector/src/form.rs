@@ -1316,7 +1316,7 @@ impl FormSection {
                 let st = &mut self.state[i];
                 if self.spec.quirk == Quirk::Shell && *label == "Wait for it" {
                     let response = ui
-                        .add_enabled(st.enabled, egui::Checkbox::new(&mut st.on, "hold the rundown until it exits"))
+                        .add_enabled(st.enabled, caspar_widgets::CheckBox::new(&mut st.on, "hold the rundown until it exits"))
                         .qt_tooltip("The client stops responding until the program exits or the timeout runs out.");
                     crate::undo::probe(ui, &response);
                     changed = response.changed();

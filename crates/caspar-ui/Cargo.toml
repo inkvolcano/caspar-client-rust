@@ -25,6 +25,7 @@ audio-out = ["caspar-preview/audio-out"]
 gtk-dialogs = ["dep:gtk"]
 
 [dependencies]
+caspar-widgets = { path = "../caspar-widgets" }
 caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-screens = { path = "../caspar-screens" }
 caspar-dnd = { path = "../caspar-dnd" }

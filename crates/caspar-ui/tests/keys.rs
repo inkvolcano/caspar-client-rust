@@ -1176,7 +1176,8 @@ fn inspector_field_undo() {
 fn inspector_data_table_keys() {
     let mut w = Window::open(RUNDOWN, &[]);
     w.click_text("Five", |r| r.min.x < 1100.0);
-    w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
+    // Over the label column: a spin box under the pointer takes the wheel.
+    w.scroll(eframe::egui::pos2(1200.0, 1200.0), -200.0, 30);
     let inspector = 1190.0;
     assert_eq!((w.count("f0", inspector), w.count("f1", inspector)), (1, 1));
 
@@ -1212,7 +1213,8 @@ fn inspector_data_table_keys() {
 fn inspector_data_table_keeps_the_keys_when_rows_go() {
     let mut w = Window::open(RUNDOWN, &[]);
     w.click_text("Five", |r| r.min.x < 1100.0);
-    w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
+    // Over the label column: a hovered spin box takes the wheel, as in Qt.
+    w.scroll(eframe::egui::pos2(1200.0, 1200.0), -200.0, 30);
     let inspector = 1190.0;
     w.click_text("f1", |r| r.min.x > inspector);
     w.press("Del");
@@ -1316,7 +1318,8 @@ fn simple_mode_arrow_keys() {
 fn key_value_dialog_enter() {
     let mut w = Window::open(RUNDOWN, &[]);
     w.click_text("Five", |r| r.min.x < 1100.0);
-    w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
+    // Over the label column: a spin box under the pointer takes the wheel.
+    w.scroll(eframe::egui::pos2(1200.0, 1200.0), -200.0, 30);
     w.click_text("f1", |r| r.min.x > 1190.0);
     w.press("Return");
     w.frames(2);
@@ -1347,7 +1350,8 @@ fn key_value_dialog_enter() {
     }
     assert!(!w.shows("New Template Data"), "Alt+O accepted");
     // The Inspector draws the item again from the top.
-    w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
+    // Over the label column: a spin box under the pointer takes the wheel.
+    w.scroll(eframe::egui::pos2(1200.0, 1200.0), -200.0, 30);
     assert_eq!(w.count("f2x", 1190.0), 1, "the row was added");
 }
 

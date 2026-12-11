@@ -773,9 +773,11 @@ impl WhatsNewDialog {
             && caspar_common::dialog::window_is_active(ui, egui::Id::unique("What's New"))
             && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
         ui.horizontal(|ui| {
-            caspar_common::os_window::focus_on_open(
-                ui.checkbox(&mut self.hide_on_startup, "Don't show on startup"),
-            );
+            caspar_common::os_window::focus_on_open(caspar_widgets::checkbox(
+                ui,
+                &mut self.hide_on_startup,
+                "Don't show on startup",
+            ));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button("OK").clicked() || enter {
                     ok = true;

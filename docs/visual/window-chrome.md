@@ -84,16 +84,12 @@ Pictures: [Flat window](window-chrome/Flat-window.png),
 These are differences a user would notice that need more than the shell, so
 they are listed rather than fixed here.
 
-1. **Every panel's title is shown twice.** The C++ panel *is* a tab widget:
-   its tab carries the title and the ≡ menu sits at the right end of the tab
-   row (`setCornerWidget`). In the Rust window the dock draws the title tab,
-   and then each panel crate draws its own row with the title again and its ≡
-   button, about 26 px per panel. The fix needs a small contract between the
-   shell and the panel crates: a panel hands the shell its menu (and stops
-   drawing its own title row), and the shell draws the ≡ as the tab row's
-   corner button. Touches every `caspar-panel-*` crate plus caspar-ops,
-   caspar-preview and caspar-sheets, so it is best done in one pass rather
-   than by each of items 181 to 187.
+1. ~~**Every panel's title is shown twice.**~~ Fixed by items 208-210:
+   panels draw their header with `caspar_widgets::panel_header` (or
+   `corner_menu` where the header row has more in it, such as Audio Levels'
+   channel tabs), and under a dock tab (`caspar_widgets::in_tab`, which the
+   shell wraps every tab body in) only the ≡ is drawn, in the tab bar's
+   corner. Library and Action do the same through PR 216.
 2. ~~**Panels whose tabs are their content have an extra title tab.**~~
    Done. Library and Audio Levels (item 418) draw their own tab widget and
    the dock gives them a bare box (`dock::OWN_TAB_WIDGET`); the Appearance

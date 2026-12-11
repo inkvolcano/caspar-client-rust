@@ -286,17 +286,12 @@ fn custom_delay_dialog(
         custom_delay::TITLE,
         custom_delay::LABEL,
         |ui| {
-            let response = ui.add_sized(
-                [ui.available_width(), 22.0],
-                egui::DragValue::new(&mut *value)
+            let width = ui.available_width();
+            ui.add(
+                caspar_widgets::SpinBox::new(value)
                     .range(custom_delay::MIN..=custom_delay::MAX)
-                    .speed(1),
-            );
-            caspar_common::text_menu::stepped(
-                response,
-                value,
-                custom_delay::MIN..=custom_delay::MAX,
-                1.0,
+                    .step(1.0)
+                    .width(width),
             )
         },
     );

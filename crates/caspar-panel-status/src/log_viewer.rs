@@ -367,7 +367,7 @@ impl LogViewer {
                         ui,
                         self.days.iter().map(|(l, _)| l.as_str()),
                     );
-                    let day = egui::ComboBox::from_id_salt("log-day")
+                    let day = caspar_widgets::ComboBox::from_id_salt("log-day")
                         .width(day_width)
                         .selected_text(current)
                         .show_ui(ui, |ui| {
@@ -390,7 +390,7 @@ impl LogViewer {
                     ];
                     let mut filter = self.filter;
                     let filter_width = caspar_common::qt_grid::combo_width(ui, names);
-                    egui::ComboBox::from_id_salt("log-filter")
+                    caspar_widgets::ComboBox::from_id_salt("log-filter")
                         .width(filter_width)
                         .selected_text(
                             names[filters.iter().position(|f| *f == filter).unwrap_or(0)],
@@ -415,8 +415,9 @@ impl LogViewer {
                     {
                         self.search_changed_at = Some(now);
                     }
-                    ui.checkbox(&mut self.following, "Follow")
-                        .qt_tooltip("Add new lines as the client writes them (today's log only).");
+                    caspar_widgets::checkbox(ui, &mut self.following, "Follow").qt_tooltip(
+                        "Add new lines as the client writes them (today's log only).",
+                    );
                 });
 
                 let bottom = 28.0;
