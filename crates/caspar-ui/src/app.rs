@@ -2270,13 +2270,7 @@ impl CasparApp {
         }
     }
 
-    fn menu_entries(
-        &mut self,
-        ui: &mut Ui,
-        chrome: &MenuChrome,
-        entries: &[Entry],
-        fired: &mut Vec<Command>,
-    ) {
+    fn menu_entries(&mut self, ui: &mut Ui, entries: &[Entry], fired: &mut Vec<Command>) {
         // The actions' texts and responses, for letters typed into the open
         // menu: a label is a QAction text, so an `&` in it (an undo step
         // named "Drag & Drop" makes "Undo Drag & Drop") is a mnemonic.
@@ -2284,72 +2278,59 @@ impl CasparApp {
         for entry in entries {
             match entry {
                 Entry::Separator => {
-                    chrome.separator(ui);
+                    caspar_common::menu::separator(ui);
                 }
                 Entry::Submenu { label, entries } => {
-                    let button = caspar_common::menu::menu_button(ui, *label, |ui| {
+                    let button = caspar_common::menu::submenu(ui, label, |ui| {
                         crate::a11y::name_menu(ui, label);
-                        self.menu_entries(ui, chrome, entries, fired)
+                        self.menu_entries(ui, entries, fired)
                     });
-                    crate::a11y::menu_role(
-                        ui.ctx(),
-                        button.response.id,
-                        egui::accesskit::Role::MenuItem,
-                        None,
-                    );
                     self.menu_keys.submenu_button(button.response.id);
                 }
                 Entry::OpenRecent => {
-                    let button =
-                        caspar_common::menu::menu_button(ui, "Open Recent Rundown", |ui| {
-                            crate::a11y::name_menu(ui, "Open Recent Rundown");
-                            // `openRecentMenuHovered`: the list is read from the
-                            // database again each time the submenu shows.
-                            if !self.recent_menu_open {
-                                self.refresh_recent();
+                    let button = caspar_common::menu::submenu(ui, "Open Recent Rundown", |ui| {
+                        crate::a11y::name_menu(ui, "Open Recent Rundown");
+                        // `openRecentMenuHovered`: the list is read from the
+                        // database again each time the submenu shows.
+                        if !self.recent_menu_open {
+                            self.refresh_recent();
+                        }
+                        self.recent_menu_seen = true;
+                        // The paths are QAction texts: an `&` in a path is a
+                        // mnemonic (drawn underlined, its letter triggers the
+                        // entry), as in the C++ menu (caspar_common::mnemonic).
+                        let recent = self.files.recent();
+                        let mut responses = Vec::with_capacity(recent.len() + 1);
+                        for (i, path) in recent.iter().enumerate() {
+                            let r = caspar_common::menu::entry(ui, path);
+                            if r.clicked() {
+                                fired.push(Command::OpenRecent(i));
                             }
-                            self.recent_menu_seen = true;
-                            // The paths are QAction texts: an `&` in a path is a
-                            // mnemonic (drawn underlined, its letter triggers the
-                            // entry), as in the C++ menu (caspar_common::mnemonic).
-                            let recent = self.files.recent();
-                            let mut responses = Vec::with_capacity(recent.len() + 1);
-                            for (i, path) in recent.iter().enumerate() {
-                                let text = mnemonic::text(
-                                    ui,
-                                    path,
-                                    egui::TextStyle::Button,
-                                    mnemonic::Place::Menu,
-                                );
-                                let r = ui.button(text);
-                                if r.clicked() {
-                                    fired.push(Command::OpenRecent(i));
-                                }
-                                responses.push(r);
+                            responses.push(r);
+                        }
+                        if !recent.is_empty() {
+                            caspar_common::menu::separator(ui);
+                            let r = caspar_common::menu::entry(ui, "Clear Menu");
+                            if r.clicked() {
+                                fired.push(Command::ClearOpenRecent);
                             }
-                            if !recent.is_empty() {
-                                chrome.separator(ui);
-                                let r = ui.button("Clear Menu");
-                                if r.clicked() {
-                                    fired.push(Command::ClearOpenRecent);
-                                }
-                                responses.push(r);
-                            }
-                            let mut texts: Vec<&str> = recent.iter().map(String::as_str).collect();
-                            if !texts.is_empty() {
-                                texts.push("Clear Menu");
-                            }
-                            let entries: Vec<(&str, &egui::Response)> =
-                                texts.iter().copied().zip(responses.iter()).collect();
-                            if let Some(i) = mnemonic::menu_letters(ui, &entries) {
-                                fired.push(if i < recent.len() {
-                                    Command::OpenRecent(i)
-                                } else {
-                                    Command::ClearOpenRecent
-                                });
-                                ui.close();
-                            }
-                        });
+                            responses.push(r);
+                        }
+                        let mut texts: Vec<&str> = recent.iter().map(String::as_str).collect();
+                        if !texts.is_empty() {
+                            texts.push("Clear Menu");
+                        }
+                        let entries: Vec<(&str, &egui::Response)> =
+                            texts.iter().copied().zip(responses.iter()).collect();
+                        if let Some(i) = mnemonic::menu_letters(ui, &entries) {
+                            fired.push(if i < recent.len() {
+                                Command::OpenRecent(i)
+                            } else {
+                                Command::ClearOpenRecent
+                            });
+                            ui.close();
+                        }
+                    });
                     crate::a11y::menu_role(
                         ui.ctx(),
                         button.response.id,
@@ -2394,47 +2375,20 @@ impl CasparApp {
                             None,
                         ),
                     };
-                    // The text sits in `QMenu::item`'s 20 px left padding; a
-                    // checkable entry's indicator is drawn there.
-                    // A QAction's accessible name is its text without the
-                    // mnemonic's `&`.
-                    let name = mnemonic::strip(&label);
-                    let text =
-                        mnemonic::text(ui, &label, egui::TextStyle::Button, mnemonic::Place::Menu);
-                    let mut button = egui::Button::new(text);
-                    let keys = hotkey.or_else(|| shortcut.map(|text| menu_shortcut_text(ui, text)));
-                    if let Some(keys) = &keys {
-                        button = button.shortcut_text(keys.clone());
-                    }
+                    // Laid out as QMenu lays out a QAction: check column,
+                    // text, then the menu's shortcut column.
+                    let keys = match hotkey {
+                        Some(keys) => Some(keys),
+                        None => shortcut.map(|text| menu_shortcut_text(ui, text)),
+                    };
                     let enabled = self.menu_enabled.get(command).copied().unwrap_or(*enabled);
-                    let response = ui.add_enabled(enabled, button);
-                    // A QAction's accessible name is its text; the shortcut
-                    // is its key binding, which a screen reader reads apart
-                    // (egui puts both in the name: "New Rundown Ctrl+N").
-                    ui.ctx().accesskit_node_builder(response.id, |node| {
-                        node.set_label(name);
-                        match keys {
-                            Some(keys) => node.set_keyboard_shortcut(keys),
-                            None => node.clear_keyboard_shortcut(),
-                        }
-                    });
+                    let mut item = caspar_common::menu::Item::new(&label)
+                        .shortcut(keys.as_deref())
+                        .enabled(enabled);
                     if *checkable {
-                        let checked = self.shell.is_checked(*command);
-                        chrome.paint_indicator(ui, response.rect, checked, enabled);
-                        crate::a11y::menu_role(
-                            ui.ctx(),
-                            response.id,
-                            egui::accesskit::Role::MenuItemCheckBox,
-                            Some(checked),
-                        );
-                    } else {
-                        crate::a11y::menu_role(
-                            ui.ctx(),
-                            response.id,
-                            egui::accesskit::Role::MenuItem,
-                            None,
-                        );
+                        item = item.checkable(self.shell.is_checked(*command));
                     }
+                    let response = item.ui(ui);
                     if response.clicked() {
                         fired.push(*command);
                     }
@@ -2604,9 +2558,7 @@ impl CasparApp {
         let chrome = MenuChrome::of(self.shell.theme, &self.shell.theme.effective_palette());
         chrome.paint_bar_line(ui, ui.max_rect());
         let bar_style = chrome;
-        let menu_style = chrome;
-        let config = egui::containers::menu::MenuConfig::new()
-            .style(move |style: &mut egui::Style| menu_style.apply_menu(style));
+        let config = caspar_common::menu::config_with(chrome.look());
         let mut lit = None;
         let mut titles = Vec::with_capacity(menus.len());
         self.menu_keys.before_bar(ui.ctx());
@@ -2643,7 +2595,15 @@ impl CasparApp {
                             );
                             self.follow_undo();
                         }
-                        self.menu_entries(ui, &chrome, &menu.entries, &mut fired);
+                        // `#menuView::item, #menuRundown::item, #menuOther::item
+                        // { padding-left: 0px; }`
+                        if matches!(menu.title, "View" | "Rundown" | "Other") {
+                            caspar_common::menu::set_menu_look(
+                                ui,
+                                chrome.look().with_padding_left(0.0),
+                            );
+                        }
+                        self.menu_entries(ui, &menu.entries, &mut fired);
                     });
                     titles.push(id);
                     if now {
@@ -3321,6 +3281,8 @@ impl CasparApp {
         let blocked = !raw_input.focused
             || self.modal_open(ctx)
             || caspar_common::dialog::modeless_active(ctx);
+        self.menu_keys
+            .set_main_focus(self.focus_return.main_focus());
         self.menu_keys.raw_input(ctx, raw_input, blocked);
     }
 
@@ -3459,10 +3421,13 @@ impl CasparApp {
         self.follow_menus();
         crate::frame_stats::mark("pre");
 
+        let chrome = MenuChrome::of(self.shell.theme, &self.shell.theme.effective_palette());
+        // Every menu of the window (bar, ≡, right-click) in the theme's QMenu
+        // look; on macOS the bar is the system's but the panels' menus are ours.
+        caspar_common::menu::provide(&ctx, chrome.look());
         let fired = if self.has_native_menu() {
             self.native_menu_frame(&ctx)
         } else {
-            let chrome = MenuChrome::of(self.shell.theme, &self.shell.theme.effective_palette());
             egui::Panel::top("menu-bar")
                 .frame(chrome.bar_frame())
                 .exact_size(chrome.bar_height)
@@ -3964,7 +3929,7 @@ mod window_prompt_tests {
 
     fn frame_with(ctx: &egui::Context, app: &mut CasparApp, events: Vec<egui::Event>) {
         let mut frame = eframe::Frame::_new_kittest();
-        let raw = egui::RawInput {
+        let mut raw = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
                 egui::vec2(1460.0, 900.0),
@@ -3972,6 +3937,9 @@ mod window_prompt_tests {
             events,
             ..Default::default()
         };
+        // As eframe does: the window sees the input first (the menu bar's
+        // keys).
+        eframe::App::raw_input_hook(app, ctx, &mut raw);
         let mut out = ctx.run_ui(raw, |ui| {
             eframe::App::logic(app, ui.ctx(), &mut frame);
             eframe::App::ui(app, ui, &mut frame)
@@ -4033,11 +4001,11 @@ mod window_prompt_tests {
             None => "none",
         };
         let mut seen = Vec::new();
-        let mut check = |step: &'static str, ctx: &egui::Context| {
-            assert_eq!(Some(&name(ctx)), expected.get(step), "after {step}");
+        let mut check = |step: &'static str, got: &'static str| {
+            assert_eq!(Some(&got), expected.get(step), "after {step}");
             seen.push(step);
         };
-        check("start", &ctx);
+        check("start", name(&ctx));
 
         app.show_settings = true;
         frame_with(&ctx, &mut app, Vec::new());
@@ -4045,7 +4013,7 @@ mod window_prompt_tests {
         app.show_settings = false;
         frame_with(&ctx, &mut app, Vec::new());
         frame_with(&ctx, &mut app, Vec::new());
-        check("settings-dialog-esc", &ctx);
+        check("settings-dialog-esc", name(&ctx));
 
         app.shell
             .notices
@@ -4055,7 +4023,7 @@ mod window_prompt_tests {
         app.window_prompt = None;
         frame_with(&ctx, &mut app, Vec::new());
         frame_with(&ctx, &mut app, Vec::new());
-        check("message-box-esc", &ctx);
+        check("message-box-esc", name(&ctx));
 
         // The File menu, opened with a click on its title and closed with Esc.
         frame_with(&ctx, &mut app, click(egui::pos2(14.0, 10.0)));
@@ -4064,14 +4032,27 @@ mod window_prompt_tests {
         frame_with(&ctx, &mut app, key(egui::Key::Escape));
         frame_with(&ctx, &mut app, Vec::new());
         frame_with(&ctx, &mut app, Vec::new());
-        check("menu-esc", &ctx);
+        // Esc put the bar into keyboard mode with File lit (QMenu: a menu
+        // of a QMenuBar). Qt's focus widget stays the rundown meanwhile (the
+        // bar grabs the keys, not the focus); egui keeps that grab as the
+        // title's focus, and the bar gives the keys back to the rundown.
+        assert!(
+            matches!(app.menu_keys.mode(), crate::menu_keys::Mode::Bar(_)),
+            "the bar has the keys"
+        );
+        let qt_focus = match app.menu_keys.return_focus() {
+            Some(id) if id == rundown => "rundown",
+            Some(_) => "other",
+            None => "none",
+        };
+        check("menu-esc", qt_focus);
 
         frame_with(&ctx, &mut app, key(egui::Key::F2));
         frame_with(&ctx, &mut app, Vec::new());
-        check("f2-play", &ctx);
+        check("f2-play", name(&ctx));
         frame_with(&ctx, &mut app, key(egui::Key::F3));
         frame_with(&ctx, &mut app, Vec::new());
-        check("f3-stop", &ctx);
+        check("f3-stop", name(&ctx));
 
         // Find and Replace (`show()`n, modeless): its Find field takes the
         // keys; when it closes the rundown has them again.
@@ -4102,7 +4083,7 @@ mod window_prompt_tests {
         app.hosted.ops.find = None;
         frame_with(&ctx, &mut app, Vec::new());
         frame_with(&ctx, &mut app, Vec::new());
-        check("find-replace-closed", &ctx);
+        check("find-replace-closed", name(&ctx));
 
         // Steps driven elsewhere: find-replace-open is checked above (a field
         // of its own, not "other"); a menu command closes the menu like Esc;
@@ -5286,11 +5267,14 @@ mod rundown_menu_open_recent_tests {
         }
 
         fn frame(&mut self, events: Vec<Event>) {
-            let raw = egui::RawInput {
+            let mut raw = egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SIZE)),
                 events,
                 ..Default::default()
             };
+            // As eframe does: the window sees the input first (the menu
+            // bar's keys).
+            eframe::App::raw_input_hook(&mut self.app, &self.ctx, &mut raw);
             let mut frame = eframe::Frame::_new_kittest();
             let app = &mut self.app;
             let mut out = self.ctx.run_ui(raw, |ui| {
@@ -5361,6 +5345,76 @@ mod rundown_menu_open_recent_tests {
                     .collect::<Vec<_>>()
             );
         }
+    }
+
+    /// QMenuBar opens a menu on the press, not the click: press on Help,
+    /// and the menu is there before the button comes up; letting go on the
+    /// title keeps it open; press on the title, drag to an entry and let go
+    /// triggers it (QMenu::mouseReleaseEvent). Found by #368's timing
+    /// measurements (egui opened on the release).
+    #[test]
+    fn a_menu_bar_menu_opens_on_the_press_and_takes_press_drag_release() {
+        let mut win = Win::new();
+        win.idle(3);
+        let help = win.find("Help").expect("the Help title");
+        let press = |pressed, at| Event::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        win.frame(vec![Event::PointerMoved(help.center())]);
+        win.frame(vec![press(true, help.center())]);
+        win.idle(2);
+        let about = win
+            .find("About CasparCG Client...")
+            .expect("the Help menu is open while the button is still down");
+        win.frame(vec![press(false, help.center())]);
+        win.idle(2);
+        assert!(
+            win.find("About CasparCG Client...").is_some(),
+            "letting go on the title keeps the menu open"
+        );
+        assert!(!win.app.help.about);
+        // Shut it (a press on the open title) and do it again by dragging.
+        win.click(help.center());
+        assert!(win.find("About CasparCG Client...").is_none(), "shut again");
+        win.frame(vec![press(true, help.center())]);
+        win.idle(2);
+        let mid = Pos2::new(about.center().x, (help.bottom() + about.top()) / 2.0);
+        win.frame(vec![Event::PointerMoved(mid)]);
+        win.frame(vec![Event::PointerMoved(about.center())]);
+        win.frame(vec![press(false, about.center())]);
+        win.idle(2);
+        assert!(win.app.help.about, "let go over About: it ran");
+        win.app.help.about = false;
+
+        // Esc in a menu opened with the mouse: the menu shuts and the bar
+        // keeps the keys with Help lit (QMenu: setKeyboardMode(true)); the
+        // next Esc leaves the bar.
+        let esc = || Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        win.click(help.center());
+        assert!(win.find("About CasparCG Client...").is_some(), "open");
+        win.frame(vec![esc()]);
+        win.idle(2);
+        assert!(
+            win.find("About CasparCG Client...").is_none(),
+            "Esc shut it"
+        );
+        assert!(
+            matches!(win.app.menu_keys.mode(), crate::menu_keys::Mode::Bar(_)),
+            "{:?}",
+            win.app.menu_keys.mode()
+        );
+        win.frame(vec![esc()]);
+        win.idle(1);
+        assert_eq!(win.app.menu_keys.mode(), crate::menu_keys::Mode::Off);
     }
 
     #[test]

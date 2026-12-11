@@ -492,6 +492,7 @@ impl<'a> TabBar<'a> {
                     .stroke(Stroke::new(1.0, colors.button_border))
                     .corner_radius(0.0);
                 egui::containers::menu::MenuButton::from_button(button_widget)
+                    .config(crate::menu::config(ui.ctx()))
                     .ui(ui, |ui| {
                         if let Some(menu) = menu.take() {
                             menu(ui);
@@ -689,6 +690,7 @@ impl TabBar<'_> {
                     .stroke(Stroke::NONE)
                     .corner_radius(0.0);
                 egui::containers::menu::MenuButton::from_button(button_widget)
+                    .config(crate::menu::config(ui.ctx()))
                     .ui(ui, |ui| {
                         if let Some(menu) = menu.take() {
                             menu(ui);

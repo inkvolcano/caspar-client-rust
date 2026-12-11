@@ -954,7 +954,7 @@ impl<'t> TextField<'t> {
                     };
                     items.map(|items| without_window_keys(&ctx, items))
                 };
-                response.context_menu(|ui| {
+                crate::menu::context_menu(&response, |ui| {
                     let letters = crate::text_menu::typed_letters(ui.ctx());
                     if let Some(a) = items().and_then(|items| draw_menu(ui, &items, &letters)) {
                         menu_action = Some(a);

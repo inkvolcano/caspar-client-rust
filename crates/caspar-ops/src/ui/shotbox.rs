@@ -87,14 +87,16 @@ impl ShotboxPanel {
     pub fn ui(&mut self, ui: &mut Ui, cx: &mut ShotboxContext<'_>) {
         caspar_widgets::panel_header(ui, "Shotbox", |ui| {
             caspar_common::panel_layout_menu::ui::entries(ui, "Shotbox");
-            if ui.button("Clear Shotbox...").clicked() {
+            if caspar_common::menu::entry(ui, "Clear Shotbox...").clicked() {
                 self.confirm_clear = self.shotbox.clear_question().is_some();
                 ui.close();
             }
-            ui.separator();
-            if ui
-                .button(if self.collapsed { "Expand" } else { "Collapse" })
-                .clicked()
+            caspar_common::menu::separator(ui);
+            if caspar_common::menu::entry(
+                ui,
+                if self.collapsed { "Expand" } else { "Collapse" },
+            )
+            .clicked()
             {
                 // toggleExpandCollapse: PanelHelper::setPanelCollapsed.
                 self.collapsed = !self.collapsed;
@@ -267,8 +269,8 @@ impl ShotboxPanel {
             if let Some(from) = response.dnd_release_payload::<RowDrag>() {
                 moved = Some((from.0, i));
             }
-            response.context_menu(|ui| {
-                if ui.button(format!("Remove \"{label}\"")).clicked() {
+            caspar_common::menu::context_menu(&response, |ui| {
+                if caspar_common::menu::entry(ui, format!("Remove \"{label}\"")).clicked() {
                     remove = Some(i);
                     ui.close();
                 }

@@ -746,15 +746,16 @@ pub fn draw_lines(
     let mut ids = Vec::with_capacity(lines.len());
     for (index, line) in lines.iter().enumerate() {
         let Some(line) = line else {
-            ui.separator();
+            crate::menu::separator(ui);
             ids.push(None);
             continue;
         };
-        let mut button = egui::Button::new(label(ui, line.text, platform));
-        if let Some(key) = line.shortcut {
-            button = button.shortcut_text(key);
-        }
-        let response = ui.add_enabled(line.enabled, button);
+        // Drawn as QMenu draws a QAction (`crate::menu::Item`): `&` a
+        // mnemonic, the key in the menu's shortcut column.
+        let response = crate::menu::Item::new(line.text)
+            .shortcut(line.shortcut)
+            .enabled(line.enabled)
+            .ui(ui);
         ids.push(Some(response.id));
         if response.clicked() {
             chosen = Some(index);

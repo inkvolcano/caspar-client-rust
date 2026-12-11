@@ -1,0 +1,40 @@
+# name theme step ... [ConfigName=Value ...]   (see capture.py)
+# Every menu bar menu, submenu, right-click menu and panel ≡ menu on Flat,
+# the most used ones again on Curve and Light.
+Flat-menu-File Flat menu=File
+Flat-menu-View Flat menu=View
+Flat-menu-Rundown Flat menu=Rundown
+Flat-menu-Rundown-mark Flat menu=Rundown hover=rundown_mark
+Flat-menu-Help-bug Flat menu=Help hover=help_bug
+Flat-row Flat click=rundown_row rclick=rundown_row
+Flat-row-tools Flat click=rundown_row rclick=rundown_row hover=row_tools hover=row_tools_library
+Flat-row-colorize Flat click=rundown_row rclick=rundown_row hover=row_colorize
+Flat-tab Flat rclick=rundown_tab
+Flat-rundown-panel Flat click=rundown_menu
+Flat-library-tool Flat rclick=library_tool
+Flat-library-panel Flat click=library_menu
+Flat-library-size Flat click=library_menu hover=library_size
+Flat-levels-panel Flat click=levels_menu
+Flat-clock Flat rclick=clock
+Flat-clock-panel Flat click=clock_menu
+Flat-status-panel Flat click=status_menu
+Flat-server Flat click=server_menu
+Flat-activity-panel Flat click=activity_menu
+Flat-banks-panel Flat click=banks_menu
+Flat-http-panel Flat click=http_menu
+Flat-inspector-panel Flat click=inspector_menu
+Flat-field Flat rclick=search_field
+Curve-menu-File Curve menu=File
+Curve-menu-Rundown Curve menu=Rundown
+Curve-row Curve click=rundown_row rclick=rundown_row
+Curve-row-colorize Curve click=rundown_row rclick=rundown_row hover=row_colorize
+Curve-rundown-panel Curve click=rundown_menu
+Curve-activity-panel Curve click=activity_menu
+Curve-library-size Curve click=library_menu hover=library_size
+Light-menu-File Light menu=File
+Light-menu-Rundown Light menu=Rundown
+Light-row Light click=rundown_row rclick=rundown_row
+Light-row-colorize Light click=rundown_row rclick=rundown_row hover=row_colorize
+Light-rundown-panel Light click=rundown_menu
+Light-activity-panel Light click=activity_menu
+Light-library-size Light click=library_menu hover=library_size
