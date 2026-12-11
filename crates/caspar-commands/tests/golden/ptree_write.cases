@@ -1,0 +1,46 @@
+=== copy-format
+<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <item>
+        <type>MOVIE</type>
+        <devicename>Local</devicename>
+        <label>Bumper</label>
+        <name>AMB</name>
+        <clonegroupid></clonegroupid>
+    </item>
+    <item>
+        <type>GROUP</type>
+        <label>Group</label>
+        <items>
+            <item>
+                <type>MOVIE</type>
+                <label>Inside</label>
+                <clonegroupid>old</clonegroupid>
+            </item>
+            <item>
+                <type>STILL</type>
+                <label>Also inside</label>
+            </item>
+        </items>
+    </item>
+</items>
+=== nested-twice
+<items><item><type>GROUP</type><items><item><type>GROUP</type><items><item><type>MOVIE</type></item></items></item></items></item></items>
+=== allow-remote-and-comment
+<?xml version="1.0"?>
+<!-- copied -->
+<items><allowremotetriggering>true</allowremotetriggering><!-- inside --><item><label>a &amp; b &lt;c&gt; "q" 'a'</label></item></items>
+=== spaces-only-values
+<items><item><label>   </label><name> x </name><empty/></item></items>
+=== attributes
+<items version="2"><item kind="a&amp;b"><label lang="en"/></item></items>
+=== no-items
+<rundown><item><label>a</label></item></rundown>
+=== items-not-first
+<x/><items><item/></items>
+=== two-items-roots
+<items><item/></items><items><item/></items>
+=== mixed-text
+<items>loose<item>t<label>v</label>tail</item></items>
+=== unicode
+<items><item><label>Ελληνικά 🎬 &#233;</label></item></items>

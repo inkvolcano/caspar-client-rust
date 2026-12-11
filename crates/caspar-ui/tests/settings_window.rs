@@ -919,3 +919,255 @@ fn unescape_spin(s: &str) -> String {
         .replace("\\u007c", "|")
         .replace("\\\\", "\\")
 }
+
+// ── Tooltips (work item 402) ────────────────────────────────────────────────
+//
+// `oracle/tooltips/build.sh` opens the original dialog on a new database and
+// prints, for every input, the label beside it and every button, the tooltip
+// a hover there shows (its own or its nearest parent's) and whether it is
+// enabled. Here the same widgets are found in the Rust window and their
+// tooltip read from the AccessKit description `qt_tooltip` sets. Lines in
+// `settings_tooltips.known` may differ (with the reason); any other
+// difference, or a known line that now matches, fails.
+
+const TOOLTIPS: &str = include_str!("golden/settings_tooltips.golden");
+const TOOLTIPS_KNOWN: &str = include_str!("golden/settings_tooltips.known");
+
+struct TipCase {
+    case: Case,
+    enabled: bool,
+    tip: String,
+    label_tip: Option<String>,
+}
+
+fn tip_cases() -> Vec<TipCase> {
+    let mut out = Vec::new();
+    let mut seen: BTreeMap<(String, String, String), usize> = BTreeMap::new();
+    for line in TOOLTIPS.lines() {
+        if line.starts_with('#') || line.is_empty() {
+            continue;
+        }
+        let f: Vec<String> = line.split(" | ").map(unescape).collect();
+        let get = |i: usize| f.get(i).cloned().unwrap_or_default().trim().to_string();
+        let slot = (get(1), get(3), get(4));
+        let occurrence = *seen.entry(slot).and_modify(|n| *n += 1).or_insert(0);
+        let raw = |i: usize| f.get(i).cloned().unwrap_or_default();
+        out.push(TipCase {
+            case: Case {
+                section: get(0),
+                part: get(1),
+                group: get(2),
+                label: get(3),
+                kind: get(4),
+                key: String::new(),
+                change: String::new(),
+                writes: String::new(),
+                signals: String::new(),
+                prompts: String::new(),
+                effects: String::new(),
+                occurrence,
+            },
+            enabled: get(5) == "enabled",
+            tip: raw(6).trim_start().to_string(),
+            label_tip: (get(7) != "-").then(|| raw(7).trim_start().to_string()),
+        });
+    }
+    out
+}
+
+fn description(node: &Node<'_>) -> String {
+    node.accesskit_node()
+        .description()
+        .unwrap_or_default()
+        .to_string()
+}
+
+impl Window {
+    /// The button with this text on the page (right of the section list).
+    fn page_button(&self, case: &Case) -> Result<Node<'_>, String> {
+        let wanted = normalized(&case.label);
+        let mut found: Vec<Node<'_>> = self
+            .harness
+            .root()
+            .query_all(egui_kittest::kittest::by())
+            .filter(|n| {
+                n.accesskit_node().role() == egui::accesskit::Role::Button
+                    && normalized(&text_of(n)) == wanted
+                    && rect_of(n).is_some_and(|r| r.min.x >= 200.0)
+            })
+            .collect();
+        found.sort_by(|a, b| {
+            let (a, b) = (rect_of(a).unwrap(), rect_of(b).unwrap());
+            a.min
+                .y
+                .total_cmp(&b.min.y)
+                .then(a.min.x.total_cmp(&b.min.x))
+        });
+        let count = found.len();
+        found
+            .into_iter()
+            .nth(case.occurrence)
+            .ok_or_else(|| format!("no button \"{}\" ({count} found)", case.label))
+    }
+
+    /// An editor the original names only by its group ("[Saved Layouts]"):
+    /// the first of its kind below the group's title.
+    fn first_in_group(&self, case: &Case) -> Result<Node<'_>, String> {
+        let title = normalized(case.label.trim_start_matches('[').trim_end_matches(']'));
+        let all: Vec<Node<'_>> = self
+            .harness
+            .root()
+            .query_all(egui_kittest::kittest::by())
+            .collect();
+        let top = all
+            .iter()
+            .filter(|n| normalized(&text_of(n)) == title)
+            .filter_map(rect_of)
+            .filter(|r| r.min.x >= 200.0)
+            .map(|r| r.max.y)
+            .next()
+            .ok_or_else(|| format!("no group \"{title}\""))?;
+        let role = match case.kind.as_str() {
+            "combo" => egui::accesskit::Role::ComboBox,
+            "text" => egui::accesskit::Role::TextInput,
+            _ => return Err(format!("no way to find a {} by its group", case.kind)),
+        };
+        all.into_iter()
+            .filter(|n| n.accesskit_node().role() == role)
+            .filter(|n| rect_of(n).is_some_and(|r| r.min.y >= top))
+            .min_by(|a, b| {
+                rect_of(a)
+                    .unwrap()
+                    .min
+                    .y
+                    .total_cmp(&rect_of(b).unwrap().min.y)
+            })
+            .ok_or_else(|| format!("no {} below \"{title}\"", case.kind))
+    }
+
+    /// The label left of the editor on its line.
+    fn label_left_of(&self, case: &Case, editor: egui::Rect) -> Option<Node<'_>> {
+        let wanted = normalized(&case.label);
+        self.harness
+            .root()
+            .query_all(egui_kittest::kittest::by())
+            .filter(|n| {
+                n.accesskit_node().role() == egui::accesskit::Role::Label
+                    && normalized(&text_of(n)) == wanted
+                    && rect_of(n).is_some_and(|r| {
+                        r.max.x <= editor.min.x + 1.0
+                            && (r.center().y - editor.center().y).abs() < 8.0
+                    })
+            })
+            .max_by(|a, b| {
+                rect_of(a)
+                    .unwrap()
+                    .max
+                    .x
+                    .total_cmp(&rect_of(b).unwrap().max.x)
+            })
+    }
+}
+
+/// One line per widget: "<id>: <what> <Rust> != <C++>".
+fn tooltip_differences(window: &mut Window, tc: &TipCase) -> Vec<String> {
+    let case = &tc.case;
+    let id = case.id();
+    if let Err(e) = window.go_to(case) {
+        return vec![format!("{id}: {e}")];
+    }
+    // The golden comes from a C++ build without Qt WebEngine. When this build
+    // can render templates the row is the WebEngine one (no remark, the
+    // ordinary tooltip), which that golden does not have.
+    if case.label.contains("needs Qt WebEngine)") {
+        let shown = window
+            .harness
+            .root()
+            .query_all(egui_kittest::kittest::by())
+            .any(|n| normalized(&text_of(&n)) == normalized(&case.label));
+        if !shown {
+            return Vec::new();
+        }
+    }
+    let found = if case.kind == "button" {
+        window.page_button(case)
+    } else if case.label.starts_with('[') {
+        window.first_in_group(case)
+    } else {
+        window.editor(case)
+    };
+    let node = match found {
+        Ok(node) => node,
+        Err(e) => return vec![format!("{id}: {e}")],
+    };
+    let mut out = Vec::new();
+    let tip = description(&node);
+    if tip != tc.tip {
+        out.push(format!("{id}: tooltip {tip:?} != {:?}", tc.tip));
+    }
+    let enabled = !node.accesskit_node().is_disabled();
+    if enabled != tc.enabled {
+        out.push(format!("{id}: enabled {enabled} != {}", tc.enabled));
+    }
+    if let (Some(want), Some(rect)) = (&tc.label_tip, rect_of(&node)) {
+        match window.label_left_of(case, rect) {
+            Some(label) => {
+                let got = description(&label);
+                if &got != want {
+                    out.push(format!("{id}: label tooltip {got:?} != {want:?}"));
+                }
+            }
+            None => out.push(format!("{id}: no label left of it")),
+        }
+    }
+    out
+}
+
+#[test]
+fn settings_tooltips_match_the_original() {
+    let known: BTreeSet<String> = TOOLTIPS_KNOWN
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+        .map(|l| l.split(" -- ").next().unwrap_or(l).trim().to_string())
+        .collect();
+    let only = std::env::var("SETTINGS_TOOLTIPS_ONLY").ok();
+    let mut window = Window::open();
+    window.services().open_settings("");
+    window.frames(3);
+    let mut differences = BTreeSet::new();
+    let mut checked = 0;
+    for tc in tip_cases() {
+        if only.as_deref().is_some_and(|o| !tc.case.id().contains(o)) {
+            continue;
+        }
+        checked += 1;
+        differences.extend(tooltip_differences(&mut window, &tc));
+    }
+    if let Ok(path) = std::env::var("SETTINGS_TOOLTIPS_REPORT") {
+        let text: Vec<String> = differences.iter().cloned().collect();
+        std::fs::write(path, text.join("\n") + "\n").expect("report");
+    }
+    let unexpected: Vec<&String> = differences.iter().filter(|d| !known.contains(*d)).collect();
+    let stale: Vec<&String> = if only.is_some() {
+        Vec::new()
+    } else {
+        known.iter().filter(|k| !differences.contains(*k)).collect()
+    };
+    assert!(checked > 100, "only {checked} widgets in the golden file");
+    assert!(
+        unexpected.is_empty() && stale.is_empty(),
+        "{} unexpected tooltip differences:\n{}\n\n{} known lines that no longer differ:\n{}",
+        unexpected.len(),
+        unexpected
+            .iter()
+            .map(|s| s.as_str())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        stale.len(),
+        stale
+            .iter()
+            .map(|s| s.as_str())
+            .collect::<Vec<_>>()
+            .join("\n"),
+    );
+}

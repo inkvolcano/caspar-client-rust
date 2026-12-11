@@ -126,6 +126,13 @@ impl Default for Network {
 impl Network {
     /// A client with the original's 20 s inactivity timeout.
     pub fn new() -> Self {
+        // A machine without a certificate store still starts, as Qt does;
+        // only an https request then fails, naming the certificate.
+        Self::with_tls(qtcompat::network::client_config_or_untrusting().0)
+    }
+
+    /// [`Network::new`] with its own TLS configuration (tests trust a test CA).
+    pub fn with_tls(tls: qtcompat::network::ClientConfig) -> Self {
         // An INACTIVITY timeout rather than a deadline, as the original's
         // setTransferTimeout(20000): a transfer still delivering bytes is left
         // alone however long it takes, and one that has stopped is cut.
@@ -134,13 +141,18 @@ impl Network {
             .timeout_connect(idle)
             .timeout_read(idle)
             .timeout_write(idle)
+            // Certificates are checked against what the system trusts, as Qt
+            // does, and a refusal names Qt's reason.
+            .tls_config(std::sync::Arc::new(tls))
+            // Redirects are followed below, by Qt's rules.
+            .redirects(0)
             .build();
         Self { agent }
     }
-}
 
-impl Http for Network {
-    fn send(&self, request: Request) -> Reply {
+    /// One request, no redirects followed: the response, or Qt's text for
+    /// a failed transfer.
+    fn send_once(&self, request: &Request) -> Result<ureq::Response, String> {
         let mut call = self.agent.request(&request.method, &request.url);
 
         // Qt's own defaults, where the caller set none.
@@ -159,38 +171,88 @@ impl Http for Network {
             Some(body) => call.send_bytes(body),
             None => call.call(),
         };
+        match result {
+            Ok(response) | Err(ureq::Error::Status(_, response)) => Ok(response),
+            Err(ureq::Error::Transport(transport)) => {
+                Err(transport_message(&transport, &request.url))
+            }
+        }
+    }
+}
 
+impl Http for Network {
+    fn send(&self, request: Request) -> Reply {
         let mut reply = Reply {
             url: request.url.clone(),
             ..Default::default()
         };
-        let response = match result {
-            Ok(response) | Err(ureq::Error::Status(_, response)) => response,
-            Err(ureq::Error::Transport(transport)) => {
-                reply.transport_error = Some(transport_message(&transport, &request.url));
+        let mut current = request;
+        let mut followed = 0;
+        let response = loop {
+            let response = match self.send_once(&current) {
+                Ok(response) => response,
+                Err(error) => {
+                    reply.transport_error = Some(error);
+                    return reply;
+                }
+            };
+            let status = response.status();
+            if !qtcompat::network::is_redirect_status(status) {
+                break response;
+            }
+            // Qt fails a redirect without a usable Location rather than
+            // handing the 3xx back as an answer.
+            let Some(location) = response.header("Location").filter(|l| !l.is_empty()) else {
+                reply.status = status;
+                reply.reason = response.status_text().to_string();
+                reply.transport_error =
+                    Some(qtcompat::network::UNKNOWN_PROTOCOL_SPECIFIED.to_string());
+                return reply;
+            };
+            let location = location.to_string();
+            // QNetworkAccessManager follows redirects itself (Qt 6's default
+            // NoLessSafeRedirectPolicy), keeping the headers set.
+            let from = qtcompat::url::QUrl::parse(&current.url);
+            let to = from.resolved(&qtcompat::url::QUrl::parse(&location));
+            // parseRedirectResponse: only an http or https target is followed.
+            if !matches!(to.scheme(), "http" | "https") {
+                reply.status = status;
+                reply.reason = response.status_text().to_string();
+                reply.transport_error =
+                    Some(qtcompat::network::UNKNOWN_PROTOCOL_SPECIFIED.to_string());
                 return reply;
             }
+            if let Some(refused) =
+                qtcompat::network::redirect_refused(followed, from.scheme(), to.scheme())
+            {
+                reply.status = status;
+                reply.reason = response.status_text().to_string();
+                reply.transport_error = Some(refused.to_string());
+                return reply;
+            }
+            followed += 1;
+            let method = qtcompat::network::redirect_method(&current.method, status).to_string();
+            if method != current.method {
+                current.body = None;
+                current
+                    .headers
+                    .retain(|(n, _)| !n.eq_ignore_ascii_case("Content-Type"));
+            }
+            current.method = method;
+            current.url = to.to_encoded();
+            // Qt's "Error transferring <url>" names the request that failed.
+            reply.url = current.url.clone();
         };
 
         reply.status = response.status();
         reply.reason = response.status_text().to_string();
         let mut body = Vec::new();
         if let Err(error) = response.into_reader().read_to_end(&mut body) {
-            reply.transport_error = Some(io_message(&error));
+            reply.transport_error =
+                Some(qtcompat::network::error_string(&error).unwrap_or_else(|| error.to_string()));
         }
         reply.body = body;
         reply
-    }
-}
-
-fn io_message(error: &std::io::Error) -> String {
-    match error.kind() {
-        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock => {
-            "Operation canceled".to_string()
-        }
-        std::io::ErrorKind::ConnectionRefused => "Connection refused".to_string(),
-        std::io::ErrorKind::ConnectionReset => "Connection closed".to_string(),
-        _ => error.to_string(),
     }
 }
 
@@ -198,6 +260,9 @@ fn io_message(error: &std::io::Error) -> String {
 fn transport_message(transport: &ureq::Transport, url: &str) -> String {
     use ureq::ErrorKind;
 
+    if let Some(text) = qtcompat::network::error_string(transport) {
+        return text;
+    }
     let host = transport
         .url()
         .and_then(|u| u.host_str().map(str::to_string))
@@ -209,25 +274,15 @@ fn transport_message(transport: &ureq::Transport, url: &str) -> String {
         .unwrap_or_default();
 
     match transport.kind() {
-        ErrorKind::Dns => format!("Host {host} not found"),
-        ErrorKind::ConnectionFailed => {
-            let timed_out = std::error::Error::source(transport)
-                .and_then(|s| s.downcast_ref::<std::io::Error>())
-                .is_some_and(|e| e.kind() == std::io::ErrorKind::TimedOut);
-            if timed_out {
-                "Operation canceled".to_string()
-            } else {
-                "Connection refused".to_string()
-            }
+        ErrorKind::Dns => qtcompat::network::host_not_found(&host),
+        ErrorKind::ConnectionFailed => qtcompat::network::CONNECTION_REFUSED.to_string(),
+        // An answer that is not HTTP.
+        ErrorKind::BadStatus | ErrorKind::BadHeader => {
+            qtcompat::network::CONNECTION_CLOSED.to_string()
         }
-        ErrorKind::Io => std::error::Error::source(transport)
-            .and_then(|s| s.downcast_ref::<std::io::Error>())
-            .map(io_message)
-            .unwrap_or_else(|| transport.to_string()),
-        ErrorKind::InvalidUrl | ErrorKind::UnknownScheme => format!(
-            "Protocol \"{}\" is unknown",
-            url.split(':').next().unwrap_or("")
-        ),
+        ErrorKind::InvalidUrl | ErrorKind::UnknownScheme => {
+            qtcompat::network::protocol_unknown(url.split(':').next().unwrap_or(""))
+        }
         _ => transport.to_string(),
     }
 }
@@ -260,14 +315,16 @@ mod tests {
             "Error transferring http://r/x - server replied: Service Unavailable"
         );
         assert_eq!(
-            io_message(&std::io::Error::from(std::io::ErrorKind::TimedOut)),
-            "Operation canceled"
+            qtcompat::network::error_string(&std::io::Error::from(std::io::ErrorKind::TimedOut))
+                .as_deref(),
+            Some("Operation canceled")
         );
     }
 
     #[test]
     fn io_errors_are_worded_as_qt_words_them() {
-        let word = |kind| io_message(&std::io::Error::from(kind));
+        let word =
+            |kind| qtcompat::network::error_string(&std::io::Error::from(kind)).unwrap_or_default();
         assert_eq!(word(std::io::ErrorKind::WouldBlock), "Operation canceled");
         assert_eq!(
             word(std::io::ErrorKind::ConnectionRefused),
@@ -277,7 +334,10 @@ mod tests {
             word(std::io::ErrorKind::ConnectionReset),
             "Connection closed"
         );
-        assert_eq!(io_message(&std::io::Error::other("odd")), "odd");
+        assert_eq!(
+            qtcompat::network::error_string(&std::io::Error::other("odd")),
+            None
+        );
         let reply = Network::new().send(Request::new("GET", "ftp://127.0.0.1/x"));
         assert_eq!(reply.error_string(), "Protocol \"ftp\" is unknown");
         assert_eq!(reply.url, "ftp://127.0.0.1/x");

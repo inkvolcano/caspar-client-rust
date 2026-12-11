@@ -1,0 +1,149 @@
+name: software-rendering
+
+# Work item 247: the window opens on machines without usable OpenGL, as the
+# C++ client's does (Remote Desktop, VMs, the Windows Basic Display Adapter,
+# old GPUs). caspar-renderer draws with OpenGL where it can and falls back to
+# wgpu, down to a software adapter, where it cannot. Each job runs the real
+# client through tests/smoke/smoke.py (fake server, rundown on the command
+# line, closed the normal way) and checks the log says which renderer drew
+# the window. See docs/software-rendering.md.
+
+on:
+  pull_request:
+    paths:
+      - crates/caspar-renderer/**
+      - crates/caspar-ui/src/app.rs
+      - crates/caspar-client/**
+      - crates/caspar-log/src/logger.rs
+      - tests/smoke/**
+      - Cargo.toml
+      - Cargo.lock
+      - .github/workflows/software-rendering.yml
+  push:
+    branches: [main]
+    paths:
+      - crates/caspar-renderer/**
+      - crates/caspar-ui/src/app.rs
+      - Cargo.toml
+      - Cargo.lock
+      - .github/workflows/software-rendering.yml
+  schedule:
+    # Weekly, so a runner image or a driver change shows up on its own.
+    - cron: "15 5 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: software-rendering-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  RUST_BACKTRACE: 1
+
+jobs:
+  linux:
+    name: linux (no GPU, with and without OpenGL)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # Build dependencies as ci.yml; for running: Xvfb, Mesa llvmpipe
+      # (OpenGL) and lavapipe (Vulkan), both software, as a VM without a 3D
+      # driver has.
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libasound2-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
+            libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri \
+            mesa-vulkan-drivers xvfb
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci
+          save-if: false
+
+      - run: cargo test -p caspar-renderer --locked
+      - run: cargo build -p caspar-client --locked
+
+      # OpenGL works (llvmpipe): drawn with glow as before, no fallback.
+      - name: OpenGL (Mesa llvmpipe)
+        run: |
+          xvfb-run -a -s "-screen 0 1920x1080x24" \
+            python3 tests/smoke/smoke.py target/debug/caspar-client --work "$RUNNER_TEMP/opengl" \
+            --expect-log "Drawing the window with OpenGL \(glow\)"
+          ! grep -r "falling back to wgpu" "$RUNNER_TEMP/opengl/home"
+
+      # No OpenGL at all: Xvfb without GLX and no EGL vendor, as on a
+      # display with no GL driver. The client must fall back by itself.
+      - name: No OpenGL (fallback to wgpu, Vulkan lavapipe)
+        env:
+          __EGL_VENDOR_LIBRARY_DIRS: /nonexistent
+        run: |
+          xvfb-run -a -s "-screen 0 1920x1080x24 -extension GLX" \
+            python3 tests/smoke/smoke.py target/debug/caspar-client --work "$RUNNER_TEMP/no-opengl" \
+            --expect-log "OpenGL cannot draw the window .*: falling back to wgpu" \
+            --expect-log "drawing in software on .*\(Vulkan, Cpu" \
+            --expect-log "Drawing the window with wgpu"
+
+      # The documented switch.
+      - name: CASPARCG_RENDERER=wgpu
+        env:
+          CASPARCG_RENDERER: wgpu
+        run: |
+          xvfb-run -a -s "-screen 0 1920x1080x24" \
+            python3 tests/smoke/smoke.py target/debug/caspar-client --work "$RUNNER_TEMP/forced-wgpu" \
+            --expect-log "Drawing the window with wgpu"
+          ! grep -r "OpenGL cannot draw" "$RUNNER_TEMP/forced-wgpu/home"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: software-rendering-linux
+          path: |
+            ${{ runner.temp }}/opengl
+            ${{ runner.temp }}/no-opengl
+            ${{ runner.temp }}/forced-wgpu
+          if-no-files-found: ignore
+
+  windows:
+    # The hosted runner is a VM without a GPU whose only OpenGL is Windows'
+    # own 1.1 (GDI), as under Remote Desktop or the Basic Display Adapter.
+    # release-windows.yml puts Mesa beside the exe for its smoke test; this
+    # job deliberately does not.
+    name: windows (no GPU, no OpenGL 2)
+    runs-on: windows-2025
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci
+          save-if: false
+
+      - run: cargo build -p caspar-client --locked
+
+      - name: Smoke test without OpenGL (fallback to wgpu, Direct3D 12)
+        shell: pwsh
+        run: |
+          python tests/smoke/smoke.py target\debug\caspar-client.exe --work "$env:RUNNER_TEMP\no-opengl" `
+            --expect-log "OpenGL cannot draw the window .*: falling back to wgpu" `
+            --expect-log "(Drawing with wgpu on|drawing in software on) .*\(Dx12" `
+            --expect-log "Drawing the window with wgpu"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: software-rendering-windows
+          path: ${{ runner.temp }}/no-opengl
+          if-no-files-found: ignore

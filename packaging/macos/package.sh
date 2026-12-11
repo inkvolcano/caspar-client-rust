@@ -18,6 +18,10 @@
 #                                        "CasparCG Template Push.app" (packaging/push/)
 #   THIRD_PARTY_NOTICES                  the notices file (packaging/notices);
 #                                        generated now (needs cargo-about) without it
+#   FFMPEG_DIR                           packaging/ffmpeg/build.sh's output for this
+#                                        arch: ffmpeg and ffprobe go into
+#                                        Contents/MacOS beside the client, which
+#                                        looks for them there
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -61,6 +65,22 @@ chmod 755 "$APP/Contents/MacOS/casparcg-client"
 # (docs/binary-size.md). Before codesign, which a strip would invalidate.
 strip -S -x "$APP/Contents/MacOS/casparcg-client"
 cp "$HERE/CasparCG.icns" "$APP/Contents/Resources/"
+
+# FFmpeg beside the executable, where caspar-preview looks first.
+if [ -n "${FFMPEG_DIR:-}" ]; then
+    for tool in ffmpeg ffprobe; do
+        [ -f "$FFMPEG_DIR/$tool" ] || { echo "no $tool in $FFMPEG_DIR" >&2; exit 1; }
+        cp "$FFMPEG_DIR/$tool" "$APP/Contents/MacOS/$tool"
+        chmod 755 "$APP/Contents/MacOS/$tool"
+        if command -v lipo >/dev/null; then
+            lipo "$APP/Contents/MacOS/$tool" -verify_arch "$ARCH" || { echo "$FFMPEG_DIR/$tool is not $ARCH" >&2; exit 1; }
+        fi
+    done
+    cp "$FFMPEG_DIR/FFMPEG-NOTICE.txt" "$APP/Contents/Resources/FFMPEG-NOTICE.txt"
+    cp "$FFMPEG_DIR/FFMPEG-LICENSE.txt" "$APP/Contents/Resources/FFMPEG-LICENSE.txt"
+else
+    echo "note: FFMPEG_DIR not set, so no FFmpeg in the app: previews need ffmpeg on the PATH"
+fi
 # In the bundle, so the notices go wherever the app is copied, and beside it in
 # the dmg (below), where they are seen before installing.
 cp "$NOTICES" "$APP/Contents/Resources/THIRD-PARTY-NOTICES.txt"
@@ -75,9 +95,27 @@ fi
 
 if [ -n "${MACOS_SIGN_NAME:-}" ]; then
     echo "Signing..."
-    codesign --deep --force --timestamp --options runtime -s "$MACOS_SIGN_NAME" \
+    # The helpers first, each with the hardened runtime and a timestamp, which
+    # notarisation wants of every executable in the bundle; they need no
+    # entitlements.
+    for tool in ffmpeg ffprobe; do
+        if [ -f "$APP/Contents/MacOS/$tool" ]; then
+            codesign --force --timestamp --options runtime -s "$MACOS_SIGN_NAME" "$APP/Contents/MacOS/$tool"
+        fi
+    done
+    # Not --deep: that would sign the helpers above again, with the app's
+    # entitlements. Everything nested is signed by now.
+    codesign --force --timestamp --options runtime -s "$MACOS_SIGN_NAME" \
         --entitlements "$HERE/entitlements.plist" "$APP"
-    codesign --verify --strict --verbose=2 "$APP"
+    codesign --verify --deep --strict --verbose=2 "$APP"
+elif command -v codesign >/dev/null; then
+    # Unsigned package: Apple silicon still refuses to run code without at
+    # least an ad-hoc signature, which the downloaded FFmpeg may not carry.
+    for tool in ffmpeg ffprobe; do
+        if [ -f "$APP/Contents/MacOS/$tool" ]; then
+            codesign --force -s - "$APP/Contents/MacOS/$tool"
+        fi
+    done
 fi
 
 # CasparCG Template Push beside the client, when PUSH_BINARY names a build of
@@ -92,6 +130,7 @@ fi
 for doc in LICENSE CHANGELOG CHANGES.md; do
     if [ -f "$ROOT/$doc" ]; then cp "$ROOT/$doc" "$FOLDER/"; else echo "note: no $doc at the repository root, left out of the dmg"; fi
 done
+if [ -n "${FFMPEG_DIR:-}" ]; then cp "$FFMPEG_DIR/FFMPEG-NOTICE.txt" "$FOLDER/"; fi
 cp "$NOTICES" "$FOLDER/THIRD-PARTY-NOTICES.txt"
 ln -s /Applications "$FOLDER/Applications"
 

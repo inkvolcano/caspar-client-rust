@@ -1,8 +1,11 @@
 #!/bin/sh
-# Starts the media scanner and CasparCG Server 2.4 in <work-dir>, headless,
-# and waits until the server answers and the scanner has listed the media.
+# Starts the media scanner and CasparCG Server in <work-dir>, headless, and
+# waits until the server answers and the scanner has listed the media.
 #
 #   start.sh <work-dir> <scanner-binary>
+#
+# CASPAR_SERVER_VERSION picks the server install.sh installed: 2.3 (Ubuntu's
+# own 2.3.3 LTS package, `casparcg`), 2.4 (default) or 2.5.
 #
 # Logs: <work-dir>/server.log, <work-dir>/scanner.log, <work-dir>/log/.
 # Stop with stop.sh <work-dir>.
@@ -23,7 +26,12 @@ if [ -z "${DISPLAY:-}" ]; then
   Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp >"$work/xvfb.log" 2>&1 &
   echo $! >"$work/xvfb.pid"
   export DISPLAY=:99
-  sleep 1
+  # Wait for its socket: on a busy machine one second is not always enough,
+  # and the server gives up at once without a display.
+  for _ in $(seq 1 50); do
+    [ -S /tmp/.X11-unix/X99 ] && break
+    sleep 0.2
+  done
 fi
 
 cd "$work"
@@ -31,7 +39,11 @@ cd "$work"
 # of the logs.
 env -i PATH="$PATH" HOME="$work" "$scanner" >"$work/scanner.log" 2>&1 &
 echo $! >"$work/scanner.pid"
-casparcg-server-2.4 casparcg.config >"$work/server.log" 2>&1 &
+case "${CASPAR_SERVER_VERSION:-2.4}" in
+  2.3) server=casparcg ;;
+  *) server="casparcg-server-${CASPAR_SERVER_VERSION:-2.4}" ;;
+esac
+"$server" casparcg.config >"$work/server.log" 2>&1 &
 echo $! >"$work/server.pid"
 
 amcp() {

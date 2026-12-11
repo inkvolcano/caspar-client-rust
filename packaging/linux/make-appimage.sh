@@ -9,7 +9,8 @@
 # Writes <out-dir>/casparcg-client-v<version>-linux-x86_64.AppImage. Needs
 # appimagetool on PATH, or APPIMAGETOOL pointing at it. THIRD_PARTY_NOTICES as
 # for make-deb.sh. APPIMAGE_RUNTIME names the AppImage runtime file, else the
-# pinned one is downloaded.
+# pinned one is downloaded. FFMPEG_DIR (packaging/ffmpeg/build.sh's output)
+# puts ffmpeg and ffprobe in usr/bin beside the client, which looks for them there.
 set -euo pipefail
 # Directories the script creates go into the package as they are: never
 # group- or world-writable, whatever umask the caller (a container) has.
@@ -36,6 +37,16 @@ resolve_notices "$WORK"
 install -D -m 755 "$BINARY" "$APPDIR/usr/bin/casparcg-client"
 strip --strip-unneeded "$APPDIR/usr/bin/casparcg-client"
 install -D -m 644 "$HERE/CasparCG.png" "$APPDIR/usr/share/icons/hicolor/200x200/apps/casparcg-client.png"
+if [ -n "${FFMPEG_DIR:-}" ]; then
+    for tool in ffmpeg ffprobe; do
+        [ -f "$FFMPEG_DIR/$tool" ] || { echo "no $tool in $FFMPEG_DIR" >&2; exit 1; }
+        install -D -m 755 "$FFMPEG_DIR/$tool" "$APPDIR/usr/bin/$tool"
+    done
+    install -D -m 644 "$FFMPEG_DIR/FFMPEG-NOTICE.txt" "$APPDIR/usr/share/doc/casparcg-client/FFMPEG-NOTICE.txt"
+    install -D -m 644 "$FFMPEG_DIR/FFMPEG-LICENSE.txt" "$APPDIR/usr/share/doc/casparcg-client/FFMPEG-LICENSE.txt"
+else
+    echo "note: FFMPEG_DIR not set, so no FFmpeg in the AppImage: previews need ffmpeg on the PATH"
+fi
 cp "$HERE/CasparCG.png" "$APPDIR/casparcg-client.png"
 ln -s casparcg-client.png "$APPDIR/.DirIcon"
 install -D -m 644 "$ROOT/LICENSE" "$APPDIR/usr/share/doc/casparcg-client/LICENSE"

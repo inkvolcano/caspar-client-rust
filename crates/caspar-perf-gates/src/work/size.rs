@@ -23,6 +23,18 @@ pub fn run(client: &Path, dir: &Path) -> Result<Vec<f64>, String> {
     Ok(vec![mib(bytes)])
 }
 
+/// Whether `client` was built with wgpu in it (the fallback renderer, item
+/// 247): its crates' source paths stay in the binary after stripping, in
+/// panic locations.
+pub fn has_wgpu(client: &Path) -> Result<bool, String> {
+    let bytes = std::fs::read(client).map_err(|e| format!("reading {}: {e}", client.display()))?;
+    Ok(contains(&bytes, b"wgpu-core") || contains(&bytes, b"wgpu_core"))
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|w| w == needle)
+}
+
 /// Bytes to MiB.
 pub fn mib(bytes: u64) -> f64 {
     bytes as f64 / (1024.0 * 1024.0)
@@ -51,6 +63,21 @@ fn strip(binary: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_wgpu_in_a_binary() {
+        let dir = tempfile::tempdir().unwrap();
+        let with = dir.path().join("with");
+        std::fs::write(
+            &with,
+            b"\0\0/cargo/registry/src/x/wgpu-core-30.0.2/src/device.rs\0",
+        )
+        .unwrap();
+        let without = dir.path().join("without");
+        std::fs::write(&without, b"\0egui_glow\0eframe\0").unwrap();
+        assert!(has_wgpu(&with).unwrap());
+        assert!(!has_wgpu(&without).unwrap());
+    }
 
     #[test]
     fn mib_is_binary_megabytes() {
