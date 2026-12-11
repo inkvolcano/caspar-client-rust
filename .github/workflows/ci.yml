@@ -100,6 +100,9 @@ jobs:
       # other test uses.
       - name: Tests outside nextest
         if: ${{ !cancelled() && runner.os != 'Linux' }}
+        # bash -e stops at the first failing command; Windows' default pwsh
+        # would report only the last one's exit code.
+        shell: bash
         run: |
           cargo test --workspace --no-fail-fast ${{ matrix.features }} --test end_to_end --test opengl --test mac_menu_bar --test native_dialog_window --test x11_xdnd
           cargo test --workspace ${{ matrix.features }} --bin caspar-client shift
