@@ -13,12 +13,28 @@ started:
 | Child processes | `/proc/*/stat` whose parent is the test, zombies included | none |
 | egui textures | What egui told the renderer to create and not yet to free | none |
 
-The run warms up for 50 cycles first (caches, fonts, the first allocation
+The run warms up for 50 cycles, and at least 3 s, first (caches, fonts, the first allocation
 of every pool), then reads a baseline, runs the cycles with a reading every
 tenth of the way, and reads again once threads and sockets have had up to
-ten seconds to go. A reading that also grew by more than half its limit over
-the second half of the run fails as "still climbing", so a slow leak shows
-before it reaches the limit. The table of readings is printed and written to
+ten seconds to go. Within its limit a reading still fails as "still
+climbing" when its floor rises over the second half (the 500 to 1,000
+readings and the settled one). The floor at a reading is the lowest level
+from there to the end, so only memory kept for good raises it. It fails
+when the floor rises by more than an eighth of the limit at two or more
+readings (a leak that starts late, a staircase), or its median rise is
+more than a sixteenth of the limit (a steady leak: about 41 heap bytes a
+cycle or more; not applied to RSS, which swings by a megabyte a tenth). A
+single step part way through, a little creep around it, or a buffer that
+comes and goes, even at every other reading, passes.
+
+The window runs with What's New's start-up offer off and the daily server
+release check off (`ServerReleaseCheck=false`): both fire on timers (10 s,
+60 s) part way through a run. The release check's request to GitHub, through
+the client's shared HTTP client, is the likely source of a one-off step seen
+in CI (about 50 KB kept, a thread and a descriptor that came and went); what
+kept the 50 KB was not found. The check itself keeps only a version string.
+
+The table of readings is printed and written to
 `target/leaks/<scenario>.md` (the CI job puts it in the run's summary).
 
 | Test | What opens and closes |

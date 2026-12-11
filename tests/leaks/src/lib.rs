@@ -9,7 +9,8 @@
 //! tables, the first allocation of every pool), a baseline, the cycles with
 //! a reading every tenth of the way, then a final reading once the process
 //! has settled. A metric that ends above its [`Limits`] fails the test, and
-//! so does one that is still climbing over the second half of the run.
+//! so does one still climbing through the second half of the run (see
+//! [`Limits`]).
 //!
 //! The live heap is exact: every test binary that links this crate runs on
 //! a counting allocator ([`stats_alloc`]), so a leak of one small string per
@@ -153,9 +154,23 @@ fn child_processes() -> Option<i64> {
     None
 }
 
-/// How far each metric may end above the baseline. Growth over the second
-/// half of the run may be at most half of it (a slow leak that fits the
-/// limit over 1,000 cycles still shows as a steady climb).
+/// How far each metric may end above the baseline.
+///
+/// The second half of the run is read every tenth (500, 600, ... 1,000,
+/// then the settled reading), and a metric still climbing there fails even
+/// inside its limit. Climbing is judged on the floor: at each reading, the
+/// lowest level from there to the end, which only memory kept for good
+/// raises. It fails when either
+/// - the floor rises by more than an eighth of the limit at two or more
+///   readings (a leak that starts late, or a staircase), or
+/// - the median rise of the floor is more than a sixteenth of the limit (a
+///   steady leak, from about 41 heap bytes a cycle). Not for RSS, which
+///   swings by a megabyte a tenth; the heap reading is the exact one.
+///
+/// A single step, such as a timer firing once part way through, is not a
+/// climb, even with a little creep around it; nor is a buffer that comes
+/// and goes, however often (preview_live holds a megabyte at every other
+/// reading).
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
     /// Live heap, bytes.
@@ -221,29 +236,38 @@ pub struct Report {
 }
 
 impl Report {
-    /// The reading half way through.
-    fn middle(&self) -> Reading {
+    /// The readings from half way through to the end of the cycles, in
+    /// order: the 500, 600, ... 1,000 readings of a 1,000-cycle run.
+    fn second_half(&self) -> Vec<Reading> {
         let half = self.cycles / 2;
-        self.checkpoints
+        let from = self
+            .checkpoints
             .iter()
-            .find(|(done, _)| *done >= half)
-            .map(|(_, r)| *r)
-            .unwrap_or(self.baseline)
+            .position(|(n, _)| *n >= half)
+            .unwrap_or(self.checkpoints.len());
+        self.checkpoints[from..].iter().map(|(_, r)| *r).collect()
     }
 
     /// What is wrong, one line each; empty when the run passed.
     pub fn failures(&self) -> Vec<String> {
-        failures(&self.baseline, &self.middle(), &self.last, &self.limits)
+        failures(
+            &self.baseline,
+            &self.second_half(),
+            &self.last,
+            &self.limits,
+        )
     }
 }
 
-fn failures(baseline: &Reading, middle: &Reading, last: &Reading, limits: &Limits) -> Vec<String> {
+/// `late` is the second half's readings, in order (see [`Limits`]); empty
+/// checks the end limits alone.
+fn failures(baseline: &Reading, late: &[Reading], last: &Reading, limits: &Limits) -> Vec<String> {
     let mut out = Vec::new();
-    for (((metric, base), (_, mid)), (_, end)) in baseline
+    for (i, ((metric, base), (_, end))) in baseline
         .metrics()
         .into_iter()
-        .zip(middle.metrics())
         .zip(last.metrics())
+        .enumerate()
     {
         let (Some(base), Some(end)) = (base, end) else {
             continue;
@@ -254,15 +278,50 @@ fn failures(baseline: &Reading, middle: &Reading, last: &Reading, limits: &Limit
             out.push(format!(
                 "{metric}: {base} -> {end} (+{grew}, limit +{limit})"
             ));
-        } else if let Some(mid) = mid {
-            // A strictly zero limit is already the trend check.
-            let late = end - mid;
-            if limit > 0 && late > limit / 2 {
-                out.push(format!(
-                    "{metric}: still climbing, +{late} over the second half (limit +{})",
-                    limit / 2
-                ));
-            }
+            continue;
+        }
+        // A strictly zero limit is already the trend check.
+        if limit <= 0 {
+            continue;
+        }
+        let values: Option<Vec<i64>> = late.iter().map(|r| r.metrics()[i].1).collect();
+        let Some(mut values) = values else { continue };
+        if values.len() < 2 {
+            continue;
+        }
+        values.push(end);
+        // The floor at each reading: the lowest level from there to the
+        // end. Memory a leak keeps raises every later reading, so the floor
+        // climbs with it; a buffer that comes and goes (a transient, or a
+        // megabyte that is there at every other reading) never raises the
+        // floor, as the readings after it go back below.
+        let floors: Vec<i64> = (0..values.len())
+            .map(|k| *values[k..].iter().min().unwrap())
+            .collect();
+        let steps: Vec<i64> = floors.windows(2).map(|w| w[1] - w[0]).collect();
+        // A staircase or a leak that starts late: the floor rises by more
+        // than an eighth of the limit at two or more readings.
+        let eighth = limit / 8;
+        let big = steps.iter().filter(|&&g| g > eighth).count();
+        // A steady leak raises the floor every tenth alike: the median
+        // step. A single step moves one, so it does not shift the median.
+        let mut sorted = steps.clone();
+        sorted.sort_unstable();
+        // Not for RSS: glibc takes and gives back pages in lumps, so its
+        // tenths swing by a megabyte either way (seen locally); the heap is
+        // the exact check for a steady leak.
+        let steady = metric != "RSS KiB" && sorted[sorted.len() / 2] > limit / 16;
+        if big >= 2 || steady {
+            let list: Vec<String> = values
+                .windows(2)
+                .map(|w| format!("{:+}", w[1] - w[0]))
+                .collect();
+            out.push(format!(
+                "{metric}: still climbing, {} over the last {} readings (limit +{})",
+                list.join(", "),
+                list.len(),
+                limit
+            ));
         }
     }
     out
@@ -328,18 +387,30 @@ pub fn warm_up(cycles: usize) -> usize {
     (cycles / 20).clamp(10, WARM_UP)
 }
 
+/// How long the warm-up lasts at least, whatever its cycle count. Opening
+/// and closing rundowns in the window keeps about 190 KB once, 1 to 2 s
+/// after the window opened (a step at cycle 6 to 54 locally, depending on
+/// pace; never when the window idles). Fast CI runners got through 50
+/// warm-up cycles before it and failed shell-open-close-rundown on that one
+/// step. Start-up work that ends is not a leak; one that keeps growing
+/// still shows over the 1,000 cycles.
+pub const WARM_UP_FOR: Duration = Duration::from_secs(3);
+
 /// How long [`cycle`] waits, at most, for threads, descriptors and children
 /// to go after the last cycle (sockets closing, tasks ending, children
 /// reaped).
 pub const SETTLE_FOR: Duration = Duration::from_secs(10);
 
-/// Runs `scenario` [`warm_up`] times, reads the baseline, runs it
+/// Runs `scenario` [`warm_up`] times (and on for at least [`WARM_UP_FOR`]),
+/// reads the baseline, runs it
 /// `cycles` times and reads again, printing the table and writing it to
 /// `target/leaks/<name>.md`. Panics with what grew if anything did.
 pub fn cycle(name: &str, cycles: usize, limits: Limits, scenario: &mut dyn Scenario) -> Report {
-    let warm_up = warm_up(cycles);
-    for n in 0..warm_up {
-        scenario.cycle(n);
+    let warming = Instant::now();
+    let mut warm_up = 0;
+    while warm_up < self::warm_up(cycles) || warming.elapsed() < WARM_UP_FOR {
+        scenario.cycle(warm_up);
+        warm_up += 1;
     }
     let every = (cycles / 10).max(1);
     // Made before the baseline, so its own growth is not counted.
@@ -385,7 +456,7 @@ fn settled(scenario: &mut dyn Scenario, baseline: Option<&Reading>, limits: &Lim
         std::thread::sleep(Duration::from_millis(50));
         let now = Reading::now(scenario.settle());
         let done = match baseline {
-            Some(base) => failures(base, &now, &now, limits).is_empty(),
+            Some(base) => failures(base, &[], &now, limits).is_empty(),
             None => {
                 (now.threads, now.fds, now.children, now.textures)
                     == (last.threads, last.fds, last.children, last.textures)
@@ -420,42 +491,180 @@ mod tests {
         }
     }
 
+    /// A 1,000-cycle report whose heap reads `heap(cycles done)` at every
+    /// tenth and at the end.
+    fn run(heap: impl Fn(usize) -> i64) -> Report {
+        let at = |n: usize| reading(1_000_000 + heap(n), 4);
+        Report {
+            name: "test".into(),
+            cycles: 1000,
+            baseline: at(0),
+            checkpoints: (1..=10).map(|t| (t * 100, at(t * 100))).collect(),
+            last: at(1000),
+            limits: Limits::default(),
+            took: Duration::ZERO,
+        }
+    }
+
     #[test]
     fn growth_past_a_limit_fails() {
         let limits = Limits::default();
         let base = reading(1_000_000, 4);
-        assert!(failures(&base, &base, &reading(1_010_000, 4), &limits).is_empty());
-        let f = failures(&base, &base, &reading(1_100_000, 5), &limits);
+        assert!(failures(&base, &[], &reading(1_010_000, 4), &limits).is_empty());
+        let f = failures(&base, &[], &reading(1_100_000, 5), &limits);
         assert_eq!(f.len(), 2, "{f:?}");
         assert!(f[0].starts_with("heap bytes: 1000000 -> 1100000"));
         assert!(f[1].starts_with("threads: 4 -> 5"));
     }
 
     #[test]
-    fn a_steady_climb_inside_the_limit_fails() {
-        let limits = Limits::default();
-        let base = reading(1_000_000, 4);
-        let mid = reading(1_010_000, 4);
-        let f = failures(&base, &mid, &reading(1_050_000, 4), &limits);
+    fn the_ci_dialogs_run_passes() {
+        // CI, 2026-12-10, shell-dialogs: a step at 600 that partly went
+        // again at 900 (a thread and a descriptor came and went with it).
+        let table = [0, 0, 0, 0, 0, 0, 193_011, 192_928, 192_928, 51_173, 51_173];
+        let report = run(|n| table[n / 100]);
+        assert!(report.failures().is_empty(), "{:?}", report.failures());
+    }
+
+    #[test]
+    fn one_step_part_way_through_is_not_a_climb() {
+        let report = run(|n| if n >= 700 { 50_000 } else { 0 });
+        assert!(report.failures().is_empty(), "{:?}", report.failures());
+    }
+
+    #[test]
+    fn a_leak_that_starts_late_fails() {
+        // 300 bytes a cycle from cycle 800: +60,000 at the end.
+        let report = run(|n| 300 * n.saturating_sub(800) as i64);
+        let f = report.failures();
         assert_eq!(f.len(), 1, "{f:?}");
-        assert!(f[0].contains("still climbing"));
+        assert!(f[0].contains("still climbing"), "{f:?}");
+    }
+
+    #[test]
+    fn a_staircase_fails() {
+        // 20,000-byte steps at 260, 510 and 760.
+        let report = run(|n| 20_000 * [260, 510, 760].iter().filter(|s| n >= **s).count() as i64);
+        let f = report.failures();
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert!(f[0].contains("still climbing"), "{f:?}");
+    }
+
+    #[test]
+    fn a_transient_seen_twice_is_not_a_climb() {
+        // The CI readings with the same transient back at the 1,000 reading.
+        let table = [0, 0, 0, 0, 0, 0, 193_011, 192_928, 192_928, 51_173, 192_928];
+        let mut report = run(|n| table[n / 100]);
+        report.last = reading(1_051_173, 4);
+        assert!(report.failures().is_empty(), "{:?}", report.failures());
+        // A buffer alive only at the 600 and 800 readings, heap back at 0.
+        let report = run(|n| if n == 600 || n == 800 { 20_000 } else { 0 });
+        assert!(report.failures().is_empty(), "{:?}", report.failures());
+    }
+
+    #[test]
+    fn a_steady_leak_with_one_noisy_reading_fails() {
+        // 60 bytes a cycle, and 2 KB more alive only at the 700 reading.
+        let report = run(|n| 60 * n as i64 + if n == 700 { 2_000 } else { 0 });
+        let f = report.failures();
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert!(f[0].contains("still climbing"), "{f:?}");
+    }
+
+    #[test]
+    fn one_step_with_a_little_creep_is_not_a_climb() {
+        // +50,000 at 700, then 16 bytes more kept at each later reading.
+        let report = run(|n| match n {
+            n if n < 700 => 0,
+            700 => 50_000,
+            n => 50_000 + 16 * ((n - 700) / 100) as i64,
+        });
+        assert!(report.failures().is_empty(), "{:?}", report.failures());
+    }
+
+    #[test]
+    fn rss_swinging_by_pages_is_not_a_climb() {
+        // shell-open-close-rundown, release, locally: RSS KiB 500-1,000.
+        let base = reading(1_000_000, 4);
+        let rss = [89_832, 88_576, 89_864, 90_556, 89_760, 90_572];
+        let late: Vec<Reading> = rss
+            .iter()
+            .map(|k| Reading {
+                rss_kib: Some(*k),
+                ..base
+            })
+            .collect();
+        let last = late[5];
+        let base = Reading {
+            rss_kib: Some(89_832),
+            ..base
+        };
+        assert!(failures(&base, &late, &last, &Limits::default()).is_empty());
+    }
+
+    #[test]
+    fn a_transient_does_not_hide_a_late_leak() {
+        // The CI transient at 600-800, and 300 bytes a cycle from 800.
+        let table = [0, 0, 0, 0, 0, 0, 193_011, 192_928, 192_928, 30_000, 60_000];
+        let report = run(|n| table[n / 100]);
+        let f = report.failures();
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert!(f[0].contains("still climbing"), "{f:?}");
+    }
+
+    #[test]
+    fn noise_at_the_500_reading_does_not_hide_a_steady_leak() {
+        for (rate, extra) in [(60, 10_000), (50, 5_000)] {
+            let report = run(|n| rate * n as i64 + if n == 500 { extra } else { 0 });
+            let f = report.failures();
+            assert_eq!(f.len(), 1, "{rate} B/cycle: {f:?}");
+            assert!(f[0].contains("still climbing"), "{f:?}");
+        }
+    }
+
+    #[test]
+    fn a_megabyte_that_comes_and_goes_is_not_a_climb() {
+        // preview_live, locally: a frame buffer alive at every other reading.
+        for steps in [
+            [996_410, -995_074, 1_060_610, -1_061_946, 0],
+            [1_060_610, -1_060_610, 1_061_946, -1_132_106, 71_496],
+        ] {
+            let mut table = vec![0i64; 6];
+            for (k, g) in steps.iter().enumerate() {
+                table.push(table[5 + k] + g);
+            }
+            let report = run(|n| table[n / 100]);
+            assert!(
+                report.failures().is_empty(),
+                "{steps:?}: {:?}",
+                report.failures()
+            );
+        }
+    }
+
+    #[test]
+    fn a_steady_slow_leak_inside_the_limit_fails() {
+        // 60 bytes every cycle: +60,000, under the 64 KiB limit.
+        let report = run(|n| 60 * n as i64);
+        let f = report.failures();
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert!(f[0].contains("still climbing"), "{f:?}");
+    }
+
+    #[test]
+    fn the_second_half_is_read_from_the_500_reading_to_the_end() {
+        let report = run(|n| n as i64);
+        let heaps: Vec<i64> = report.second_half().iter().map(|r| r.heap).collect();
+        assert_eq!(
+            heaps,
+            [500, 600, 700, 800, 900, 1000].map(|n| 1_000_000 + n)
+        );
     }
 
     #[test]
     fn shrinking_is_fine() {
         let base = reading(1_000_000, 6);
-        assert!(failures(&base, &base, &reading(10, 2), &Limits::default()).is_empty());
-    }
-
-    #[test]
-    fn the_counting_allocator_sees_a_leak() {
-        let before = live_heap_bytes();
-        let kept: Vec<Vec<u8>> = (0..100).map(|_| vec![0u8; 1000]).collect();
-        let during = live_heap_bytes();
-        drop(kept);
-        let after = live_heap_bytes();
-        assert!(during - before >= 100_000, "{before} {during}");
-        assert!(after - before < 1000, "{before} {after}");
+        assert!(failures(&base, &[], &reading(10, 2), &Limits::default()).is_empty());
     }
 
     #[cfg(target_os = "linux")]

@@ -74,6 +74,16 @@ impl Window {
                 "HideWhatsNew",
                 "true",
             ));
+            // The daily server release check makes its first request to
+            // GitHub a minute in, through the shared HTTP client: the
+            // likely source of a one-off step seen in CI (a thread and a
+            // descriptor that came and went, about 50 KB kept; what kept
+            // it was not found). It is not something opened and closed.
+            db.update_configuration(&caspar_db::ConfigurationModel::new(
+                0,
+                "ServerReleaseCheck",
+                "false",
+            ));
         }
         let ctx = Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
