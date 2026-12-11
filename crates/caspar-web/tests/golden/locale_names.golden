@@ -1,0 +1,550 @@
+name	C	C
+name	POSIX	C
+name	C.UTF-8	C
+name	nl_NL.UTF-8	nl_NL
+name	sr@latin	sr_RS
+name	zh-Hans-CN	zh_CN
+name	de_US	de_DE
+name	de_DE@euro	de_DE
+name	ca_ES@valencia	ca_ES
+name	no	nb_NO
+name	en_US:fr	en_US
+name	es-IR:fr	es_ES
+name	iw_Armn_UTF-x	he_IL
+name	sr_Xxxx_nl@euro	sr_RS
+name	es-SG	es_ES
+name	ca-Latn-TW_extra	ca_ES
+name	eo-Arab-x	eo_001
+name	iw-x	he_IL
+name	iw-Deva-419.UTF-8	he_IL
+name	fr-LATN-x	fr_FR
+name	nb-ZZ_extra	nb_NO
+name	nb-HK.UTF-8	nb_NO
+name	ca-Latn_DE	ca_ES
+name	c-HK_extra	C
+name	az:fr	C
+name	nb_LATN_extra	nb_NO
+name	NL_Armn-x	nl_NL
+name	tlh_ME	C
+name	fr	fr_FR
+name	uz-nl@latin	uz_UZ
+name	xx-Armn-NL@euro	C
+name	C_TW@latin	C
+name	Zh_Cyrl-DE@latin	zh_CN
+name	iw_TW-x	he_IL
+name	eo_Armn-DE_extra	eo_001
+name	C_extra	C
+name	dut_001	nl_NL
+name	e-nl_extra	C
+name	pt:fr	C
+name	ca-SG-x	ca_ES
+name	sr_Hant.ISO-8859-1	sr_RS
+name	Zh-Hans-US@latin	zh_CN
+name	C_Cyrl@euro	C
+name	nb_Latn-UTF_extra	nb_NO
+name	zh.ISO-8859-1	zh_CN
+name	uz_Armn_ZZ@latin	uz_UZ
+name	yue-Arab-PK	yue_HK
+name	nb_Cyrl-ZZ	nb_NO
+name	Zh_Hant-ZZ-x	zh_TW
+name	tlh@latin	C
+name	fr.ISO-8859-1	fr_FR
+name	eng-NL.UTF-8	en_NL
+name	abcd-TW@latin	C
+name	eng_DE.ISO-8859-1	en_DE
+name	uz-Latn-US.UTF-8	uz_UZ
+name	abcd_SG-x	C
+name	nb-001.ISO-8859-1	nb_NO
+name	NL_Hant-DE@euro	nl_NL
+name	zh_nl.ISO-8859-1	zh_CN
+name	no-Armn:fr	nb_NO
+name	sr_ZZ-x	sr_RS
+name	sr-XX:fr	sr_RS
+name	pa-SG:fr	pa_IN
+name	abcd_PK-x	C
+name	abcd-ME-x	C
+name	az_extra	az_AZ
+name	yue_Arab-US_extra	yue_HK
+name	NL_001:fr	nl_NL
+name	dut_Hans-UTF.ISO-8859-1	nl_NL
+name	fr-DE	fr_FR
+name	in.ISO-8859-1	id_ID
+name	C_UTF-x	C
+name	e	C
+name	eo-BE@euro	eo_001
+name	fr-Hans.UTF-8	fr_FR
+name	nb-PK:fr	nb_NO
+name	C-SG	C
+name	C-Deva_001	C
+name	tlh_latn:fr	C
+name	_LATN-x	C
+name	iw_Latn-x	he_IL
+name	pt_extra	pt_BR
+name	de_IR	de_DE
+name	ku-nl.UTF-8	ku_TR
+name	iw-nl_extra	he_IL
+name	_Armn_NL	C
+name	nl_Cyrl-SG-x	nl_NL
+name	pt-Cyrl-IR	pt_BR
+name	pa_419@latin	pa_IN
+name	dut-UTF@euro	nl_NL
+name	zh_Deva	zh_CN
+name	zh_Hans_419-x	zh_CN
+name	abcd-Hans_UTF:fr	C
+name	_Deva.ISO-8859-1	C
+name	ca_extra	ca_ES
+name	az_Cyrl.UTF-8	az_AZ
+name	nl_Deva:fr	nl_NL
+name	eng_Cyrl-US:fr	en_US
+name	en-Hant_PK.ISO-8859-1	en_PK
+name	de-latn-TW	de_DE
+name	az_SG:fr	az_AZ
+name	dut_ZZ.ISO-8859-1	nl_NL
+name	dut-LATN_extra	nl_NL
+name	ku_001	ku_TR
+name	dut-Hant_US	nl_NL
+name	uz-NL	uz_UZ
+name	ca_ME@euro	ca_ES
+name	in_Latn	id_ID
+name	fil-x	fil_PH
+name	fr_Xxxx_SG:fr	fr_FR
+name	de-ME	de_DE
+name	C_BE@latin	C
+name	xx-Xxxx-US.ISO-8859-1	C
+name	eng_NL@euro	en_NL
+name	dut_Armn_XX:fr	nl_NL
+name	nl-PK.UTF-8	nl_NL
+name	en.ISO-8859-1	en_US
+name	dut_Hant-DE@latin	nl_NL
+name	uz-Arab-ME@latin	uz_AF
+name	zh-XX.ISO-8859-1	zh_CN
+name	no_IR-x	nb_NO
+name	en_extra	en_US
+name	NL-UTF@latin	nl_NL
+name	NL_BE@latin	nl_BE
+name	fr_Latn	fr_FR
+name	eng_latn_SG.UTF-8	en_US
+name	fil-419@latin	fil_PH
+name	fil@latin	fil_PH
+name	nb-TW@euro	nb_NO
+name	nb-LATN-SG:fr	nb_NO
+name	no-BE.ISO-8859-1	nb_NO
+name	iw-SG_extra	he_IL
+name	c.UTF-8	C
+name	nb-ZZ-x	nb_NO
+name	pa-BE	pa_IN
+name	sr_XX.ISO-8859-1	sr_RS
+name	dut.UTF-8	nl_NL
+name	pa_latn_ME	pa_IN
+name	C_LATN.ISO-8859-1	C
+name	NL_Armn.UTF-8	nl_NL
+name	C-Hant-nl	C
+name	de_latn-PK@euro	de_DE
+name	sr_US.ISO-8859-1	sr_RS
+name	ca_001	ca_ES
+name	eo-Latn_UTF.UTF-8	eo_001
+name	de-SG_extra	de_DE
+name	NL-x	nl_NL
+name	dut_Xxxx.UTF-8	nl_NL
+name	zh-Latn-419@latin	zh_CN
+name	nb-Hans_PK_extra	nb_NO
+name	xx-BE@latin	C
+name	zh_PK	zh_CN
+name	C-Deva_US-x	C
+name	pt_SG.UTF-8	pt_BR
+name	NL_Arab@latin	nl_NL
+name	eng-Hant_extra	en_US
+name	ku_UTF-x	ku_TR
+name	es-Xxxx-IR.UTF-8	es_ES
+name	nl.ISO-8859-1	nl_NL
+name	yue-NL_extra	yue_HK
+name	abcd_LATN_extra	C
+name	pt_DE.ISO-8859-1	pt_BR
+name	no_ZZ@euro	nb_NO
+name	sr@euro	sr_RS
+name	zh-XX_extra	zh_CN
+name	e_LATN@latin	C
+name	iw.UTF-8	he_IL
+name	C-HK-x	C
+name	C_Latn_nl@latin	C
+name	c-Latn_HK:fr	C
+name	tlh_Latn-SG_extra	C
+name	uz-ZZ:fr	uz_UZ
+name	ca-Latn-UTF@latin	ca_ES
+name	fr_Hans.ISO-8859-1	fr_FR
+name	az_Arab	az_IR
+name	xx_Deva-PK@euro	C
+name	ca@latin	ca_ES
+name	no_HK_extra	nb_NO
+name	-ZZ-x	C
+name	yue_latn-nl@euro	yue_HK
+name	ca.UTF-8	ca_ES
+name	in_Armn.ISO-8859-1	id_ID
+name	nb-XX.UTF-8	nb_NO
+name	iw_IR-x	he_IL
+name	nl_XX@latin	nl_NL
+name	fil_419@euro	fil_PH
+name	e-Armn.ISO-8859-1	C
+name	eng-TW.ISO-8859-1	en_US
+name	az_LATN@euro	az_AZ
+name	NL-Cyrl-XX@euro	nl_NL
+name	eo_Hans-ME:fr	eo_001
+name	yue_Hans:fr	yue_HK
+name	tlh_NL-x	C
+name	c-LATN_UTF:fr	C
+name	es-LATN_extra	es_ES
+name	ca_Arab.ISO-8859-1	ca_ES
+name	ca.ISO-8859-1	ca_ES
+name	eng-SG:fr	en_US
+name	ca-Deva	ca_ES
+name	tlh-x	C
+name	tlh@euro	C
+name	eo-Latn_nl.ISO-8859-1	eo_001
+name	uz-Deva-NL-x	uz_UZ
+name	in-Cyrl@latin	id_ID
+name	ca	ca_ES
+name	Zh-DE	zh_CN
+name	xx.ISO-8859-1	C
+name	fil-Armn_ME-x	fil_PH
+name	ku_latn_PK:fr	ku_TR
+name	NL-ME@euro	nl_NL
+name	yue-IR	yue_HK
+name	Zh_Armn@latin	zh_CN
+name	ca-latn_extra	ca_ES
+name	no.ISO-8859-1	nb_NO
+name	pt@euro	pt_BR
+name	no-NL-x	nb_NO
+name	xx_UTF_extra	C
+name	yue_latn-SG	yue_HK
+name	de_001	de_DE
+name	Zh-LATN_extra	zh_CN
+name	xx_extra	C
+name	fr@euro	fr_FR
+name	yue_001-x	yue_HK
+name	sr:fr	C
+name	es-Xxxx@latin	es_ES
+name	pt-IR:fr	pt_BR
+name	zh_latn@euro	zh_CN
+name	sr-XX-x	sr_RS
+name	dut_DE@latin	nl_NL
+name	@latin	C
+name	pt-Deva.UTF-8	pt_BR
+name	nl-ZZ-x	nl_NL
+name	es-SG_extra	es_ES
+name	de-419.UTF-8	de_DE
+name	nl_SG:fr	nl_NL
+name	fil-nl.UTF-8	fil_PH
+name	.ISO-8859-1	C
+name	az_nl_extra	az_AZ
+name	dut-latn_extra	nl_NL
+name	c-Cyrl.ISO-8859-1	C
+name	de_latn.ISO-8859-1	de_DE
+name	yue-001@latin	yue_HK
+name	eng-LATN-419@euro	en_US
+name	eng_001_extra	en_001
+name	uz_Deva_ZZ-x	uz_UZ
+name	yue-LATN_UTF@euro	yue_HK
+name	nb-Hans-x	nb_NO
+name	en-Xxxx_SG_extra	en_US
+name	ca_Xxxx_nl:fr	ca_ES
+name	fr-XX	fr_FR
+name	xx-Cyrl-001.ISO-8859-1	C
+name	pa-Xxxx-419_extra	pa_IN
+name	yue_Cyrl_ZZ	yue_HK
+name	sr_Hans.ISO-8859-1	sr_RS
+name	sr_Hant.UTF-8	sr_RS
+name	C_Arab-US	C
+name	nb_419@latin	nb_NO
+name	fr_LATN-PK:fr	fr_FR
+name	xx-Latn_nl.UTF-8	C
+name	xx_Armn_BE@euro	C
+name	de-BE	de_BE
+name	sr_001	sr_RS
+name	e_ME:fr	C
+name	e-US	C
+name	pa-Cyrl-SG@latin	pa_IN
+name	ku_extra	ku_TR
+name	no-XX	nb_NO
+name	dut-PK	nl_NL
+name	xx-Latn_TW	C
+name	eng-Hans_ZZ@latin	en_US
+name	eo-Hant-HK@euro	eo_001
+name	ca-Armn-HK	ca_ES
+name	abcd_Arab@euro	C
+name	eng-NL	en_NL
+name	ca-Cyrl-PK@latin	ca_ES
+name	nl-latn_BE.UTF-8	nl_NL
+name	abcd_PK@latin	C
+name	in_001-x	id_ID
+name	tlh_Hans_NL:fr	C
+name	pa-TW.ISO-8859-1	pa_IN
+name	pa_001@euro	pa_IN
+name	az@latin	az_AZ
+name	c_BE.ISO-8859-1	C
+name	eng_LATN_TW@latin	en_US
+name	NL_Armn_SG.UTF-8	nl_NL
+name	az_LATN_001.ISO-8859-1	az_AZ
+name	xx-Hans:fr	C
+name	iw_IR:fr	he_IL
+name	az_NL:fr	az_AZ
+name	de-PK@euro	de_DE
+name	yue_Hans-DE@euro	yue_CN
+name	e-Deva-PK@euro	C
+name	uz@latin	uz_UZ
+name	in-Deva_ZZ.UTF-8	id_ID
+name	NL-Hant:fr	nl_NL
+name	-Deva_NL@latin	C
+name	xx_Hant-HK_extra	C
+name	xx-Hant	C
+name	nl@latin	nl_NL
+name	ku-NL-x	ku_TR
+name	abcd_Latn_419-x	C
+name	fr_latn_HK:fr	fr_FR
+name	ca_Latn@latin	ca_ES
+name	yue.ISO-8859-1	yue_HK
+name	NL-Arab_PK.UTF-8	nl_NL
+name	sr@latin	sr_RS
+name	iw_ZZ-x	he_IL
+name	es_TW:fr	es_ES
+name	-Deva-x	C
+name	fil-Xxxx-US:fr	fil_PH
+name	es_419	es_419
+name	C-Hant	C
+name	e-PK.UTF-8	C
+name	nb-Armn@euro	nb_NO
+name	no_SG	nb_NO
+name	no_extra	nb_NO
+name	in_extra	id_ID
+name	de_nl-x	de_DE
+name	iw-IR.UTF-8	he_IL
+name	eng-419:fr	en_US
+name	abcd-Cyrl-nl@euro	C
+name	zh-US.UTF-8	zh_CN
+name	tlh-BE:fr	C
+name	xx-UTF-x	C
+name	dut-nl-x	nl_NL
+name	yue_Hans_ZZ	yue_CN
+name	pt_Cyrl-DE_extra	pt_BR
+name	nl-Hans.ISO-8859-1	nl_NL
+name	pt-XX_extra	pt_BR
+name	NL-BE-x	nl_BE
+name	uz_US.UTF-8	uz_UZ
+name	sr-Deva_BE-x	sr_RS
+name	iw@euro	he_IL
+name	iw_001_extra	he_IL
+name	en_Armn_001:fr	en_US
+name	eo_Armn@latin	eo_001
+name	fil-Hant-ME-x	fil_PH
+name	de-Latn_nl@euro	de_DE
+name	az_DE:fr	az_AZ
+name	fr-nl_extra	fr_FR
+name	az-DE:fr	az_AZ
+name	abcd_XX:fr	C
+name	pa-Armn-ZZ.UTF-8	pa_IN
+name	pa_Hant-IR@euro	pa_IN
+name	nb_001@latin	nb_NO
+name	pt-Deva-x	pt_BR
+name	xx_Deva.UTF-8	C
+name	fil_Xxxx_PK_extra	fil_PH
+name	eo-ZZ:fr	eo_001
+name	ku_001.UTF-8	ku_TR
+name	az_Hans_nl:fr	az_AZ
+name	abcd_Latn-001:fr	C
+name	nb_NL_extra	nb_NO
+name	dut-Armn	nl_NL
+name	es_Arab_US:fr	es_ES
+name	NL_US.UTF-8	nl_NL
+name	_DE	C
+name	ca_Armn-NL-x	ca_ES
+name	iw-PK@euro	he_IL
+name	pt-PK-x	pt_BR
+name	Zh-ZZ	zh_CN
+name	fr_Latn-PK@latin	fr_FR
+name	ku@latin	ku_TR
+name	zh-ME@euro	zh_CN
+name	tlh_419.ISO-8859-1	C
+name	Zh_UTF.UTF-8	zh_CN
+name	tlh.ISO-8859-1	C
+name	xx_Cyrl	C
+name	de@latin	de_DE
+name	sr_001.UTF-8	sr_RS
+name	eng-UTF:fr	en_US
+name	NL_Hant@euro	nl_NL
+name	pt-US.UTF-8	pt_BR
+name	-SG-x	C
+name	az@euro	az_AZ
+name	ku-001_extra	ku_TR
+name	c_extra	C
+name	uz-US-x	uz_UZ
+name	ku-Hans_001@euro	ku_TR
+name	nl_extra	nl_NL
+name	eo_Deva@euro	eo_001
+name	nl_Xxxx_TW@latin	nl_NL
+name	uz-Xxxx-nl	uz_UZ
+name	dut-Armn_001@euro	nl_NL
+name	uz_ZZ@euro	uz_UZ
+name	zh-Xxxx-x	zh_CN
+name	uz-XX@euro	uz_UZ
+name	no-Deva:fr	nb_NO
+name	fr-US:fr	fr_FR
+name	xx-x	C
+name	tlh_latn-TW@euro	C
+name	Zh-Hans-x	zh_CN
+name	pt@latin	pt_BR
+name	ku_LATN_ME-x	ku_TR
+name	tlh-NL@latin	C
+name	sr-UTF_extra	sr_RS
+name	eo-DE:fr	eo_001
+name	en_Latn_419-x	en_US
+name	es_Hant-BE.UTF-8	es_ES
+name	zh-Hant_extra	zh_TW
+env	no-XX:fr	fr-IR@euro		nl	nl_NL
+env	C		e.UTF-8	de	C
+env	no.ISO-8859-1	POSIX	e-Deva-SG@latin	nl	nl_NL
+env			POSIX		C
+env					C
+env		C	in_Cyrl-DE.ISO-8859-1	iw-Deva_SG.UTF-8	C
+env	Zh-Arab-BE@latin	NL-x		e_001	C
+env	tlh-BE.ISO-8859-1		yue-001_extra	en	en_US
+env	en-x	C		nl	nl_NL
+env			C	nl	C
+env	c-LATN-SG.UTF-8			en	en_US
+env		xx-XX-x	POSIX	en	en_US
+env	es@latin			de	de_DE
+env	eo_nl	C	fr-latn_ZZ.ISO-8859-1	:dut-HK.UTF-8	eo_001
+env	C	POSIX		en	C
+env	C		POSIX	pt-419@euro	C
+env			POSIX	nl	C
+env		e_nl@latin		:Zh-HK@latin	C
+env	POSIX		C	nl	C
+env		C			C
+env		C			C
+env	nl-Xxxx-PK.ISO-8859-1		dut_Cyrl_IR@euro		nl_NL
+env	POSIX		nb-Hant@euro	:de-Arab-UTF@latin	C
+env	sr_UTF@euro	C		en	en_US
+env	C		e_XX-x	nb-XX	C
+env	POSIX		yue-XX@euro		C
+env		C	fr	:_Latn_SG-x	C
+env		POSIX	eng	nb_Latn_BE_extra	C
+env	fr_SG@latin	abcd-Hant.UTF-8	pt_BE@latin	nl	nl_NL
+env	C	POSIX	no-001.ISO-8859-1	:nb_Hans-XX@euro	C
+env	pa-x	pa_001-x	es@euro	c_nl_extra:pt-Latn_DE.ISO-8859-1	C
+env	yue.ISO-8859-1		az-TW	:pt@euro	yue_HK
+env	C	C	fil-ME.ISO-8859-1	:ca-Hant-HK-x	C
+env	POSIX	az_ZZ.UTF-8		:zh_Armn-x	C
+env	e_Latn-001.ISO-8859-1	C	ca_Latn_extra		C
+env	POSIX		POSIX	pt_Armn_PK_extra:ca@euro	C
+env		POSIX	C	fil-419_extra:nl_latn@euro	C
+env	in_XX.ISO-8859-1			nl	nl_NL
+env			de_TW.UTF-8	de	de_DE
+env	C		dut-Xxxx-SG.UTF-8	en	C
+env	fr@euro		POSIX	de	de_DE
+env	tlh_Hant-nl.UTF-8		POSIX	:zh@euro	C
+env		C	POSIX	en	C
+env	POSIX	C	ca_Arab-nl@euro	fil_Armn-US@latin:sr_Arab-PK:fr	C
+env	e-Hant_NL	POSIX		de	de_DE
+env		C		nl	C
+env			yue-UTF:fr	nl	nl_NL
+env	C	ku-Cyrl_NL.UTF-8	no_HK.UTF-8	:iw@euro	C
+env		in_extra		:_Xxxx-XX.UTF-8	id_ID
+env	POSIX		Zh-nl.UTF-8	nb-x	C
+env	C	C	POSIX	en	C
+env		zh-HK:fr	C	nl	nl_NL
+env				fr_XX:-PK-x	C
+env	POSIX		c-TW	en	C
+env	yue_Cyrl.ISO-8859-1	xx	pt_UTF@latin		yue_HK
+env		C		en	C
+env	POSIX	xx_Arab_SG:fr	zh-UTF@latin	sr-419	C
+env			Zh-LATN_BE-x	nl	nl_NL
+env	C	POSIX	POSIX	en	C
+env	POSIX	c@euro	POSIX		C
+env	C	no-x	pt-Armn-UTF.UTF-8	de	C
+env		zh.ISO-8859-1		de	de_DE
+env	C	C	eo_NL_extra	en	C
+env	C	POSIX	C	:fil-LATN_XX	C
+env			C	de	C
+env			tlh_extra	nl	nl_NL
+env		C			C
+env	POSIX		en_latn_UTF:fr	nl	C
+env	POSIX	nb-Hans_nl.ISO-8859-1			C
+env	POSIX			uz-HK:fr	C
+env		az_HK:fr	C		az_AZ
+env	xx-Hant_DE_extra	C	C	:nb_Hant_HK.UTF-8	C
+env	C		fil-Cyrl-ME	:pt_Xxxx-HK:fr	C
+env	iw.UTF-8	POSIX	c_LATN@latin		he_IL
+env		yue_Deva@euro	no-419@euro	de	de_DE
+env		C		es_latn-BE@euro	C
+env				xx_Hant-SG@euro:ca@latin	C
+env	C	sr-NL.ISO-8859-1			C
+env	C	e-TW.UTF-8	tlh_Deva_SG_extra	:ku_Armn-HK-x	C
+env	C	NL_XX_extra	nb_BE-x	:eo_Hant-XX:fr	C
+env	POSIX		C	xx-Cyrl-BE@euro	C
+env	C_TW:fr		C	nl	nl_NL
+env	POSIX	yue-TW@latin	dut.UTF-8	eng-Xxxx_UTF@latin:az_001.ISO-8859-1	C
+env		NL.UTF-8		en	en_US
+env	C	_IR:fr	en_IR_extra	:eng_US@euro	C
+env		Zh-ME@latin	POSIX	en	en_US
+env	sr-001	POSIX	uz_US@latin	:c-Cyrl-x	sr_RS
+env	POSIX		xx_UTF-x	NL-LATN_NL	C
+env		en@euro	xx_DE_extra	en	en_US
+env	tlh-419-x	in_Hant-419-x		nl	nl_NL
+env	Zh_NL_extra	es-ZZ@latin	ku_NL_extra		zh_CN
+env	C	pa-IR@latin	C	de	C
+env	nb-Arab_NL-x	C-TW@latin	tlh_HK@euro	no_001.ISO-8859-1	nb_NO
+env	pt_ME@latin				pt_BR
+env	ca_Hant-ME.UTF-8	ku_Deva	POSIX	yue_NL.ISO-8859-1:ca_US-x	yue_HK
+env	POSIX		eng_IR:fr	nl	C
+env			C		C
+env				:nl:fr	C
+env	nl-PK.ISO-8859-1	C	POSIX	:C_SG_extra	nl_NL
+env	C		C	de	C
+env	de-UTF_extra			de	de_DE
+env		C	POSIX	en	C
+env					C
+env	C	ca_BE.ISO-8859-1		ca_XX@euro:tlh_SG.UTF-8	C
+env	es-BE@euro			nl	nl_NL
+env				nl	C
+env	POSIX		C	_Hant-NL_extra:de_Cyrl-x	C
+env	abcd-XX@euro	C		nl	nl_NL
+env	no-Cyrl-HK.UTF-8		C	nl	nl_NL
+env				dut-419:fr:pt_Cyrl-DE_extra	C
+env	eo_UTF		POSIX	c-IR-x	C
+env	e_LATN_NL_extra	sr-Cyrl			C
+env	C	POSIX			C
+env	nl-XX:fr			nl	nl_NL
+env	C	C	POSIX	es-TW-x	C
+env	POSIX	in-Xxxx-x	az_ZZ.ISO-8859-1	sr_Hant-PK_extra	C
+env	POSIX	zh-PK_extra	POSIX	de	C
+env		C	C	en_001@euro:uz-US:fr	C
+env		eo-XX		_SG.UTF-8	C
+env		iw_Deva-HK-x	POSIX	iw_Arab.ISO-8859-1	he_IL
+env			c_Cyrl_419.ISO-8859-1	de	de_DE
+env	C		NL_Deva-419:fr	nl	C
+env	abcd-Cyrl-DE@latin	-Hant:fr	ku_SG-x	zh_PK@euro	zh_CN
+env	c-Arab_XX.ISO-8859-1		C_UTF:fr		C
+env			dut_extra	en	en_US
+env		POSIX	C	:no-SG@euro	C
+env		C	C	in-nl@latin:eng-Cyrl@euro	C
+env		C	NL-Armn_IR@euro		C
+env	e-TW:fr	en:fr	fil-Latn_US	:ku-TW_extra	C
+env	en-Hans_TW@latin	C			en_US
+env	POSIX		C	en	C
+env		NL_Deva_NL_extra			nl_NL
+env	POSIX			e_LATN@euro	C
+env		C		en	C
+env		sr_Armn_extra	C	en	en_US
+env	Zh-NL:fr	C	C	de	de_DE
+env	C	POSIX		de	C
+env	nb_BE-x	POSIX	NL.ISO-8859-1	az-Hant_TW	az_AZ
+env		POSIX	POSIX	:C_SG-x	C
+env	eng-Hant_ZZ.ISO-8859-1	POSIX		nl	nl_NL
+env	in_Xxxx_001.UTF-8		C	no_Arab-TW.UTF-8:sr-Hans@latin	nb_NO
+env	POSIX			:nl	C
+env	xx-latn_SG@euro	nb_Hans_BE.UTF-8	fil_PK@euro		C
+env	yue_SG.UTF-8	C	C	abcd_Hant-NL_extra:yue@latin	C
+env	C	POSIX	no-UTF		C
+env	yue-001	fr-TW@latin		iw-nl@euro:xx-UTF.UTF-8	he_IL
+env	C	e-latn-ME:fr	C		C
+env	fr_US-x		POSIX	tlh_extra	C
+env		C	C		C
+env	C		C		C

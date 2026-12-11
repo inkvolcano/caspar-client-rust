@@ -9,6 +9,7 @@
 //! `DatabaseManager`.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use caspar_db::{ConfigurationModel, Database};
@@ -35,41 +36,78 @@ pub struct DbViewModel {
     reader: Option<Arc<dyn MediaReader>>,
 }
 
+/// The media rows (AUDIO, MOVIE and STILL, Schema.sql's Type rows 1, 3 and
+/// 4) in the Library table.
+fn count_media(db: &Database) -> usize {
+    db.with_connection(|c| {
+        c.query_row(
+            "SELECT COUNT(*) FROM Library WHERE TypeId IN (1, 3, 4)",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .map(|n| usize::try_from(n).unwrap_or(0))
+        .unwrap_or(0)
+    })
+}
+
 /// [`MediaReader`] over a second, read-only connection to the database file.
 struct DbMediaReader {
     db: Database,
     wake: Box<dyn Fn() + Send + Sync>,
-    /// The library's size as the last full read found it (0: not read yet),
-    /// so asking does not wait for a read that is running.
-    known: std::sync::atomic::AtomicUsize,
+    /// The media rows the last read found (a full read's length, or a
+    /// count after a filtered one), on this connection or on the window's
+    /// thread ([`MediaReader::note_size`]); 0 until the first count.
+    known: AtomicUsize,
+    /// Reads running on the connection (they can overlap: a refresh starts
+    /// a new read while the last one runs).
+    running: AtomicUsize,
 }
 
 impl MediaReader for DbMediaReader {
+    /// What the last read found, so a library that grows past
+    /// [`MediaReader::BACKGROUND_FROM`] moves its reads off the window's
+    /// thread at the next refresh (the first count was kept for good
+    /// before). The connection is queried only for the very first answer,
+    /// when nothing has been read yet and no read is running, so the
+    /// window's thread never waits for a read here.
     fn size(&self) -> usize {
-        use std::sync::atomic::Ordering;
         let known = self.known.load(Ordering::Relaxed);
-        if known > 0 {
+        if known > 0 || self.running.load(Ordering::Acquire) > 0 {
             return known;
         }
-        let counted = self.db.with_connection(|c| {
-            c.query_row("SELECT COUNT(*) FROM Library", [], |row| {
-                row.get::<_, i64>(0)
-            })
-            .map(|n| usize::try_from(n).unwrap_or(0))
-            .unwrap_or(0)
-        });
-        self.known.store(counted, Ordering::Relaxed);
+        let counted = count_media(&self.db);
+        // A count of 0 is kept as 1, so an empty library is not counted
+        // again at every refresh.
+        let _ =
+            self.known
+                .compare_exchange(0, counted.max(1), Ordering::Relaxed, Ordering::Relaxed);
         counted
     }
 
+    fn note_size(&self, rows: usize) {
+        self.known.store(rows.max(1), Ordering::Relaxed);
+    }
+
     fn media(&self, filter: &str, devices: &[String]) -> Vec<LibraryModel> {
+        /// Counts the read out however it ends.
+        struct Running<'a>(&'a AtomicUsize);
+        impl Drop for Running<'_> {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::AcqRel);
+            }
+        }
+        self.running.fetch_add(1, Ordering::AcqRel);
+        let _running = Running(&self.running);
         if filter.is_empty() && devices.is_empty() {
             let all = self.db.get_library_media();
-            self.known
-                .store(all.len(), std::sync::atomic::Ordering::Relaxed);
+            self.note_size(all.len());
             all
         } else {
-            self.db.get_library_media_by_filter(filter, devices)
+            let some = self.db.get_library_media_by_filter(filter, devices);
+            // The size a filtered read cannot tell, counted here on this
+            // thread (deep review of #433).
+            self.note_size(count_media(&self.db));
+            some
         }
     }
 
@@ -101,7 +139,8 @@ impl DbViewModel {
             Arc::new(DbMediaReader {
                 db,
                 wake: Box::new(wake),
-                known: std::sync::atomic::AtomicUsize::new(0),
+                known: AtomicUsize::new(0),
+                running: AtomicUsize::new(0),
             }) as Arc<dyn MediaReader>
         });
         self
@@ -203,5 +242,9 @@ impl LibraryViewModel for DbViewModel {
 
     fn media_reader(&self) -> Option<Arc<dyn MediaReader>> {
         self.reader.clone()
+    }
+
+    fn media_count(&self) -> Option<usize> {
+        Some(count_media(&self.db))
     }
 }

@@ -23,6 +23,7 @@
 //! belong to the shortcut table.
 
 pub mod channel;
+pub mod chrome;
 pub mod cleartype;
 pub mod contrast;
 pub mod controls;
@@ -1253,10 +1254,25 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         crate::window_chrome::apply_style(style);
     });
     caspar_common::panel_tabs::set_colors(ctx, tab_bar_colors(theme));
+    caspar_common::qt_chrome::install(ctx, chrome::chrome(theme, &palette, font_px));
     caspar_common::dialog::set_push_button_metrics(ctx, push_button_metrics(theme, font_px));
     cleartype::apply(&palette);
     // Qt's timing: no fades, jumps into view, the OS cursor blink (item 388).
     crate::qt_timing::apply_style(ctx, crate::qt_timing::OsTiming::read());
+    // Tooltips are the platform style's in every theme, at the stylesheets'
+    // `QToolTip` size, which outranks `QWidget { font-size }` from FontSize
+    // (oracle/tooltips/qt_tooltips.cpp).
+    caspar_common::tool_tip::install(ctx, tooltip_px(theme, font_px));
+}
+
+/// The tooltip font size: the theme's `QToolTip { font-size }` for this
+/// platform (11 px, 12 px for Curve on Linux and Flat on macOS), else the
+/// window's.
+pub fn tooltip_px(theme: Theme, font_px: f32) -> f32 {
+    theme
+        .stylesheet()
+        .px("QToolTip", "font-size")
+        .unwrap_or(font_px)
 }
 
 /// The height Qt gives a line of Open Sans at `font_px` (`QFontMetrics::height`,
@@ -1654,22 +1670,45 @@ mod tests {
     // difference: ui/dock-tab-bar-grows-font-size
     #[test]
     fn the_dock_tab_bar_grows_with_the_font_size() {
-        let height = |px: f32| {
+        // The platform file decides the floor: Flat's Mac.css raises
+        // `min-height` to 18 px, Linux.css leaves Default.css's 17.
+        let height = |platform: &str, px: f32| {
             let ctx = egui::Context::default();
             apply(&ctx, Theme::Flat, px);
-            Theme::Flat
-                .palette()
+            Palette::from_stylesheet(&Theme::Flat.stylesheet_for(platform))
                 .frame_style(&ctx.global_style())
                 .bar_height
         };
         // Qt's: the font's rounded ascent + descent, never under
-        // `min-height: 17px`, and 2 + 3 px of padding (Flat's
-        // `QTabBar::tab`), measured in Qt 6 at each size.
-        assert_eq!(height(12.0), 22.0, "the original's 22 px at the default");
-        assert_eq!(height(10.0), 22.0, "min-height holds at 10 px");
-        assert_eq!(height(14.0), 24.0);
-        assert_eq!(height(16.0), 27.0);
-        assert_eq!(height(24.0), 38.0);
+        // `min-height`, and 2 + 3 px of padding (Flat's `QTabBar::tab`),
+        // measured in Qt 6 at each size with each platform's sheets.
+        let qt = [
+            (
+                "Linux",
+                [
+                    (10.0, 22.0),
+                    (12.0, 22.0),
+                    (14.0, 24.0),
+                    (16.0, 27.0),
+                    (24.0, 38.0),
+                ],
+            ),
+            (
+                "Mac",
+                [
+                    (10.0, 23.0),
+                    (12.0, 23.0),
+                    (14.0, 24.0),
+                    (16.0, 27.0),
+                    (24.0, 38.0),
+                ],
+            ),
+        ];
+        for (platform, sizes) in qt {
+            for (px, want) in sizes {
+                assert_eq!(height(platform, px), want, "{platform} at {px} px");
+            }
+        }
     }
 
     /// Panel tab bar heights Qt 6 gives each theme's Linux sheets

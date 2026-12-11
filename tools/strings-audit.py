@@ -77,6 +77,12 @@ FINDINGS = [
 # Texts the original never puts on screen, or that the port draws with widgets rather than as one literal,
 # checked by hand (item 72). (C++ file, text prefix) -> why. Reported as "not shown", not "missing".
 NOT_SHOWN = {
+    ("src/Widgets/ServerStatusPanelWidget.cpp", "Every setting in this server's casparcg.config."):
+        "a QAction tooltip in a QMenu; QMenu never shows action tooltips (toolTipsVisible is off), item 402",
+    ("src/Widgets/ServerStatusPanelWidget.cpp", "Installing a server build is only done on Windows."):
+        "a QAction tooltip in a QMenu; QMenu never shows action tooltips (toolTipsVisible is off), item 402",
+    ("src/Widgets/ShotboxPanelWidget.cpp", "%1 on %2"):
+        "tooltip on a label that is WA_TransparentForMouseEvents, so Qt never shows it (the row frame's note shows), item 402",
     ("src/Widgets/Inspector/InspectorTemplateWidget.ui", "Flash layer"):
         "hidden in the constructor (labelFlashlayerField->hide())",
     ("src/Push/PushWindow.cpp", "token"):

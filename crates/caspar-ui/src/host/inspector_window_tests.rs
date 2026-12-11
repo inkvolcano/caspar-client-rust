@@ -276,6 +276,7 @@ impl Window {
                 id: 0,
                 thumbnail_id: 0,
                 timecode: String::new(),
+                timecode_null: false,
                 size: -1,
                 timestamp: None,
             };
@@ -994,6 +995,7 @@ fn selecting_groups_reads_the_library_once_until_it_changes() {
             id: 0,
             thumbnail_id: 0,
             timecode: String::new(),
+            timecode_null: false,
             size: -1,
             timestamp: None,
         })
@@ -1012,6 +1014,7 @@ fn selecting_groups_reads_the_library_once_until_it_changes() {
             id: 0,
             thumbnail_id: 0,
             timecode: String::new(),
+            timecode_null: false,
             size: -1,
             timestamp: None,
         }],

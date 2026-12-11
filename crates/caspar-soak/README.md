@@ -70,7 +70,7 @@ xvfb-run -a -s "-screen 0 1920x1080x24" target/release/caspar-soak window \
     --client target/release/caspar-client --duration 12h --out window-soak
 ```
 
-It starts three fake servers (`caspar-soak fake-server`, AMCP plus OSC at
+It starts a fake server (`caspar-soak fake-server`, AMCP plus OSC at
 50 Hz for what plays), a GPI box on a `socat` pty pair that moves an input
 every 10 s, and the client in a home of its own with auto-save every minute
 and a rundown (`window-soak.xml`) that has an autoplay chain, two Auto-Loop

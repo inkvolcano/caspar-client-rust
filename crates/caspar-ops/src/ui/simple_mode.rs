@@ -1,6 +1,8 @@
 //! The Simple Mode view: the grid of keys and the bar under it (grid size,
 //! Move, Remove, hint). Arrow keys walk the cursor while the panel has focus.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::tool_tip::QtToolTip;
 use egui::{
     Align2, Button, Color32, CornerRadius, FontId, Key, Rect, RichText, Sense, Stroke, StrokeKind,
     Ui, UiBuilder, Vec2,
@@ -91,7 +93,7 @@ impl SimpleModePanel {
         egui::ScrollArea::both()
             .auto_shrink([false, false])
             .max_height(viewport.1.max(0) as f32)
-            .show(ui, |ui| {
+            .show_qt(ui, |ui| {
                 if self.grid.no_rundown {
                     ui.centered_and_justified(|ui| ui.label("No rundown open."));
                     return;
@@ -453,6 +455,8 @@ impl SimpleModePanel {
                                         .corner_radius(4.0)
                                         .min_size(Vec2::new(0.0, shown)),
                                     )
+                                    // makeControl(glyph, css, toolTip).
+                                    .qt_tooltip(control_tip(kind))
                                     .clicked()
                                 {
                                     acts.push(Act::Fire(item, kind));
@@ -520,7 +524,7 @@ impl SimpleModePanel {
                                     .size(11.0)
                                     .color(rgba(190, 200, 225, 230)),
                             )
-                            .on_hover_text(&choices[chosen]);
+                            .qt_tooltip(&choices[chosen]);
                             let mut index = chosen;
                             let (combo, activated) =
                                 caspar_widgets::ComboBox::from_id_salt(("dropdown", item))
@@ -534,7 +538,7 @@ impl SimpleModePanel {
                                     .show_index_activated(ui, &mut index, choices.len(), |i| {
                                         choices[i].clone()
                                     });
-                            combo.on_hover_text("Choose which item in this group Play/F2 fires");
+                            combo.qt_tooltip("Choose which item in this group Play/F2 fires");
                             // QComboBox::activated: also a pick of the same
                             // entry, which makes this key the current row.
                             if let Some(index) = activated {
@@ -562,8 +566,12 @@ impl SimpleModePanel {
                         }
                     }
                 });
-                if !d.note.is_empty() {
-                    response.on_hover_text(&d.note);
+                if !d.note.trim().is_empty() {
+                    // `HoverNote::attach(cell, command, QString())`.
+                    response.qt_tooltip_ui(
+                        &caspar_common::reference_image::hover_with_hint("", &d.note, ""),
+                        |ui| caspar_common::tool_tip::note_hover(ui, &d.note, ""),
+                    );
                 }
             }
         }
@@ -584,7 +592,7 @@ impl SimpleModePanel {
                         // WheelGuard: the wheel only after a click.
                         .wheel_needs_focus(true),
                 )
-                .on_hover_text("Columns");
+                .qt_tooltip("Columns");
             ui.label(
                 RichText::new("\u{d7}")
                     .size(11.0)
@@ -597,7 +605,7 @@ impl SimpleModePanel {
                         // WheelGuard: the wheel only after a click.
                         .wheel_needs_focus(true),
                 )
-                .on_hover_text("Rows");
+                .qt_tooltip("Rows");
             if c.changed() || r.changed() {
                 set_grid_size(cx.config, columns, rows);
                 self.dirty = true;
@@ -607,7 +615,7 @@ impl SimpleModePanel {
             let mut moving = self.grid.move_mode;
             if ui
                 .add_enabled(has, egui::Button::selectable(moving, "Move"))
-                .on_hover_text("Move the selected button: press, then click a free slot")
+                .qt_tooltip("Move the selected button: press, then click a free slot")
                 .clicked()
             {
                 moving = !moving;
@@ -616,7 +624,7 @@ impl SimpleModePanel {
             ui.add_space(12.0);
             if ui
                 .add_enabled(has, Button::new("Remove").fill(rgba(110, 45, 45, 220)))
-                .on_hover_text(
+                .qt_tooltip(
                     "Remove the selected button from the grid (the rundown item itself is kept)",
                 )
                 .clicked()
@@ -724,5 +732,17 @@ fn rd<'s>(o: &'s mut Option<&mut dyn Rundown>) -> Option<&'s mut dyn Rundown> {
     match o {
         Some(r) => Some(&mut **r),
         None => None,
+    }
+}
+
+/// The tooltip `SimpleModeWidget` gives a key's control button
+/// (`makeControl(..., "Play")` and the others).
+fn control_tip(kind: PlayoutType) -> &'static str {
+    match kind {
+        PlayoutType::Play => "Play",
+        PlayoutType::Stop => "Stop",
+        PlayoutType::Preview => "Preview",
+        PlayoutType::Next => "Next",
+        _ => "",
     }
 }

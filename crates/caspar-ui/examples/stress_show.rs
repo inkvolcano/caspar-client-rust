@@ -175,6 +175,9 @@ fn main() {
     let report_out = report.clone();
     let native = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size(caspar_ui::window::DEFAULT_SIZE),
+        // glow, as the shipped client draws where OpenGL works: with wgpu also
+        // enabled, eframe would default to wgpu (docs/software-rendering.md).
+        renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
     eframe::run_native(

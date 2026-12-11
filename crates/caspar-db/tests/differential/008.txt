@@ -1,29 +1,29 @@
 # script sha256 ab460d3151d400f4ef1bc37375ffe2f679bd12d34b25f63e75b459e314fbcf38
 initialize
-db 2a88a1e6ef54656adddf14e878ea241b698417adcdfadcbfe7122698b8dfe8e2
+db be1c7e7f56625bcfcb89c3da13b162b2e93dbf842e880fe8a2e356d1dd31836a
 [1] device-insert
 insertDevice -> 
-db c2081c86f532aeab352992b6d2ba0b5c0ce6a3f1596d4172f8ad0f7d61e05c75
+db 1bad6cc3f422ef6f91b50ea61709f69d9768a6d839dc1974f9a2e65885361a2d
 [2] device-insert
 insertDevice -> 
-db de8f9805ced9ebb50ce600c4186e04f2bf2ca4730a7aae135b8edf1b83b3bc3f
+db 0b866dc846dc28717a810bc362cf0c6e1a047ee5b566736e338ff8f129539a35
 [3] device-insert
 insertDevice -> 
-db 0892360c8737818f48b7866775cf20a29fbfe1eebd283fe501f920de527c7064
+db 4f33c83c2d0e5165d0fe64f970483ae297a9b0b013a0e884217b4151f8f2bdfa
 [4] lib-template-filter
 getLibraryTemplateByFilter -> 0
 [5] gpi
-db 0892360c8737818f48b7866775cf20a29fbfe1eebd283fe501f920de527c7064
+db 4f33c83c2d0e5165d0fe64f970483ae297a9b0b013a0e884217b4151f8f2bdfa
 [6] recent
 getOpenRecent -> 0
 [7] device-update
-db 0892360c8737818f48b7866775cf20a29fbfe1eebd283fe501f920de527c7064
+db 4f33c83c2d0e5165d0fe64f970483ae297a9b0b013a0e884217b4151f8f2bdfa
 [8] lib-data-filter
 getLibraryDataByFilter -> 0
 [9] get-config
 Configuration{0||}
 [10] device-version
-db 0892360c8737818f48b7866775cf20a29fbfe1eebd283fe501f920de527c7064
+db 4f33c83c2d0e5165d0fe64f970483ae297a9b0b013a0e884217b4151f8f2bdfa
 [11] get-config
 Configuration{131|DatabaseVersion|262}
 [12] lib-data-filter
@@ -37,59 +37,59 @@ Configuration{131|DatabaseVersion|262}
 [16] device-name
 Device{0|||0||||||0||0|0|||}
 [17] layout-delete
-db 0892360c8737818f48b7866775cf20a29fbfe1eebd283fe501f920de527c7064
+db 4f33c83c2d0e5165d0fe64f970483ae297a9b0b013a0e884217b4151f8f2bdfa
 [18] layouts
 getLayoutPresets -> 0
 [19] preset-filter
 getPresetByFilter -> 0
 [20] library-media
-db 75832f0a5ff449b3d7a64d93a00c31ca9473acbd401d576fecf201ba5f62ad6b
+db 61e5c530c40a35d0525746a3d013de62910cd8eb7ad191d8c5542d77058489d4
 [21] library-media
-db f94d1a2db33d5ba44b7e40543ebdadf2846c4babac1eb8115619c53e2046b961
+db f146ae7ca7413a9822636ba3af7bdd142c07f972ff59f54f54ac6991416c92b7
 [22] lib-data
 getLibraryData -> 0
 [23] library-media
-db 1c130b66d4d9fa8eb4c775528170bf8c024c5e12d462f003593a94c48dc05038
+db 064eb40456376c039cae7a302f724eb2ec8b7bb4a985ff74f111122692ac6283
 [24] layout-save
-db 55c10c4e95edca02973b0d3a194c1a9a61207bad700e95b8bbb5ecb6d6fd60bf
+db 922c3a87025e98033d5415432bf94302b68bb405b4ed52b964d30382116541fa
 [25] config
-db ff45e25047b87f0d5be4ab87c4276b95ea6f39cbe0d3360a552f8d53d8842fd5
+db 35eff91b9b0a2bd812b05730ac1c2c93bf1db902c45f8dadbdb6ca6948c9eae6
 [26] lib-template-filter
 getLibraryTemplateByFilter -> 0
 [27] device-insert
 insertDevice -> 
-db b6cdf8c3a49d1291206cee3138cbdb5b13518b9a5e9660f3055e1b0fe4ee70a1
+db 6ddec8b3ec83ba1f2ca568487bb29174a7647a56f2df66e494146971f043fd72
 [28] osc
 getOscOutput -> 1
   OscOutput{1|Localhost|127.0.0.1|3250|}
 [29] get-config
 Configuration{0||}
 [30] config
-db 39128f0e37bad0a9b0642f07d6db6353e03d85646a5c2a58834bc8601acec173
+db a7c0d6d6f4ec1e8a94be84c410dfc9ba8c0fd59045c8d76c2ee3b4e81e9aeb28
 [31] recent-insert
-db 269f82bf7858e9c99fd7e74cde3a6acb9a753c20fb5c72d2c33083fd7637bb68
+db 9551aa920cda7794414f5e122d3a3e2ce65b64a8dc7160e255c2a6ffa65157dc
 [32] device-insert
 insertDevice -> 
-db 43c34ac91f521912bd25226ac8a5efdb646a594c229a81a4044b3fbd60c0763f
+db 8c3d565ee0d19e7c44915d26a1cf4f2aabca0ccf9b8c73f8414b3d88dc95480c
 [33] layout-save
-db 7e0c43ce8770d729432d06f4d6f53c971f8fbe82e99950d3f7fb7c6234b815ac
+db 440c9aaa1b66590d7b9053b056b6ca4eaf50530c2b9f62c10c92f0431d8b8ebf
 [34] get-config
-Configuration{132|fontsize|12}
+Configuration{133|fontsize|12}
 [35] library-media
-db d109e69e2cbe68c4b338fb9ea82ec46f7b9ecc4f9ecb67f2e9279939f5b8e9b7
+db acc2b357f31feeb3d1abc12317c00d0f477db3f7d59a607180a8f2e343e425f0
 [36] preset-insert
-db ee87528b48f3aca4024d41405a6adb96d587dc294620cb2b6d796dcd10650ac3
+db 9588ee7ed6bec3d29cfb7d0993540ab15c3c4836156d83e5fca06310d333b3a0
 [37] config
-db d89b9747e10a6c71172696cae224fceb53e7af3e4ad70337d0b0b640c93459cf
+db 757579951a005f1f3a8f318b45c9c3da107cc1ca031c13ce8a3cbe233dced33d
 [38] layout-save
-db c5dfbd63c2f70a32918bf95f24620adf8c6fe8cc09d6a70c9bc603e9f217451b
+db 9248da2cfe1a7b76805ac54bc6be0081b294ad7ee2173e3287f98264797f8a7f
 [39] get-config
 Configuration{0||}
 [40] device-insert
 insertDevice -> 
-db 84b187c56b6249254d89302c8d6f21674164b1374c56cbd2612df9ff9b54c09e
+db 9d6a913b5c8964528e0f4d7ce274334a9123d979bf892e4901162d819d02a770
 [41] recent-insert
-db 84b187c56b6249254d89302c8d6f21674164b1374c56cbd2612df9ff9b54c09e
+db 9d6a913b5c8964528e0f4d7ce274334a9123d979bf892e4901162d819d02a770
 [42] lib-template-address
 getLibraryTemplateByDeviceAddress -> 0
 [43] layouts
@@ -97,34 +97,34 @@ getLayoutPresets -> 0
 [44] lib-name-device
 getLibraryByNameAndDeviceId -> 0
 [45] device-version
-db 84b187c56b6249254d89302c8d6f21674164b1374c56cbd2612df9ff9b54c09e
+db 9d6a913b5c8964528e0f4d7ce274334a9123d979bf892e4901162d819d02a770
 [46] config
-db 25eb54f991c9520941caa0dc1e88171169919dcdd3063c97bda9091b6e7f3e30
+db 21405d4f33ecc3f98aa64e9946a7f20e45ea51be9c90d825a28d0ec90ce10cbe
 [47] library-media
-db b3bc7643441c11d1d1114a6dec4cea993d86e16ae34dc218821711c017585fcd
+db d41653a0f717efd53e10e82a6e4d3fd259d6954befff9bc91dac0370f9356509
 [48] recent
 getOpenRecent -> 1
   /shows/rundown-2.xml
 [49] library-data
-db 9a2b5290f423ef50779af341eb6dfee40d5b8a18be2fdb564623082af00d1570
+db c00e10a81ca2ad6d0de6733cdfc1fccc6c9c237c4980b59d1b97f74d35eae77d
 [50] device-id
 Device{0|||0||||||0||0|0|||}
 [51] gpi
-db 84dd620fccf7a897c0b952ea57256187261026f9a5862f68008cc73ed8d5d9c4
+db dac0e5187ce371f4b8868d8d0dfaa349c264e8e8a09bbedb6bc6d9f3b5dcde7d
 [52] get-format
 Format{0||0|0|}
 [53] thumbnail
-db 84dd620fccf7a897c0b952ea57256187261026f9a5862f68008cc73ed8d5d9c4
+db dac0e5187ce371f4b8868d8d0dfaa349c264e8e8a09bbedb6bc6d9f3b5dcde7d
 [54] osc-insert
-db bf24227e68eef18a25755bfee822d14e1269559a6f71554b0668e8c8b108a921
+db 839464d859ec7b8e331cd0b2e7c5a88747239604088e9f2288237e103a62f798
 [55] thumbnails-delete
-db 57b8da10306dff49377317e6f9b3d00ef9c2844cc9ddf88a5353f76ecdf296f5
+db 191a53f1862051830705a73e9e97452ec1f5ad27b67b7368c82aff44d72c7c6c
 [56] device-name
 Device{0|||0||||||0||0|0|||}
 [57] preset-insert
-db 091fb212602264731b63b8ed50c8d190eb3e2fb9051449832e6631b37efe2074
+db 74aad16dd7727b169eb9b0a45a35da7c79c85611fe1a970fe70905742d3a3b3f
 [58] device-delete
-db 9848e4db324185f22f6b18b26b9655c7e1fed576e0263871d12d292d6ad1be63
+db 3fca569dd8bfed6316778e44195f66f353c9b9b9ed60de863801673c9eee1d87
 [59] lib-device
 getLibraryByDeviceId -> 0
 [60] get-config
@@ -134,12 +134,12 @@ Preset{0||}
 [62] lib-device-filter
 getLibraryByDeviceIdAndFilter -> 0
 [63] recent-insert
-db 22b04f5ac3093dcda8d09c7415be49c0a0b28a8cf4ba177bdb0a25537bbb79b9
+db 40aee77c040797dcec8e0b0818c6f04f0089018668c160f11964c5395d05a620
 [64] sql
 sql -> ok
-db dec687aac31fb0b7fdab618ad6538df4a6e93375a9620ad681abe3d4a5ac0b6e
+db 732e9d254873ee1259366876e767e413310174e6dd436742d2463f08e43704b7
 [65] layout-delete
-db dec687aac31fb0b7fdab618ad6538df4a6e93375a9620ad681abe3d4a5ac0b6e
+db 732e9d254873ee1259366876e767e413310174e6dd436742d2463f08e43704b7
 [66] preset
 Preset{0||}
 [67] presets
@@ -149,52 +149,52 @@ getPreset -> 2
 [68] get-config
 Configuration{0||}
 [69] layout-delete
-db dec687aac31fb0b7fdab618ad6538df4a6e93375a9620ad681abe3d4a5ac0b6e
+db 732e9d254873ee1259366876e767e413310174e6dd436742d2463f08e43704b7
 [70] preset-delete
-db dec687aac31fb0b7fdab618ad6538df4a6e93375a9620ad681abe3d4a5ac0b6e
+db 732e9d254873ee1259366876e767e413310174e6dd436742d2463f08e43704b7
 [71] library-template
-db dec687aac31fb0b7fdab618ad6538df4a6e93375a9620ad681abe3d4a5ac0b6e
+db 732e9d254873ee1259366876e767e413310174e6dd436742d2463f08e43704b7
 [72] device-name
 Device{0|||0||||||0||0|0|||}
 [73] sql
 sql -> ok
-db 9303f8d3d2586173295503afafb2c82e983c08b0659ccfd6ce064826ee6adb67
+db cb5decd8aa98e287eb95f8c3d4ce3152cd36cb6437e6ff855d3dc7098012c169
 [74] device-insert
 insertDevice -> 
-db 016342365376e62cc8f107fa4d252adb401db5217d34adf2710677c4e4c95739
+db 53646465b004d4a01dcfb6971665abe1bd8b5966f7329ab17f8c7b651f3c63c4
 [75] device-update
-db 016342365376e62cc8f107fa4d252adb401db5217d34adf2710677c4e4c95739
+db 53646465b004d4a01dcfb6971665abe1bd8b5966f7329ab17f8c7b651f3c63c4
 [76] device-channel-formats
-db 016342365376e62cc8f107fa4d252adb401db5217d34adf2710677c4e4c95739
+db 53646465b004d4a01dcfb6971665abe1bd8b5966f7329ab17f8c7b651f3c63c4
 [77] device-channel-formats
-db 5162881e5bd389cb6912c67bdef477c7cd9417acdec57ba4ca24aa297f28a5fa
+db 9304d6ccce568fd2cc06e68ca83cf49a7cbf2dfe330aa2697edaec51099ca6cc
 [78] lib-template-filter
 getLibraryTemplateByFilter -> 0
 [79] device-id
 Device{0|||0||||||0||0|0|||}
 [80] recent-insert
-db fa6e29a5b5edb16b00944586e2af5b877bd8bc989acf116561070830eb559a07
+db de9cf97019d0ec450dcad7582d2aa46b13efebf8dd27b765ef90245786101734
 [81] preset-filter
 getPresetByFilter -> 2
   Preset{2|CAFÉ|}
   Preset{1|café|<?xml version="1.0"?>\n<items>\n  <item/>\n</items>\n}
 [82] sql
 sql -> ok
-db a14dd4a7e0ea6c7356542b3c8fa89750ea20931b265644ec71c628a69ba426a4
+db c70070ccfdefd1a21ef04f1a5f25e73e149d916ee415ca5a1ffef0cfbce1a1f4
 [83] config
-db 82deb5dc45f289a9a68b2f3a8c563dea2030cef2c2135ef052f7e0d148b8ff93
+db ce7305b137cc3bd5b6cd2d506d773b09c74128609a3f5a4d8550168f689befc7
 [84] osc-delete
-db 82deb5dc45f289a9a68b2f3a8c563dea2030cef2c2135ef052f7e0d148b8ff93
+db ce7305b137cc3bd5b6cd2d506d773b09c74128609a3f5a4d8550168f689befc7
 [85] library-media
-db 73754f942e35d49f63aaf32d5f28a8d11258048fb71c09f7ddbc67e553e8d7de
+db fcc678e7fda5fbbe3cb89d59111f854a6a0fbdc23d435d6a4ae9f7ec0a3ec6d4
 [86] gpo
-db b87cf9d41b46f9ae432a6418f5b02e3b35c7c88bc0166d73f359417bb6142e15
+db 024c0fa0a5cdd1fce6d323991c15de1034cd262af03a6cabe41c0a45f5f291ac
 [87] library-media
-db 75012653109f75edda540db500c94c41c079f8031588ddbd2973fd47ebbc3e0e
+db 4546f69c2d20394cceb127be11da37f604626a6bcddff672cec6a4ae9fb2eb79
 [88] lib-template
 getLibraryTemplate -> 0
 [89] layout-save
-db ac50394118470608fdfa1cd30889728191dcd44292080179beac80dcfa4f7003
+db bfc8a3adf70d836f0836947ea462f283267f4e6042ad0fe4037ceec7960c5ff4
 [90] layouts
 getLayoutPresets -> 0
 [91] get-config

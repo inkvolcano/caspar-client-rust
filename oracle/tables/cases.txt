@@ -1,0 +1,291 @@
+# Cases for oracle/tables (work item 398). Each case opens one table with
+# `rows` rows and runs the steps; the oracle prints the state after each.
+#
+#   == name
+#   table servers | osc | template
+#   rows N
+#   click R C | dclick R C | rclick R C | ctrl-click R C | shift-click R C
+#   click empty                (below the last row)
+#   key <QKeySequence text>    (to the focus widget)
+#   type <text>                (letters, one key each)
+#   wait <ms>
+#   focus | focus-out
+#   header-click C | header-resize C DX | header-move C DX
+#   viewport-width W
+#
+# Columns are logical: Settings tables have 0 Id (hidden), 1 icon, 2 Name,
+# 3 Address, 4 Port, 5 Description, 6 Username, 7 Password, ...; the template
+# table has 0 Key, 1 Value, 2 the stepper.
+
+== servers: select and move by keys
+table servers
+rows 5
+click 1 2
+key Down
+key Down
+key Up
+key Home
+key End
+key PgUp
+key PgDown
+key Right
+key Right
+key Left
+key Ctrl+Down
+key Shift+Up
+
+== servers: no current row, then keys
+table servers
+rows 4
+focus
+key Down
+key Up
+key End
+
+== servers: page keys over a long list
+table servers
+rows 40
+click 0 2
+key Right
+key Left
+key PgDown
+key PgDown
+key PgDown
+key PgUp
+key End
+key Home
+
+== servers: double click opens the server dialog
+table servers
+rows 3
+dclick 2 3
+dclick 0 1
+
+== servers: keys that edit in other tables do nothing
+table servers
+rows 3
+click 1 2
+key F2
+key Return
+key Enter
+key Delete
+key Backspace
+key Space
+key Insert
+
+== servers: Esc
+table servers
+rows 3
+click 1 2
+key Esc
+
+== servers: copy a cell
+table servers
+rows 3
+click 1 3
+key Ctrl+C
+click 2 2
+key Ctrl+C
+key Ctrl+V
+key Ctrl+X
+key Ctrl+A
+
+== servers: typing jumps to a row
+table servers
+rows 6
+click 0 2
+type d
+wait 600
+type b
+wait 600
+type ch
+wait 600
+type a
+type a
+wait 600
+type z
+
+== servers: typing with no current row searches the hidden Id column
+table servers
+rows 6
+focus
+type 3
+wait 600
+type b
+
+== servers: clicks
+table servers
+rows 3
+click 0 2
+ctrl-click 0 2
+ctrl-click 2 2
+shift-click 1 2
+rclick 1 4
+click empty
+
+== servers: header
+table servers
+rows 3
+header-click 2
+header-click 3
+header-resize 2 40
+header-resize 2 -120
+header-resize 1 30
+header-move 3 160
+
+== servers: Tab leaves the table
+table servers
+rows 3
+click 1 2
+key Tab
+
+== servers: empty table
+table servers
+rows 0
+focus
+key Down
+key Ctrl+C
+type a
+click empty
+
+== osc: keys and double click
+table osc
+rows 4
+click 0 2
+key Down
+key End
+key Home
+dclick 3 2
+key Return
+key Delete
+key Ctrl+C
+type c
+
+== osc: header
+table osc
+rows 2
+header-resize 3 25
+header-click 4
+
+== template: select and move by keys
+table template
+rows 5
+click 1 0
+key Down
+key Down
+key Up
+key Home
+key End
+key PgUp
+key PgDown
+key Right
+key Left
+
+== template: Enter adds, Shift+Enter edits, Delete removes
+table template
+rows 3
+click 1 1
+key Return
+key Shift+Return
+key Enter
+key Delete
+key Delete
+key F2
+key Esc
+key Backspace
+
+== template: double click edits
+table template
+rows 3
+dclick 2 0
+dclick 0 1
+dclick 1 2
+
+== template: copy, paste, duplicate
+table template
+rows 3
+click 1 1
+key Ctrl+C
+key Ctrl+V
+click 0 0
+key Ctrl+D
+key Ctrl+X
+
+== template: typing jumps to a key
+table template
+rows 4
+click 3 1
+type f
+wait 600
+type f1
+wait 600
+type b
+
+== template: clicks
+table template
+rows 3
+click 0 0
+ctrl-click 0 0
+click 2 1
+rclick 1 0
+click empty
+
+== template: empty table
+table template
+rows 0
+focus
+key Down
+key Return
+key Delete
+key Ctrl+V
+
+== template: header
+table template
+rows 2
+header-click 0
+header-resize 0 30
+header-resize 1 -10
+header-move 1 -40
+
+== template: Tab and focus out
+table template
+rows 3
+click 1 0
+key Tab
+focus
+key Shift+Tab
+
+== template: narrow table, the stepper column keeps a width
+table template
+rows 2
+viewport-width 200
+viewport-width 170
+viewport-width 150
+viewport-width 100
+viewport-width 400
+header-resize 0 400
+
+== servers: right and left scroll sideways
+table servers
+rows 2
+click 0 2
+key Right
+key Right
+key Right
+key End
+key Left
+key Home
+key Left
+key Right
+key Right
+key Right
+key Right
+key Right
+key Right
+key Right
+key Right
+key Right
+key Right
+key Right
+key Right
+key Left
