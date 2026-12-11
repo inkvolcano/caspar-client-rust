@@ -120,7 +120,31 @@ async fn a_scoped_ipv6_literal_connects() {
         ConnectOptions::with_interval(INTERVAL),
     );
     connection.connect();
-    assert_eq!(next_change(&mut events, SLACK).await, Some(true));
+    let change = next_change(&mut events, SLACK).await;
+    assert_eq!(change, Some(true), "{}", scoped_diagnosis(server.port()));
+}
+
+/// What the system makes of `::1%lo` on this machine, for a failure message:
+/// the resolver's answer and a plain connect to each address it gives.
+#[cfg(target_os = "linux")]
+fn scoped_diagnosis(port: u16) -> String {
+    use std::net::{TcpStream, ToSocketAddrs};
+    match ("::1%lo", port).to_socket_addrs() {
+        Err(e) => format!("resolving ::1%lo failed: {e}"),
+        Ok(addrs) => addrs
+            .map(|a| {
+                let scope = match a {
+                    std::net::SocketAddr::V6(v6) => v6.scope_id(),
+                    std::net::SocketAddr::V4(_) => 0,
+                };
+                match TcpStream::connect_timeout(&a, Duration::from_secs(2)) {
+                    Ok(_) => format!("{a} (scope {scope}) connects"),
+                    Err(e) => format!("{a} (scope {scope}) fails: {e}"),
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("; "),
+    }
 }
 
 /// `[::1]`, brackets and all, as someone may type it from a URL: Qt's
