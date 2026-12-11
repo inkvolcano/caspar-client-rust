@@ -1,0 +1,10 @@
+# Status bar expanded: the history of messages, newest first, one an error
+# that wraps.
+panel | StatusBar
+size | 400 | 150
+now | 2026-12-10T12:34:56Z
+status | Rundown saved | 3000 | false
+status | Studio A: channel 1 locked | 3000 | false
+status | Could not connect to Backup (127.0.0.1:1): Connection refused. The client keeps trying every five seconds. | 0 | true
+status | Playing Opening titles on Studio A CH1-L10 | 3000 | false
+expand

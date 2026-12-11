@@ -3537,6 +3537,9 @@ impl CasparApp {
                 // A QSplitter column is never narrower than its panels (#52).
                 let clock = &viewer.cx.hosted.clock.settings;
                 self.dock.clock_side_by_side = clock.dual && !clock.stacked;
+                // Flat's 77 px lock buttons make the lock grid wider than the
+                // panel's usual minimum.
+                self.dock.server_status_min_width = viewer.cx.hosted.server_status.min_width();
                 // The Status Bar is as tall as its row (collapsed) or its
                 // history (open), as its fixed size policy makes it in Qt.
                 let wanted = viewer.cx.hosted.status_bar.wanted_height();
@@ -3560,6 +3563,14 @@ impl CasparApp {
                     .into_iter()
                     .filter_map(|tab| Some((tab.clone(), shown.geometry.rect(&tab)?)))
                     .collect();
+                // The lock grid's width as just drawn: a change (channels
+                // arriving, Show Channel Locks, Expand/Collapse) lays the
+                // columns out again at once, not at the next repaint.
+                let grid_min = viewer.cx.hosted.server_status.min_width();
+                if grid_min != self.dock.server_status_min_width {
+                    self.dock.server_status_min_width = grid_min;
+                    ui.ctx().request_repaint();
+                }
                 // A panel that grows with its rows lays its column out again
                 // (`updateGeometry`).
                 for (id, height) in std::mem::take(&mut viewer.content_heights) {

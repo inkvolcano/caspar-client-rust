@@ -1,0 +1,5 @@
+<span style='color: rgba(100,100,100,180);'>12:34:56</span>  Playing Opening titles on Studio A CH1-L10	4	0	376	20
+<span style='color: rgba(100,100,100,180);'>12:34:56</span>  Playing Opening titles on Studio A CH1-L10	4	20	392	16
+<span style='color: rgba(100,100,100,180);'>12:34:56</span>  Could not connect to Backup (127.0.0.1:1): Connection refused. The client keeps trying every five seconds.	4	37	392	30
+<span style='color: rgba(100,100,100,180);'>12:34:56</span>  Studio A: channel 1 locked	4	68	392	16
+<span style='color: rgba(100,100,100,180);'>12:34:56</span>  Rundown saved	4	85	392	16
