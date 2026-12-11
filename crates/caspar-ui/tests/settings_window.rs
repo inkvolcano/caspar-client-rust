@@ -1102,7 +1102,7 @@ fn tooltip_differences(window: &mut Window, tc: &TipCase) -> Vec<String> {
     };
     let mut out = Vec::new();
     let tip = description(&node);
-    if tip != tc.tip {
+    if machine_neutral(&tip) != machine_neutral(&tc.tip) {
         out.push(format!("{id}: tooltip {tip:?} != {:?}", tc.tip));
     }
     let enabled = !node.accesskit_node().is_disabled();
@@ -1121,6 +1121,29 @@ fn tooltip_differences(window: &mut Window, tc: &TipCase) -> Vec<String> {
         }
     }
     out
+}
+
+/// `tip` with the run sheet's "Open it at" addresses (this machine's IPv4
+/// addresses, one line each, which differ between the machine the golden
+/// file came from and this one) as one `http://<address>:<port>/runsheet`.
+fn machine_neutral(tip: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    for line in tip.split('\n') {
+        let address = line
+            .strip_prefix("http://")
+            .and_then(|rest| rest.strip_suffix("/runsheet"))
+            .and_then(|host_port| host_port.rsplit_once(':'));
+        match address {
+            Some((_, port)) => {
+                let line = format!("http://<address>:{port}/runsheet");
+                if out.last() != Some(&line) {
+                    out.push(line);
+                }
+            }
+            None => out.push(line.to_string()),
+        }
+    }
+    out.join("\n")
 }
 
 #[test]
