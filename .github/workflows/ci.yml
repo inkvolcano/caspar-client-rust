@@ -77,7 +77,13 @@ jobs:
         with:
           tool: cargo-nextest
 
+      # Linux only: rustfmt formats every file whatever its cfg, so one OS
+      # checks them all, and on Windows `cargo fmt --all` now passes more
+      # files than a command line holds ("The filename or extension is too
+      # long. (os error 206)"), which failed the job before clippy and the
+      # tests ran.
       - run: cargo fmt --all --check
+        if: runner.os == 'Linux'
       - run: cargo clippy --workspace --all-targets ${{ matrix.features }} -- -D warnings
       # cargo-nextest runs every test binary at once, each test in a process
       # of its own: the Linux suite takes about 4 minutes instead of 8, and
