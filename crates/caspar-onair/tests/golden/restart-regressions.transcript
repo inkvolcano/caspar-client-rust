@@ -1,0 +1,217 @@
+case restart-47-seed-1797002390846541721
+do 0 play 0
+amcp 0 Studio A PLAY 1-20 "CLIPS/M2_210" MIX 7 Linear RIGHT
+amcp 0 Backup PLAY 1-20 "CLIPS/M2_210" MIX 7 Linear RIGHT
+osc 200 127.0.0.1/channel/1/framerate f:25 f:1
+osc 200 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 200 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 200 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:0.200000003 f:8.39999962
+osc 400 127.0.0.1/channel/1/framerate f:25 f:1
+osc 400 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 400 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 400 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:0.400000006 f:8.39999962
+osc 600 127.0.0.1/channel/1/framerate f:25 f:1
+osc 600 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 600 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 600 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:0.600000024 f:8.39999962
+osc 800 127.0.0.1/channel/1/framerate f:25 f:1
+osc 800 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 800 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 800 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:0.800000012 f:8.39999962
+osc 1000 127.0.0.1/channel/1/framerate f:25 f:1
+osc 1000 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 1000 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 1000 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:1 f:8.39999962
+osc 1200 127.0.0.1/channel/1/framerate f:25 f:1
+osc 1200 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 1200 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 1200 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:1.20000005 f:8.39999962
+osc 1400 127.0.0.1/channel/1/framerate f:25 f:1
+osc 1400 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 1400 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 1400 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:1.39999998 f:8.39999962
+osc 1600 127.0.0.1/channel/1/framerate f:25 f:1
+osc 1600 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 1600 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 1600 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:1.60000002 f:8.39999962
+osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
+osc 1800 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 1800 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 1800 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:1.79999995 f:8.39999962
+osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
+osc 2000 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 2000 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 2000 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:2 f:8.39999962
+osc 2200 127.0.0.1/channel/1/framerate f:25 f:1
+osc 2200 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 2200 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 2200 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:2.20000005 f:8.39999962
+osc 2400 127.0.0.1/channel/1/framerate f:25 f:1
+osc 2400 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 2400 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 2400 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:2.4000001 f:8.39999962
+osc 2600 127.0.0.1/channel/1/framerate f:25 f:1
+osc 2600 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 2600 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 2600 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:2.5999999 f:8.39999962
+osc 2800 127.0.0.1/channel/1/framerate f:25 f:1
+osc 2800 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 2800 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 2800 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:2.79999995 f:8.39999962
+osc 3000 127.0.0.1/channel/1/framerate f:25 f:1
+osc 3000 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 3000 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 3000 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:3 f:8.39999962
+osc 3200 127.0.0.1/channel/1/framerate f:25 f:1
+osc 3200 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 3200 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 3200 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:3.20000005 f:8.39999962
+osc 3400 127.0.0.1/channel/1/framerate f:25 f:1
+osc 3400 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 3400 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 3400 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:3.4000001 f:8.39999962
+osc 3600 127.0.0.1/channel/1/framerate f:25 f:1
+osc 3600 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 3600 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 3600 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:3.5999999 f:8.39999962
+osc 3800 127.0.0.1/channel/1/framerate f:25 f:1
+osc 3800 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 3800 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 3800 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:3.79999995 f:8.39999962
+osc 4000 127.0.0.1/channel/1/framerate f:25 f:1
+osc 4000 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 4000 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 4000 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:4 f:8.39999962
+do 4008 next 1
+amcp 4008 Studio A PLAY 1-10 "CLIPS/M3_200" CUT 0 Linear RIGHT
+amcp 4008 Backup PLAY 1-10 "CLIPS/M3_200" CUT 0 Linear RIGHT
+osc 4200 127.0.0.1/channel/1/framerate f:25 f:1
+osc 4200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:8
+osc 4200 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M3_200.mov
+osc 4200 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:0.159999996 f:8
+osc 4200 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 4200 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 4200 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:4.19999981 f:8.39999962
+osc 4400 127.0.0.1/channel/1/framerate f:25 f:1
+osc 4400 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:8
+osc 4400 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M3_200.mov
+osc 4400 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:0.360000014 f:8
+osc 4400 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 4400 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 4400 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:4.4000001 f:8.39999962
+osc 4600 127.0.0.1/channel/1/framerate f:25 f:1
+osc 4600 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:8
+osc 4600 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M3_200.mov
+osc 4600 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:0.560000002 f:8
+osc 4600 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 4600 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 4600 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:4.5999999 f:8.39999962
+osc 4800 127.0.0.1/channel/1/framerate f:25 f:1
+osc 4800 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:8
+osc 4800 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M3_200.mov
+osc 4800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:0.75999999 f:8
+osc 4800 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 4800 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 4800 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:4.80000019 f:8.39999962
+osc 5000 127.0.0.1/channel/1/framerate f:25 f:1
+osc 5000 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:8
+osc 5000 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M3_200.mov
+osc 5000 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:0.959999979 f:8
+osc 5000 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 5000 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 5000 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:5 f:8.39999962
+osc 5200 127.0.0.1/channel/1/framerate f:25 f:1
+osc 5200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:8
+osc 5200 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M3_200.mov
+osc 5200 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:1.15999997 f:8
+osc 5200 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 5200 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 5200 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:5.19999981 f:8.39999962
+osc 5400 127.0.0.1/channel/1/framerate f:25 f:1
+osc 5400 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:8
+osc 5400 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M3_200.mov
+osc 5400 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:1.36000001 f:8
+osc 5400 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 5400 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 5400 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:5.4000001 f:8.39999962
+osc 5600 127.0.0.1/channel/1/framerate f:25 f:1
+osc 5600 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:8
+osc 5600 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M3_200.mov
+osc 5600 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:1.55999994 f:8
+osc 5600 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 5600 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 5600 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:5.5999999 f:8.39999962
+osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
+osc 5800 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:8
+osc 5800 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M3_200.mov
+osc 5800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:1.75999999 f:8
+osc 5800 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 5800 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 5800 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:5.80000019 f:8.39999962
+osc 6000 127.0.0.1/channel/1/framerate f:25 f:1
+osc 6000 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:8
+osc 6000 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M3_200.mov
+osc 6000 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:1.96000004 f:8
+osc 6000 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 6000 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 6000 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:6 f:8.39999962
+osc 6200 127.0.0.1/channel/1/framerate f:25 f:1
+osc 6200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:8
+osc 6200 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M3_200.mov
+osc 6200 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:2.16000009 f:8
+osc 6200 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 6200 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 6200 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:6.19999981 f:8.39999962
+osc 6400 127.0.0.1/channel/1/framerate f:25 f:1
+osc 6400 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:8
+osc 6400 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M3_200.mov
+osc 6400 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:2.3599999 f:8
+osc 6400 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 6400 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 6400 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:6.4000001 f:8.39999962
+osc 6600 127.0.0.1/channel/1/framerate f:25 f:1
+osc 6600 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:8
+osc 6600 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M3_200.mov
+osc 6600 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:2.55999994 f:8
+osc 6600 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 6600 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 6600 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:6.5999999 f:8.39999962
+osc 6800 127.0.0.1/channel/1/framerate f:25 f:1
+osc 6800 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:8
+osc 6800 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M3_200.mov
+osc 6800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:2.75999999 f:8
+osc 6800 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 6800 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 6800 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:6.80000019 f:8.39999962
+osc 7000 127.0.0.1/channel/1/framerate f:25 f:1
+osc 7000 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:8
+osc 7000 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M3_200.mov
+osc 7000 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:2.96000004 f:8
+osc 7000 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 7000 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 7000 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:7 f:8.39999962
+osc 7200 127.0.0.1/channel/1/framerate f:25 f:1
+osc 7200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:8
+osc 7200 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M3_200.mov
+osc 7200 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:3.16000009 f:8
+osc 7200 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 7200 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 7200 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:7.19999981 f:8.39999962
+osc 7400 127.0.0.1/channel/1/framerate f:25 f:1
+osc 7400 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:8
+osc 7400 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M3_200.mov
+osc 7400 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:3.3599999 f:8
+osc 7400 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
+osc 7400 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
+osc 7400 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:7.4000001 f:8.39999962
+do 7411 stop 0
+do 7411 down main
+state 7411 main down
+amcp 7411 Backup STOP 1-20
+do 12688 down backup
+state 12688 backup down
+do 13865 up main
+state 17411 main up
+do 18443 up backup
+state 22688 backup up
+end restart-47-seed-1797002390846541721
