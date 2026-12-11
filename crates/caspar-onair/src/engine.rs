@@ -241,6 +241,9 @@ struct FrozenWatch {
     /// plays this item's file. Times count only then, so another file on
     /// the same layer neither freezes nor thaws this row.
     own_file: Option<bool>,
+    /// The movie's run (`Movie::runs`) a Clear Output took off air: until
+    /// the next play it is not watched, whatever late reports still say.
+    cleared_run: Option<u64>,
 }
 
 impl Default for FrozenWatch {
@@ -251,6 +254,7 @@ impl Default for FrozenWatch {
             total: 0.0,
             frozen: false,
             own_file: None,
+            cleared_run: None,
         }
     }
 }
@@ -522,7 +526,9 @@ impl<K: Copy + Ord> Engine<K> {
             watch.last_change.map_or(0, |at| at as i64 + 1),
             watch.last_time,
             out_point,
-            movie.state.playing,
+            // A cleared clip is off air, even when a report the server sent
+            // before the CLEAR arrives after it.
+            movie.state.playing && watch.cleared_run != Some(movie.runs),
             movie.state.paused,
             env.settings().frozen_after_ms,
         );
@@ -673,6 +679,7 @@ impl<K: Copy + Ord> Engine<K> {
             };
             watch.last_change = None;
             watch.last_time = -1.0;
+            watch.cleared_run = Some(movie.runs);
             if watch.frozen {
                 watch.frozen = false;
                 out.push(Output::Frozen {

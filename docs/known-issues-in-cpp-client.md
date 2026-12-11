@@ -1662,6 +1662,8 @@ Add a note here whenever a crate's deliberate differences (in its
   that was playing, the row shows FROZEN, the status line shows the red
   FROZEN message and Server Status flashes the channel's lock button.
 - **Fix in C++ (decided, nick 2026-12-11: fix both):** the handler also stops
-  `frozenTimer`, forgets the last time change and clears a raised FROZEN.
+  `frozenTimer`, forgets the last time change, clears a raised FROZEN and
+  marks the clip `cleared` until the next play: a 2.4.3 server's last report
+  comes about 20 ms after the CLEAR and would otherwise arm the watch again.
   In `oracle/decided_fixes/apply.py`.
-- **Rust:** the same (`Engine::channel_cleared`).
+- **Rust:** the same (`Engine::channel_cleared`, `FrozenWatch::cleared_run`).

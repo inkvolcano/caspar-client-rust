@@ -1378,6 +1378,17 @@ fn a_clip_cleared_by_clear_output_is_not_frozen() {
     stage.run_until(4500);
     clear(&mut stage, "main", 1, -1);
     assert_eq!(frozen(&stage), [(4000, true), (4500, false)]);
+    // The server's last report, sent before the CLEAR, comes in after it
+    // (20 ms later on a real 2.4.3): the clip is still off air.
+    stage.run_until(4520);
+    osc(&mut stage, M::Name("a.mov".into()));
+    osc(
+        &mut stage,
+        M::Time {
+            time: 1.04,
+            total: 60.0,
+        },
+    );
     stage.run_until(20_000);
     assert_eq!(frozen(&stage).len(), 2);
 

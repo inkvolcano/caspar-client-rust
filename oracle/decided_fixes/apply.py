@@ -321,7 +321,38 @@ edit(
 )
 
 # Clear Output takes a clip off air: its time stops because nothing plays, so
-# the frozen watch forgets it and a raised FROZEN goes.
+# the frozen watch forgets it and a raised FROZEN goes. A 2.4.3 server's last
+# report (sent before the CLEAR) arrives about 20 ms after it, so the clip
+# stays unwatched until it is played again (`cleared`).
+edit(
+    "Widgets/Rundown/RundownMovieWidget.h",
+    "        bool frozen = false;\n",
+    "        bool frozen = false;\n"
+    "        bool cleared = false; // taken off air by a Clear Output, until played again\n",
+    count=1,
+    question="real server: FROZEN after Clear Output",
+)
+edit(
+    "Widgets/Rundown/RundownMovieWidget.cpp",
+    "    this->loaded = false;\n    this->playing = true;\n    this->hasSentAutoPlay = false;\n",
+    "    this->loaded = false;\n    this->playing = true;\n    this->cleared = false;\n    this->hasSentAutoPlay = false;\n",
+    count=1,
+    question="real server: FROZEN after Clear Output",
+)
+edit(
+    "Widgets/Rundown/RundownMovieWidget.cpp",
+    "        this->loaded = false;\n        this->playing = true;\n        this->hasSentAutoPlay = false;\n",
+    "        this->loaded = false;\n        this->playing = true;\n        this->cleared = false;\n        this->hasSentAutoPlay = false;\n",
+    count=1,
+    question="real server: FROZEN after Clear Output",
+)
+edit(
+    "Widgets/Rundown/RundownMovieWidget.cpp",
+    "                                           this->playing, this->paused, frozenAfterMs());",
+    "                                           this->playing && !this->cleared, this->paused, frozenAfterMs());",
+    count=1,
+    question="real server: FROZEN after Clear Output",
+)
 edit(
     "Widgets/Rundown/RundownMovieWidget.cpp",
     """            && (videolayer == -1 || videolayer == this->command.getVideolayer()))
@@ -335,6 +366,7 @@ edit(
             this->frozenTimer.stop();
             this->lastTimeChange = 0;
             this->lastTime = -1;
+            this->cleared = true;
             if (this->frozen)
                 setFrozen(false);
         }
