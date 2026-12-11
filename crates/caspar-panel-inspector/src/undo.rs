@@ -221,7 +221,9 @@ fn probe_fields(ui: &egui::Ui, response: &egui::Response, press: egui::Id, keys:
                     && ui.ctx().layer_id_at(p) == Some(ui.layer_id())
         });
     let mut events = Vec::new();
-    if pressed && (response.is_pointer_button_down_on() || on_disabled) {
+    // A press released in the same frame (a tap) is not down on the field
+    // any more, but it clicked it: Qt saw the press all the same.
+    if pressed && (response.is_pointer_button_down_on() || response.clicked() || on_disabled) {
         events.push(FieldEvent::Press {
             field: press,
             popup_open,

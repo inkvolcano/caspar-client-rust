@@ -499,30 +499,44 @@ pub fn double_spin(
     response.changed()
 }
 
-/// A slider without its own number (the spin box beside it shows that).
+/// A slider without its own number (the spin box beside it shows that):
+/// a `QSlider` under the Inspector's `WheelGuard`. Returns whether the value
+/// changed (`valueChanged`).
 pub fn slider(ui: &mut egui::Ui, value: &mut i32, min: i32, max: i32, enabled: bool) -> bool {
-    slider_with_steps(ui, value, (min, max), (1, 10), enabled)
+    slider_moved(ui, value, min, max, enabled).0
 }
 
-/// [`slider`] with the `.ui`'s `singleStep` and `pageStep` (Rotation's are
-/// 100 and 1000). Like every Inspector input (`WheelGuard::applyToInputs`),
-/// it takes the wheel only once focused.
-pub fn slider_with_steps(
+/// [`slider`] with the .ui file's own `singleStep` and `pageStep`.
+pub fn slider_steps(
     ui: &mut egui::Ui,
     value: &mut i32,
     (min, max): (i32, i32),
     (single, page): (i32, i32),
-    enabled: bool,
 ) -> bool {
-    let width = ui.spacing().slider_width;
-    let response = ui.add_enabled(
-        enabled,
-        caspar_widgets::Slider::new(value, min, max, width)
-            .steps(single, page)
-            .wheel_needs_focus(true),
-    );
-    probe(ui, &response);
-    response.changed()
+    let out = caspar_widgets::Slider::new(value, min, max)
+        .single_step(single)
+        .page_step(page)
+        .wheel_needs_focus(true)
+        .show(ui);
+    probe(ui, &out.response);
+    out.changed
+}
+
+/// [`slider`], also telling whether the handle was dragged (`sliderMoved`):
+/// a click on the groove, the keys and the wheel move a slider without it.
+pub fn slider_moved(
+    ui: &mut egui::Ui,
+    value: &mut i32,
+    min: i32,
+    max: i32,
+    enabled: bool,
+) -> (bool, bool) {
+    let out = caspar_widgets::Slider::new(value, min, max)
+        .enabled(enabled)
+        .wheel_needs_focus(true)
+        .show(ui);
+    probe(ui, &out.response);
+    (out.changed, out.moved)
 }
 
 /// A tick box that takes part in undo; returns whether it changed.

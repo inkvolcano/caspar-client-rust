@@ -5,6 +5,8 @@
 //! * [`SpinBox`]: `QSpinBox`/`QDoubleSpinBox`, with up/down arrow buttons,
 //!   typing, the arrow and page keys and the wheel as Qt handles them.
 //! * [`ComboBox`]: `QComboBox`, with the style sheet's chevron image.
+//! * [`Slider`]: `QSlider`, pressed, dragged, paged, keyed and wheeled as Qt
+//!   moves it.
 //! * [`CheckBox`]: `QCheckBox`, its 13 px indicator, tick image and the 22 px
 //!   row pitch of the original's forms.
 //! * [`button`]: `QPushButton`, with the theme's gradient and padding.
@@ -38,7 +40,7 @@ pub use button::{button, Button};
 pub use check_box::{checkbox, CheckBox};
 pub use combo_box::{editable_combo, ComboBox, EditableCombo};
 pub use elide::{elide_right, elide_right_with, ELLIPSIS};
-pub use slider::{Slider, SLIDER_HEIGHT};
+pub use slider::{Slider, SliderResponse};
 pub use spin_box::{
     format_value, line_edit, line_edit_rect, number_locale, set_number_locale, spin_config, SpinBox,
 };

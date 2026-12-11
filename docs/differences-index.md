@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-611 entries: 511 of 523 behaviour entries have a test, 48 cannot be tested in CI, 40 are not behaviour.
+612 entries: 512 of 524 behaviour entries have a test, 48 cannot be tested in CI, 40 are not behaviour.
 
 ## caspar-amcp
 
@@ -286,14 +286,14 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `panel-inspector/out-range-channel-lookups-guarded` [Out-of-range channel lookups are guarded.](../crates/caspar-panel-inspector/DIFFERENCES.md#L12) | [`a_channel_past_the_servers_formats_is_no_format`](../crates/caspar-panel-inspector/src/form.rs#L1702)<br>[`frames_on_a_channel_the_server_lacks_count_at_fifty`](../crates/caspar-panel-inspector/src/output.rs#L1024) |
-| `panel-inspector/devicechanged-no-longer-leaves-signals-blocked` [`deviceChanged` no longer leaves signals blocked](../crates/caspar-panel-inspector/DIFFERENCES.md#L15) | [`an_unknown_server_does_not_leave_the_section_dead`](../crates/caspar-panel-inspector/src/form.rs#L1729) |
+| `panel-inspector/out-range-channel-lookups-guarded` [Out-of-range channel lookups are guarded.](../crates/caspar-panel-inspector/DIFFERENCES.md#L12) | [`a_channel_past_the_servers_formats_is_no_format`](../crates/caspar-panel-inspector/src/form.rs#L1731)<br>[`frames_on_a_channel_the_server_lacks_count_at_fifty`](../crates/caspar-panel-inspector/src/output.rs#L1024) |
+| `panel-inspector/devicechanged-no-longer-leaves-signals-blocked` [`deviceChanged` no longer leaves signals blocked](../crates/caspar-panel-inspector/DIFFERENCES.md#L15) | [`an_unknown_server_does_not_leave_the_section_dead`](../crates/caspar-panel-inspector/src/form.rs#L1758) |
 | `panel-inspector/dead-reset-slots-not-ported` [The dead `reset*` slots are not ported.](../crates/caspar-panel-inspector/DIFFERENCES.md#L17) | no test: nothing was ported, so nothing runs |
 | `panel-inspector/template-s-expected-result-box` [The template's expected-result box](../crates/caspar-panel-inspector/DIFFERENCES.md#L19) | [`a_column_twice_answers_with_the_later_and_percent_n_stays`](../crates/caspar-panel-inspector/src/template.rs#L1119) |
 | `panel-inspector/light-white-header-titles-readable` [Light's white section titles can be read.](../crates/caspar-panel-inspector/DIFFERENCES.md#L23) | [`headers_and_labels_follow_each_theme`](../crates/caspar-ui/src/host/inspector.rs#L2896) |
-| `panel-inspector/crop-selection-never-writes-left` [Selecting a Crop row never writes it.](../crates/caspar-panel-inspector/DIFFERENCES.md#L36) | [`crop_left_is_kept_when_the_row_is_selected_again`](../crates/caspar-ui/src/host/inspector_window_tests.rs#L1274) |
-| `panel-inspector/undo-finds-field-probes-not-event` [Undo finds the field by probes, not an event filter.](../crates/caspar-panel-inspector/DIFFERENCES.md#L43) | [`one_step_per_field`](../crates/caspar-panel-inspector/src/undo.rs#L338)<br>[`presses_in_an_open_popup_belong_to_the_field_that_opened_it`](../crates/caspar-panel-inspector/src/undo.rs#L380) |
-| `panel-inspector/rundown-keeps-undo-capture-not-watcher` [The rundown keeps the undo capture, not the watcher.](../crates/caspar-panel-inspector/DIFFERENCES.md#L48) | [`undo_records_the_gesture_first`](../crates/caspar-panel-inspector/src/undo.rs#L397) |
+| `panel-inspector/crop-selection-never-writes-left` [Selecting a Crop row never writes it.](../crates/caspar-panel-inspector/DIFFERENCES.md#L36) | [`crop_left_is_kept_when_the_row_is_selected_again`](../crates/caspar-ui/src/host/inspector_window_tests.rs#L1286) |
+| `panel-inspector/undo-finds-field-probes-not-event` [Undo finds the field by probes, not an event filter.](../crates/caspar-panel-inspector/DIFFERENCES.md#L43) | [`one_step_per_field`](../crates/caspar-panel-inspector/src/undo.rs#L340)<br>[`presses_in_an_open_popup_belong_to_the_field_that_opened_it`](../crates/caspar-panel-inspector/src/undo.rs#L382) |
+| `panel-inspector/rundown-keeps-undo-capture-not-watcher` [The rundown keeps the undo capture, not the watcher.](../crates/caspar-panel-inspector/DIFFERENCES.md#L48) | [`undo_records_the_gesture_first`](../crates/caspar-panel-inspector/src/undo.rs#L399) |
 | `panel-inspector/properties-read-name` [Properties are read by name.](../crates/caspar-panel-inspector/DIFFERENCES.md#L56) | [`every_form_row_reads_a_real_property`](../crates/caspar-panel-inspector/tests/command_props.rs#L32)<br>[`renamed_getters_answer_to_the_cpp_names`](../crates/caspar-panel-inspector/tests/command_props.rs#L86) |
 | `panel-inspector/keypad-enter-does-not-accept-key` [Keypad Enter does not accept the key/value dialog.](../crates/caspar-panel-inspector/DIFFERENCES.md#L62) | [`enter_in_the_value_box_is_a_new_line_not_accept`](../crates/caspar-panel-inspector/src/key_value_dialog.rs#L347) |
 | `panel-inspector/invoke-function-column-text-box-dropdown` [The invoke Function column is a text box with a dropdown arrow](../crates/caspar-panel-inspector/DIFFERENCES.md#L66) | [`the_function_column_is_a_text_box_with_a_dropdown_arrow`](../crates/caspar-panel-inspector/src/invoke.rs#L497) |
@@ -303,15 +303,15 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `panel-inspector/metadata-notes-hide-when-nothing-selected` [Metadata notes hide when nothing is selected](../crates/caspar-panel-inspector/DIFFERENCES.md#L77) | [`the_notes_hide_when_nothing_is_selected`](../crates/caspar-panel-inspector/tests/differences.rs#L48) |
 | `panel-inspector/panel-s-move-size-anchor-menu` [The collapsed height is the shell's to apply.](../crates/caspar-panel-inspector/DIFFERENCES.md#L79) | [`the_panel_menu_holds_collapse_alone`](../crates/caspar-panel-inspector/tests/differences.rs#L89) |
 | `panel-inspector/hidden-flash-layer-row-template-section` [The hidden Flash layer row of the template section is not drawn.](../crates/caspar-panel-inspector/DIFFERENCES.md#L81) | [`the_template_section_has_no_flash_layer_row`](../crates/caspar-panel-inspector/tests/differences.rs#L71) |
-| `panel-inspector/solidcolor-fadetoblack-never-load-use-auto` [SolidColor and FadeToBlack never load "Use auto" on selection.](../crates/caspar-panel-inspector/DIFFERENCES.md#L85) | [`solid_colour_and_fade_to_black_never_load_use_auto`](../crates/caspar-panel-inspector/src/form.rs#L1778) |
+| `panel-inspector/solidcolor-fadetoblack-never-load-use-auto` [SolidColor and FadeToBlack never load "Use auto" on selection.](../crates/caspar-panel-inspector/DIFFERENCES.md#L85) | [`solid_colour_and_fade_to_black_never_load_use_auto`](../crates/caspar-panel-inspector/src/form.rs#L1807) |
 | `panel-inspector/pasted-http-or-template-row-not` [A pasted HTTP or template row is not written to the item until the current row changes.](../crates/caspar-panel-inspector/DIFFERENCES.md#L86) | [`a_pasted_row_is_written_when_the_current_row_changes`](../crates/caspar-panel-inspector/src/template.rs#L1141) |
-| `panel-inspector/resolution-0-writes-inf-into-width` [A resolution of 0 writes `inf` into the width/height ratios.](../crates/caspar-panel-inspector/DIFFERENCES.md#L88) | [`a_resolution_of_zero_writes_inf`](../crates/caspar-panel-inspector/src/form.rs#L1761) |
+| `panel-inspector/resolution-0-writes-inf-into-width` [A resolution of 0 writes `inf` into the width/height ratios.](../crates/caspar-panel-inspector/DIFFERENCES.md#L88) | [`a_resolution_of_zero_writes_inf`](../crates/caspar-panel-inspector/src/form.rs#L1790) |
 | `panel-inspector/new-invoke-row-not-written-item` [A new invoke row (+) is not written to the item until a row's text changes.](../crates/caspar-panel-inspector/DIFFERENCES.md#L89) | [`a_new_row_is_written_only_when_a_rows_text_changes`](../crates/caspar-panel-inspector/src/invoke.rs#L468) |
 | `panel-inspector/simple-inspector-appends-new-key-end` [The Simple Inspector appends a new key at the end; the full inspector puts it after the current row.](../crates/caspar-panel-inspector/DIFFERENCES.md#L90) | [`a_new_key_goes_at_the_end_not_after_the_current_row`](../crates/caspar-panel-inspector/src/simple_inspector.rs#L336) |
 | `panel-inspector/template-section-s-import-fields-reports` [The template section's Import Fields reports "Imported N fields" counting every parsed pair, duplicates inc...](../crates/caspar-panel-inspector/DIFFERENCES.md#L92) | [`import_fields_counts_every_parsed_pair_duplicates_too`](../crates/caspar-panel-inspector/tests/panel.rs#L142) |
-| `panel-inspector/spin-box-two-undo-fields` [A spin box is two fields to the undo watcher, as Qt's event filter sees it: a press in its text lands on th...](../crates/caspar-panel-inspector/DIFFERENCES.md#L94) | [`random_inspector_sequences_save_what_the_original_saves`](../crates/caspar-ui/src/host/inspector_window_tests.rs#L1159) |
-| `panel-inspector/press-on-disabled-field-ends-gesture` [A press on a disabled field still ends the gesture in progress (the application-wide filter sees it before ...](../crates/caspar-panel-inspector/DIFFERENCES.md#L101) | [`random_inspector_sequences_save_what_the_original_saves`](../crates/caspar-ui/src/host/inspector_window_tests.rs#L1160) |
-| `panel-inspector/target-label-previous-text-drop-down-press` [The Target label follows a typed target only when the label equals the text the list had at the last press ...](../crates/caspar-panel-inspector/DIFFERENCES.md#L103) | [`random_inspector_sequences_save_what_the_original_saves`](../crates/caspar-ui/src/host/inspector_window_tests.rs#L1161) |
+| `panel-inspector/spin-box-two-undo-fields` [A spin box is two fields to the undo watcher, as Qt's event filter sees it: a press in its text lands on th...](../crates/caspar-panel-inspector/DIFFERENCES.md#L94) | [`random_inspector_sequences_save_what_the_original_saves`](../crates/caspar-ui/src/host/inspector_window_tests.rs#L1171) |
+| `panel-inspector/press-on-disabled-field-ends-gesture` [A press on a disabled field still ends the gesture in progress (the application-wide filter sees it before ...](../crates/caspar-panel-inspector/DIFFERENCES.md#L101) | [`random_inspector_sequences_save_what_the_original_saves`](../crates/caspar-ui/src/host/inspector_window_tests.rs#L1172) |
+| `panel-inspector/target-label-previous-text-drop-down-press` [The Target label follows a typed target only when the label equals the text the list had at the last press ...](../crates/caspar-panel-inspector/DIFFERENCES.md#L103) | [`random_inspector_sequences_save_what_the_original_saves`](../crates/caspar-ui/src/host/inspector_window_tests.rs#L1173) |
 
 ## caspar-panel-library
 
@@ -777,7 +777,8 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `widgets/disabled-controls-faded-egui` [Disabled controls are faded by egui](../crates/caspar-widgets/DIFFERENCES.md#L13) | **missing** |
 | `widgets/combo-boxes-do-not-change-their` [Combo boxes do not change their entry with the wheel or the arrow keys](../crates/caspar-widgets/DIFFERENCES.md#L17) | **missing** |
 | `widgets/gradient-fills-have-square-corners` [Gradient fills have square corners](../crates/caspar-widgets/DIFFERENCES.md#L20) | **missing** |
-| `widgets/focus-ring-around-control` [Focus is a ring around the control](../crates/caspar-widgets/DIFFERENCES.md#L22) | **missing** |
+| `widgets/slider-wheel-natural-scrolling-macos` [**With macOS natural scrolling on, the wheel moves a slider the other way.** `QAbstractSlider::wheelEvent` ...](../crates/caspar-widgets/DIFFERENCES.md#L22) | [`a_focused_slider_keeps_the_whole_notch_and_lets_it_go_at_an_end`](../crates/caspar-widgets/src/slider.rs#L604) |
+| `widgets/focus-ring-around-control` [Focus is a ring around the control](../crates/caspar-widgets/DIFFERENCES.md#L27) | **missing** |
 
 ## qtcompat
 

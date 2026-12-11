@@ -33,14 +33,15 @@ for f in README LICENSE CHANGES.html CHANGES.md MANUAL.html CHANGELOG resources 
 done
 mkdir -p "$OUT/src/InspectorWindowOracle"
 cp "$HERE/CMakeLists.txt.in" "$OUT/src/InspectorWindowOracle/CMakeLists.txt"
-cp "$HERE/inspector_window_oracle.cpp" "$HERE/inspector_sequence_oracle.cpp" "$OUT/src/InspectorWindowOracle/"
+cp "$HERE/inspector_window_oracle.cpp" "$HERE/inspector_sequence_oracle.cpp" "$HERE/inspector_timing_oracle.cpp" \
+    "$OUT/src/InspectorWindowOracle/"
 grep -q InspectorWindowOracle "$OUT/src/CMakeLists.txt" \
     || echo 'add_subdirectory(InspectorWindowOracle)' >> "$OUT/src/CMakeLists.txt"
 
 VLCCORE="$(ls /usr/lib/*/libvlccore.so* 2>/dev/null | head -1 || true)"
 cmake -S "$OUT/src" -B "$OUT/cmake" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     ${VLCCORE:+-DLIBVLCCORE_LIBRARY="$VLCCORE"} > "$OUT/cmake.log"
-cmake --build "$OUT/cmake" --target inspector_window_oracle inspector_sequence_oracle -j "$(nproc)" > "$OUT/build.log"
+cmake --build "$OUT/cmake" --target inspector_window_oracle inspector_sequence_oracle inspector_timing_oracle -j "$(nproc)" > "$OUT/build.log"
 
 GOLDEN="$ROOT/crates/caspar-ui/tests/golden"
 mkdir -p "$GOLDEN"
@@ -59,9 +60,16 @@ QT_QPA_PLATFORM=offscreen "$OUT/cmake/InspectorWindowOracle/inspector_sequence_o
     "$HERE/sequences.txt" "$ROOT/crates/caspar-commands/tests/compat/rundowns/defaults.xml" \
     2> "$OUT/run-sequences.log" | gzip -n -9 > "$GOLDEN/inspector_sequences.golden.gz" || seq_status=$?
 [ "$seq_status" = 0 ] || status=$seq_status
+# Item 399: when each edit takes effect, a step at a time.
+timing_status=0
+QT_QPA_PLATFORM=offscreen "$OUT/cmake/InspectorWindowOracle/inspector_timing_oracle" \
+    "$HERE/timing.txt" "$ROOT/crates/caspar-commands/tests/compat/rundowns/defaults.xml" \
+    > "$GOLDEN/inspector_timing.golden" 2> "$OUT/run-timing.log" || timing_status=$?
+[ "$timing_status" = 0 ] || status=$timing_status
 echo "inspector_window.golden regenerated from $(cat "$GOLDEN/inspector_window.ORIGINAL_COMMIT")"
 if [ "$status" != 0 ]; then
     echo "some cases could not be run in the original (see the error: lines)" >&2
     grep -n '^error:' "$GOLDEN/inspector_window.golden" >&2 || true
+    grep -n '^error:' "$GOLDEN/inspector_timing.golden" >&2 || true
 fi
 exit "$status"

@@ -218,6 +218,9 @@ struct RowState {
     enabled: bool,
     visible: bool,
     items: Vec<String>,
+    /// A chroma key slider moved without a drag: where it shows, and the
+    /// value it left behind (it follows the spin box again once that changes).
+    detached: Option<(i32, i32)>,
 }
 
 /// A running form section.
@@ -1170,6 +1173,12 @@ impl FormSection {
     }
 
     fn load_unscaled(&mut self, cx: &Ctx, item: ItemId) {
+        // The C++ sets every slider from the command on each load
+        // (InspectorChromaWidget::rundownItemSelected): a chroma slider left
+        // apart from its value follows it again.
+        for st in &mut self.state {
+            st.detached = None;
+        }
         for i in 0..self.spec.rows.len() {
             if !matches!(self.spec.rows[i], Row::Scaled { .. }) {
                 self.load_row(cx, item, i);
@@ -1329,13 +1338,36 @@ impl FormSection {
                 }
             }
             Row::Ratio { .. } | Row::Scaled { .. } => {
+                // The chroma key's sliders drive their spin boxes from
+                // sliderMoved only: a click on the groove, a key or the wheel
+                // moves the slider and leaves the value (item 399).
+                let chroma = self.spec.kind == ItemKind::Chroma;
                 let st = &mut self.state[i];
                 layout.wide(ui, |ui| {
                     let (slider_w, spin_w) = slider_split(ui, layout.field_w + layout.unit_span);
                     ui.spacing_mut().slider_width = slider_w;
-                    changed |= section::slider(ui, &mut st.int, st.min, st.max, true);
+                    if chroma {
+                        let mut at = match st.detached {
+                            Some((at, left)) if left == st.int => at,
+                            _ => st.int,
+                        };
+                        let (slid, moved) =
+                            section::slider_moved(ui, &mut at, st.min, st.max, true);
+                        if moved {
+                            changed |= at != st.int;
+                            st.int = at;
+                            st.detached = None;
+                        } else if slid {
+                            st.detached = Some((at, st.int));
+                        }
+                    } else {
+                        changed |= section::slider(ui, &mut st.int, st.min, st.max, true);
+                    }
                     section::field_of_width(ui, spin_w, |ui| {
-                        changed |= section::spin(ui, &mut st.int, st.min, st.max, "", true);
+                        if section::spin(ui, &mut st.int, st.min, st.max, "", true) {
+                            changed = true;
+                            st.detached = None;
+                        }
                     });
                 });
             }
@@ -1346,15 +1378,9 @@ impl FormSection {
                 layout.wide(ui, |ui| {
                     let (slider_w, spin_w) = slider_split(ui, layout.field_w + layout.unit_span);
                     ui.spacing_mut().slider_width = slider_w;
-                    // InspectorRotationWidget.ui: singleStep 100, pageStep 1000
-                    // (1 and 10 degrees).
-                    slider_moved = section::slider_with_steps(
-                        ui,
-                        &mut st.int,
-                        (st.min, st.max),
-                        (100, 1000),
-                        true,
-                    );
+                    // singleStep 100, pageStep 1000 (InspectorRotationWidget.ui).
+                    slider_moved =
+                        section::slider_steps(ui, &mut st.int, (st.min, st.max), (100, 1000));
                     section::field_of_width(ui, spin_w, |ui| {
                         spin_moved =
                             section::double_spin(ui, &mut st.float, -360.0, 360.0, 2, 1.0, "");
@@ -1460,6 +1486,9 @@ impl Section for FormSection {
             self.load_lists(cx);
         }
         self.item = None;
+        for st in &mut self.state {
+            st.detached = None;
+        }
         let Some(sel) = cx.selection.cloned() else {
             return;
         };

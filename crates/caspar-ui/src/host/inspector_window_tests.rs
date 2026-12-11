@@ -178,6 +178,8 @@ struct Seen {
     disabled: bool,
     /// A spin box's range, step and shown text.
     numeric: Option<(f64, f64, f64, String)>,
+    /// A slider's range and value (item 399).
+    slider: Option<(f64, f64, f64)>,
 }
 
 fn seen(update: &TreeUpdate) -> Vec<Seen> {
@@ -207,6 +209,16 @@ fn seen(update: &TreeUpdate) -> Vec<Seen> {
             ) {
                 (Some(min), Some(max), Some(step)) if node.role() == Role::SpinButton => {
                     Some((min, max, step, node.value().unwrap_or_default().to_string()))
+                }
+                _ => None,
+            },
+            slider: match (
+                node.min_numeric_value(),
+                node.max_numeric_value(),
+                node.numeric_value(),
+            ) {
+                (Some(min), Some(max), Some(value)) if node.role() == Role::Slider => {
+                    Some((min, max, value))
                 }
                 _ => None,
             },
@@ -1482,3 +1494,7 @@ fn selecting_groups_reads_the_library_once_until_it_changes() {
         .names(&window.services.core, &device.address);
     assert!(kept.contains(&"NEWFOLDER/CLIP".to_string()));
 }
+
+/// When each edit takes effect, a key or click at a time (item 399).
+#[path = "inspector_timing_tests.rs"]
+mod timing;
