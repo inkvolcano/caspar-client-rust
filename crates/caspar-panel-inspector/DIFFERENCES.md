@@ -20,6 +20,24 @@ they copy.
   the table twice, the later row answers), but `%N` in field names or values is
   not substituted again (the project-wide `QString::arg` rule). <!-- difference: panel-inspector/template-s-expected-result-box -->
 
+- **Light's white section titles can be read.** The C++ colours 22 header
+  titles white: the five `InspectorWidget.cpp` adds (Simple Mode, Template
+  Settings, Embedded Transform, Shell Command, NDI Input, by `setForeground`)
+  and the 17 `InspectorWidget.ui` items with a white `SolidPattern`
+  foreground (Channel Snapshot, Clear Output, Group, Solid Color, OSC Output,
+  Playout Command, Fade Out, Free Transform, Rotation, Anchor Point, Crop,
+  HTTP GET/POST Request, HTML Page, Route Channel, Route Video Layer,
+  Gateway). Light's `QTreeView::item:has-children` paints every header bar
+  white, so those titles vanish in the C++ Light theme (once its style sheets
+  are in the build, known issue 54). The port draws them in the tree's text
+  colour where the bar is light; the other headers, and Flat and Curve, look
+  as in the C++. <!-- difference: panel-inspector/light-white-header-titles-readable -->
+
+- **Selecting a Crop row never writes it.** The original's
+  `blockAllSignals` leaves the Left spin box unblocked and `setPositionValues`
+  truncates, so selecting a Crop row whose Left was read back from a file or
+  an undo snapshot stores one pixel less (C++ known issue 105). <!-- difference: panel-inspector/crop-selection-never-writes-left -->
+
 ## Different because of the toolkit
 
 - **Undo finds the field by probes, not an event filter.** Every input the
@@ -73,3 +91,16 @@ they copy.
   after the current row. <!-- difference: panel-inspector/simple-inspector-appends-new-key-end -->
 - The template section's Import Fields reports "Imported N fields" counting
   every parsed pair, duplicates included. <!-- difference: panel-inspector/template-section-s-import-fields-reports -->
+- A spin box is two fields to the undo watcher, as Qt's event filter sees it:
+  a press in its text lands on the line edit, the arrows and every key on the
+  box (the line edit's focus proxy). So clicking into a spin box ends the
+  gesture its keys began, and editing the same spin box twice is two undo
+  steps. The editable lists (Target, the Group's watch Folder, the NDI
+  Source, an invoke's function) are the same: a press in the text is the line
+  edit's, the keys and the drop-down are the box's. <!-- difference: panel-inspector/spin-box-two-undo-fields -->
+- A press on a disabled field still ends the gesture in progress (the
+  application-wide filter sees it before `QWidget::event` drops it). <!-- difference: panel-inspector/press-on-disabled-field-ends-gesture -->
+- The Target label follows a typed target only when the label equals the text
+  the list had at the last press on its drop-down (`TargetComboBaseWidget`);
+  a press in the text keeps nothing, and the text kept carries over to the
+  next item selected. <!-- difference: panel-inspector/target-label-previous-text-drop-down-press -->

@@ -2,6 +2,7 @@
 //! GPI and remote triggering of the selected item. It is the one section shown
 //! for every item, and the one whose edits go to every selected item at once.
 
+use caspar_common::tool_tip::QtToolTip;
 use std::collections::HashMap;
 
 use crate::host::{InspectorEvent, ItemId, ItemKind, LibraryItem, ListKind, Value};
@@ -364,7 +365,9 @@ impl OutputSection {
             "DelayType"
         };
         let current = cx.host.config(config);
-        let to_frames = current == DELAY_IN_MILLISECONDS;
+        // An unset unit is milliseconds, as the button shows it (nick's
+        // decision Q12; the original switched an unset unit to milliseconds).
+        let to_frames = current != DELAY_IN_FRAMES;
         let new_unit = if to_frames {
             DELAY_IN_FRAMES
         } else {
@@ -738,66 +741,68 @@ impl Section for OutputSection {
                 layout.label(ui, "Server", true);
                 let devices = self.devices.clone();
                 let warn = self.device_warn();
-                ui.scope(|ui| {
-                    if let Some(colour) = warn {
-                        ui.visuals_mut().widgets.inactive.bg_stroke =
-                            egui::Stroke::new(1.0, colour);
-                    }
-                    let picked = layout.wide(ui, |ui| {
-                        section::combo(
-                            ui,
-                            "output-device",
-                            &devices,
-                            &mut self.device_index,
-                            self.device_enabled,
-                        )
-                    });
-                    if picked.is_some() {
-                        self.device_picked(cx);
-                    }
+                let picked = layout.wide(ui, |ui| {
+                    section::combo_with_border(
+                        ui,
+                        "output-device",
+                        &devices,
+                        &mut self.device_index,
+                        self.device_enabled,
+                        warn,
+                    )
                 });
+                if picked.is_some() {
+                    self.device_picked(cx);
+                }
             });
             ui.horizontal(|ui| {
                 layout.label(ui, "Target", true);
                 layout.wide(ui, |ui| {
-                    // The line edit and its drop-down button share the field.
-                    let edit_w =
-                        layout.field_w + layout.unit_span - 22.0 - ui.spacing().item_spacing.x;
+                    // An editable combo box: the line edit and its drop-down
+                    // share one frame.
+                    let width = layout.field_w + layout.unit_span;
                     let pressed = ui.input(|i| i.pointer.any_pressed());
                     let warn = self.target_warn();
-                    let response = section::field_of_width(ui, edit_w, |ui| {
-                        section::line_edit(ui, &mut self.target_text, self.target_enabled, warn, "")
-                    });
-                    if pressed && response.is_pointer_button_down_on() {
-                        self.target_previous = self.target_text.clone();
-                    }
-                    let mut changed = response.changed();
                     let targets = self.targets.clone();
-                    ui.add_enabled_ui(self.target_enabled, |ui| {
-                        let menu = caspar_common::menu::menu_button(ui, "\u{25be}", |ui| {
-                            egui::ScrollArea::vertical()
-                                .max_height(300.0)
-                                .show(ui, |ui| {
+                    let current = self.target_text.clone();
+                    let mut picked = None;
+                    let combo = ui
+                        .add_enabled_ui(self.target_enabled, |ui| {
+                            caspar_widgets::editable_combo(
+                                ui,
+                                "output-target",
+                                &mut self.target_text,
+                                width,
+                                warn,
+                                |ui| {
                                     for name in &targets {
-                                        if ui
-                                            .selectable_label(*name == self.target_text, name)
-                                            .clicked()
-                                        {
-                                            self.target_text = name.clone();
-                                            changed = true;
+                                        if ui.selectable_label(*name == current, name).clicked() {
+                                            picked = Some(name.clone());
                                             ui.close();
                                         }
                                     }
-                                });
-                        });
-                        if pressed && menu.response.is_pointer_button_down_on() {
-                            self.target_previous = self.target_text.clone();
-                        }
-                        // TargetComboBaseWidget is a QComboBox (item 428).
-                        caspar_common::attention::combo_list_button(ui.ctx(), &menu);
-                        let _ = menu.response.clone().accessible_name("Targets");
-                        crate::undo::probe(ui, &menu.response);
-                    });
+                                },
+                            )
+                        })
+                        .inner;
+                    // TargetComboBaseWidget::mousePressEvent: only a press
+                    // on the box itself (its drop-down part) keeps the text;
+                    // a press in the text goes to the line edit, a widget of
+                    // its own, and keeps nothing (item 349).
+                    if pressed && combo.button.is_pointer_button_down_on() {
+                        self.target_previous = self.target_text.clone();
+                    }
+                    // TargetComboBaseWidget is a QComboBox (item 428): its list
+                    // is a list box to screen readers (editable_combo).
+                    let _ = combo.button.clone().accessible_name("Targets");
+                    let _ = combo.edit.clone().accessible_name("Target");
+                    crate::undo::probe_line_edit(ui, &combo.edit, combo.button.id);
+                    crate::undo::probe(ui, &combo.button);
+                    let mut changed = combo.edit.changed();
+                    if let Some(name) = picked {
+                        self.target_text = name;
+                        changed = true;
+                    }
                     if changed {
                         self.target_edited(cx);
                     }
@@ -905,7 +910,7 @@ impl Section for OutputSection {
             ui.horizontal(|ui| {
                 layout
                     .label(ui, "\u{21e5}", self.remote_id_enabled)
-                    .on_hover_text("UID");
+                    .qt_tooltip("UID");
                 let response = layout
                     .wide(ui, |ui| {
                         section::line_edit(
@@ -916,7 +921,7 @@ impl Section for OutputSection {
                             "",
                         )
                     })
-                    .on_hover_text(REMOTE_TRIGGER_TOOLTIP);
+                    .qt_tooltip(REMOTE_TRIGGER_TOOLTIP);
                 if response.changed() {
                     if let Some(item) = cx.alive(self.item) {
                         cx.set(item, "remoteTriggerId", Value::Text(self.remote_id.clone()));
@@ -942,6 +947,26 @@ mod tests {
         assert_eq!(convert_unit(25, false, 50.0), 500);
         assert_eq!(convert_unit(1, false, 29.97), 33);
         assert_eq!(convert_unit(0, true, 50.0), 0);
+    }
+
+    // difference: db/missing-duration-unit-means-milliseconds
+    #[test]
+    fn an_unset_duration_unit_is_milliseconds_and_toggles_to_frames() {
+        let mut host = crate::mock::MockHost::new();
+        let id = host.add(ItemKind::Movie, "MOVIE", "clip", &[]);
+        let selection = host.select(id);
+        let mut section = OutputSection::new();
+        let mut out = Vec::new();
+        let mut cx = Ctx {
+            host: &mut host,
+            selection: Some(&selection),
+            out: &mut out,
+        };
+        section.rundown_item_selected(&mut cx);
+        assert_eq!(section.duration_unit, "ms");
+        section.toggle_unit(&mut cx, true);
+        assert_eq!(section.duration_unit, "fr");
+        assert_eq!(host.config["DurationUnit"], DELAY_IN_FRAMES);
     }
 
     #[test]

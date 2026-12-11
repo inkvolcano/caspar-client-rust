@@ -2,6 +2,7 @@
 //!
 //!     cargo run -p caspar-panel-library --example library
 
+use caspar_common::qt_chrome::QtScrollArea as _;
 use caspar_panel_library::mock::MockViewModel;
 use caspar_panel_library::{DeviceModel, LibraryDrag, LibraryModel, LibraryPanel, PresetModel};
 
@@ -73,7 +74,7 @@ impl eframe::App for App {
                 }
                 egui::ScrollArea::vertical()
                     .stick_to_bottom(true)
-                    .show(ui, |ui| {
+                    .show_qt(ui, |ui| {
                         for line in &self.log {
                             ui.monospace(line);
                         }
@@ -94,7 +95,10 @@ fn main() -> eframe::Result {
     }
     eframe::run_native(
         "Library",
-        eframe::NativeOptions::default(),
+        eframe::NativeOptions {
+            renderer: eframe::Renderer::Glow,
+            ..Default::default()
+        },
         Box::new(|_| {
             Ok(Box::new(App {
                 panel,

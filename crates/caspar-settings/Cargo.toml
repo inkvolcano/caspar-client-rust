@@ -11,6 +11,8 @@ description = "Where the C++ client and its Push tool keep their settings, read 
 caspar-common = { path = "../caspar-common" }
 qtcompat = { path = "../qtcompat" }
 plist = "1"
+# QLockFile records the host name.
+gethostname = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 # The user profile folder, which QDir::homePath() asks Windows for first.

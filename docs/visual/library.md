@@ -81,4 +81,4 @@ RUST_ONLY=1 tests/visual/library/run.sh /tmp/casparcg-client   # Rust side only,
   (`Widgets.qrc` has all three), so choosing Light gives a 29-character
   stylesheet and plain Fusion widgets. The harness reads Light's files from
   the source tree (`STYLESHEETS=`) so the comparison shows what the theme
-  asks for. Logged as finding 51 in `docs/known-issues-in-cpp-client.md`.
+  asks for. Logged as finding 54 in `docs/known-issues-in-cpp-client.md`.

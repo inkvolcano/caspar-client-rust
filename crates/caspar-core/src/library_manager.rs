@@ -709,7 +709,10 @@ impl LibraryManager {
             .iter()
             .filter(|item| !first_library_row.contains_key(item.name.as_str()))
             .map(|item| {
-                LibraryModel::new(0, &item.name, &item.name, "", &item.kind, 0, &item.timecode)
+                LibraryModel::new(0, &item.name, &item.name, "", &item.kind, 0, "")
+                    // No length in the listing: the C++ held a null QString,
+                    // which is stored as NULL.
+                    .with_timecode((!item.timecode.is_empty()).then(|| item.timecode.clone()))
                     .with_details(item.size, timestamp_of(item))
             })
             .collect();

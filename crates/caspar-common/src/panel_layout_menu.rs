@@ -439,16 +439,16 @@ pub mod ui {
 
         crate::menu::menu_button(ui, SIZE_MODE, |ui| {
             for (label, value) in SIZE_MODES {
-                if ui.radio(state.size_mode == value, label).clicked() {
+                if crate::menu::radio_entry(ui, state.size_mode == value, label).clicked() {
                     push(ui, panel_id, Action::SizeMode(value));
                 }
             }
-            ui.separator();
-            ui.add_enabled(false, egui::Button::new(SETTINGS_HINT));
+            crate::menu::separator(ui);
+            crate::menu::Item::new(SETTINGS_HINT).enabled(false).ui(ui);
         });
         crate::menu::menu_button(ui, ANCHOR, |ui| {
             for (label, value) in ANCHORS {
-                if ui.radio(state.anchor == value, label).clicked() {
+                if crate::menu::radio_entry(ui, state.anchor == value, label).clicked() {
                     push(ui, panel_id, Action::Anchor(value));
                 }
             }
@@ -458,22 +458,30 @@ pub mod ui {
                 (state.move_up, MOVE_UP, Action::MoveUp),
                 (state.move_down, MOVE_DOWN, Action::MoveDown),
             ] {
-                if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                if crate::menu::Item::new(label)
+                    .enabled(enabled)
+                    .ui(ui)
+                    .clicked()
+                {
                     push(ui, panel_id, action);
                 }
             }
-            ui.separator();
+            crate::menu::separator(ui);
             for (enabled, label, action) in [
                 (state.move_left, MOVE_LEFT, Action::MoveLeft),
                 (state.move_right, MOVE_RIGHT, Action::MoveRight),
             ] {
-                if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                if crate::menu::Item::new(label)
+                    .enabled(enabled)
+                    .ui(ui)
+                    .clicked()
+                {
                     push(ui, panel_id, action);
                 }
             }
         });
 
-        ui.separator();
+        crate::menu::separator(ui);
         // Hidden actions take no room in a QMenu, so only the shown ones are drawn.
         let span_less = state.span_less.map(|label| (label, Action::SpanLess));
         for (label, action) in [
@@ -485,12 +493,12 @@ pub mod ui {
         .into_iter()
         .flatten()
         {
-            if ui.button(label).clicked() {
+            if crate::menu::entry(ui, label).clicked() {
                 push(ui, panel_id, action);
             }
         }
         // The panel's own `addSeparator()` after `addMoveActions`.
-        ui.separator();
+        crate::menu::separator(ui);
     }
 }
 

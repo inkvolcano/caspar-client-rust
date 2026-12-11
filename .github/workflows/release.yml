@@ -114,10 +114,27 @@ jobs:
       version: ${{ needs.meta.outputs.version }}
     secrets: inherit
 
+  # The source of the FFmpeg every package ships, and of the zlib built into
+  # it (GPL: the binaries go out with their source). Named without "windows", "linux" or "dmg" so no updater
+  # mistakes it for a client.
+  ffmpeg-source:
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          packaging/ffmpeg/fetch.sh source dist
+          packaging/ffmpeg/fetch.sh zlib dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-ffmpeg-source
+          path: dist/*
+          if-no-files-found: error
+
   # Every asset in one place with SHA256SUMS.txt over them: what `publish`
   # uploads, byte for byte, and what the dry run leaves behind.
   assemble:
-    needs: [meta, windows, unix]
+    needs: [meta, windows, unix, ffmpeg-source]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -163,6 +180,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          # Pull requests restore the cache but never save one (docs/testing/ci-speed.md).
+          save-if: ${{ github.event_name != 'pull_request' }}
           key: release-updater
       - uses: actions/download-artifact@v4
         with:

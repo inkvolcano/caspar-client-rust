@@ -19,7 +19,11 @@ base64 = { workspace = true }
 chrono = { workspace = true }
 eframe = { workspace = true }
 caspar-common = { path = "../caspar-common", features = ["egui"] }
+caspar-renderer = { path = "../caspar-renderer" }
 caspar-settings = { path = "../caspar-settings" }
-qtcompat = { path = "../qtcompat" }
+qtcompat = { path = "../qtcompat", features = ["tls", "url"] }
 rfd = { workspace = true }
 ureq = "2"
+
+[dev-dependencies]
+qtcompat = { path = "../qtcompat", features = ["tls-testing"] }

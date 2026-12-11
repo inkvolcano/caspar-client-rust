@@ -410,18 +410,18 @@ impl LivePanel {
                 caspar_common::panel_layout_menu::ui::entries(ui, "Live");
                 caspar_common::menu::menu_button(ui, "Connect to", |ui| {
                     for entry in &entries {
-                        if ui.button(&entry.label).clicked() {
+                        if caspar_common::menu::entry(ui, &entry.label).clicked() {
                             picked = Some(Picked::Connect(entry.clone()));
                             ui.close();
                         }
                     }
-                    ui.separator();
-                    if ui.button("Disconnect").clicked() {
+                    caspar_common::menu::separator(ui);
+                    if caspar_common::menu::entry(ui, "Disconnect").clicked() {
                         picked = Some(Picked::Disconnect);
                         ui.close();
                     }
                 });
-                ui.separator();
+                caspar_common::menu::separator(ui);
                 caspar_common::menu::menu_button(ui, "Audio", |ui| {
                     caspar_common::menu::menu_button(ui, "Audio Track", |ui| {
                         for (track, current) in &tracks {
@@ -430,16 +430,16 @@ impl LivePanel {
                             }
                         }
                     });
-                    ui.separator();
+                    caspar_common::menu::separator(ui);
                     if widgets::check_entry(ui, muted, "Mute") {
                         picked = Some(Picked::Mute(!muted));
                     }
                 });
-                ui.separator();
+                caspar_common::menu::separator(ui);
                 if widgets::check_entry(ui, window_mode, "Window Mode") {
                     picked = Some(Picked::WindowMode);
                 }
-                ui.separator();
+                caspar_common::menu::separator(ui);
                 if widgets::expand_collapse_entry(ui, collapsed) {
                     picked = Some(Picked::ExpandCollapse);
                 }

@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use crate::format::{timecode_to_seconds, MILLISECONDS};
+use crate::format::{timecode_to_seconds, FRAMES};
 use crate::model::{DisplaySettings, ItemId, RundownItem, RundownTab};
 use caspar_common::rundown_timing::{clip_seconds, duration_seconds, over_by, parse_hard_out};
 
@@ -47,11 +47,7 @@ pub fn item_seconds(item: &RundownItem, settings: &DisplaySettings) -> f64 {
         }
         return length;
     }
-    duration_seconds(
-        item.duration,
-        settings.duration_unit == MILLISECONDS,
-        item.fps,
-    )
+    duration_seconds(item.duration, settings.duration_unit != FRAMES, item.fps)
 }
 
 /// Whether `id` is somewhere below `item`.
@@ -131,15 +127,8 @@ fn walk(
 /// `recompute`: the leaves, the total and what is left from the current row:
 /// from the first leaf that is it, is inside it, or holds it.
 pub fn compute(tab: &RundownTab, settings: &DisplaySettings) -> Timing {
-    let clock = std::time::Instant::now();
-    let timing = compute_untimed(tab, settings);
-    let took = clock.elapsed().as_millis();
-    if took >= 30 && slow_line_due() {
-        log::debug!(
-            "Rundown timing took {took} ms for {} items",
-            timing.leaves.len()
-        );
-    }
+    let mut timing = Timing::default();
+    compute_into(tab, settings, &mut timing);
     timing
 }
 
@@ -158,15 +147,23 @@ fn slow_line_due() -> bool {
     due
 }
 
-fn compute_untimed(tab: &RundownTab, settings: &DisplaySettings) -> Timing {
-    let mut timing = Timing::default();
-    compute_into(tab, settings, &mut timing);
-    timing
+/// [`compute`] into `timing`, keeping its buffers: the panel does this every
+/// frame, so it allocates nothing once they are big enough. A slow walk is
+/// logged as `RundownTimingBar` logs one ("Rundown timing took N ms for M
+/// items", from 30 ms), at most once a second.
+pub fn compute_into(tab: &RundownTab, settings: &DisplaySettings, timing: &mut Timing) {
+    let clock = std::time::Instant::now();
+    compute_into_untimed(tab, settings, timing);
+    let took = clock.elapsed().as_millis();
+    if took >= 30 && slow_line_due() {
+        log::debug!(
+            "Rundown timing took {took} ms for {} items",
+            timing.leaves.len()
+        );
+    }
 }
 
-/// [`compute`] into `timing`, keeping its buffers: the panel does this every
-/// frame, so it allocates nothing once they are big enough.
-pub fn compute_into(tab: &RundownTab, settings: &DisplaySettings, timing: &mut Timing) {
+fn compute_into_untimed(tab: &RundownTab, settings: &DisplaySettings, timing: &mut Timing) {
     timing.leaves.clear();
     timing.group_lengths.clear();
     let mut w = Walk {
