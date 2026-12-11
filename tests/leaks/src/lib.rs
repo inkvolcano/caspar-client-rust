@@ -387,18 +387,30 @@ pub fn warm_up(cycles: usize) -> usize {
     (cycles / 20).clamp(10, WARM_UP)
 }
 
+/// How long the warm-up lasts at least, whatever its cycle count. Opening
+/// and closing rundowns in the window keeps about 190 KB once, 1 to 2 s
+/// after the window opened (a step at cycle 6 to 54 locally, depending on
+/// pace; never when the window idles). Fast CI runners got through 50
+/// warm-up cycles before it and failed shell-open-close-rundown on that one
+/// step. Start-up work that ends is not a leak; one that keeps growing
+/// still shows over the 1,000 cycles.
+pub const WARM_UP_FOR: Duration = Duration::from_secs(3);
+
 /// How long [`cycle`] waits, at most, for threads, descriptors and children
 /// to go after the last cycle (sockets closing, tasks ending, children
 /// reaped).
 pub const SETTLE_FOR: Duration = Duration::from_secs(10);
 
-/// Runs `scenario` [`warm_up`] times, reads the baseline, runs it
+/// Runs `scenario` [`warm_up`] times (and on for at least [`WARM_UP_FOR`]),
+/// reads the baseline, runs it
 /// `cycles` times and reads again, printing the table and writing it to
 /// `target/leaks/<name>.md`. Panics with what grew if anything did.
 pub fn cycle(name: &str, cycles: usize, limits: Limits, scenario: &mut dyn Scenario) -> Report {
-    let warm_up = warm_up(cycles);
-    for n in 0..warm_up {
-        scenario.cycle(n);
+    let warming = Instant::now();
+    let mut warm_up = 0;
+    while warm_up < self::warm_up(cycles) || warming.elapsed() < WARM_UP_FOR {
+        scenario.cycle(warm_up);
+        warm_up += 1;
     }
     let every = (cycles / 10).max(1);
     // Made before the baseline, so its own growth is not counted.

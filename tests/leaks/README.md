@@ -13,7 +13,7 @@ started:
 | Child processes | `/proc/*/stat` whose parent is the test, zombies included | none |
 | egui textures | What egui told the renderer to create and not yet to free | none |
 
-The run warms up for 50 cycles first (caches, fonts, the first allocation
+The run warms up for 50 cycles, and at least 3 s, first (caches, fonts, the first allocation
 of every pool), then reads a baseline, runs the cycles with a reading every
 tenth of the way, and reads again once threads and sockets have had up to
 ten seconds to go. Within its limit a reading still fails as "still
