@@ -241,6 +241,9 @@ struct FrozenWatch {
     /// plays this item's file. Times count only then, so another file on
     /// the same layer neither freezes nor thaws this row.
     own_file: Option<bool>,
+    /// The movie's run (`Movie::runs`) a Clear Output took off air: until
+    /// the next play it is not watched, whatever late reports still say.
+    cleared_run: Option<u64>,
 }
 
 impl Default for FrozenWatch {
@@ -251,6 +254,7 @@ impl Default for FrozenWatch {
             total: 0.0,
             frozen: false,
             own_file: None,
+            cleared_run: None,
         }
     }
 }
@@ -522,7 +526,9 @@ impl<K: Copy + Ord> Engine<K> {
             watch.last_change.map_or(0, |at| at as i64 + 1),
             watch.last_time,
             out_point,
-            movie.state.playing,
+            // A cleared clip is off air, even when a report the server sent
+            // before the CLEAR arrives after it.
+            movie.state.playing && watch.cleared_run != Some(movie.runs),
             movie.state.paused,
             env.settings().frozen_after_ms,
         );
@@ -639,6 +645,50 @@ impl<K: Copy + Ord> Engine<K> {
         let mut out = Vec::new();
         for key in hit {
             self.stop_auto_loop(key, &mut out);
+        }
+        // A cleared clip is off air: its time stops because nothing plays,
+        // not because the server stuck, so the frozen watch forgets it and a
+        // raised FROZEN goes (decided fix in both clients; the original only
+        // stopped the auto-loop and raised FROZEN three seconds later).
+        let cleared: Vec<K> = self
+            .slots
+            .iter()
+            .filter(|(_, slot)| match &slot.item {
+                PlayItem::Movie(movie) => AutoLoop::item_cleared(
+                    &slot.device,
+                    movie.command.channel,
+                    movie.command.videolayer,
+                    device,
+                    channel,
+                    videolayer,
+                ),
+                _ => false,
+            })
+            .map(|(&key, _)| key)
+            .collect();
+        for key in cleared {
+            self.timers.stop(key, TimerKind::FrozenCheck);
+            let Some(Slot {
+                item: PlayItem::Movie(movie),
+                device,
+                frozen: watch,
+                ..
+            }) = self.slots.get_mut(&key)
+            else {
+                continue;
+            };
+            watch.last_change = None;
+            watch.last_time = -1.0;
+            watch.cleared_run = Some(movie.runs);
+            if watch.frozen {
+                watch.frozen = false;
+                out.push(Output::Frozen {
+                    item: key,
+                    device: device.clone(),
+                    channel: movie.command.channel,
+                    on: false,
+                });
+            }
         }
         out
     }

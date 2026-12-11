@@ -1331,6 +1331,89 @@ fn a_playing_clip_whose_time_stands_still_is_frozen() {
     assert_eq!(frozen(&stage).len(), 4);
 }
 
+// Decided fix (both clients): Clear Output takes the clip off air, so the
+// time standing still after it is not a freeze, and a raised FROZEN goes.
+#[test]
+fn a_clip_cleared_by_clear_output_is_not_frozen() {
+    use caspar_onair::MovieOscMessage as M;
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(None, movie("a", |_| {}));
+    let osc = |stage: &mut Stage, message: M| {
+        let events = stage
+            .player
+            .movie_osc(&FakeHost, &stage.env, stage.now, a, message);
+        stage.record(events);
+    };
+    let frozen = |stage: &Stage| -> Vec<(u64, bool)> {
+        stage
+            .other
+            .iter()
+            .filter_map(|(at, event)| match event {
+                Event::Item(Output::Frozen { on, .. }) => Some((*at, *on)),
+                _ => None,
+            })
+            .collect()
+    };
+    let clear = |stage: &mut Stage, device: &str, channel: i32, layer: i32| {
+        let events = stage.player.channel_cleared(device, channel, layer);
+        stage.record(events);
+    };
+    stage.press(PlayoutType::Play, a);
+    osc(&mut stage, M::Name("a.mov".into()));
+    stage.run_until(1000);
+    osc(
+        &mut stage,
+        M::Time {
+            time: 1.0,
+            total: 60.0,
+        },
+    );
+    // Another channel, layer or server clears nothing of this row.
+    clear(&mut stage, "other", 1, 10);
+    clear(&mut stage, "main", 2, -1);
+    clear(&mut stage, "main", 1, 11);
+    stage.run_until(4000);
+    assert_eq!(frozen(&stage), [(4000, true)]);
+    // A raised FROZEN goes with the clear.
+    stage.run_until(4500);
+    clear(&mut stage, "main", 1, -1);
+    assert_eq!(frozen(&stage), [(4000, true), (4500, false)]);
+    // The server's last report, sent before the CLEAR, comes in after it
+    // (20 ms later on a real 2.4.3): the clip is still off air.
+    stage.run_until(4520);
+    osc(&mut stage, M::Name("a.mov".into()));
+    osc(
+        &mut stage,
+        M::Time {
+            time: 1.04,
+            total: 60.0,
+        },
+    );
+    stage.run_until(20_000);
+    assert_eq!(frozen(&stage).len(), 2);
+
+    // Played again, then cleared before the time stops: never raised.
+    stage.press(PlayoutType::Play, a);
+    osc(
+        &mut stage,
+        M::Time {
+            time: 0.04,
+            total: 60.0,
+        },
+    );
+    stage.run_until(21_000);
+    osc(
+        &mut stage,
+        M::Time {
+            time: 1.0,
+            total: 60.0,
+        },
+    );
+    clear(&mut stage, "main", 1, 10);
+    stage.run_until(40_000);
+    assert_eq!(frozen(&stage).len(), 2);
+}
+
 // difference: onair/finished-clip-is-not-frozen
 #[test]
 fn a_clip_that_ended_on_its_last_frame_is_not_frozen() {

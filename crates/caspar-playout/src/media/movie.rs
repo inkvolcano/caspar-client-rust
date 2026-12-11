@@ -570,9 +570,9 @@ mod tests {
             .into_iter()
             .filter(|l| l.starts_with("main"))
             .collect();
-        assert_eq!(main.len(), 18);
-        assert_eq!(main[16], "main: MIXER 1 COMMIT");
-        assert!(main[17].starts_with("main: PLAY 1-10 \"AMB\""));
+        assert_eq!(main.len(), 16);
+        assert_eq!(main[14], "main: MIXER 1 COMMIT");
+        assert!(main[15].starts_with("main: PLAY 1-10 \"AMB\""));
         assert_eq!(
             out.last().unwrap(),
             &Effect::AutoLoopRestart {

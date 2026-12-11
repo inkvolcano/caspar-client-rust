@@ -203,13 +203,11 @@ setLevels|1|10|0|1|1|0|1|0
 setLevelsTween|1|10|0.0625|0.92|1.2|0.0625|0.92|20|Linear|1
   [MIXER 1-10 LEVELS 0.0625 0.92 1.2 0.0625 0.92 20 Linear DEFER]
 setFill|1|10|0|0|1|1|0|0
-  [MIXER 1-10 MIPMAP 0]
   [MIXER 1-10 FILL 0 0 1 1 ]
 setFill|1|10|0.25|0.25|0.5|0.5|1|1
   [MIXER 1-10 MIPMAP 1]
   [MIXER 1-10 FILL 0.25 0.25 0.5 0.5 DEFER]
 setFill|1|10|-0.0001|0.00001|1234567|100000|0|0
-  [MIXER 1-10 MIPMAP 0]
   [MIXER 1-10 FILL -0.0001 1e-05 1.23457e+06 100000 ]
 setFillTween|1|10|0.1|0.2|0.3|0.4|20|Linear|0|1
   [MIXER 1-10 MIPMAP 1]
@@ -223,7 +221,6 @@ setCrop|1|10|0|0|1|1|0
 setCropTween|1|10|0.1|0.1|0.9|0.9|20|Linear|0
   [MIXER 1-10 CROP 0.1 0.1 0.9 0.9 20 Linear ]
 setPerspective|1|10|0|0|1|0|1|1|0|1|0|0
-  [MIXER 1-10 MIPMAP 0]
   [MIXER 1-10 PERSPECTIVE 0 0 1 0 1 1 0 1 ]
 setPerspective|1|10|0.1|0.1|0.9|0|1|1|0|0.9|1|1
   [MIXER 1-10 MIPMAP 1]
