@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
 
       - name: Install build and packaging tools
@@ -64,7 +64,7 @@ jobs:
           APPIMAGETOOL: ${{ runner.temp }}/appimagetool
         run: packaging/linux/check-reproducible.sh "$RUNNER_TEMP/reproducible"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: reproducible-diff

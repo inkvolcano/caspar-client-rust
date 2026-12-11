@@ -17,6 +17,14 @@ pub fn reply_error_string(error: &reqwest::Error) -> String {
         return "Operation canceled".to_string();
     }
     if error.is_redirect() {
+        // A redirect the Qt policy refused names its own reason.
+        let mut source = error.source();
+        while let Some(e) = source {
+            if let Some(crate::RedirectRefused(text)) = e.downcast_ref() {
+                return text.to_string();
+            }
+            source = e.source();
+        }
         return "Too many redirects".to_string();
     }
     let host = error
@@ -255,6 +263,66 @@ mod tests {
         );
         let text = get(&format!("https://127.0.0.1:{garbage}/"), None);
         assert!(text.starts_with("SSL handshake failed: "), "{text}");
+    }
+
+    /// What the Sheets clients' redirect policy makes of `url`.
+    fn get_following(url: &str) -> Result<u16, String> {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            crate::qnam_sockets(reqwest::Client::builder())
+                .no_proxy()
+                .build()
+                .unwrap()
+                .get(url)
+                .send()
+                .await
+                .map(|reply| reply.status().as_u16())
+                .map_err(|error| reply_error_string(&error))
+        })
+    }
+
+    /// `/N` redirects to `/N+1` up to `/60`; `/ftp` redirects to an ftp URL.
+    fn redirect_chain(mut stream: std::net::TcpStream) {
+        let mut buf = [0u8; 4096];
+        let n = stream.read(&mut buf).unwrap_or(0);
+        let request = String::from_utf8_lossy(&buf[..n]);
+        let path = request.split(' ').nth(1).unwrap_or("/").to_string();
+        let reply = match path.trim_start_matches('/') {
+            "ftp" => "HTTP/1.1 302 Found\r\nLocation: ftp://127.0.0.1/x\r\n".to_string(),
+            step => match step.parse::<u32>() {
+                Ok(n) if n < 60 => format!("HTTP/1.1 302 Found\r\nLocation: /{}\r\n", n + 1),
+                _ => "HTTP/1.1 200 OK\r\n".to_string(),
+            },
+        };
+        let _ = stream
+            .write_all(format!("{reply}Content-Length: 0\r\nConnection: close\r\n\r\n").as_bytes());
+    }
+
+    // Qt 6's NoLessSafeRedirectPolicy: 50 redirects followed, the 51st
+    // refused, only http/https targets. https to http is refused by the same
+    // qtcompat::network::redirect_refused, tested there.
+    #[test]
+    fn redirects_follow_qt_s_no_less_safe_policy() {
+        let port = server(redirect_chain);
+        assert_eq!(
+            get_following(&format!("http://127.0.0.1:{port}/10")),
+            Ok(200)
+        );
+        assert_eq!(
+            get_following(&format!("http://127.0.0.1:{port}/9")),
+            Err("Too many redirects".to_string())
+        );
+        assert_eq!(
+            get_following(&format!("http://127.0.0.1:{port}/ftp")),
+            Err("Unknown protocol specified".to_string())
+        );
+        assert_eq!(
+            qtcompat::network::redirect_refused(1, "https", "http"),
+            Some("Insecure redirect")
+        );
     }
 
     #[test]

@@ -868,6 +868,26 @@ impl Scroll {
     }
 }
 
+/// One of Curve's or Light's boxed tabs in `rect` (borders included):
+/// `fill` inside the 1 px border with rounded top corners, a bottom border
+/// where `bottom` is drawn, the corners showing `behind`. For tab bars laid
+/// out by their panel (the rundown's).
+pub fn paint_boxed_tab(
+    painter: &egui::Painter,
+    rect: Rect,
+    fill: Gradient,
+    boxed: &BoxedTabs,
+    behind: Color32,
+    bottom: bool,
+) {
+    fill.paint(
+        painter,
+        rect.shrink2(Vec2::new(1.0, 0.0))
+            .with_min_y(rect.top() + 1.0),
+    );
+    boxed_border(painter, rect, boxed.border, behind, bottom);
+}
+
 /// A 1 px border round `rect` with 2 px rounded top corners (and bottom
 /// ones where `bottom` is drawn), the corner pixels showing `behind` as Qt's
 /// rounded border leaves them.
@@ -983,7 +1003,19 @@ pub fn pane(ui: &mut Ui) -> Rect {
 /// edges (the top one is the tab bar's line), the bottom corners rounded.
 /// Returns the inside.
 fn pane_border(painter: &egui::Painter, rect: Rect, boxed: &BoxedTabs, window: Color32) -> Rect {
-    let border = boxed.pane_border;
+    open_top_border(painter, rect, boxed.pane_border, window)
+}
+
+/// A 1 px `border` round `rect`'s left, right and bottom edges with Qt's
+/// 2 px-radius bottom corners blended into `window` (the top edge is left
+/// to the tab bar's line above), as a style sheet's `border-radius: 2px`
+/// box under a tab row draws. Returns the inside.
+pub fn open_top_border(
+    painter: &egui::Painter,
+    rect: Rect,
+    border: Color32,
+    window: Color32,
+) -> Rect {
     let line =
         |a: egui::Pos2, z: egui::Pos2| painter.rect_filled(Rect::from_min_max(a, z), 0.0, border);
     line(

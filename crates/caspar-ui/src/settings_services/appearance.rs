@@ -245,6 +245,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_rows_start_in_the_stored_themes_colours() {
+        for theme in ["Flat", "Curve", "Light"] {
+            let mut config = Config::schema_defaults();
+            config.set("Theme", theme);
+            let hosted = crate::hosted::HostedPanels::new(&config, None, false);
+            let tree = caspar_panel_rundown::RundownViewModel::view(&hosted.rundown.model)
+                .settings
+                .tree;
+            assert_eq!(
+                tree,
+                crate::theme::Theme::from_config(theme).rundown_tree_colors(),
+                "{theme}"
+            );
+        }
+    }
+
+    #[test]
     fn rows_read_the_playback_and_gateway_settings_as_stored() {
         let defaults = display_settings(&Config::schema_defaults());
         assert!(defaults.reverse_osc_time);

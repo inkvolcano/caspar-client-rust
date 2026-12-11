@@ -191,6 +191,21 @@ pub fn show(
         offset,
         caspar_common::wheel::qt_single_step(viewport, row),
     );
+    // The wheel over the bar scrolls the view as over the rows
+    // (`QAbstractScrollArea` forwards the viewport's wheel to this same
+    // slider): the tree's own factor, so Compact View steps alike.
+    if ui.rect_contains_pointer(strip) {
+        let dy = ui.input(|i| i.smooth_scroll_delta.y);
+        if dy != 0.0 {
+            ui.input_mut(|i| i.smooth_scroll_delta.y = 0.0);
+            let wheel =
+                caspar_common::wheel::multiplier(ui.ctx(), caspar_common::wheel::list_factor(row))
+                    .y;
+            let range = (content - viewport).max(0.0);
+            let next = input.offset.unwrap_or(offset) - dy * wheel;
+            input.offset = Some(next.clamp(0.0, range));
+        }
+    }
 
     // The go-to buttons (`QToolButton`, `setAutoRaise(true)`, no focus).
     for (rect, bottom) in [(top_button, false), (bottom_button, true)] {

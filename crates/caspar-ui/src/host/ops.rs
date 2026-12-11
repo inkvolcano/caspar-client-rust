@@ -860,10 +860,10 @@ impl Drop for ShellRundown<'_> {
 impl OpsRundown for ShellRundown<'_> {
     fn path(&self) -> String {
         match &self.target {
-            Target::Vm { vm, tab } => vm
-                .workspace()
-                .tab(*tab)
-                .map_or_else(|| vm.path(), |t| t.active_rundown().to_string()),
+            // A closed tab names no file, never the front tab's: Rundown
+            // Versions' Put Back must not write a file another tab reopened
+            // (the C++ dialog's QPointer went null).
+            Target::Vm { vm, tab } => vm.path_of(*tab),
             Target::Tab { path, .. } => path.clone(),
         }
     }
@@ -2327,6 +2327,44 @@ mod tests {
         }
         assert!(vm.take_shell_commands().is_empty());
         assert_eq!(vm.take_tab_reloads(), vec![first]);
+    }
+
+    /// After the tab Rundown Versions was opened for is closed, the view
+    /// names no file, not the front tab's: a reopened copy of the same file
+    /// must not be overwritten by Put Back (the C++ dialog's rundown
+    /// QPointer is null then).
+    #[test]
+    fn a_closed_versions_tab_names_no_file() {
+        let (_, mut hosted) = setup();
+        let mut playout = Vec::new();
+        let vm = &mut hosted.rundown.model;
+        // The shell reads the file into the new tab, which then names it.
+        let open = |vm: &mut crate::rundown_vm::CoreRundownVm| {
+            vm.workspace_mut().open_rundown("/shows/Other.xml");
+            vm.settle();
+            let tab = vm.active_tab().expect("a tab");
+            vm.workspace_mut()
+                .tab_mut(tab)
+                .expect("the new tab")
+                .set_active_rundown("/shows/Other.xml");
+            tab
+        };
+        let first = open(vm);
+        assert_eq!(
+            ShellRundown::for_tab(vm, first, &mut playout).path(),
+            "/shows/Other.xml"
+        );
+        // Closed with nothing left to save.
+        vm.workspace_mut().finish_close(first);
+        vm.settle();
+        assert!(vm.workspace().tab(first).is_none(), "the tab closed");
+        let again = open(vm);
+        assert_ne!(again, first);
+        assert_eq!(vm.path(), "/shows/Other.xml", "reopened in front");
+        assert_eq!(
+            ShellRundown::for_tab(vm, first, &mut playout).path(),
+            crate::rundown_vm::NEW_RUNDOWN
+        );
     }
 
     #[test]

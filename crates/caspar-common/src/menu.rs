@@ -610,7 +610,7 @@ pub fn submenu<R>(
         let had_keys = ui.data_mut(|d| {
             d.insert_temp(shut_id, true);
             d.get_temp_mut_or_default::<Gathered>(columns_id).moved = false;
-            d.remove::<f64>(my_id.with("qt-submenu-hover-since"));
+            d.remove::<Option<f64>>(my_id.with("qt-submenu-hover-since"));
             d.remove_temp::<bool>(keys_id).unwrap_or(false)
         });
         // Only the keys that were in the submenu come back to its entry; a

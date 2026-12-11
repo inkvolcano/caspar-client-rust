@@ -208,17 +208,25 @@ class Surfaces:
         out = []
         nodes = list(walk(self.main()))
         bare = self.untitled_panels(nodes) if self.kind == 'rust' else set()
-        previous = None
         for acc in nodes:
             role = role_of(acc)
             if role == 'page tab' and self.on_screen(acc):
                 name = text_of(acc)
                 out.append('[dock] ' + name if self.is_dock_tab(acc) and name in bare else name)
-            elif role == 'push button' and name_of(acc) == 'Close Tab' and previous is not None \
-                    and role_of(previous) == 'toggle button':
-                out.append(text_of(previous))
-            previous = acc
+            elif role == 'toggle button' and self.kind == 'rust' and self.in_tab_row(acc):
+                out.append(rundown_tab_title(text_of(acc)))
         return sorted(out)
+
+    @staticmethod
+    def in_tab_row(acc):
+        """A Rust rundown tab: a toggle button in the row that holds the
+        tabs' Close Tab buttons (all the tabs first, then their close
+        buttons, since the Qt-style tab row)."""
+        try:
+            return any(role_of(c) == 'push button' and name_of(c) == 'Close Tab'
+                       for c in children(acc.parent))
+        except Exception:
+            return False
 
     def is_dock_tab(self, acc):
         """egui_dock's title tabs sit one level deeper than a panel's own."""
@@ -340,6 +348,18 @@ POLL_S = 0.1
 TOLERANCE_S = 0.6
 
 
+# What the Rust rundown tab's accessible name adds to its title for a screen
+# reader (caspar-panel-rundown panel.rs, item 327); Qt's tab text has none.
+RUNDOWN_TAB_SUFFIXES = (', remote triggering on',)
+
+
+def rundown_tab_title(name):
+    for suffix in RUNDOWN_TAB_SUFFIXES:
+        if name.endswith(suffix):
+            return name[:-len(suffix)]
+    return name
+
+
 def normalise_title(title, home):
     """The window title without what differs by design: the build number
     (the Rust client continues the C++ count), the Rust client's " - RUST"
@@ -433,16 +453,17 @@ def shown(changes, end):
     return [(v, d) for i, (v, d) in enumerate(out) if not (i == 0 and d is not None and d < POLL_S / 2)]
 
 
-# Status messages one client shows and the other does not, on purpose: the
-# start of the message, and why. They are read as a cleared line before
-# comparing, and the time around them is not compared.
+# Status messages the C++ client shows and the Rust client does not, read as
+# a cleared line on the C++ side only, and only when asked
+# (--cpp-without-decided-fixes): the start of the message, and why.
 EXCUSED_STATUS = {
     # C++ clears the clip's total time after every OSC update
     # (RundownMovieWidget::updateOscWidget), so FrozenRules' "not at its end"
     # never applies and a clip that ended holding its last frame alarms
     # three seconds later. Known issue 72; onair/finished-clip-is-not-frozen.
-    # nick decided "fix both": a C++ build with oracle/decided_fixes/apply.py
-    # shows no such line, and this is only needed for an unpatched one.
+    # nick decided "fix both": a C++ build with the decided fixes
+    # (oracle/decided_fixes/apply.py) shows no such line, so by default every
+    # FROZEN line is compared like any other message, on both sides.
     'FROZEN: ': 'C++ known issue 72',
 }
 
@@ -453,7 +474,9 @@ def excused(value):
 
 def without_excused(entries):
     """entries with each excused message read as a cleared line (what the
-    other client shows there); a value joined with one loses its length."""
+    other client shows there); a value joined with one loses its length.
+    Only for the C++ side of an unpatched build: a Rust FROZEN line is
+    always compared."""
     out = []
     for value, seconds in entries:
         if excused(value):
@@ -463,6 +486,17 @@ def without_excused(entries):
             continue
         out.append((value, seconds))
     return out
+
+
+def compare_status(cs, rs, unpatched_cpp=False):
+    """(same, excuses): the C++ and Rust status lines of one step. With
+    unpatched_cpp, a C++ FROZEN line the Rust client does not show is read as
+    cleared (known issue 72); the Rust side is never excused."""
+    if not unpatched_cpp:
+        return same_shown(cs, rs), []
+    reasons = sorted({EXCUSED_STATUS[p] for v, _ in cs for p in EXCUSED_STATUS
+                      if excused(v) and v.startswith(p)})
+    return same_shown(without_excused(cs), rs), reasons
 
 
 def same_shown(a, b):
@@ -539,9 +573,8 @@ def write_report(args, steps, out):
         ctabs, rtabs = c.get('tabs') or [], r.get('tabs') or []
         excused_tabs = [t for t in rtabs if any(t.startswith(p) for p in EXCUSED_TABS)]
         rtabs_cmp = [t for t in rtabs if t not in excused_tabs]
-        excused_status = sorted({EXCUSED_STATUS[p] for v, _ in cs + rs for p in EXCUSED_STATUS
-                                 if excused(v) and v.startswith(p)})
-        ok_status = same_shown(without_excused(cs), without_excused(rs))
+        ok_status, excused_status = compare_status(
+            cs, rs, getattr(args, 'cpp_without_decided_fixes', False))
         ok_title, ok_tabs = ct == rt, ctabs == rtabs_cmp
         all_same &= ok_status and ok_title and ok_tabs
         mark = lambda ok: 'same' if ok else '**differs**'
@@ -576,7 +609,11 @@ def write_report(args, steps, out):
     cpp_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(cpp)))) if cpp else None
     lines += ['- Run: %s UTC' % datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M'),
               '- C++ client: `%s`' % (rev(cpp_root) if cpp_root else 'unknown'),
-              '- Rust client: `%s`' % rev(root), '']
+              '- Rust client: `%s`' % rev(root)]
+    if getattr(args, 'cpp_without_decided_fixes', False):
+        lines.append('- C++ built without the decided fixes: its FROZEN lines (known issue 72) are read as '
+                     'cleared; the Rust lines are compared as they are')
+    lines.append('')
     lines += ['**Result: %s**' % ('PASS' if all_same else 'FAIL'), '',
               '| Step | What happens | Status bar | Window title | Tabs |', '|---|---|---|---|---|']
     lines += rows + ['', '## What each client showed', ''] + details

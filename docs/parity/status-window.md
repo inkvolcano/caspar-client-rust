@@ -183,6 +183,11 @@ Left to other threads:
 
 [`status-show.md`](status-show.md) plays one scripted show on both clients and compares, step by step,
 what the status line shows and for how long, the window title and the tab titles, read over AT-SPI
-(`tools/acceptance/status-show.txt`, `tools/acceptance/surfaces.py`). Everything matches except the
-C++ client's FROZEN alarm on a clip that ended on its last frame (known issue 72), which the Rust client
-does not raise.
+(`tools/acceptance/status-show.txt`, `tools/acceptance/surfaces.py`). Against a C++ build with the
+decided fixes everything matches, FROZEN alarms included. An unpatched C++ build also raises the FROZEN
+alarm on a clip that ended on its last frame (known issue 72, decided "fix both"); only
+`--cpp-without-decided-fixes` reads those C++ lines as cleared.
+
+Status messages that come while the window is minimized are posted as they come, with their own time
+and timeout, as `StatusBarWidget::statusbar` does (the show does not minimize; tested by
+`a_status_message_while_minimized_is_posted_when_it_comes`).

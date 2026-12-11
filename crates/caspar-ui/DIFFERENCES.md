@@ -140,7 +140,11 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   emoji font, and the panels draw type icons and menu marks as text, so the
   shell bundles a FreeSerif symbol subset and Noto Emoji (see
   `assets/fonts/README`); `tests/glyphs.rs` fails if a panel draws a
-  character no font has. <!-- difference: ui/symbols-emoji-come-from-bundled-fonts -->
+  character no font has. On Linux they are only the last resort: the
+  window puts fontconfig's fallback fonts (`fc-match -s "Open Sans"`, Qt's
+  order) in front of them, so every symbol a system font has comes from the
+  font Qt takes it from (`tests/fallback_fonts.rs`, against Qt). On Windows
+  and macOS, and on Linux without `fc-match`, the bundled fonts draw them. <!-- difference: ui/symbols-emoji-come-from-bundled-fonts -->
 - **An emoji sequence is drawn whole.** Qt 6.4 takes each character from the
   first font that has it, so on Linux `🏳️‍🌈`, `❤️‍🔥` and keycaps such as
   `1️⃣`, whose first character DejaVu Sans or Open Sans has, are drawn as their

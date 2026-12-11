@@ -39,6 +39,12 @@ pub fn install(ctx: &egui::Context) {
     let spawned = std::thread::Builder::new()
         .name("caspar-emoji-font".into())
         .spawn(move || {
+            if FOLLOWS_FONTCONFIG {
+                if let Some(chain) = fontconfig_fallbacks() {
+                    ctx.set_fonts(theme::fonts_with_fallbacks(chain));
+                    return;
+                }
+            }
             if let Some(font) = find() {
                 ctx.set_fonts(theme::fonts_with_colour_emoji(font));
             }
@@ -99,6 +105,128 @@ pub fn find() -> Option<FontData> {
     }
     data.tweak.skip_in_fallback = skip;
     Some(data)
+}
+
+/// Qt's fallback fonts for the client's `Open Sans`, in Qt's order, with the
+/// name each goes by in [`egui::FontDefinitions`]: what `fc-match -s "Open
+/// Sans"` lists, which is the `FcFontSort` that
+/// `QFontconfigDatabase::fallbacksForFamily` asks for. Qt draws a character
+/// Open Sans lacks from the first of them that has it, so the window puts
+/// the whole list between Open Sans and the bundled symbols and every
+/// symbol comes from the font the C++ client takes it from (`⚠` from Inter,
+/// `🔒` from FreeSerif, `🔌` from Unifont Upper in the CI image).
+///
+/// `None` when `fc-match` cannot be run (no fontconfig tools): the window
+/// then keeps [`find`]'s colour font in front of the bundled symbols.
+/// fontique's own `sans-serif` list is not fontconfig's sort (it puts
+/// Unifont before FreeSerif), so it is not used for this.
+pub fn fontconfig_fallbacks() -> Option<Vec<(String, FontData)>> {
+    let entries = fontconfig_order()?;
+    let mut cache = fontique::SourceCache::new(fontique::SourceCacheOptions::default());
+    let mut chain = Vec::new();
+    for entry in entries {
+        let index = face_index(entry.index);
+        let source = fontique::SourceInfo::new(
+            fontique::SourceId::new(),
+            fontique::SourceKind::Path(std::path::Path::new(&entry.file).into()),
+        );
+        let Some(info) = fontique::FontInfo::from_source(source, index) else {
+            continue;
+        };
+        let Some(blob) = info.load(Some(&mut cache)) else {
+            continue;
+        };
+        let bitmap = has_table(blob.data(), index, b"CBDT");
+        let (blob, _id) = blob.into_raw_parts();
+        let blob: Arc<dyn AsRef<[u8]> + Send + Sync> = blob;
+        let mut data = FontData::from_blob(blob, index);
+        if bitmap {
+            data.tweak.scale = BITMAP_EMOJI_SCALE;
+        }
+        chain.push((fallback_name(&entry.family), data));
+    }
+    log::debug!(
+        "Fallback fonts: {:?}",
+        chain.iter().map(|(name, _)| name).collect::<Vec<_>>()
+    );
+    (!chain.is_empty()).then_some(chain)
+}
+
+/// The face in a font file from fontconfig's `index`: its low 16 bits.
+/// The high bits name a variable font's named instance (fontconfig's
+/// `FC_INDEX`: `instance << 16 | face`), which the font file itself does not
+/// count, so a family listed by one of its instances (index 262144 is face
+/// 0, instance 4) would otherwise fail to open and drop out of the chain.
+fn face_index(index: u32) -> u32 {
+    index & 0xFFFF
+}
+
+/// The fonts of `fc-match -s "Open Sans"`, one per family
+/// ([`parse_fc_match`]); `None` when it cannot be run or lists nothing.
+pub fn fontconfig_order() -> Option<Vec<FcEntry>> {
+    let mut command = std::process::Command::new("fc-match");
+    command
+        .args([
+            "-s",
+            "--format=%{file}\\t%{index}\\t%{family[0]}\\n",
+            "Open Sans",
+        ])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+    let mut child = caspar_common::child_process::TrackedChild::spawn(&mut command, false).ok()?;
+    let mut listing = String::new();
+    std::io::Read::read_to_string(&mut child.take_stdout()?, &mut listing).ok()?;
+    drop(child);
+    let entries = parse_fc_match(&listing);
+    (!entries.is_empty()).then_some(entries)
+}
+
+/// The name a fallback font goes by in [`egui::FontDefinitions`].
+pub fn fallback_name(family: &str) -> String {
+    format!("system-fallback-{family}")
+}
+
+/// One font of `fc-match -s`'s list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FcEntry {
+    /// The font file.
+    pub file: String,
+    /// The face in the file.
+    pub index: u32,
+    /// Its first family name.
+    pub family: String,
+}
+
+/// The fonts of `fc-match -s --format=%{file}\t%{index}\t%{family[0]}\n`,
+/// one per family (Qt's fallback list is of family names, each drawn from
+/// its regular face: the first of the family fontconfig sorts). Open Sans
+/// itself is left out: the window's own faces come first already.
+pub fn parse_fc_match(listing: &str) -> Vec<FcEntry> {
+    let mut entries: Vec<FcEntry> = Vec::new();
+    for line in listing.lines() {
+        let mut fields = line.split('\t');
+        let (Some(file), Some(index), Some(family)) = (fields.next(), fields.next(), fields.next())
+        else {
+            continue;
+        };
+        let Ok(index) = index.trim().parse() else {
+            continue;
+        };
+        let family = family.trim();
+        if file.is_empty()
+            || family.eq_ignore_ascii_case("Open Sans")
+            || entries.iter().any(|e| e.family == family)
+        {
+            continue;
+        }
+        entries.push(FcEntry {
+            file: file.to_string(),
+            index,
+            family: family.to_string(),
+        });
+    }
+    entries
 }
 
 /// Is the font fallback Qt's fontconfig one (Linux and the BSDs), where the
@@ -218,6 +346,15 @@ fn has_table(data: &[u8], index: u32, tag: &[u8; 4]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_named_instance_opens_its_face() {
+        assert_eq!(super::face_index(0), 0);
+        assert_eq!(super::face_index(3), 3);
+        // Face 0, named instance 4, as fc-match lists variable fonts.
+        assert_eq!(super::face_index(262_144), 0);
+        assert_eq!(super::face_index((2 << 16) | 1), 1);
+    }
+
     use super::has_colour_tables;
 
     /// Only what both fonts have is left to the text font; neighbours merge
@@ -231,6 +368,26 @@ mod tests {
             vec!['©'..='©', '❤'..='❥', '😀'..='😀']
         );
         assert!(super::text_first(colour, |_| false).is_empty());
+    }
+
+    #[test]
+    fn fc_match_lists_one_font_per_family_without_open_sans() {
+        let listing = "/f/Inter.otf\t0\tInter\n\
+                       /f/OpenSans.ttf\t0\tOpen Sans\n\
+                       /f/DejaVuSans.ttf\t0\tDejaVu Sans\n\
+                       /f/DejaVuSans-Bold.ttf\t0\tDejaVu Sans\n\
+                       broken line\n\
+                       /f/wqy.ttc\t1\tWenQuanYi Zen Hei\n";
+        let entries = super::parse_fc_match(listing);
+        let names: Vec<_> = entries.iter().map(|e| (e.file.as_str(), e.index)).collect();
+        assert_eq!(
+            names,
+            vec![
+                ("/f/Inter.otf", 0),
+                ("/f/DejaVuSans.ttf", 0),
+                ("/f/wqy.ttc", 1)
+            ]
+        );
     }
 
     #[test]

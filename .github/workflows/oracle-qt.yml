@@ -55,7 +55,7 @@ jobs:
       matrix:
         qt: [distro, aqt]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Which commit of the original
         id: pin
@@ -66,7 +66,7 @@ jobs:
           echo "Original client at \`$ref\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check out the original client
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: inkvolcano/casparcg-client
           ref: ${{ steps.pin.outputs.ref }}
@@ -96,7 +96,7 @@ jobs:
       - name: Cache Qt ${{ env.QT_VERSION }}
         if: matrix.qt == 'aqt'
         id: qt-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/Qt
           key: aqt-qt-${{ env.QT_VERSION }}-gcc_64-qt5compat-v1
@@ -145,7 +145,7 @@ jobs:
           echo "${{ steps.oracles.outputs.exit }}" > "target/qt-compare/${{ matrix.qt }}/oracles-exit"
           cp -r target/oracle-logs "target/qt-compare/${{ matrix.qt }}/" 2>/dev/null || true
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: oracle-qt-${{ matrix.qt }}
@@ -158,11 +158,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: tools/ci
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: qt-compare
 

@@ -180,7 +180,10 @@ pub struct NativeCursors {
 impl NativeCursors {
     /// Takes the window from eframe (its creation context or a frame).
     pub fn install(window: &dyn raw_window_handle::HasWindowHandle) -> Self {
+        // Only Windows and X11 fill anything in (the arms below).
+        #[cfg_attr(target_os = "macos", allow(unused_imports))]
         use raw_window_handle::RawWindowHandle;
+        #[cfg_attr(target_os = "macos", allow(unused_mut))]
         let mut out = Self::default();
         let Ok(handle) = window.window_handle() else {
             return out;

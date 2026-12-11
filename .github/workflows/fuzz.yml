@@ -68,7 +68,7 @@ jobs:
     env:
       SECONDS_PER_TARGET: ${{ inputs.seconds || (github.event_name == 'schedule' && '1200') || '60' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@nightly
       - uses: taiki-e/install-action@v2
         with:
@@ -79,7 +79,7 @@ jobs:
           # Pull requests restore the cache but never save one (docs/testing/ci-speed.md).
           save-if: ${{ github.event_name != 'pull_request' }}
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: fuzz/corpus/${{ matrix.target }}
           key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
@@ -101,14 +101,14 @@ jobs:
           cargo fuzz run -O --target x86_64-unknown-linux-gnu ${{ matrix.target }} corpus/${{ matrix.target }} $SEEDS -- \
             -max_total_time=${SECONDS_PER_TARGET} -max_len=4096 -rss_limit_mb=2048 $DICT
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: fuzz-crash-${{ matrix.target }}
           path: fuzz/artifacts/${{ matrix.target }}/
 
       # For the corpus bundle below.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: fuzz-corpus-${{ matrix.target }}
@@ -124,7 +124,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: fuzz-corpus-*
           path: corpus-artifacts
@@ -136,7 +136,7 @@ jobs:
             mv "$d" "fuzz/corpus/${d#corpus-artifacts/fuzz-corpus-}"
           done
           du -sh fuzz/corpus; ls fuzz/corpus
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         with:
           path: fuzz/corpus
           key: fuzz-corpus-all-${{ github.run_id }}
@@ -161,7 +161,7 @@ jobs:
       SECONDS_PER_TARGET: "60"
       SHARDS: "3"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@nightly
       - uses: taiki-e/install-action@v2
         with:
@@ -170,7 +170,7 @@ jobs:
         with:
           workspaces: fuzz
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: fuzz/corpus
           key: fuzz-corpus-all-none
@@ -192,7 +192,7 @@ jobs:
             echo "::endgroup::"
           done
           if [ -n "$failed" ]; then echo "::error::Fuzz targets crashed:$failed"; exit 1; fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: fuzz-crash-shard-${{ matrix.shard }}

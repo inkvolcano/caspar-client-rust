@@ -68,7 +68,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The random cases run against the commit the golden files came from,
       # so a failure is the port's (the oracle nightly watches main).
@@ -77,7 +77,7 @@ jobs:
         run: echo "commit=$(cat crates/caspar-onair/tests/golden/timeline.ORIGINAL_COMMIT)" >> "$GITHUB_OUTPUT"
 
       - name: Check out the original client
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: inkvolcano/casparcg-client
           ref: ${{ steps.pin.outputs.commit }}
@@ -128,7 +128,7 @@ jobs:
 
       - name: Upload the shrunk shows
         if: ${{ failure() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: shrunk-shows
           path: ${{ runner.temp }}/shrunk-shows.cases

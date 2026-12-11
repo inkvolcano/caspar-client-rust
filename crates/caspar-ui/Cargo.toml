@@ -93,7 +93,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 # file_dialog: GTK 3's file chooser where Qt's gtk3 theme shows it.
 gtk = { version = "0.19", optional = true }
 # native_cursor.rs: Qt's WM_CLASS and the theme's "dnd-move" cursor.
-x11rb = { version = "0.13", default-features = false, features = ["cursor"] }
+x11rb = { version = "0.14", default-features = false, features = ["cursor"] }
 
 [dev-dependencies]
 # src/row_text_oracle.rs reads patterns in tests/golden/row_text.known.
@@ -128,7 +128,7 @@ caspar-perf = { path = "../caspar-perf" }
 
 # tests/native_dialog_window.rs reads the dialog's X11 hints back.
 [target.'cfg(all(unix, not(target_os = "macos")))'.dev-dependencies]
-x11rb = { version = "0.13", default-features = false }
+x11rb = { version = "0.14", default-features = false }
 
 # tests/native_dialog_window.rs reads the dialog's owner and the main
 # window's enabled state back.
