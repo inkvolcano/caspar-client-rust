@@ -494,10 +494,17 @@ mod mac {
                 true,
             );
         }
+        // The window answers every update and the drop with a copy, but
+        // Qt 6.5.3's QDrag::exec still returns IgnoreAction for a drop in
+        // another program: draggingSession:endedAtPoint:operation: only takes
+        // the operation when no QDrag is current (qnsview_dragging.mm, "for
+        // internal drag'n'drop, don't override the action"), and its QDrag is
+        // current until exec returns. The C++ client sees the same for any
+        // drop outside it. Traced on macos-15 at 935cf767.
         checks.eq(
-            "Qt's drag was taken as a copy",
+            "Qt's exec ends as Qt 6.5.3 ends drops in other programs",
             peer.wait(&mut ui, "dragged", Duration::from_secs(3)),
-            Some("dragged 1".to_string()),
+            Some("dragged 0".to_string()),
         );
 
         // 3. Rows from the Rust window into Qt.
