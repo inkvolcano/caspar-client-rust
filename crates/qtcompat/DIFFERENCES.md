@@ -12,11 +12,6 @@ cases it lets through are listed in its `known_difference` function, with these 
   authority but no host). The port stops at the end and gives "a:". Only a base with no '/'
   in its path and no host reaches this, which an HTTP redirect never has. <!-- difference: qtcompat/qurl-resolved-whole-or-path -->
 
-- **Georgian capitals and unassigned code points in a host name.** Qt 6.4 maps host names with
-  its own UTS #46 table, from Unicode 14, which disallows U+10A0..U+10CD and every code point
-  Unicode 14 had not assigned; the idna crate's newer table maps the Georgian capitals to the
-  small letters and lets unassigned code points through. `QUrl("http://\u{10b9}.de/")` is
-  invalid in Qt and valid here. <!-- difference: qtcompat/georgian-capitals-unassigned-code-points-host -->
 - **`palette(role)` in a style-sheet colour is invalid.** `color::from_style_sheet` has no
   widget palette to read the role from, so `palette(highlight)` gives `None`; Qt gives that
   role's colour. The client's style sheets and colour settings never use it. <!-- difference: qtcompat/style-sheet-palette-role-invalid -->
@@ -32,6 +27,10 @@ Found and fixed by the differential test (each now matches Qt):
 - `QUrl::toAce` forbids a leading dot, and for non-ASCII names only maps, normalises and
   punycode-encodes: it does not reject joiners, a leading combining mark or an `xn--` label
   that does not decode. <!-- difference: qtcompat/qurl-toace-forbids-leading-dot-non -->
+- A host name with a code point Qt 6.4's own UTS #46 table (Unicode 14) rejects is invalid, as in
+  Qt: the Georgian capitals U+10A0..U+10C6 and every code point Unicode 14 had not assigned, such
+  as U+13600, which the idna crate's newer table maps or keeps. `qchar_tables.rs` carries Qt's
+  list. <!-- difference: qtcompat/host-name-qt-s-unicode-14-rejects -->
 
 ## Text field engines (`line_control`, item 396)
 

@@ -19,13 +19,3 @@ fn resolving_a_whole_dot_path_stops_at_the_end() {
     assert_eq!(base.resolved(&QUrl::parse("./")).to_encoded(), "a:");
     assert_eq!(base.resolved(&QUrl::parse("../")).to_encoded(), "a:");
 }
-
-// difference: qtcompat/georgian-capitals-unassigned-code-points-host
-#[cfg(feature = "url")]
-#[test]
-fn a_georgian_capital_in_a_host_is_mapped_not_refused() {
-    use qtcompat::url::QUrl;
-    let url = QUrl::parse("http://\u{10b9}.de/");
-    assert!(url.is_valid());
-    assert_eq!(url.host(), "\u{2d19}.de");
-}

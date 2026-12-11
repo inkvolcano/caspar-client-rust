@@ -1,11 +1,13 @@
 // Writes crates/qtcompat/src/qchar_tables.rs from Qt's own tables, so the Rust
 // port classifies and case-folds characters, and names colours, exactly as the
 // Qt it was generated against does (QChar::isLetterOrNumber, QChar::isDigit,
-// QChar::isSpace, QChar::toCaseFolded, QColor::colorNames).
+// QChar::isSpace, QChar::toCaseFolded, QColor::colorNames), and rejects the
+// same characters in host names as Qt's own UTS #46 table (QUrl::toAce).
 //
 // Run by oracle/qtcompat/build.sh.
 
 #include <QtCore/QChar>
+#include <QtCore/QUrl>
 #include <QtGui/QColor>
 
 #include <cstdio>
@@ -37,6 +39,19 @@ int main()
     ranges("DIR_L", [](char32_t c) { return QChar::direction(c) == QChar::DirL; });
     ranges("DIR_R_AL", [](char32_t c) {
         return QChar::direction(c) == QChar::DirR || QChar::direction(c) == QChar::DirAL;
+    });
+
+    // Code points that make a host name invalid in Qt's IDNA processing: its
+    // UTS #46 table follows Qt's Unicode version, so it disallows what that
+    // version had not assigned, where the idna crate's newer table may map or
+    // keep them. Tested as "a<c>a", one label, so a character mapping to '.'
+    // does not count. Surrogates are not chars in Rust and are left out.
+    std::printf("#[cfg(feature = \"url\")]\n");
+    ranges("IDNA_REJECTED", [](char32_t c) {
+        if (c >= 0xD800 && c <= 0xDFFF)
+            return false;
+        const char32_t text[] = {U'a', c, U'a'};
+        return QUrl::toAce(QString::fromUcs4(text, 3)).isEmpty();
     });
 
     // Simple case folding: every code point that folds to another.

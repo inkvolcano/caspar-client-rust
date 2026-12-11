@@ -13,7 +13,7 @@
 //! video measurements of both clients.
 
 use caspar_common::qt_timing::{self, TooltipClock, TooltipInput};
-use eframe::egui::{self, emath::TSTransform, Context, Event, LayerId, Order};
+use eframe::egui::{self, emath::TSTransform, Context, LayerId, Order};
 use std::collections::{HashMap, HashSet};
 
 /// What the OS says, read once at start: Windows' caret blink and menu show
@@ -159,13 +159,13 @@ impl QtTiming {
             };
             for event in &i.events {
                 match event {
-                    Event::PointerMoved(_) | Event::MouseMoved(_) => {
+                    egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_) => {
                         input.moved |= !i.pointer.any_down();
                     }
-                    Event::PointerButton { .. } => input.button = true,
-                    Event::MouseWheel { .. } => input.wheel = true,
-                    Event::Key { .. } => input.key = true,
-                    Event::WindowFocused(_) => input.focus = true,
+                    egui::Event::PointerButton { .. } => input.button = true,
+                    egui::Event::MouseWheel { .. } => input.wheel = true,
+                    egui::Event::Key { .. } => input.key = true,
+                    egui::Event::WindowFocused(_) => input.focus = true,
                     _ => {}
                 }
             }
@@ -348,7 +348,7 @@ mod tests {
         }
 
         /// One frame at 120 frames a second.
-        fn frame(&mut self, events: Vec<Event>) {
+        fn frame(&mut self, events: Vec<egui::Event>) {
             let input = RawInput {
                 time: Some(self.time),
                 events,
@@ -417,7 +417,7 @@ mod tests {
     fn tooltips_come_after_700_ms_at_rest_not_egui_s_500() {
         let mut w = Window::new();
         let at = w.button.center();
-        w.frame(vec![Event::PointerMoved(at)]);
+        w.frame(vec![egui::Event::PointerMoved(at)]);
         assert!(
             !w.tooltip_on_screen(),
             "egui shows it at once, the gate hides it"
@@ -429,7 +429,7 @@ mod tests {
     #[test]
     fn a_tip_expires_after_10_s_at_rest() {
         let mut w = Window::new();
-        w.frame(vec![Event::PointerMoved(w.button.center())]);
+        w.frame(vec![egui::Event::PointerMoved(w.button.center())]);
         w.wait_for_tip(2.0).expect("a tooltip");
         let mut up = 0.0;
         while w.tooltip_on_screen() && up < 12.0 {
@@ -445,14 +445,14 @@ mod tests {
         // the gate shows it in, then stays.
         let mut w = Window::new();
         let b = w.button;
-        w.frame(vec![Event::PointerMoved(
+        w.frame(vec![egui::Event::PointerMoved(
             b.left_center() + egui::vec2(3.0, 0.0),
         )]);
         for _ in 0..12 {
             w.frame(vec![]);
         }
         let rest = b.center().round();
-        w.frame(vec![Event::PointerMoved(rest)]);
+        w.frame(vec![egui::Event::PointerMoved(rest)]);
         let waited = w.wait_for_tip(2.0).expect("a tooltip");
         assert!((0.69..0.72).contains(&waited), "after {waited} s");
         let layer = w.ctx.memory(|m| {
@@ -464,7 +464,9 @@ mod tests {
             .rect();
         assert_eq!(rect.min, rest + caspar_common::tool_tip::CURSOR_OFFSET);
         // Moving inside the widget keeps it there.
-        w.frame(vec![Event::PointerMoved(rest + egui::vec2(10.0, 0.0))]);
+        w.frame(vec![egui::Event::PointerMoved(
+            rest + egui::vec2(10.0, 0.0),
+        )]);
         w.frame(vec![]);
         let again = egui::AreaState::load(&w.ctx, layer.unwrap().id)
             .unwrap()
@@ -477,7 +479,7 @@ mod tests {
         // 150 characters: 10 s + 40 ms x 50 = 12 s.
         let mut w = Window::new();
         w.tip = "x".repeat(150);
-        w.frame(vec![Event::PointerMoved(w.button.center())]);
+        w.frame(vec![egui::Event::PointerMoved(w.button.center())]);
         w.wait_for_tip(2.0).expect("a tooltip");
         let mut up = 0.0;
         while w.tooltip_on_screen() && up < 14.0 {
@@ -490,11 +492,11 @@ mod tests {
     #[test]
     fn a_tip_lingers_300_ms_after_the_pointer_leaves() {
         let mut w = Window::new();
-        w.frame(vec![Event::PointerMoved(w.button.center())]);
+        w.frame(vec![egui::Event::PointerMoved(w.button.center())]);
         w.wait_for_tip(2.0).expect("a tooltip");
         w.frame(vec![]);
         // Off every widget.
-        w.frame(vec![Event::PointerMoved(Pos2::new(390.0, 290.0))]);
+        w.frame(vec![egui::Event::PointerMoved(Pos2::new(390.0, 290.0))]);
         let mut up = 0.0;
         while w.lingered.get() && up < 1.0 {
             w.frame(vec![]);
@@ -502,13 +504,13 @@ mod tests {
         }
         assert!((0.28..0.31).contains(&up), "lingered {up} s");
         // A click hides it at once.
-        w.frame(vec![Event::PointerMoved(w.button.center())]);
+        w.frame(vec![egui::Event::PointerMoved(w.button.center())]);
         w.wait_for_tip(2.0).expect("a tooltip again");
         w.frame(vec![]);
         let away = Pos2::new(390.0, 290.0);
-        w.frame(vec![Event::PointerMoved(away)]);
+        w.frame(vec![egui::Event::PointerMoved(away)]);
         assert!(w.lingered.get());
-        w.frame(vec![Event::PointerButton {
+        w.frame(vec![egui::Event::PointerButton {
             pos: away,
             button: egui::PointerButton::Primary,
             pressed: true,
@@ -522,8 +524,8 @@ mod tests {
     fn a_still_press_shows_no_tip_and_hides_a_shown_one() {
         let mut w = Window::new();
         let at = w.button.center();
-        w.frame(vec![Event::PointerMoved(at)]);
-        let press = |pressed| Event::PointerButton {
+        w.frame(vec![egui::Event::PointerMoved(at)]);
+        let press = |pressed| egui::Event::PointerButton {
             pos: at,
             button: egui::PointerButton::Primary,
             pressed,
@@ -540,7 +542,7 @@ mod tests {
         for _ in 0..24 {
             w.frame(vec![]);
         }
-        w.frame(vec![Event::PointerMoved(at + egui::vec2(1.0, 0.0))]);
+        w.frame(vec![egui::Event::PointerMoved(at + egui::vec2(1.0, 0.0))]);
         w.wait_for_tip(2.0).expect("back after a move");
         w.frame(vec![press(true)]);
         assert!(!w.tooltip_on_screen(), "a press hides the shown tip");
@@ -550,7 +552,7 @@ mod tests {
     fn an_interactable_tooltip_order_area_is_never_moved() {
         let mut w = Window::new();
         w.blocker = true;
-        w.frame(vec![Event::PointerMoved(w.button.center())]);
+        w.frame(vec![egui::Event::PointerMoved(w.button.center())]);
         for _ in 0..10 {
             w.frame(vec![]);
         }

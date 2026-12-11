@@ -103,6 +103,12 @@ impl Window {
             answers,
             home,
         };
+        // The system fonts arrive from a background thread (a few MB): wait
+        // for them, or they land in whatever a test measures next.
+        let until = std::time::Instant::now() + Duration::from_secs(20);
+        while !caspar_ui::emoji_font::settled() && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
         // Queued menu commands run once the window has been up half a second.
         window.frames(3);
         std::thread::sleep(Duration::from_millis(550));

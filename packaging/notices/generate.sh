@@ -86,9 +86,11 @@ TXT
 mkdir -p "$(dirname "$out")"
 {
     # Placeholders in notices.hbs; awk, not sed, as the summary spans lines.
-    awk -v version="$version" -v extra="$extra_summary" '
+    # The summary goes through the environment: macOS awk refuses a -v
+    # value with a newline in it.
+    EXTRA_SUMMARY="$extra_summary" awk -v version="$version" '
         { gsub(/@VERSION@/, version) }
-        /^@EXTRA_SUMMARY@$/ { print extra; next }
+        /^@EXTRA_SUMMARY@$/ { print ENVIRON["EXTRA_SUMMARY"]; next }
         { print }
     ' "$tmp"
     for f in "$here"/extra/*.txt; do

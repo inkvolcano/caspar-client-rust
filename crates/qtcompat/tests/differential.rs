@@ -917,26 +917,22 @@ fn known_difference(case: &str, qt: &str) -> Option<&'static str> {
         // "./" resolves to "scheme:%00"). The port stops at the end instead.
         // Only a base without '/' in its path and without a host gets there;
         // an HTTP redirect's base always has a host.
-        "res" if qt.split('|').nth(1).is_some_and(|f| text(f).contains("%00") && !port_answer(case).contains("253030")) => {
-            Some("removeDotsFromPath copies the NUL terminator after a whole \"./\" or \"../\"")
-        }
-        "res" if ["./", "../"].contains(&text(case.split('\t').nth(2).unwrap()).split(['?', '#']).next().unwrap()) => {
-            Some("removeDotsFromPath copies the NUL terminator after a whole \"./\" or \"../\"")
-        }
-        // Qt 6.4's own UTS #46 table (Unicode 14) disallows the Georgian
-        // capitals U+10A0..U+10CD, which the idna crate's newer table maps to
-        // small letters, and every code point Unicode 14 had not assigned,
-        // which the crate's mapper lets through. A host name with one is
-        // invalid in Qt and valid here. The generator only makes code points
-        // unassigned in Unicode 14 above U+3134A (by corrupting a byte).
-        "url" | "urle" | "res" | "ace"
-            if case.split('\t').skip(1).any(|a| {
-                String::from_utf8_lossy(&unhex(a)).chars().any(|c| {
-                    ('\u{10a0}'..='\u{10cd}').contains(&c) || c > '\u{3134a}'
-                })
+        "res"
+            if qt.split('|').nth(1).is_some_and(|f| {
+                text(f).contains("%00") && !port_answer(case).contains("253030")
             }) =>
         {
-            Some("Qt's IDNA table (Unicode 14) disallows Georgian capitals and unassigned code points")
+            Some("removeDotsFromPath copies the NUL terminator after a whole \"./\" or \"../\"")
+        }
+        "res"
+            if ["./", "../"].contains(
+                &text(case.split('\t').nth(2).unwrap())
+                    .split(['?', '#'])
+                    .next()
+                    .unwrap(),
+            ) =>
+        {
+            Some("removeDotsFromPath copies the NUL terminator after a whole \"./\" or \"../\"")
         }
         _ => None,
     }
@@ -1175,6 +1171,7 @@ fn matches_qt_on_fresh_random_inputs() {
 // difference: qtcompat/ipvfuture-host-qt-cannot-parse-leaves
 // difference: qtcompat/qurl-fromencoded-reads-bad-utf-8
 // difference: qtcompat/qurl-toace-forbids-leading-dot-non
+// difference: qtcompat/host-name-qt-s-unicode-14-rejects
 /// One case for each difference the random runs found and the port now
 /// matches (Qt 6.4.2's answers).
 #[test]
@@ -1206,6 +1203,15 @@ fn regressions() {
         assert_eq!(to_ace("."), "");
         assert_eq!(to_ace("a\u{200d}.de"), "xn--a-ugn.de");
         assert_eq!(to_ace("\u{301}x.de"), "xn--x-wbb.de");
+        // Qt 6.4's UTS #46 table is Unicode 14's: Georgian capitals and code
+        // points it had not assigned make a host invalid
+        // (QTCOMPAT_DIFF_SEED=1797002957994618495 found U+13600).
+        let u = QUrl::parse("ftp://user:pass@\u{13600}.com:080");
+        assert!(!u.is_valid());
+        assert_eq!(to_ace("\u{13600}.com"), "");
+        assert_eq!(to_ace("\u{10b9}.de"), "");
+        assert!(!QUrl::parse("http://\u{10b9}.de/").is_valid());
+        assert_eq!(to_ace("\u{2d19}.de"), "xn--hlj.de");
         let u = QUrl::from_encoded(b"http://h/\xe2\x82");
         assert_eq!(u.to_encoded(), "http://h/%EF%BF%BD%EF%BF%BD");
         assert_eq!(QUrl::parse("https://[v1.a\u{e9}b]/x").host(), "v1.");

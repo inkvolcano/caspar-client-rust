@@ -246,6 +246,13 @@ fn raw_deflate_split(response: &[u8]) -> Option<Vec<u8>> {
     caspar_web::http::decompress("deflate", &body)
 }
 
+/// `localhost.` (with the trailing dot) was not found where the oracle ran,
+/// so the original never connected; systemd-resolved (GitHub's runners)
+/// answers it. The requests go to a name that resolves nowhere (RFC 6761
+/// `.invalid`) instead, and the log is compared with the original's name.
+const DOTTED_LOCALHOST: &str = "localhost.:";
+const DOTTED_NOWHERE: &str = "localhost.invalid.:";
+
 /// Scenario name and its two output lines.
 type Case = (String, Vec<String>);
 
@@ -402,9 +409,16 @@ async fn replay(scenarios_text: &str, golden: &str, variants_text: &str, min_sce
             );
             i += 2;
         }
+        // `fe80::1%eth0` fails at once where the oracle ran, but on a machine
+        // whose eth0 has a link-local route (GitHub's runners) the SYN goes
+        // out and nothing answers until TCP gives up. An interface that is
+        // nowhere keeps the case (a scoped link-local address that fails)
+        // and its quick failure.
         let url = String::from_utf8(unhex(&f[3]))
             .unwrap()
-            .replace("PORT", &port);
+            .replace("PORT", &port)
+            .replace("%25eth0]", "%25nosuchif0]")
+            .replace(DOTTED_LOCALHOST, DOTTED_NOWHERE);
         let handle = if f[2] == "GET" {
             request.send_get(&url, &query)
         } else {
@@ -438,7 +452,12 @@ async fn replay(scenarios_text: &str, golden: &str, variants_text: &str, min_sce
             format!(
                 "log {} {} {} {}",
                 r.method,
-                hex(r.url.replace(&port, "PORT").as_bytes()),
+                hex(r
+                    .url
+                    .replace(&port, "PORT")
+                    .replace("%25nosuchif0]", "%25eth0]")
+                    .replace(DOTTED_NOWHERE, DOTTED_LOCALHOST)
+                    .as_bytes()),
                 r.status_code,
                 hex(r.body.as_bytes())
             ),

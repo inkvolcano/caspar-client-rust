@@ -83,9 +83,9 @@ case "$(uname -s)" in
     # the PDB's GUID from it unless told /Brepro. (The PDB path in the exe is
     # already only its name: rustc passes /PDBALTPATH:%_PDB% since 1.78.)
     MINGW*|MSYS*|CYGWIN*) flags+=("-Clink-arg=/Brepro") ;;
-    # ld64 records each object file's full path (N_OSO) for dsymutil when the
-    # debug info stays in the objects (split-debuginfo=unpacked). Relative to
-    # the checkout instead: symbols.sh runs dsymutil from there.
+    # ld64 records each object file's full path (N_OSO) for dsymutil, which
+    # rustc (split-debuginfo=packed) or symbols.sh runs from the checkout.
+    # Relative to the checkout instead.
     Darwin) flags+=("-Clink-arg=-Wl,-oso_prefix,$ROOT/") ;;
 esac
 

@@ -122,5 +122,6 @@ rely on. Each is a contained addition if one turns out to matter.
 - **`file:`, `data:` and `qrc:` URLs.** Qt reads these too; the port logs
   them like any unsupported scheme (status 0, empty body). <!-- difference: web/file-data-qrc-urls -->
 - **Unicode host names** use the `idna` crate's UTS #46 tables rather than
-  Qt's own; both implement the same standard. ASCII host names, IPv4 (with
+  Qt's own; both implement the same standard, and the code points Qt 6.4's
+  older table rejects (generated from Qt) are rejected first. ASCII host names, IPv4 (with
   Qt's inet_aton forms) and IPv6 follow Qt's code exactly. <!-- difference: web/unicode-host-names -->

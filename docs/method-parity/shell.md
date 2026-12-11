@@ -5,7 +5,7 @@ edit `docs/method-parity/shell.map` and re-run. Scope: `src/Widgets/*.h` (not Ru
 Library, which are item 93's), `src/Widgets/Utils`, `src/Widgets/Action`, `src/Shell`, `src/Push`, plus every
 menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`.
 
-502 declarations: 123 found by name, 32 cited by name in the porting crate, 338 mapped by hand, 9 with a stated reason, **0 without either**.
+502 declarations: 123 found by name, 32 cited by name in the porting crate, 337 mapped by hand, 10 with a stated reason, **0 without either**.
 
 ## Every declaration
 
@@ -99,7 +99,7 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 |---|---|---|---|
 | DurationWidget::updateTime | slot | `crates/caspar-panel-status/src/duration.rs` `remaining` | mapped |
 | DurationWidget::durationChanged | slot | `crates/caspar-panel-status/src/duration.rs` `duration_changed` | by name |
-| DurationWidget::executePlayoutCommand | slot | `crates/caspar-ui/src/hosted.rs` `duration_resets` | mapped |
+| DurationWidget::executePlayoutCommand | slot | The slot is never connected in the C++ client, so a Playout Command key does not reset the Duration; crates/caspar-ui/src/hosted.rs says so where the keys are handled. | reason |
 
 ### src/Widgets/FrozenOutputs.h
 
@@ -209,7 +209,7 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 | MainWindow::widgetById | private | `crates/caspar-ui/src/panels.rs` `from_id` | mapped |
 | MainWindow::openRecentMenuActionTriggered | slot | `crates/caspar-ui/src/app.rs` `OpenRecent` | mapped |
 | MainWindow::openRecentMenuHovered | slot | `crates/caspar-ui/src/app.rs` `get_open_recent` | mapped |
-| MainWindow::clearOpenRecent | slot | `crates/caspar-ui/src/app.rs` `delete_open_recent` | mapped |
+| MainWindow::clearOpenRecent | slot | `crates/caspar-ui/src/app.rs` `Command::ClearOpenRecent` | mapped |
 | MainWindow::newRundown | slot | `crates/caspar-ui/src/app.rs` `Command::NewRundown` | mapped |
 | MainWindow::openRundown | slot | `crates/caspar-ui/src/app.rs` `Command::OpenRundown` | mapped |
 | MainWindow::openRundownFromUrl | slot | `crates/caspar-ui/src/host/repository.rs` `MenuCommand::OpenRundownFromRepository` | mapped |
@@ -431,7 +431,7 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 
 | Declaration | Kind | Rust | |
 |---|---|---|---|
-| PanelResizeHandle::mousePressEvent | protected | `crates/caspar-ui/src/dock.rs` `drag_started` | mapped |
+| PanelResizeHandle::mousePressEvent | protected | `crates/caspar-ui/src/dock.rs` `drag_started_by` | mapped |
 | PanelResizeHandle::mouseMoveEvent | protected | `crates/caspar-ui/src/dock.rs` `drag_to` | mapped |
 | PanelResizeHandle::mouseReleaseEvent | protected | `crates/caspar-ui/src/dock.rs` `drag_stopped` | mapped |
 | PanelResizeHandle::enterEvent | protected | `crates/caspar-ui/src/dock.rs` `ResizeVertical` | mapped |
@@ -790,7 +790,7 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 |---|---|---|---|
 | Main::messageHandler | free | `crates/caspar-log/src/file.rs` cites `messageHandler` (+3) | cited |
 | Main::loadDatabase | free | `crates/caspar-client/src/main.rs` cites `loadDatabase` (+1) | cited |
-| Main::loadStyleSheets | free | `crates/caspar-ui/src/theme.rs` cites `loadStyleSheets` | cited |
+| Main::loadStyleSheets | free | `crates/caspar-ui/src/startup.rs` cites `loadStyleSheets` (+1) | cited |
 | Main::loadFonts | free | `crates/caspar-ui/src/theme.rs` cites `loadFonts` | cited |
 | Main::loadConfiguration | free | `crates/caspar-ui/src/app.rs` `StartFullscreen` | mapped |
 | Main::parseCommandLine | free | `crates/caspar-client/src/command_line.rs` cites `parseCommandLine` | cited |

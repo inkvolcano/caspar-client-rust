@@ -1415,7 +1415,7 @@ impl CasparApp {
 
     /// `App::logic`: before each frame, and the only thing eframe runs while
     /// the window is minimized or hidden. What the frame would otherwise do
-    /// for playout runs here then ([`Self::hidden_pass`]).
+    /// for playout runs here then (`Self::hidden_pass`).
     pub fn logic_pass(&mut self, ctx: &egui::Context) {
         let hidden = !std::mem::replace(&mut self.drawn_since_logic, false)
             || ctx.input(|i| i.viewport().visible() == Some(false));
@@ -4005,12 +4005,12 @@ fn question_size(own_frame: bool) -> egui::Vec2 {
     }
 }
 
-/// The window while `main`'s safe start question is up, then [`Boot`].
+/// The window while `main`'s safe start question is up, then `Boot`.
 /// winit opens one event loop per process, so the question cannot be a
 /// window of its own before the client's: it is the same window, the size
 /// of the C++ box until it is answered. As in `Main.cpp` (`box.exec()`,
 /// then the markers and `startClock`, then the splash, then the window),
-/// the box goes away on the answer: the window is hidden, [`Boot`] shows
+/// the box goes away on the answer: the window is hidden, `Boot` shows
 /// the splash and builds the client in the hidden window's next pass, and
 /// the window comes back as the client, already built.
 pub struct Starting {

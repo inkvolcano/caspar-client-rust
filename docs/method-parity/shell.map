@@ -20,7 +20,7 @@ MainWindow::availableScreenHeight = crates/caspar-ui/src/window.rs :: constraine
 MainWindow::widgetById = crates/caspar-ui/src/panels.rs :: from_id
 MainWindow::openRecentMenuActionTriggered = crates/caspar-ui/src/app.rs :: OpenRecent
 MainWindow::openRecentMenuHovered = crates/caspar-ui/src/app.rs :: get_open_recent
-MainWindow::clearOpenRecent = crates/caspar-ui/src/app.rs :: delete_open_recent
+MainWindow::clearOpenRecent = crates/caspar-ui/src/app.rs :: Command::ClearOpenRecent
 MainWindow::newRundown = crates/caspar-ui/src/app.rs :: Command::NewRundown
 MainWindow::openRundown = crates/caspar-ui/src/app.rs :: Command::OpenRundown
 MainWindow::openRundownFromUrl = crates/caspar-ui/src/host/repository.rs :: MenuCommand::OpenRundownFromRepository
@@ -203,7 +203,7 @@ ActivityPanelWidget::cleanupStaleEntries = crates/caspar-panel-status/src/activi
 ActivityPanelWidget::bigBoldModeChangedSlot = crates/caspar-panel-status/src/activity.rs :: set_big_bold
 ClockWidget::toggleExpandCollapse = crates/caspar-panel-status/src/clock.rs :: collapsed
 DurationWidget::updateTime = crates/caspar-panel-status/src/duration.rs :: remaining
-DurationWidget::executePlayoutCommand = crates/caspar-ui/src/hosted.rs :: duration_resets
+DurationWidget::executePlayoutCommand ! The slot is never connected in the C++ client, so a Playout Command key does not reset the Duration; crates/caspar-ui/src/hosted.rs says so where the keys are handled.
 HttpResponsePanelWidget::clearLog = crates/caspar-panel-status/src/http_log.rs :: clear
 HttpResponsePanelWidget::toggleExpandCollapse = crates/caspar-panel-status/src/http_log.rs :: collapsed
 HttpResponsePanelWidget::togglePlayoutLog = crates/caspar-panel-status/src/http_log.rs :: LogPlayoutActions
@@ -295,7 +295,7 @@ ServerConfigDialog::reject = crates/caspar-panel-settings/src/server_config.rs :
 ServerConfigFile::scannerPort = crates/caspar-common/src/server_config_file.rs :: scanner_port
 
 # ---------------------------------------------------------------- Shell widgets (caspar-ui)
-PanelResizeHandle::mousePressEvent = crates/caspar-ui/src/dock.rs :: drag_started
+PanelResizeHandle::mousePressEvent = crates/caspar-ui/src/dock.rs :: drag_started_by
 PanelResizeHandle::mouseMoveEvent = crates/caspar-ui/src/dock.rs :: drag_to
 PanelResizeHandle::mouseReleaseEvent = crates/caspar-ui/src/dock.rs :: drag_stopped
 PanelResizeHandle::enterEvent = crates/caspar-ui/src/dock.rs :: ResizeVertical

@@ -27,10 +27,34 @@ fn same(a: &Json, b: &Json) -> bool {
     }
 }
 
+/// Whether a string or key in `value` starts with U+FEFF. Qt writes it as
+/// it is and reads it back with `QString::fromUtf8`, which drops a leading
+/// BOM (kept on purpose in `qt_json`), so such values do not round-trip in
+/// Qt either.
+fn has_leading_bom(value: &Json) -> bool {
+    match value {
+        Json::String(s) => s.starts_with('\u{feff}'),
+        Json::Array(items) => items.iter().any(has_leading_bom),
+        Json::Object(object) => object
+            .iter()
+            .any(|(key, v)| key.starts_with('\u{feff}') || has_leading_bom(v)),
+        Json::Null | Json::Bool(_) | Json::Integer(_) | Json::Double(_) => false,
+    }
+}
+
 fuzz_target!(|data: &[u8]| {
     let Ok(value) = qt_json::parse(data) else {
         return;
     };
+    // A raw BOM opening a string in the input is dropped as it is read, yet
+    // still sorts its key (Qt sorts the stored bytes): the order of keys
+    // read back can differ, in Qt as here.
+    let raw_bom = data.windows(3).any(|w| w == [0xEF, 0xBB, 0xBF]);
+    if raw_bom || has_leading_bom(&value) {
+        // Written and parsed again for "no panic", not compared.
+        let _ = qt_json::parse(qt_json::to_compact(&value).as_bytes());
+        return;
+    }
     let compact = qt_json::to_compact(&value);
     let indented = qt_json::to_indented(&value);
     for text in [&compact, &indented] {

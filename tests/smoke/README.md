@@ -8,7 +8,7 @@ each OS (work item 118):
 | Job | Runner | What is tested |
 | --- | --- | --- |
 | `release-unix / smoke-linux (deb)` | ubuntu-latest | the .deb installed with apt, under Xvfb |
-| `release-unix / smoke-linux (appimage)` | ubuntu-latest | the AppImage (extract-and-run, no FUSE), under Xvfb |
+| `release-unix / smoke-linux (appimage)` | ubuntu-latest | the AppImage (extract-and-run, no FUSE), under Xvfb, with the libraries `packaging/linux/appimage-runtime.txt` lists installed as on a venue machine |
 | `release-unix / smoke-macos (arm64)` | macos-latest | the app copied out of the dmg |
 | `release-unix / smoke-macos (x86_64)` | macos-latest | the same, under Rosetta |
 | `release-windows / smoke-windows` | windows-latest | the zip unpacked into a folder with a space; Mesa llvmpipe beside the exe for OpenGL (the runner has no GPU; never shipped) |

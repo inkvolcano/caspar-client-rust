@@ -125,7 +125,7 @@ impl Habits {
         let mut out = Vec::with_capacity(raw.events.len());
         for event in raw.events.drain(..) {
             match event {
-                Event::MouseWheel {
+                egui::Event::MouseWheel {
                     unit: MouseWheelUnit::Line,
                     delta,
                     phase,
@@ -175,7 +175,7 @@ fn points(
     let count = (total.x.abs().max(total.y.abs()) / CHUNK).ceil().max(1.0);
     let each = total / count;
     (0..count as usize)
-        .map(|_| Event::MouseWheel {
+        .map(|_| egui::Event::MouseWheel {
             unit: MouseWheelUnit::Point,
             delta: each,
             phase,
@@ -289,7 +289,7 @@ mod tests {
                 egui::Pos2::ZERO,
                 Vec2::new(800.0, 500.0),
             )),
-            events: vec![Event::MouseWheel {
+            events: vec![egui::Event::MouseWheel {
                 unit: MouseWheelUnit::Line,
                 delta,
                 phase: egui::TouchPhase::Move,
@@ -304,7 +304,7 @@ mod tests {
         raw.events
             .iter()
             .map(|e| match e {
-                Event::MouseWheel {
+                egui::Event::MouseWheel {
                     unit: MouseWheelUnit::Point,
                     delta,
                     ..
@@ -337,7 +337,7 @@ mod tests {
             h.rewrite_wheel(&mut raw);
             assert_eq!(total(&raw).y.round(), -500.0, "{m:?}");
             assert!(raw.events.iter().all(|e| matches!(e,
-                Event::MouseWheel { modifiers, .. } if !modifiers.shift && !modifiers.command)));
+                egui::Event::MouseWheel { modifiers, .. } if !modifiers.shift && !modifiers.command)));
         }
     }
 
@@ -349,7 +349,7 @@ mod tests {
         h.rewrite_wheel(&mut raw);
         assert_eq!(raw.events, before);
         let mut raw = RawInput {
-            events: vec![Event::MouseWheel {
+            events: vec![egui::Event::MouseWheel {
                 unit: MouseWheelUnit::Point,
                 delta: Vec2::new(0.0, -3.5),
                 phase: egui::TouchPhase::Move,
@@ -395,15 +395,18 @@ mod tests {
                 });
                 out.textures_delta.clear();
             };
-            let button = |pos, pressed| Event::PointerButton {
+            let button = |pos, pressed| egui::Event::PointerButton {
                 pos,
                 button: egui::PointerButton::Primary,
                 pressed,
                 modifiers: Modifiers::NONE,
             };
-            frame(vec![Event::PointerMoved(at)], 0.0);
+            frame(vec![egui::Event::PointerMoved(at)], 0.0);
             frame(vec![button(at, true)], 0.1);
-            frame(vec![Event::PointerMoved(at + wobble)], 0.1 + held / 2.0);
+            frame(
+                vec![egui::Event::PointerMoved(at + wobble)],
+                0.1 + held / 2.0,
+            );
             frame(vec![button(at + wobble, false)], 0.1 + held);
             assert!(clicked, "wobble {wobble:?}, held {held} s");
         }
@@ -444,8 +447,8 @@ mod tests {
             output.textures_delta.clear();
             offset
         };
-        run(vec![Event::PointerMoved(egui::pos2(100.0, 300.0))]);
-        let first = run(vec![Event::MouseWheel {
+        run(vec![egui::Event::PointerMoved(egui::pos2(100.0, 300.0))]);
+        let first = run(vec![egui::Event::MouseWheel {
             unit: MouseWheelUnit::Line,
             delta: Vec2::new(0.0, -notches),
             phase: egui::TouchPhase::Move,
@@ -486,7 +489,7 @@ mod tests {
         let ctx = egui::Context::default();
         let habits = Habits::default();
         let mut raw = RawInput {
-            events: vec![Event::MouseWheel {
+            events: vec![egui::Event::MouseWheel {
                 unit: MouseWheelUnit::Point,
                 delta: Vec2::new(0.0, -5.0),
                 phase: egui::TouchPhase::Move,

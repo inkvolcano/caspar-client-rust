@@ -18,6 +18,8 @@
 use std::ops::RangeInclusive;
 use std::sync::Arc;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use eframe::egui;
 use eframe::epaint::text::FontData;
 
@@ -36,22 +38,34 @@ pub const BITMAP_EMOJI_SCALE: f32 = 12.75 / 14.94;
 /// [`theme::fonts_with_colour_emoji`] in `ctx`.
 pub fn install(ctx: &egui::Context) {
     let ctx = ctx.clone();
+    STARTED.fetch_add(1, Ordering::SeqCst);
     let spawned = std::thread::Builder::new()
         .name("caspar-emoji-font".into())
         .spawn(move || {
-            if FOLLOWS_FONTCONFIG {
-                if let Some(chain) = fontconfig_fallbacks() {
-                    ctx.set_fonts(theme::fonts_with_fallbacks(chain));
-                    return;
-                }
+            let fonts = if FOLLOWS_FONTCONFIG {
+                fontconfig_fallbacks().map(theme::fonts_with_fallbacks)
+            } else {
+                None
+            };
+            if let Some(fonts) = fonts.or_else(|| find().map(theme::fonts_with_colour_emoji)) {
+                ctx.set_fonts(fonts);
             }
-            if let Some(font) = find() {
-                ctx.set_fonts(theme::fonts_with_colour_emoji(font));
-            }
+            FINISHED.fetch_add(1, Ordering::SeqCst);
         });
     if let Err(error) = spawned {
+        FINISHED.fetch_add(1, Ordering::SeqCst);
         log::warn!("No colour emoji: {error}");
     }
+}
+
+static STARTED: AtomicUsize = AtomicUsize::new(0);
+static FINISHED: AtomicUsize = AtomicUsize::new(0);
+
+/// Whether every [`install`] so far has found its fonts and handed them to
+/// its context. Memory tests wait for it, so the fonts' few MB do not land
+/// in what they measure.
+pub fn settled() -> bool {
+    FINISHED.load(Ordering::SeqCst) >= STARTED.load(Ordering::SeqCst)
 }
 
 /// The system's colour emoji font, if it has one. On Linux it skips the

@@ -127,7 +127,7 @@ pub fn mac_pretty_name(major: i64, minor: i64) -> String {
 }
 
 /// Linux and the BSDs: `PRETTY_NAME` from os-release (or the older files
-/// Qt falls back to) under `root`, else "<sysname> <release>" as `uname`
+/// Qt falls back to) under `root`, else `"<sysname> <release>"` as `uname`
 /// gives them.
 pub fn unix_pretty_name(root: &Path, sysname: &str, release: &str) -> String {
     let v = find_unix_os_version(root);
