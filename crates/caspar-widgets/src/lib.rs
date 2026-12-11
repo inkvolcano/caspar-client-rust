@@ -8,6 +8,7 @@
 //! * [`CheckBox`]: `QCheckBox`, its 13 px indicator, tick image and the 22 px
 //!   row pitch of the original's forms.
 //! * [`button`]: `QPushButton`, with the theme's gradient and padding.
+//! * [`Slider`]: a horizontal `QSlider`: groove, filled sub-page and handle.
 //! * [`tab_menu`]: a panel's ≡ menu at the right end of its dock tab bar,
 //!   where the original's `QTabWidget::setCornerWidget` puts it.
 //!
@@ -27,6 +28,7 @@ mod elide;
 #[rustfmt::skip]
 mod image_data;
 mod images;
+mod slider;
 mod spin_box;
 pub mod spin_menu;
 mod style;
@@ -36,11 +38,13 @@ pub use button::{button, Button};
 pub use check_box::{checkbox, CheckBox};
 pub use combo_box::{editable_combo, ComboBox, EditableCombo};
 pub use elide::{elide_right, elide_right_with, ELLIPSIS};
+pub use slider::{Slider, SLIDER_HEIGHT};
 pub use spin_box::{
     format_value, line_edit, line_edit_rect, number_locale, set_number_locale, spin_config, SpinBox,
 };
 pub use style::{
-    set_style, style, Brush, ButtonStyle, ControlStyle, FieldStyle, IndicatorStyle, SubButtonStyle,
+    set_style, style, Brush, ButtonStyle, ControlStyle, FieldStyle, IndicatorStyle, SliderStyle,
+    SubButtonStyle,
 };
 pub use tab_menu::{corner_menu, in_tab, menu_button, panel_header};
 

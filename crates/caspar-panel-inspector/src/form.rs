@@ -276,6 +276,10 @@ fn direction(multi: bool) -> Row {
         preview: false,
     }
 }
+/// The height of a grid row that is a label and a tick box, less the grid's
+/// spacing: the .ui files' rows of them are 26 px apart.
+const CHECK_LABEL_ROW: f32 = 22.0;
+
 fn tick(label: &'static str, prop: &'static str, multi: bool) -> Row {
     Row::Check {
         label,
@@ -1342,7 +1346,15 @@ impl FormSection {
                 layout.wide(ui, |ui| {
                     let (slider_w, spin_w) = slider_split(ui, layout.field_w + layout.unit_span);
                     ui.spacing_mut().slider_width = slider_w;
-                    slider_moved = section::slider(ui, &mut st.int, st.min, st.max, true);
+                    // InspectorRotationWidget.ui: singleStep 100, pageStep 1000
+                    // (1 and 10 degrees).
+                    slider_moved = section::slider_with_steps(
+                        ui,
+                        &mut st.int,
+                        (st.min, st.max),
+                        (100, 1000),
+                        true,
+                    );
                     section::field_of_width(ui, spin_w, |ui| {
                         spin_moved =
                             section::double_spin(ui, &mut st.float, -360.0, 360.0, 2, 1.0, "");
@@ -1569,7 +1581,13 @@ impl Section for FormSection {
                 }
                 let label = self.spec.rows[i].label();
                 let label_enabled = self.state[i].enabled;
+                let check_row = matches!(self.spec.rows[i], Row::Check { .. });
                 ui.horizontal(|ui| {
+                    if check_row {
+                        // A label beside a lone tick box is a 20 px QLabel in
+                        // a grid 6 apart: 26 px a row, against 28 for fields.
+                        ui.set_min_height(CHECK_LABEL_ROW);
+                    }
                     if output_warn && i == 0 {
                         layout.label(ui, egui::RichText::new(label).color(FIREBRICK), true);
                     } else if let Some(tip) = label_tip(self.spec.kind, label) {

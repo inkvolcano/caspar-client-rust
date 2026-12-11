@@ -280,6 +280,19 @@ pub fn content_right_id() -> egui::Id {
     egui::Id::unique("caspar-inspector-content-right")
 }
 
+/// Where the panel keeps the style sheet's plain `QWidget` fill, for rows
+/// that are a bare QWidget the style sheet paints (the reference picture's).
+pub fn widget_fill_id() -> egui::Id {
+    egui::Id::unique("caspar-inspector-widget-fill")
+}
+
+/// The style sheet's `QWidget` `background-color`, as the panel set it this
+/// frame (Flat's rgb(45, 45, 45) outside a panel).
+pub fn widget_fill(ctx: &egui::Context) -> egui::Color32 {
+    ctx.data(|d| d.get_temp(widget_fill_id()))
+        .unwrap_or(egui::Color32::from_rgb(45, 45, 45))
+}
+
 /// The width a stretched field has: set by [`field_of_width`], `None`
 /// outside one (egui's own interact width is far narrower).
 fn field_width(ui: &egui::Ui) -> Option<f32> {
@@ -488,11 +501,25 @@ pub fn double_spin(
 
 /// A slider without its own number (the spin box beside it shows that).
 pub fn slider(ui: &mut egui::Ui, value: &mut i32, min: i32, max: i32, enabled: bool) -> bool {
+    slider_with_steps(ui, value, (min, max), (1, 10), enabled)
+}
+
+/// [`slider`] with the `.ui`'s `singleStep` and `pageStep` (Rotation's are
+/// 100 and 1000). Like every Inspector input (`WheelGuard::applyToInputs`),
+/// it takes the wheel only once focused.
+pub fn slider_with_steps(
+    ui: &mut egui::Ui,
+    value: &mut i32,
+    (min, max): (i32, i32),
+    (single, page): (i32, i32),
+    enabled: bool,
+) -> bool {
+    let width = ui.spacing().slider_width;
     let response = ui.add_enabled(
         enabled,
-        egui::Slider::new(value, min..=max.max(min))
-            .show_value(false)
-            .trailing_fill(true),
+        caspar_widgets::Slider::new(value, min, max, width)
+            .steps(single, page)
+            .wheel_needs_focus(true),
     );
     probe(ui, &response);
     response.changed()
