@@ -555,7 +555,7 @@ impl WhatsNewDialog {
         );
         caspar_common::os_window::focus_on_open(ui.put(
             check,
-            egui::Checkbox::new(&mut self.hide_on_startup, "Don't show on startup"),
+            caspar_widgets::CheckBox::new(&mut self.hide_on_startup, "Don't show on startup"),
         ));
         let ok_rect = Rect::from_min_size(
             Pos2::new(whole.max.x - MARGIN - OK_SIZE.x, row_top),

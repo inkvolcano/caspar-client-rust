@@ -1,4 +1,4 @@
-# script sha256 5989f2747e223558d52e5f5fc12b9c366602fb8a6fe90e7b3757606874e4b62f
+# script sha256 6aad4405f470b64fc96db5a3fcfc17bf6da7ae430bcf3472d667200d65e0460e
 initialize
 db be1c7e7f56625bcfcb89c3da13b162b2e93dbf842e880fe8a2e356d1dd31836a
 [1] device-insert
@@ -17,7 +17,7 @@ getLibraryDataByFilter -> 0
 [6] thumbnail
 db f103b1e576632b667d2168cd64d50534fe0feb25c215ec9c58fb108d0c9bbd65
 [7] config
-db 7213897e7f04165a0ba33e51ad623b8fbc548b6c1ffdc0e7ccc7b8cced7bf297
+db c08c861f90b50d7b2747ba157bcdad8bc4f6f845179fd781555bc81747a6c13a
 [8] get-config
 Configuration{0||}
 [9] lib-media-filter
@@ -29,362 +29,43 @@ getPreset -> 0
 [12] preset-filter
 getPresetByFilter -> 0
 [13] thumbnail
-db 7213897e7f04165a0ba33e51ad623b8fbc548b6c1ffdc0e7ccc7b8cced7bf297
+db c08c861f90b50d7b2747ba157bcdad8bc4f6f845179fd781555bc81747a6c13a
 [14] library-delete
-db 7213897e7f04165a0ba33e51ad623b8fbc548b6c1ffdc0e7ccc7b8cced7bf297
+db c08c861f90b50d7b2747ba157bcdad8bc4f6f845179fd781555bc81747a6c13a
 [15] get-config
 Configuration{0||}
 [16] preset
 Preset{0||}
 [17] library-template
-db 7213897e7f04165a0ba33e51ad623b8fbc548b6c1ffdc0e7ccc7b8cced7bf297
+db c08c861f90b50d7b2747ba157bcdad8bc4f6f845179fd781555bc81747a6c13a
 [18] library-media
-db 2588c48cf1e7e6c32668d7e24b743cdcb102ee22e02c404a78445f657e7c658f
+db b0c52c8837dec1cdb1fb69d4f1d832e60bfc685895c3857f50c7c45faa4b973d
 [19] recent
 getOpenRecent -> 0
 [20] device-insert
 insertDevice -> 
-db 7a9037a81fec9ef74401cb7058113a891ab1df39b7c1d32dfa1d63e65dd1fcfd
+db fa719dca9bc2b1dad74fb3c448e4930b3c119e11becd235eea2d7ceda96e6c72
 [21] get-config
 Configuration{0||}
 [22] sql
 sql -> ok
-db c4c9cc1ddfc86808ceea9924db0da960999cb8472e04a3750b1461d9af4e249f
+db e4bc58b6a9bafc6a5360a330927405eff81a0f70cbcf615de5a3db2bedfd2f98
 [23] library-delete
-db c4c9cc1ddfc86808ceea9924db0da960999cb8472e04a3750b1461d9af4e249f
+db e4bc58b6a9bafc6a5360a330927405eff81a0f70cbcf615de5a3db2bedfd2f98
 [24] recent-insert
-db ee9ca723a68030a7af2231f96c903658a7bd014eeb4824029e2f026baf2e1081
+db ccedd41cfe70ee5457dc049a6779b113d26039e2d10dacad860ac501a349e0a7
 [25] osc-update
-db ee9ca723a68030a7af2231f96c903658a7bd014eeb4824029e2f026baf2e1081
+db ccedd41cfe70ee5457dc049a6779b113d26039e2d10dacad860ac501a349e0a7
 [26] config
-db 833e4d0dd84ef793b94f761ee67edd58e70aae4ded17cf68340e4862b5efea39
+db 1f6ea94f41fa8bc0ff92796d4728f860184326982c1cb97e6a94ff8b8a88a549
 [27] get-config
-Configuration{20|StoreThumbnailsInDatabase|12}
+Configuration{20|StoreThumbnailsInDatabase| }
 [28] thumbs-address
 getThumbnailByDeviceAddress -> 0
 [29] device-id
 Device{0|||0||||||0||0|0|||}
 [30] all-config
 getAllConfigurations -> 132
-  ActiveIndicatorPerChannel=true
-  ActivityGrowMode=grow
-  AllowShellCommands=false
-  AutoRefreshLibrary=false
-  AutoSaveEnabled=true
-  AutoSaveMinutes=3
-  ClockTimezone1=Local
-  ClockTimezone2=UTC
-  DatabaseVersion=262
-  DelayType=Milliseconds
-  DisableAudioInStream=true
-  DisableInAndOutPoints=true
-  DisconnectMode=ask
-  DurationUnit=Milliseconds
-  EnableOscInputControl=true
-  EnableOscInputMonitor=true
-  EnableOscInputWebSocket=true
-  FontSize=12
-  GpiBaudRate=115200
-  GpiSerialPort=COM1
-  HideWhatsNew=false
-  HotkeyBank1=Ctrl+1
-  HotkeyBank1Alt=
-  HotkeyBank2=Ctrl+2
-  HotkeyBank2Alt=
-  HotkeyBank3=Ctrl+3
-  HotkeyBank3Alt=
-  HotkeyBank4=Ctrl+4
-  HotkeyBank4Alt=
-  HotkeyBank5=Ctrl+5
-  HotkeyBank5Alt=
-  HotkeyBank6=Ctrl+6
-  HotkeyBank6Alt=
-  HotkeyBank7=Ctrl+7
-  HotkeyBank7Alt=
-  HotkeyBank8=Ctrl+8
-  HotkeyBank8Alt=
-  HotkeyBank9=Ctrl+9
-  HotkeyBank9Alt=
-  HotkeyClear=F10
-  HotkeyClearAlt=
-  HotkeyClearChannel=F12
-  HotkeyClearChannelAlt=
-  HotkeyClearVideoLayer=F11
-  HotkeyClearVideoLayerAlt=
-  HotkeyInvoke=F7
-  HotkeyInvokeAlt=
-  HotkeyLoad=F3
-  HotkeyLoadAlt=
-  HotkeyNext=F5
-  HotkeyNextAlt=
-  HotkeyPauseResume=F4
-  HotkeyPauseResumeAlt=
-  HotkeyPlay=F2
-  HotkeyPlayAlt=
-  HotkeyPlayNow=
-  HotkeyPlayNowAlt=
-  HotkeyPreview=F8
-  HotkeyPreviewAlt=
-  HotkeyStop=F1
-  HotkeyStopAlt=
-  HotkeyToggleAutostep=Ctrl+Shift+N
-  HotkeyToggleAutostepAlt=
-  HotkeyTogglePreview=Ctrl+P
-  HotkeyTogglePreviewAlt=
-  HotkeyUpdate=F6
-  HotkeyUpdateAlt=
-  LayoutColumnOrder=panel1,mainwindow,panel2
-  LayoutPanel1=AudioLevels,Library,StatusBar
-  LayoutPanel2=Clock,ServerStatus,Activity,TriggerBanks,HttpLog,Inspector
-  LayoutPanel3=
-  LayoutPanel4=
-  LogLevel=-1
-  MarkUsedItems=false
-  NdiRestoreOutputs=true
-  NetworkCache=300
-  OgrafEnabled=false
-  OscControlPort=3250
-  OscMonitorPort=6250
-  OscWebSocketPort=4250
-  PanelSizeMode_Activity=expanding
-  PanelSizeMode_AudioLevels=fixed
-  PanelSizeMode_Clock=fixed
-  PanelSizeMode_HttpLog=fixed
-  PanelSizeMode_Inspector=expanding
-  PanelSizeMode_Library=expanding
-  PanelSizeMode_Live=resizable
-  PanelSizeMode_NDI=resizable
-  PanelSizeMode_Performance=fixed
-  PanelSizeMode_Preview=resizable
-  PanelSizeMode_ServerStatus=fixed
-  PanelSizeMode_StatusBar=fixed
-  PanelSizeMode_TriggerBanks=fixed
-  PreviewAudioMeters=true
-  PreviewAutoPlayVideo=false
-  PreviewLegacyMode=false
-  PreviewModifier=Shift
-  PreviewTemplates=true
-  RefreshLibraryInterval=60
-  RelayCheckInToken=
-  RelayCheckInUrl=
-  RelayEnabled=false
-  RelayGitHubApi=
-  RelayPacks=
-  RelayPacksLocal=false
-  RelayPollMinutes=15
-  RelayToken=
-  RelayUrl=
-  RepositoryPort=8250
-  ReverseOscTime=true
-  RundownRepository=Bühne — 演播室 🎬
-  ShowBankIcons=true
-  ShowChannelHeaders=true
-  ShowChannelLocks=true
-  ShowLastAction=false
-  ShowPVWButton=true
-  ShowPreviewBorder=true
-  ShowSTEPButton=true
-  ShowServers=true
-  ShowThumbnailTooltip=true
-  StartFullscreen=false
-  StoreThumbnailsInDatabase=12
-  StreamParameters=
-  StreamPort=9250
-  StreamQuality=25
-  TemplatePushEnabled=false
-  TemplatePushPath=
-  TemplatePushToken=
-  Theme=Flat
-  UseDropFrameNotation=false
-  UseFreezeOnLoad=false
-  WarnMissingMedia=true
-[31] library-data
-db 92679592bba3748c6f07f45ca0407c74554f83cff30a18e48ee82de3dbc283fb
-[32] thumbs-address
-getThumbnailByDeviceAddress -> 0
-[33] recent-clear
-db c26ede581aac1960240a43fed86cab70fd69af946ca741752caa6371191fbde2
-[34] sql
-sql -> ok
-db 31d06a697475565ab5bbb08b188f38f45a2d3e4f794e3ca93b5170c54f0ffe55
-[35] gpi
-db 6ab597e6b4140f28382f8bb414b8dcd5ad906fab6e3e2783e3ff1ab899464a35
-[36] recent-insert
-db 6735268ca8be2e607032ba57fa76c843111b09147c270aacd0c52ad9d82132a2
-[37] preset-filter
-getPresetByFilter -> 0
-[38] layouts
-getLayoutPresets -> 0
-[39] lib-data-filter
-getLibraryDataByFilter -> 0
-[40] layout-rename
-db 6735268ca8be2e607032ba57fa76c843111b09147c270aacd0c52ad9d82132a2
-[41] all-config
-getAllConfigurations -> 132
-  ActiveIndicatorPerChannel=true
-  ActivityGrowMode=grow
-  AllowShellCommands=false
-  AutoRefreshLibrary=false
-  AutoSaveEnabled=true
-  AutoSaveMinutes=3
-  ClockTimezone1=Local
-  ClockTimezone2=UTC
-  DatabaseVersion=262
-  DelayType=Milliseconds
-  DisableAudioInStream=true
-  DisableInAndOutPoints=true
-  DisconnectMode=ask
-  DurationUnit=Milliseconds
-  EnableOscInputControl=true
-  EnableOscInputMonitor=true
-  EnableOscInputWebSocket=true
-  FontSize=12
-  GpiBaudRate=115200
-  GpiSerialPort=COM1
-  HideWhatsNew=false
-  HotkeyBank1=Ctrl+1
-  HotkeyBank1Alt=
-  HotkeyBank2=Ctrl+2
-  HotkeyBank2Alt=
-  HotkeyBank3=Ctrl+3
-  HotkeyBank3Alt=
-  HotkeyBank4=Ctrl+4
-  HotkeyBank4Alt=
-  HotkeyBank5=Ctrl+5
-  HotkeyBank5Alt=
-  HotkeyBank6=Ctrl+6
-  HotkeyBank6Alt=
-  HotkeyBank7=Ctrl+7
-  HotkeyBank7Alt=
-  HotkeyBank8=Ctrl+8
-  HotkeyBank8Alt=
-  HotkeyBank9=Ctrl+9
-  HotkeyBank9Alt=
-  HotkeyClear=F10
-  HotkeyClearAlt=
-  HotkeyClearChannel=F12
-  HotkeyClearChannelAlt=
-  HotkeyClearVideoLayer=F11
-  HotkeyClearVideoLayerAlt=
-  HotkeyInvoke=F7
-  HotkeyInvokeAlt=
-  HotkeyLoad=F3
-  HotkeyLoadAlt=
-  HotkeyNext=F5
-  HotkeyNextAlt=
-  HotkeyPauseResume=F4
-  HotkeyPauseResumeAlt=
-  HotkeyPlay=F2
-  HotkeyPlayAlt=
-  HotkeyPlayNow=
-  HotkeyPlayNowAlt=
-  HotkeyPreview=F8
-  HotkeyPreviewAlt=
-  HotkeyStop=F1
-  HotkeyStopAlt=
-  HotkeyToggleAutostep=Ctrl+Shift+N
-  HotkeyToggleAutostepAlt=
-  HotkeyTogglePreview=Ctrl+P
-  HotkeyTogglePreviewAlt=
-  HotkeyUpdate=F6
-  HotkeyUpdateAlt=
-  LayoutColumnOrder=panel1,mainwindow,panel2
-  LayoutPanel1=AudioLevels,Library,StatusBar
-  LayoutPanel2=Clock,ServerStatus,Activity,TriggerBanks,HttpLog,Inspector
-  LayoutPanel3=
-  LayoutPanel4=
-  LogLevel=-1
-  MarkUsedItems=false
-  NdiRestoreOutputs=true
-  NetworkCache=300
-  OgrafEnabled=false
-  OscControlPort=3250
-  OscMonitorPort=6250
-  OscWebSocketPort=4250
-  PanelSizeMode_Activity=expanding
-  PanelSizeMode_AudioLevels=fixed
-  PanelSizeMode_Clock=fixed
-  PanelSizeMode_HttpLog=fixed
-  PanelSizeMode_Inspector=expanding
-  PanelSizeMode_Library=expanding
-  PanelSizeMode_Live=resizable
-  PanelSizeMode_NDI=resizable
-  PanelSizeMode_Performance=fixed
-  PanelSizeMode_Preview=resizable
-  PanelSizeMode_ServerStatus=fixed
-  PanelSizeMode_StatusBar=fixed
-  PanelSizeMode_TriggerBanks=fixed
-  PreviewAudioMeters=true
-  PreviewAutoPlayVideo=false
-  PreviewLegacyMode=false
-  PreviewModifier=Shift
-  PreviewTemplates=true
-  RefreshLibraryInterval=60
-  RelayCheckInToken=
-  RelayCheckInUrl=
-  RelayEnabled=false
-  RelayGitHubApi=
-  RelayPacks=
-  RelayPacksLocal=false
-  RelayPollMinutes=15
-  RelayToken=
-  RelayUrl=
-  RepositoryPort=8250
-  ReverseOscTime=true
-  RundownRepository=Bühne — 演播室 🎬
-  ShowBankIcons=true
-  ShowChannelHeaders=true
-  ShowChannelLocks=true
-  ShowLastAction=false
-  ShowPVWButton=true
-  ShowPreviewBorder=true
-  ShowSTEPButton=true
-  ShowServers=true
-  ShowThumbnailTooltip=true
-  StartFullscreen=false
-  StoreThumbnailsInDatabase=12
-  StreamParameters=
-  StreamPort=9250
-  StreamQuality=25
-  TemplatePushEnabled=false
-  TemplatePushPath=
-  TemplatePushToken=
-  Theme=Flat
-  UseDropFrameNotation=false
-  UseFreezeOnLoad=false
-  WarnMissingMedia=true
-[42] thumbnail
-db 6735268ca8be2e607032ba57fa76c843111b09147c270aacd0c52ad9d82132a2
-[43] recent
-getOpenRecent -> 2
-  /shows/rundown-10.xml
-  /shows/raw.xml
-[44] preset-filter
-getPresetByFilter -> 0
-[45] thumb-name-device
-Thumbnail{0|||||}
-[46] config
-db 6735268ca8be2e607032ba57fa76c843111b09147c270aacd0c52ad9d82132a2
-[47] preset-insert
-db 982315cfdc42c60c9d78bee5ea4da478c7c9eaa4f2162f27dd0bf0d2fa188b9c
-[48] preset-insert
-db 49bca887ff61aa142d09609485da3dd234a5f048be2aa5d80e4edea895a16bc7
-[49] recent-insert
-db bd786716431120b055123ec0da9ca9a063b557939f060137ac86e9aa91abf86c
-[50] preset-filter
-getPresetByFilter -> 0
-[51] device-insert
-insertDevice -> 
-db 08f1f8f6fcc36b4cbe1dbdc7dd4a13463d079ebc4ebfee53024252e777d45fbd
-[52] sql
-sql -> ok
-db bb29135d2ebdfb66b996c02ee03aa58b42be74e667fad5cbf238bd4e5b1b8060
-[53] device-address
-Device{2|Ü-Wagen|truck.local|5250|admin|s3cr;et	|||No|3||1|3|C:/server/template|C:/server/media|}
-[54] config
-db 5e6473bab0e7bfc7f37f2995aa5df51c68db26c903d6f5e7e259fdf81d3cc1c9
-[55] all-config
-getAllConfigurations -> 131
   ActiveIndicatorPerChannel=true
   ActivityGrowMode=grow
   AllowShellCommands=false
@@ -506,7 +187,326 @@ getAllConfigurations -> 131
   ShowServers=true
   ShowThumbnailTooltip=true
   StartFullscreen=false
-  StoreThumbnailsInDatabase=12
+  StoreThumbnailsInDatabase= 
+  StreamParameters=
+  StreamPort=9250
+  StreamQuality=25
+  TemplatePushEnabled=false
+  TemplatePushPath=
+  TemplatePushToken=
+  Theme=Flat
+  UseDropFrameNotation=false
+  UseFreezeOnLoad=false
+  WarnMissingMedia=true
+[31] library-data
+db fdbe40706f6baee2b2e31638e0d9f40bbb093d4ae524130ae0c8a72a0e1e49d9
+[32] thumbs-address
+getThumbnailByDeviceAddress -> 0
+[33] recent-clear
+db c8fa274cdfab13b9c0cad4dac98df0970f2f80de69f4c7e7f97b7c3e1523a5c7
+[34] sql
+sql -> ok
+db 1e832acdb09e4738b532c7f4e07e88a851953116f33f7462fa36da0943d13126
+[35] gpi
+db 4187545506d4b98b730314decd53b3b1eacfe115383706533765c484eaf2d772
+[36] recent-insert
+db 71e8c721f6f484e7af0c6ee1cf0f8fb6588896ca52d2c7d684da251e3f344735
+[37] preset-filter
+getPresetByFilter -> 0
+[38] layouts
+getLayoutPresets -> 0
+[39] lib-data-filter
+getLibraryDataByFilter -> 0
+[40] layout-rename
+db 71e8c721f6f484e7af0c6ee1cf0f8fb6588896ca52d2c7d684da251e3f344735
+[41] all-config
+getAllConfigurations -> 132
+  ActiveIndicatorPerChannel=true
+  ActivityGrowMode=grow
+  AllowShellCommands=false
+  AutoRefreshLibrary=false
+  AutoSaveEnabled=true
+  AutoSaveMinutes=3
+  ClockTimezone1=Local
+  ClockTimezone2=UTC
+  DatabaseVersion=262
+  DelayType=Milliseconds
+  DisableAudioInStream=true
+  DisableInAndOutPoints=true
+  DisconnectMode=ask
+  DurationUnit=Milliseconds
+  EnableOscInputControl=true
+  EnableOscInputMonitor=true
+  EnableOscInputWebSocket=true
+  FontSize=12
+  GpiBaudRate=115200
+  GpiSerialPort=COM1
+  HideWhatsNew=false
+  HotkeyBank1=Ctrl+1
+  HotkeyBank1Alt=
+  HotkeyBank2=Ctrl+2
+  HotkeyBank2Alt=
+  HotkeyBank3=Ctrl+3
+  HotkeyBank3Alt=
+  HotkeyBank4=Ctrl+4
+  HotkeyBank4Alt=
+  HotkeyBank5=Ctrl+5
+  HotkeyBank5Alt=
+  HotkeyBank6=Ctrl+6
+  HotkeyBank6Alt=
+  HotkeyBank7=Ctrl+7
+  HotkeyBank7Alt=
+  HotkeyBank8=Ctrl+8
+  HotkeyBank8Alt=
+  HotkeyBank9=Ctrl+9
+  HotkeyBank9Alt=
+  HotkeyClear=F10
+  HotkeyClearAlt=
+  HotkeyClearChannel=F12
+  HotkeyClearChannelAlt=
+  HotkeyClearVideoLayer=F11
+  HotkeyClearVideoLayerAlt=
+  HotkeyInvoke=F7
+  HotkeyInvokeAlt=
+  HotkeyLoad=F3
+  HotkeyLoadAlt=
+  HotkeyNext=F5
+  HotkeyNextAlt=
+  HotkeyPauseResume=F4
+  HotkeyPauseResumeAlt=
+  HotkeyPlay=F2
+  HotkeyPlayAlt=
+  HotkeyPlayNow=
+  HotkeyPlayNowAlt=
+  HotkeyPreview=F8
+  HotkeyPreviewAlt=
+  HotkeyStop=F1
+  HotkeyStopAlt=
+  HotkeyToggleAutostep=Ctrl+Shift+N
+  HotkeyToggleAutostepAlt=
+  HotkeyTogglePreview=Ctrl+P
+  HotkeyTogglePreviewAlt=
+  HotkeyUpdate=F6
+  HotkeyUpdateAlt=
+  LayoutColumnOrder=panel1,mainwindow,panel2
+  LayoutPanel1=AudioLevels,Library,StatusBar
+  LayoutPanel2=Clock,ServerStatus,Activity,TriggerBanks,HttpLog,Inspector
+  LayoutPanel3=
+  LayoutPanel4=
+  LogLevel=-1
+  MarkUsedItems=false
+  NdiRestoreOutputs=true
+  NetworkCache=300
+  OgrafEnabled=false
+  OscControlPort=3250
+  OscMonitorPort=6250
+  OscWebSocketPort=4250
+  PanelSizeMode_Activity=expanding
+  PanelSizeMode_AudioLevels=fixed
+  PanelSizeMode_Clock=fixed
+  PanelSizeMode_HttpLog=fixed
+  PanelSizeMode_Inspector=expanding
+  PanelSizeMode_Library=expanding
+  PanelSizeMode_Live=resizable
+  PanelSizeMode_NDI=resizable
+  PanelSizeMode_Performance=fixed
+  PanelSizeMode_Preview=resizable
+  PanelSizeMode_ServerStatus=fixed
+  PanelSizeMode_StatusBar=fixed
+  PanelSizeMode_TriggerBanks=fixed
+  PreviewAudioMeters=true
+  PreviewAutoPlayVideo=false
+  PreviewLegacyMode=false
+  PreviewModifier=Shift
+  PreviewTemplates=true
+  RefreshLibraryInterval=60
+  RelayCheckInToken=
+  RelayCheckInUrl=
+  RelayEnabled=false
+  RelayGitHubApi=
+  RelayPacks=
+  RelayPacksLocal=false
+  RelayPollMinutes=15
+  RelayToken=
+  RelayUrl=
+  RepositoryPort=8250
+  ReverseOscTime=true
+  RundownRepository=~
+  ShowBankIcons=true
+  ShowChannelHeaders=true
+  ShowChannelLocks=true
+  ShowLastAction=false
+  ShowPVWButton=true
+  ShowPreviewBorder=true
+  ShowSTEPButton=true
+  ShowServers=true
+  ShowThumbnailTooltip=true
+  StartFullscreen=false
+  StoreThumbnailsInDatabase= 
+  StreamParameters=
+  StreamPort=9250
+  StreamQuality=25
+  TemplatePushEnabled=false
+  TemplatePushPath=
+  TemplatePushToken=
+  Theme=Flat
+  UseDropFrameNotation=false
+  UseFreezeOnLoad=false
+  WarnMissingMedia=true
+[42] thumbnail
+db 71e8c721f6f484e7af0c6ee1cf0f8fb6588896ca52d2c7d684da251e3f344735
+[43] recent
+getOpenRecent -> 2
+  /shows/rundown-10.xml
+  /shows/raw.xml
+[44] preset-filter
+getPresetByFilter -> 0
+[45] thumb-name-device
+Thumbnail{0|||||}
+[46] config
+db 71e8c721f6f484e7af0c6ee1cf0f8fb6588896ca52d2c7d684da251e3f344735
+[47] preset-insert
+db 6d8a9f0b616f3b473009e4d218af58cb16be8cd2b5e5e09e43eeacd1167f186f
+[48] preset-insert
+db a0b2e7f46fc7e59cc9d54ca498d42ae9bbe7809fbbe7734d76ed762e948337ab
+[49] recent-insert
+db 8955b22ee3bee75b86f0a43bb5c258fa13b654044ee932ae6a99fa74f35d1239
+[50] preset-filter
+getPresetByFilter -> 0
+[51] device-insert
+insertDevice -> 
+db 27ab29e07f553f2bb8347a105a7c815943da3b3f4a3c030a815c9948cda3af54
+[52] sql
+sql -> ok
+db 3254bde83ae8205b6f2a9dcfdf03320b87760c50c0c7ed8cbfb53b4e020316d7
+[53] device-address
+Device{2|Ü-Wagen|truck.local|5250|admin|s3cr;et	|||No|3||1|3|C:/server/template|C:/server/media|}
+[54] config
+db 8e8ead8552f475ec625eb2323e62892321b5d7839f4a34050c6899bf245a219a
+[55] all-config
+getAllConfigurations -> 131
+  ActiveIndicatorPerChannel=true
+  ActivityGrowMode=grow
+  AllowShellCommands=false
+  AutoRefreshLibrary=false
+  AutoSaveEnabled=true
+  AutoSaveMinutes=3
+  ClockTimezone1=Local
+  ClockTimezone2=UTC
+  DatabaseVersion=262
+  DelayType=Milliseconds
+  DisableAudioInStream=true
+  DisableInAndOutPoints=true
+  DisconnectMode=ask
+  DurationUnit=Milliseconds
+  EnableOscInputControl=true
+  EnableOscInputMonitor=true
+  EnableOscInputWebSocket=true
+  FontSize=12
+  GpiBaudRate=115200
+  GpiSerialPort=COM1
+  HideWhatsNew=false
+  HotkeyBank1=Ctrl+1
+  HotkeyBank1Alt=
+  HotkeyBank2=Ctrl+2
+  HotkeyBank2Alt=
+  HotkeyBank3=Ctrl+3
+  HotkeyBank3Alt=
+  HotkeyBank4=Ctrl+4
+  HotkeyBank4Alt=
+  HotkeyBank5=Ctrl+5
+  HotkeyBank5Alt=
+  HotkeyBank6=Ctrl+6
+  HotkeyBank6Alt=
+  HotkeyBank7=Ctrl+7
+  HotkeyBank7Alt=
+  HotkeyBank8=Ctrl+8
+  HotkeyBank8Alt=
+  HotkeyBank9=Ctrl+9
+  HotkeyBank9Alt=
+  HotkeyClear=F10
+  HotkeyClearAlt=
+  HotkeyClearChannel=F12
+  HotkeyClearChannelAlt=
+  HotkeyClearVideoLayer=F11
+  HotkeyClearVideoLayerAlt=
+  HotkeyInvoke=F7
+  HotkeyInvokeAlt=
+  HotkeyLoad=F3
+  HotkeyLoadAlt=
+  HotkeyNext=F5
+  HotkeyNextAlt=
+  HotkeyPauseResume=F4
+  HotkeyPauseResumeAlt=
+  HotkeyPlay=F2
+  HotkeyPlayAlt=
+  HotkeyPlayNow=
+  HotkeyPlayNowAlt=
+  HotkeyPreview=F8
+  HotkeyPreviewAlt=
+  HotkeyStop=F1
+  HotkeyStopAlt=
+  HotkeyToggleAutostep=Ctrl+Shift+N
+  HotkeyToggleAutostepAlt=
+  HotkeyTogglePreview=Ctrl+P
+  HotkeyTogglePreviewAlt=
+  HotkeyUpdate=F6
+  HotkeyUpdateAlt=
+  LayoutColumnOrder=panel1,mainwindow,panel2
+  LayoutPanel1=AudioLevels,Library,StatusBar
+  LayoutPanel2=Clock,ServerStatus,Activity,TriggerBanks,HttpLog,Inspector
+  LayoutPanel3=
+  LayoutPanel4=
+  LogLevel=-1
+  MarkUsedItems=false
+  NdiRestoreOutputs=true
+  NetworkCache=300
+  OgrafEnabled=false
+  OscControlPort=3250
+  OscMonitorPort=6250
+  OscWebSocketPort=4250
+  PanelSizeMode_Activity=expanding
+  PanelSizeMode_AudioLevels=fixed
+  PanelSizeMode_Clock=fixed
+  PanelSizeMode_HttpLog=fixed
+  PanelSizeMode_Inspector=expanding
+  PanelSizeMode_Library=expanding
+  PanelSizeMode_Live=resizable
+  PanelSizeMode_NDI=resizable
+  PanelSizeMode_Performance=fixed
+  PanelSizeMode_Preview=resizable
+  PanelSizeMode_ServerStatus=fixed
+  PanelSizeMode_StatusBar=fixed
+  PanelSizeMode_TriggerBanks=fixed
+  PreviewAudioMeters=true
+  PreviewAutoPlayVideo=false
+  PreviewLegacyMode=false
+  PreviewModifier=Shift
+  PreviewTemplates=true
+  RefreshLibraryInterval=60
+  RelayCheckInToken=
+  RelayCheckInUrl=
+  RelayEnabled=false
+  RelayGitHubApi=
+  RelayPacks=
+  RelayPacksLocal=false
+  RelayPollMinutes=15
+  RelayToken=
+  RelayUrl=
+  RepositoryPort=8250
+  ReverseOscTime=true
+  RundownRepository=x\ny
+  ShowBankIcons=true
+  ShowChannelHeaders=true
+  ShowChannelLocks=true
+  ShowLastAction=false
+  ShowPVWButton=true
+  ShowPreviewBorder=true
+  ShowSTEPButton=true
+  ShowServers=true
+  ShowThumbnailTooltip=true
+  StartFullscreen=false
+  StoreThumbnailsInDatabase= 
   StreamParameters=
   StreamPort=9250
   StreamQuality=25
@@ -518,7 +518,7 @@ getAllConfigurations -> 131
   WarnMissingMedia=true
 [56] device-insert
 insertDevice -> 
-db eda59aefc67db125741a428bd4a478a2f04718c3f9fe5903fdeeb5142ee7b01c
+db 101780bd8a700bde594b2cf4bff77e8bbf9237f97b7d7e94cb3126438eb8d18f
 [57] osc
 getOscOutput -> 1
   OscOutput{1|Localhost|127.0.0.1|3250|}
@@ -527,22 +527,22 @@ Device{4|main|::1|0|||Studio 1|2.4.0 a5e0f4c Stable||4|PAL|1|3||C:/server/media|
 [59] get-config
 Configuration{131|DatabaseVersion|262}
 [60] osc-delete
-db eda59aefc67db125741a428bd4a478a2f04718c3f9fe5903fdeeb5142ee7b01c
+db 101780bd8a700bde594b2cf4bff77e8bbf9237f97b7d7e94cb3126438eb8d18f
 [61] config
-db f015e9758003f5dbec621c6662265517be8384a25e70d36feff0580a16bafd7b
+db 60dc79545817715fd2885ea1e9d53b7bf1f3998602a3eac9e8aec555d682e367
 [62] library-media
-db b0f7538f1e447f88f7f69b5f9a346a68b149a68b247aa8814674f73c4110a720
+db d029b46f5c7e9514fd7e7a6b727428a41cf4c93748e45e65bc7992e0672275e2
 [63] config
-db fe0f0ab13ac03bf1675f0aeef8f07a73b1d0ad4531de90e91f02ceb40fb1a184
+db 7544a3ef709d0dcf597b10372cc946fad05f8159678cddb0f2e9a3046d3c5830
 [64] config
-db 11c21cd739e98ccece9fff12d25c5171d11875dbefcba7622b424093adca619e
+db 9a30d975adc4924b1db8bd041279b1c921fa7296602437465e42bfeeb0d9fb5b
 [65] sql
 sql -> ok
-db 24e81561c9911bb645ae546a9b7348e646b10681a4b4ec01fe36595616ea3300
+db 2a563daa02d23ebd41261cf64ac0bed03977d4c07f9e437f1836ba577059ddca
 [66] lib-media-filter
 getLibraryMediaByFilter -> 0
 [67] library-data
-db 24e81561c9911bb645ae546a9b7348e646b10681a4b4ec01fe36595616ea3300
+db 2a563daa02d23ebd41261cf64ac0bed03977d4c07f9e437f1836ba577059ddca
 [68] layouts
 getLayoutPresets -> 0
 [69] osc-name
@@ -550,17 +550,17 @@ OscOutput{0|||0|}
 [70] get-config
 Configuration{1|FontSize|12}
 [71] osc-delete
-db 24e81561c9911bb645ae546a9b7348e646b10681a4b4ec01fe36595616ea3300
+db 2a563daa02d23ebd41261cf64ac0bed03977d4c07f9e437f1836ba577059ddca
 [72] recent-insert
-db e81cf9bd292118f1dedbc9b31d9a5d0259a4e6f9de1e2047332c5526b566601c
+db b4fd5b56370a84e2d7a295f488462c8933db8842cb968ee6a5dfa9d4b651948b
 [73] config
-db dc7f5d8a82afe9e39ecc6a2a22c6d049d2f3aab078181bed56a2fd6c6bb75708
+db b21b03e113436cc87c9370947818af63f2a9ea73cbce1e35c3a82237abcd8402
 [74] get-config
-Configuration{18|RundownRepository|true}
+Configuration{18|RundownRepository|C:\\Users\\Öffentlich\\cache}
 [75] get-config
 Configuration{0||}
 [76] library-template
-db b568cef1676b763341d561e016e4f5f8a93fbf0133e880a426267a7b1cf98f7f
+db 28d0eb312e5b082c30ccae97f7621b20dd6493f330d38abc2b484758f7aa91ea
 [77] lib-data-filter
 getLibraryDataByFilter -> 0
 [78] gpo-ports
@@ -575,17 +575,17 @@ getGpoPorts -> 8
   GpoPort{7|1|100}
 [79] lib-template
 getLibraryTemplate -> 3
-  Library{11|a%b|a%b|Main|TEMPLATE|3|00:00:10:00|6445960|20250101120000}
-  Library{10|logo|logo|Main|TEMPLATE|0|00:00:10:00|6445960|20250101120000}
-  Library{12|演播室|演播室|Main|TEMPLATE|0|00:00:10:00|9223372036854775807|}
+  Library{11| spaced | spaced |Main|TEMPLATE|3|00:00:10:00|6445960|20250101120000}
+  Library{10|back\\slash|back\\slash|Main|TEMPLATE|0|00:00:10:00|6445960|20250101120000}
+  Library{12|line\nbreak|line\nbreak|Main|TEMPLATE|0|00:00:10:00|9223372036854775807|}
 [80] thumbnail
-db b568cef1676b763341d561e016e4f5f8a93fbf0133e880a426267a7b1cf98f7f
+db 28d0eb312e5b082c30ccae97f7621b20dd6493f330d38abc2b484758f7aa91ea
 [81] device-name
 Device{1|Main|10.1.0.1|5251|admin|s3cr;et	|Studio 1|2.3.3|No|3|PAL|0|2||C:/server/media|C:\\server\\casparcg.exe}
 [82] presets
 getPreset -> 2
-  Preset{1|AMB|<?xml version="1.0"?>\n<items>\n  <item/>\n</items>\n}
-  Preset{2|logo|<items/>}
+  Preset{1|back\\slash|<?xml version="1.0"?>\n<items>\n  <item/>\n</items>\n}
+  Preset{2|演播室|<items/>}
 [83] get-config
 Configuration{0||}
 [84] get-config
@@ -593,9 +593,9 @@ Configuration{0||}
 [85] device-name
 Device{0|||0||||||0||0|0|||}
 [86] device-channels
-db f57f921ab53b931e0ad9dd353b70dcadbb8383bb755d2b9c6086fcddabf8cde1
+db f43a83e894d8ce9111f8b8cc45c81e9a800de2841c67caf39be8b7a2721b4cb5
 [87] osc-update
-db f57f921ab53b931e0ad9dd353b70dcadbb8383bb755d2b9c6086fcddabf8cde1
+db f43a83e894d8ce9111f8b8cc45c81e9a800de2841c67caf39be8b7a2721b4cb5
 [88] device-name
 Device{0|||0||||||0||0|0|||}
 [89] device-id
@@ -605,7 +605,7 @@ Device{0|||0||||||0||0|0|||}
 [91] lib-template-filter
 getLibraryTemplateByFilter -> 0
 [92] config
-db 5922e4d5423c43c3451e9e0b23e0b275e572b1af781daf84127df83792d5997a
+db f5efef641d1acc6f90a0eada3d0a932d426153e1058a3c22dd55ef4bbd735c91
 [93] recent
 getOpenRecent -> 4
   /shows/rundown-3.xml

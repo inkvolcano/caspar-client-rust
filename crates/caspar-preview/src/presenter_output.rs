@@ -25,7 +25,6 @@ const SPACING: f32 = 6.0;
 /// The form: label to field, and row to row (the fields are 20 apart).
 const FORM_SPACING: f32 = 6.0;
 const FORM_ROW_SPACING: f32 = -2.0;
-const FIELD_HEIGHT: f32 = 22.0;
 /// `QDialogButtonBox` buttons: at least 80 wide, 23 high.
 const BUTTON_WIDTH: f32 = 80.0;
 const BUTTON_HEIGHT: f32 = 23.0;
@@ -457,7 +456,7 @@ impl PresenterOutputDialog {
             .show(ui, |ui| {
                 ui.label("Server");
                 let mut index = self.server_index;
-                egui::ComboBox::from_id_salt("presenter-output-server")
+                caspar_widgets::ComboBox::from_id_salt("presenter-output-server")
                     .selected_text(self.current_server().to_string())
                     .width(field_width)
                     .show_ui(ui, |ui| {
@@ -470,26 +469,21 @@ impl PresenterOutputDialog {
 
                 ui.label("Channel");
                 let mut channel = self.channel;
-                let response = ui.add_sized(
-                    [field_width, FIELD_HEIGHT],
-                    egui::DragValue::new(&mut channel).range(1..=self.channel_max),
-                );
-                caspar_common::text_menu::stepped(
-                    response,
-                    &mut channel,
-                    1..=self.channel_max,
-                    1.0,
+                ui.add(
+                    caspar_widgets::SpinBox::new(&mut channel)
+                        .range(1..=self.channel_max)
+                        .width(field_width),
                 );
                 self.set_channel(channel);
                 ui.end_row();
 
                 ui.label("Layer");
                 let mut layer = self.layer;
-                let response = ui.add_sized(
-                    [field_width, FIELD_HEIGHT],
-                    egui::DragValue::new(&mut layer).range(0..=9999),
+                ui.add(
+                    caspar_widgets::SpinBox::new(&mut layer)
+                        .range(0..=9999)
+                        .width(field_width),
                 );
-                caspar_common::text_menu::stepped(response, &mut layer, 0..=9999, 1.0);
                 self.set_layer(layer);
                 ui.end_row();
             });

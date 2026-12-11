@@ -190,7 +190,7 @@ impl AsRunExport {
                     "Day to export:",
                     |ui| {
                         let width = ui.available_width();
-                        egui::ComboBox::from_id_salt("as-run-day")
+                        caspar_widgets::ComboBox::from_id_salt("as-run-day")
                             .width(width)
                             .selected_text(days.get(*chosen).cloned().unwrap_or_default())
                             .show_ui(ui, |ui| {

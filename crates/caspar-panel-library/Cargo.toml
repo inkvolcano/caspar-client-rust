@@ -17,6 +17,7 @@ core = ["dep:caspar-core"]
 caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-core = { path = "../caspar-core", optional = true }
 caspar-db = { path = "../caspar-db" }
+caspar-widgets = { path = "../caspar-widgets" }
 egui = { workspace = true }
 qtcompat = { path = "../qtcompat" }
 

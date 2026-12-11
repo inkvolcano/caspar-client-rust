@@ -1709,11 +1709,12 @@ impl ServerStatusPanel {
                     "Timed Channel Lock",
                     &format!("Lock Ch{channel} for how many minutes?"),
                     |ui| {
-                        let response = ui.add_sized(
-                            [ui.available_width(), 22.0],
-                            egui::DragValue::new(&mut minutes).range(1..=120),
-                        );
-                        caspar_common::text_menu::stepped(response, &mut minutes, 1..=120, 1.0)
+                        let width = ui.available_width();
+                        ui.add(
+                            caspar_widgets::SpinBox::new(&mut minutes)
+                                .range(1..=120)
+                                .width(width),
+                        )
                     },
                 );
                 match answer {

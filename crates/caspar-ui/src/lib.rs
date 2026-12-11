@@ -7,7 +7,8 @@
 //! what they decide. The panels show the running client's own data
 //! ([`hosted`]), from the database and the servers.
 // `deny`, not `forbid`: the Windows high-contrast query (theme::high_contrast,
-// two user32 calls) is the one module allowed unsafe code. See docs/unsafe.md.
+// two user32 calls) and the Windows region-format query (number_locale, two
+// kernel32 calls) are the modules allowed unsafe code. See docs/unsafe.md.
 #![deny(
     unsafe_code,
     unsafe_op_in_unsafe_fn,
@@ -40,6 +41,7 @@ pub mod native_cursor;
 pub mod native_dialogs;
 pub mod native_menu;
 pub mod ndi;
+pub mod number_locale;
 pub mod onair_host;
 pub mod open_url;
 pub mod os_clipboard;
@@ -76,6 +78,9 @@ pub mod window;
 pub mod window_chrome;
 
 pub use app::{run, CasparApp, KeyRecording, Options, Starting};
+/// The Qt-style controls and the panel menu in the tab bar, styled by
+/// [`theme::apply`].
+pub use caspar_widgets as widgets;
 
 /// Installs the image loaders the shell uses (PNG icons in the panels), for
 /// tools that draw panels outside the window, such as `tests/visual`.
