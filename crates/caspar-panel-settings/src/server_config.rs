@@ -1459,7 +1459,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                             let entries = self.add_menu(api);
                             for (sub, label, kind, owner) in &entries {
                                 if label.is_empty() {
-                                    ui.separator();
+                                    caspar_common::menu::separator(ui);
                                     continue;
                                 }
                                 match sub {
@@ -1472,7 +1472,9 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                                                 .collect();
                                             caspar_common::menu::menu_button(ui, name, |ui| {
                                                 for (_, label, kind, owner) in subs {
-                                                    if ui.button(label).clicked() {
+                                                    if caspar_common::menu::entry(ui, label)
+                                                        .clicked()
+                                                    {
                                                         chosen =
                                                             Some((kind.clone(), owner.clone()));
                                                         ui.close();
@@ -1482,7 +1484,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                                         }
                                     }
                                     None => {
-                                        if ui.button(label).clicked() {
+                                        if caspar_common::menu::entry(ui, label).clicked() {
                                             chosen = Some((kind.clone(), owner.clone()));
                                             ui.close();
                                         }
@@ -1508,7 +1510,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                     }
                 });
             });
-            ui.separator();
+            caspar_common::menu::separator(ui);
             // In a column of its own: inside the row the form's fields were
             // laid out side by side, and the window grew off the screen.
             ui.vertical(|ui| {
@@ -1522,7 +1524,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             });
         });
 
-        ui.separator();
+        caspar_common::menu::separator(ui);
         let title = problems_title(&self.problems);
         egui::CollapsingHeader::new(title)
             .default_open(true)

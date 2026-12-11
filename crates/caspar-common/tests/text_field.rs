@@ -471,8 +471,14 @@ fn menu_entries(out: &egui::FullOutput) -> Vec<(String, egui::Rect, bool)> {
     };
     let mut entries = vec![];
     for (_, node) in &update.nodes {
-        if node.role() == egui::accesskit::Role::Button {
+        // Qt's roles: a QAction in a QMenu is a menu item named by its
+        // text, its shortcut a key binding of its own.
+        if node.role() == egui::accesskit::Role::MenuItem {
             if let (Some(label), Some(b)) = (node.label(), node.bounds()) {
+                let label = match node.keyboard_shortcut() {
+                    Some(keys) => format!("{label} {keys}"),
+                    None => label.to_string(),
+                };
                 let rect = egui::Rect::from_min_max(
                     egui::pos2(b.x0 as f32, b.y0 as f32),
                     egui::pos2(b.x1 as f32, b.y1 as f32),
