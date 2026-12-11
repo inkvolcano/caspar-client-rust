@@ -10,6 +10,7 @@
 use crate::services::presenter_output_rules as rules;
 use crate::services::{Services, Settings};
 use caspar_common::os_window::OsWindow;
+use caspar_common::tool_tip::QtToolTip;
 use egui::Ui;
 
 /// The dialog's title.
@@ -24,7 +25,6 @@ const SPACING: f32 = 6.0;
 /// The form: label to field, and row to row (the fields are 20 apart).
 const FORM_SPACING: f32 = 6.0;
 const FORM_ROW_SPACING: f32 = -2.0;
-const FIELD_HEIGHT: f32 = 22.0;
 /// `QDialogButtonBox` buttons: at least 80 wide, 23 high.
 const BUTTON_WIDTH: f32 = 80.0;
 const BUTTON_HEIGHT: f32 = 23.0;
@@ -419,7 +419,7 @@ impl PresenterOutputDialog {
                         && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     let serve = caspar_common::os_window::focus_on_open(
                         ui.button("Serve The Live Run Sheet")
-                            .on_hover_text(SERVE_TOOLTIP),
+                            .qt_tooltip(SERVE_TOOLTIP),
                     );
                     if serve.clicked() || enter {
                         self.serve();
@@ -456,31 +456,31 @@ impl PresenterOutputDialog {
             .show(ui, |ui| {
                 ui.label("Server");
                 let mut index = self.server_index;
-                egui::ComboBox::from_id_salt("presenter-output-server")
+                caspar_widgets::ComboBox::from_id_salt("presenter-output-server")
                     .selected_text(self.current_server().to_string())
                     .width(field_width)
-                    .show_ui(ui, |ui| {
-                        for (i, name) in self.servers.iter().enumerate() {
-                            ui.selectable_value(&mut index, i, name);
-                        }
+                    .show_index(ui, &mut index, self.servers.len(), |i| {
+                        self.servers[i].as_str()
                     });
                 self.choose_server(index);
                 ui.end_row();
 
                 ui.label("Channel");
                 let mut channel = self.channel;
-                ui.add_sized(
-                    [field_width, FIELD_HEIGHT],
-                    egui::DragValue::new(&mut channel).range(1..=self.channel_max),
+                ui.add(
+                    caspar_widgets::SpinBox::new(&mut channel)
+                        .range(1..=self.channel_max)
+                        .width(field_width),
                 );
                 self.set_channel(channel);
                 ui.end_row();
 
                 ui.label("Layer");
                 let mut layer = self.layer;
-                ui.add_sized(
-                    [field_width, FIELD_HEIGHT],
-                    egui::DragValue::new(&mut layer).range(0..=9999),
+                ui.add(
+                    caspar_widgets::SpinBox::new(&mut layer)
+                        .range(0..=9999)
+                        .width(field_width),
                 );
                 self.set_layer(layer);
                 ui.end_row();

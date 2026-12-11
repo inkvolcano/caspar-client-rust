@@ -1,6 +1,7 @@
 //! `src/Widgets/HttpResponsePanelWidget`: the responses of HTTP GET/POST items
 //! and, optionally, a line per playout action.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
 use std::collections::VecDeque;
 
 use egui::RichText;
@@ -54,7 +55,7 @@ fn text_area(
 ) -> egui::scroll_area::ScrollAreaOutput<()> {
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
-        .show(ui, |ui| {
+        .show_qt(ui, |ui| {
             ui.add(egui::Label::new(RichText::new(text)).selectable(true));
             if follow {
                 // Acted on at the end of this pass, so drawn from the next
@@ -193,17 +194,16 @@ impl HttpLogPanel {
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn HttpLogHost) {
         style::panel_header(ui, "Http Log", |ui| {
             caspar_common::panel_layout_menu::ui::entries(ui, "HttpLog");
-            if ui.button("Clear Log").clicked() {
+            if caspar_common::menu::entry(ui, "Clear Log").clicked() {
                 self.log.clear();
             }
             let mut playout = self.log.log_playout_actions;
-            if ui.checkbox(&mut playout, "Log Playout Actions").changed() {
+            if caspar_common::menu::toggle_entry(ui, &mut playout, "Log Playout Actions") {
                 self.log.log_playout_actions = playout;
                 host.save_setting("LogPlayoutActions", if playout { "true" } else { "false" });
             }
-            ui.separator();
-            if ui
-                .button(if self.collapsed { "Expand" } else { "Collapse" })
+            caspar_common::menu::separator(ui);
+            if caspar_common::menu::entry(ui, if self.collapsed { "Expand" } else { "Collapse" })
                 .clicked()
             {
                 self.collapsed = !self.collapsed;

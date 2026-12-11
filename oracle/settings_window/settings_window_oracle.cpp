@@ -614,6 +614,37 @@ int main(int argc, char** argv)
         return dialog;
     };
 
+    // Item 278: every spin box with its settings, for oracle/number_fields.
+    if (qEnvironmentVariableIsSet("SPIN_FIELDS"))
+    {
+        auto e = [](QString t) { return t.replace("\\", "\\\\").replace(" ", "\\u0020").replace("|", "\\u007c"); };
+        SettingsDialog* dialog = openDialog();
+        printf("# context | label | config | prefix | suffix | special | value | shown\n");
+        for (const Input& in : inputsOf(dialog))
+        {
+            QAbstractSpinBox* box = qobject_cast<QAbstractSpinBox*>(in.widget);
+            if (box == nullptr)
+                continue;
+            QString config;
+            if (QSpinBox* sb = qobject_cast<QSpinBox*>(box))
+                config = QString("int %1 %2 %3 | %4 | %5 | %6 | %7")
+                             .arg(sb->minimum()).arg(sb->maximum()).arg(sb->singleStep())
+                             .arg(e(sb->prefix()), e(sb->suffix()), e(sb->specialValueText())).arg(sb->value());
+            else if (QDoubleSpinBox* d = qobject_cast<QDoubleSpinBox*>(box))
+                config = QString("double %1 %2 %3 %4 | %5 | %6 | %7 | %8")
+                             .arg(QString::number(d->minimum(), 'g', 17), QString::number(d->maximum(), 'g', 17),
+                                  QString::number(d->singleStep(), 'g', 17)).arg(d->decimals())
+                             .arg(e(d->prefix()), e(d->suffix()), e(d->specialValueText()), QString::number(d->value(), 'g', 17));
+            const bool other = box->wrapping() || !box->keyboardTracking()
+                || box->correctionMode() != QAbstractSpinBox::CorrectToPreviousValue || box->isGroupSeparatorShown()
+                || box->isAccelerated();
+            const QString context = "Settings " + in.section + " > " + in.part + " > " + in.group;
+            printf("%s | %s | %s%s | %s\n", qPrintable(context), qPrintable(in.label), qPrintable(config),
+                   other ? " | not the defaults" : "", qPrintable(e(box->text())));
+        }
+        return 0;
+    }
+
     // OK pressed with nothing changed: what that alone writes is the baseline.
     {
         const auto before = dumpDatabase();

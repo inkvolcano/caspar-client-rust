@@ -162,6 +162,7 @@ which are regenerated and win where this table disagrees.
 | `caspar-settings` | `QSettings` INI, `LayoutPreset`, Push settings | Reads and writes the C++ client's settings files unchanged. |
 | `caspar-screens` | screen geometry rules | Which screen a window may open on. |
 | `caspar-dnd` | `QDrag`/`QMimeData` between programs (`QXcbDrag`, `QWindowsOleDropTarget`) | Rows and Library entries to and from other programs in Qt's MIME formats: XDND on X11, OLE on Windows; `caspar-ui::os_dnd` joins it to egui's drags. |
+| `caspar-renderer` | none (Qt Widgets need no GPU) | Opens eframe windows: OpenGL first, wgpu down to a software adapter when OpenGL fails. See [software-rendering.md](software-rendering.md). |
 
 **Protocols and storage** (sans-IO core plus a thin driver)
 
@@ -202,6 +203,7 @@ which are regenerated and win where this table disagrees.
 | `caspar-panel-settings` | Settings and configuration dialogs | Talks to the client through `SettingsBackend` and `SettingsServices`. |
 | `caspar-panel-status` | status bar, Activity, Clock, Duration, HTTP Log, Performance, Server Status, Log Viewer | Each panel has its own `*Host` trait. |
 | `caspar-preview` | Live, Preview, Audio Levels | FFmpeg built from source; see its README. |
+| `caspar-widgets` | the style sheets' `QSpinBox`, `QComboBox`, `QCheckBox`, `QPushButton`, `setCornerWidget` | Controls every panel shares, styled by the shell from the theme's sheet; a panel's ≡ menu in its dock tab bar (`tab_menu`). |
 | `caspar-ui` | `Shell/`, `MainWindow`, stylesheets, `AppearanceSettings` | The shell: docking, theme, menus, shortcuts, and every panel hosted on the running core. |
 
 **Binaries and test crates**
@@ -248,6 +250,12 @@ The pieces, all in `crates/caspar-ui/src`:
 - **`panels.rs`**: `PanelKind` (17 kinds, each with its registry id) and
   `draw`, which calls the panel's `ui`. The match is exhaustive, so a new
   kind does not compile until it has an id and an arm.
+- **The panel's header** belongs to the dock: the shell draws every tab body
+  inside `caspar_widgets::in_tab`, and a panel draws its ≡ menu with
+  `caspar_widgets::panel_header` (or `corner_menu`), which puts it in the tab
+  bar's corner, never a title row of its own. Spin boxes, combo boxes, check
+  boxes and buttons come from `caspar_widgets` too, so they take the theme
+  `theme::apply` installs.
 - **`host/<area>.rs`**: what the window does for one area of menu commands
   or one panel whose hosting is more than a call: `inspector.rs` (selection,
   undo steps, `Bridge` as `InspectorHost`), `preview.rs`, `ops.rs`,

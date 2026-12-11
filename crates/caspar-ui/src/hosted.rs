@@ -351,7 +351,16 @@ impl Library {
             }
             (Library::Mock(panel), _) => {
                 let fired = MockViewModel::deliver(panel);
-                let changed = !fired.is_empty();
+                // Only the events the panel rebuilds a list for.
+                let changed = fired.iter().any(|e| {
+                    matches!(
+                        e,
+                        caspar_panel_library::LibraryEvent::MediaChanged
+                            | caspar_panel_library::LibraryEvent::TemplateChanged
+                            | caspar_panel_library::LibraryEvent::DataChanged
+                            | caspar_panel_library::LibraryEvent::PresetChanged
+                    )
+                });
                 let requests = fired
                     .iter()
                     .filter_map(LibraryRequest::from_panel)
@@ -559,13 +568,14 @@ impl HostedPanels {
             ),
             collapsed(config, "HttpLog"),
         );
-        let server_status = ServerStatusPanel::new(ServerStatusSettings::from_config(
+        let mut server_status = ServerStatusPanel::new(ServerStatusSettings::from_config(
             config.get("ShowPVWButton"),
             config.get("ShowServers"),
             config.get("ShowChannelLocks"),
             config.get("ShowSTEPButton"),
             config.get("DisconnectMode"),
         ));
+        server_status.lock_sizes = lock_sizes(config);
         let media = crate::host::preview::MediaPanels::new(config, services, safe_start);
         let sheets = crate::host::sheets::HostedSheets::new(services, safe_start);
         let live_run_sheet =
@@ -1888,6 +1898,28 @@ pub struct ShellHost<'a> {
     pub sheets: Option<crate::host::sheets::SheetStatus>,
 }
 
+/// The Server Status lock grid's button sizes under the theme's
+/// `QPushButton` rule (Flat stretches them to 77 x 23).
+fn lock_sizes(config: &Config) -> caspar_panel_status::server_status::LockSizes {
+    use caspar_panel_status::server_status::{LockSizes, PushButtonRule};
+    let sheet = crate::theme::Theme::from_config(config.get("Theme")).stylesheet();
+    let px = |property: &str| sheet.px("QPushButton", property);
+    LockSizes::for_rule(&PushButtonRule {
+        min_width: px("min-width"),
+        max_width: px("max-width"),
+        min_height: px("min-height"),
+        max_height: px("max-height"),
+        padding: [
+            "padding-left",
+            "padding-right",
+            "padding-top",
+            "padding-bottom",
+        ]
+        .map(|side| px(side).unwrap_or(0.0)),
+        border: px("border-width").unwrap_or(0.0),
+    })
+}
+
 /// Milliseconds on a monotonic clock (`QElapsedTimer`, what `QTimer` runs
 /// on), from when the window was made. Tests move it on with
 /// [`Monotonic::advance`].
@@ -2423,6 +2455,36 @@ mod tests {
             server_configs: Vec::new(),
             sheets: None,
         }
+    }
+
+    #[test]
+    fn the_lock_grid_sets_the_panels_minimum_width_until_collapsed() {
+        // Flat's 77 px buttons, two channels: margins + name column + 2 x 79.
+        let mut config = Config::schema_defaults();
+        config.set("Theme", "Flat");
+        config.set("ShowChannelLocks", "true");
+        let mut s = Shell::new(config.clone(), false);
+        let mut timed = TimedLocks::new();
+        let mut panel = ServerStatusPanel::new(ServerStatusSettings::from_config(
+            "true", "true", "true", "true", "direct",
+        ));
+        panel.lock_sizes = lock_sizes(&config);
+        let ctx = eframe::egui::Context::default();
+        let frame = |panel: &mut ServerStatusPanel, s: &mut Shell, timed: &mut TimedLocks| {
+            let mut out = ctx.run_ui(eframe::egui::RawInput::default(), |ui| {
+                let mut h = host(s, timed, 1_000);
+                panel.ui(ui, &mut h);
+            });
+            out.textures_delta.clear();
+        };
+        frame(&mut panel, &mut s, &mut timed);
+        let open = panel.min_width();
+        assert!(open > 10.0 + 2.0 * 79.0, "{open}");
+        assert!(open < 10.0 + 60.0 + 2.0 * 79.0, "{open}");
+        // Collapse hides the grid: it no longer holds the column wide.
+        panel.model.collapsed = true;
+        frame(&mut panel, &mut s, &mut timed);
+        assert_eq!(panel.min_width(), 0.0);
     }
 
     // difference: ui/server-start-stop-offered-only-real

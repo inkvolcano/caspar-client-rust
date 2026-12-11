@@ -299,22 +299,22 @@ fn clip() -> clip::ClipItem {
     }
 }
 
-// difference: playout/clip-crop-send-shadow-servers-item
+// difference: playout/shadows-get-transition-duration-clip-crop
 #[test]
-fn clip_and_crop_send_shadows_the_item_duration() {
+fn clip_and_crop_send_shadows_the_transition_duration() {
     let t = targets();
     assert_eq!(
         show(&clip().execute(PlayNow, &ctx(&t))),
         [
             "main: MIXER 1-10 CLIP 0.1 0.2 0.5 0.6 12 Linear ",
-            "backup: MIXER 1-10 CLIP 0.1 0.2 0.5 0.6 250 Linear ",
+            "backup: MIXER 1-10 CLIP 0.1 0.2 0.5 0.6 12 Linear ",
         ]
     );
     assert_eq!(
         show(&clip().execute(Preview, &ctx(&t))),
         [
             "main: MIXER 2-10 CLIP 0.1 0.2 0.5 0.6 12 Linear ",
-            "backup: MIXER 4-10 CLIP 0.1 0.2 0.5 0.6 250 Linear ",
+            "backup: MIXER 4-10 CLIP 0.1 0.2 0.5 0.6 12 Linear ",
         ]
     );
     let crop = crop::CropItem {
@@ -329,7 +329,7 @@ fn clip_and_crop_send_shadows_the_item_duration() {
     };
     assert_eq!(
         show(&crop.execute(PlayNow, &ctx(&t)))[1],
-        "backup: MIXER 1-10 CROP 0 0 1 0.5 250 Linear DEFER"
+        "backup: MIXER 1-10 CROP 0 0 1 0.5 1 Linear DEFER"
     );
     assert_eq!(
         show(&crop.execute(Stop, &ctx(&t)))[1],
@@ -369,23 +369,32 @@ fn commit_and_reset_only_cancel_on_stop_and_clears() {
     assert!(reset.execute(Preview, &ctx(&t)).is_empty());
 }
 
-// difference: playout/commit-s-preview-sends-each-shadow
+// difference: playout/commit-preview-each-shadow-own-preview-channel
 #[test]
-fn commit_preview_sends_shadows_the_items_servers_preview_channel() {
+fn commit_preview_sends_each_shadow_its_own_preview_channel() {
     let t = targets();
     let commit = commit::CommitItem { base: base() };
     assert_eq!(
         show(&commit.execute(Preview, &ctx(&t))),
-        ["main: MIXER 2 COMMIT", "backup: MIXER 2 COMMIT"]
+        ["main: MIXER 2 COMMIT", "backup: MIXER 4 COMMIT"]
     );
-    // A shadow without a preview channel is skipped, as is the primary.
+    // A server without a preview channel is skipped, the primary too.
     let t = Targets {
         primary: Some(DeviceTarget::new("main", true, 0)),
         shadows: vec![DeviceTarget::new("backup", true, 4)],
     };
     assert_eq!(
         show(&commit.execute(Preview, &ctx(&t))),
-        ["backup: MIXER 0 COMMIT"]
+        ["backup: MIXER 4 COMMIT"]
+    );
+    // With the item's server unknown the shadows still commit.
+    let t = Targets {
+        primary: None,
+        shadows: vec![DeviceTarget::new("backup", true, 4)],
+    };
+    assert_eq!(
+        show(&commit.execute(Preview, &ctx(&t))),
+        ["backup: MIXER 4 COMMIT"]
     );
 }
 
@@ -416,32 +425,27 @@ fn grid_plays_on_the_channel_and_schedules_no_stop() {
     assert!(grid().execute_stop(&ctx(&t)).is_empty());
 }
 
-// difference: playout/grid-s-clear-goes-item-s
+// difference: playout/grid-clear-reaches-shadows
 #[test]
-fn grid_stop_clears_its_layers_on_the_items_server_once_per_shadow() {
+fn grid_stop_clears_its_layers_on_every_server() {
     let t = targets();
-    let layers = [
-        "main: MIXER 1-1 CLEAR",
-        "main: MIXER 1-2 CLEAR",
-        "main: MIXER 1-3 CLEAR",
-        "main: MIXER 1-4 CLEAR",
-    ];
     let mut expected = vec![CANCEL.to_string()];
-    // Once for main, once more for the connected shadow "backup".
-    for _ in 0..2 {
-        expected.extend(layers.iter().map(|s| s.to_string()));
+    for device in ["main", "backup"] {
+        for layer in 1..=4 {
+            expected.push(format!("{device}: MIXER 1-{layer} CLEAR"));
+        }
     }
     for kind in [Stop, Clear, ClearVideoLayer] {
         assert_eq!(show(&grid().execute(kind, &ctx(&t))), expected, "{kind}");
     }
     // Clear Channel is the usual one.
     assert_eq!(show(&grid().execute(ClearChannel, &ctx(&t))).len(), 5);
-    // Without the item's server connected nothing goes anywhere.
+    // With the item's server offline the connected shadow is still cleared.
     let t = Targets {
         primary: Some(DeviceTarget::new("main", false, 0)),
         shadows: vec![DeviceTarget::new("backup", true, 0)],
     };
-    assert_eq!(show(&grid().execute(Stop, &ctx(&t))), [CANCEL]);
+    assert_eq!(show(&grid().execute(Stop, &ctx(&t))).len(), 5);
 }
 
 #[test]
@@ -960,18 +964,21 @@ mod process {
     }
 }
 
-// difference: playout/commit-preview-item-s-server-unknown
-// difference: playout/grid-stop-clear-item-s-server
+// difference: playout/commit-preview-each-shadow-own-preview-channel
+// difference: playout/grid-clear-reaches-shadows
 #[test]
-fn an_unknown_item_server_sends_commit_preview_and_grid_clear_nowhere() {
+fn an_unknown_item_server_still_reaches_the_shadows() {
     let t = Targets {
         primary: None,
         shadows: vec![DeviceTarget::new("backup", true, 4)],
     };
     let commit = commit::CommitItem { base: base() };
-    assert!(commit.execute(Preview, &ctx(&t)).is_empty());
+    assert_eq!(
+        show(&commit.execute(Preview, &ctx(&t))),
+        ["backup: MIXER 4 COMMIT"]
+    );
     for kind in [Stop, Clear, ClearVideoLayer] {
-        assert_eq!(show(&grid().execute(kind, &ctx(&t))), [CANCEL], "{kind}");
+        assert_eq!(show(&grid().execute(kind, &ctx(&t))).len(), 5, "{kind}");
     }
 }
 

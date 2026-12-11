@@ -12,6 +12,9 @@ FORMATS (default 1080i5000) is the comma-separated video format of each
 channel, as INFO lists them; HOST (default 127.0.0.1) the address to listen
 on, so that a second server can have an address of its own (127.0.0.2).
 
+With FAKE_SERVER_EMPTY=1 in the environment the server has no clips and no
+templates (an empty Library).
+
 Faults (oracle/server_errors): a client line `FAKE <target> <kind>` sets how
 the server answers from then on, and is answered `202 FAKE OK` on that
 connection. <target> is `play` (every command that is not a listing or a
@@ -21,6 +24,7 @@ poll), or a listing/poll verb (`CLS`, `TLS`, `VERSION`, `INFO`, `DATA`,
 at all), `drop` (half a reply, then the connection closes) or `ok` (back to
 normal). `FAKE reset` clears every fault.
 """
+import os
 import socket
 import sys
 import threading
@@ -33,6 +37,8 @@ LOCK = threading.Lock()
 CLIPS = ['"AMB"  MOVIE  6445960 20170413094041 268 1/25',
          '"CG1080I50"  STILL  6159792 20170413094041 0 0/1']
 TEMPLATES = ['"CASPAR_TEXT"  6159792 20170413094041 HTML']
+if os.environ.get("FAKE_SERVER_EMPTY") == "1":
+    CLIPS, TEMPLATES = [], []
 
 
 # target -> kind, set by FAKE lines.

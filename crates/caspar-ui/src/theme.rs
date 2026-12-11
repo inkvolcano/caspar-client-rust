@@ -23,12 +23,15 @@
 //! belong to the shortcut table.
 
 pub mod channel;
+pub mod chrome;
 pub mod cleartype;
 pub mod contrast;
+pub mod controls;
 pub mod high_contrast;
 pub mod menu_chrome;
 pub mod qss;
 pub mod semantic;
+pub mod states;
 
 use crate::color::ToColor32;
 use eframe::egui::{
@@ -417,8 +420,16 @@ pub struct Palette {
     pub selection: Rgba,
     /// `QPushButton { background-color }` (gradient middle).
     pub button: Rgba,
+    /// `QPushButton:hover { background-color }` (gradient middle; Flat
+    /// keeps the plain fill).
+    pub button_hover: Rgba,
+    /// `QPushButton:pressed { background-color }`, as the cascade gives it.
+    pub button_pressed: Rgba,
     /// `QPushButton:hover { border-color }`.
     pub button_hover_border: Rgba,
+    /// The border of a pressed `QPushButton` (`:pressed` also holds
+    /// `:hover`, so Flat's blue).
+    pub button_pressed_border: Rgba,
     /// `QMenu { background-color }`.
     pub menu: Rgba,
     /// `QTabBar::tab { background-color }` (gradient middle).
@@ -672,6 +683,12 @@ impl Palette {
             .or_else(|| sheet.color("QTabWidget::pane", "border-color"))
             .unwrap_or(border);
         let lightness = u32::from(window.r) + u32::from(window.g) + u32::from(window.b);
+        // A push button's fill (gradient middle) and border in a state, by
+        // Qt's cascade (`states`).
+        let push = |state: states::State| {
+            let look = states::look(sheet, states::Kind::PushButton, state);
+            (look.background.map(|f| f.representative()), look.border)
+        };
         Palette {
             dark: lightness < 3 * 128,
             window,
@@ -685,7 +702,10 @@ impl Palette {
             accent,
             selection: selection.unwrap_or(accent),
             button: mid(sheet, &["QPushButton"], "background-color").unwrap_or(window),
+            button_hover: push(states::State::NORMAL.hovered()).0.unwrap_or(window),
+            button_pressed: push(states::State::NORMAL.pressed()).0.unwrap_or(window),
             button_hover_border: hover,
+            button_pressed_border: push(states::State::NORMAL.pressed()).1.unwrap_or(hover),
             menu: mid(sheet, &["QMenu"], "background-color").unwrap_or(window),
             tab: mid(sheet, &["QTabBar::tab"], "background-color").unwrap_or(transparent),
             tab_selected: mid(sheet, &["QTabBar::tab:selected"], "background-color")
@@ -714,6 +734,39 @@ impl Palette {
                 .map(|(_, name)| TabGeometry::from_stylesheet(sheet, Some(name))),
         }
         .with_readable_link()
+    }
+
+    /// How much a disabled egui widget is faded: so far that text in the
+    /// theme's colour on the window reads as `QWidget:disabled { color }`
+    /// does in the original. egui fades a disabled widget as a whole, where
+    /// Qt changes only its text and makes its fill transparent; the
+    /// `caspar_widgets` controls undo the fade and paint Qt's disabled look
+    /// exactly (see DIFFERENCES.md).
+    ///
+    /// Under high contrast the disabled colour is a system colour of its
+    /// own (High Contrast White's GrayText is a dark red), not a dimmed
+    /// text colour, so no fade reaches it: egui's own 0.5 keeps disabled
+    /// entries visibly dimmer than enabled ones.
+    pub fn disabled_alpha(&self) -> f32 {
+        if self.high_contrast {
+            return 0.5;
+        }
+        let channel = |text: u8, disabled: u8, window: u8| {
+            let span = f32::from(text) - f32::from(window);
+            (span.abs() > 8.0).then(|| (f32::from(disabled) - f32::from(window)) / span)
+        };
+        let parts: Vec<f32> = [
+            channel(self.text.r, self.disabled.r, self.window.r),
+            channel(self.text.g, self.disabled.g, self.window.g),
+            channel(self.text.b, self.disabled.b, self.window.b),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if parts.is_empty() {
+            return 0.5;
+        }
+        (parts.iter().sum::<f32>() / parts.len() as f32).clamp(0.2, 1.0)
     }
 
     /// egui's visuals for the theme.
@@ -757,14 +810,25 @@ impl Palette {
             state.fg_stroke = Stroke::new(1.0, c(self.text));
             state.corner_radius = radius;
         }
-        for state in [&mut w.hovered, &mut w.active] {
-            state.bg_fill = c(self.button);
-            state.weak_bg_fill = c(self.button);
-            state.bg_stroke = Stroke::new(1.0, c(self.button_hover_border));
-            state.fg_stroke = Stroke::new(1.0, c(self.text));
-            state.corner_radius = radius;
-            state.expansion = 0.0;
-        }
+        // Hovered as `QPushButton:hover` paints it (Curve and Light lighten
+        // the gradient; Flat turns the border blue). `active` is the focus
+        // look here, the normal one: egui paints a focused widget `active`,
+        // and the sheets have no `:focus` rule, so Qt draws a focused button
+        // unchanged. While a mouse button is down [`follow_press`] makes
+        // `active` the `:pressed` look ([`Palette::pressed_visuals`]).
+        w.hovered.bg_fill = c(self.button_hover);
+        w.hovered.weak_bg_fill = c(self.button_hover);
+        w.hovered.bg_stroke = Stroke::new(1.0, c(self.button_hover_border));
+        w.hovered.fg_stroke = Stroke::new(1.0, c(self.text));
+        w.hovered.corner_radius = radius;
+        w.hovered.expansion = 0.0;
+        w.active.bg_fill = c(self.button);
+        w.active.weak_bg_fill = c(self.button);
+        w.active.bg_stroke = Stroke::new(1.0, c(self.border));
+        w.active.fg_stroke = Stroke::new(1.0, c(self.text));
+        w.active.corner_radius = radius;
+        w.active.expansion = 0.0;
+        v.disabled_alpha = self.disabled_alpha();
         if self.high_contrast {
             // As Windows draws its own controls in high contrast: the
             // highlight behind the hovered control, its text in
@@ -778,10 +842,27 @@ impl Palette {
             v.override_text_color = None;
             w.inactive.bg_stroke = Stroke::new(1.0, c(self.border));
             w.open.bg_stroke = Stroke::new(1.0, c(self.border));
+            // Keyboard focus outlined in the highlight, as Windows does.
+            w.active.bg_stroke = Stroke::new(1.0, c(self.accent));
             w.noninteractive.fg_stroke = Stroke::new(1.0, c(self.text));
             v.window_stroke = Stroke::new(1.0, c(self.border));
         }
         v
+    }
+
+    /// egui's `active` look while a widget is held: `QPushButton:pressed`
+    /// (in every sheet the same as `:hover`); under high contrast the
+    /// hovered look, as Windows draws a pressed control.
+    pub fn pressed_visuals(&self) -> egui::style::WidgetVisuals {
+        let v = self.visuals();
+        let mut pressed = v.widgets.hovered;
+        if !self.high_contrast {
+            let c = |c: Rgba| c.to_color32();
+            pressed.bg_fill = c(self.button_pressed);
+            pressed.weak_bg_fill = c(self.button_pressed);
+            pressed.bg_stroke = Stroke::new(1.0, c(self.button_pressed_border));
+        }
+        pressed
     }
 
     /// The panels' `QTabWidget` frames in the theme's colours: the tab bar,
@@ -1218,6 +1299,8 @@ fn add_qt_monospace(fonts: &mut FontDefinitions) {
 /// The theme preference is pinned to the theme's own darkness, so the OS
 /// switching between light and dark mode does not swap in egui's other
 /// built-in style: like the Qt client, the stylesheet decides.
+///
+/// Call [`follow_press`] every frame after it.
 pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
     crate::qt_file_dialog::set_look(theme.name(), font_px);
     let palette = theme.effective_palette();
@@ -1230,8 +1313,25 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         o.theme_preference = pref;
         o.zoom_with_keyboard = false;
     });
-    ctx.set_visuals_of(egui::Theme::Dark, palette.visuals());
-    ctx.set_visuals_of(egui::Theme::Light, palette.visuals());
+    // Spin boxes, combo boxes, check boxes and buttons (caspar-widgets).
+    caspar_widgets::set_style(
+        ctx,
+        if palette.high_contrast {
+            controls::from_palette(theme, &palette)
+        } else {
+            controls::control_style(theme)
+        },
+    );
+    let visuals = palette.visuals();
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            press_looks_id(),
+            (visuals.widgets.active, palette.pressed_visuals()),
+        );
+        d.insert_temp(press_shown_id(), false);
+    });
+    ctx.set_visuals_of(egui::Theme::Dark, visuals.clone());
+    ctx.set_visuals_of(egui::Theme::Light, visuals);
     ctx.all_styles_mut(|style| {
         style.text_styles = [
             (TextStyle::Small, FontId::proportional(font_px - 2.0)),
@@ -1250,10 +1350,25 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         crate::window_chrome::apply_style(style);
     });
     caspar_common::panel_tabs::set_colors(ctx, tab_bar_colors(theme));
+    caspar_common::qt_chrome::install(ctx, chrome::chrome(theme, &palette, font_px));
     caspar_common::dialog::set_push_button_metrics(ctx, push_button_metrics(theme, font_px));
     cleartype::apply(&palette);
     // Qt's timing: no fades, jumps into view, the OS cursor blink (item 388).
     crate::qt_timing::apply_style(ctx, crate::qt_timing::OsTiming::read());
+    // Tooltips are the platform style's in every theme, at the stylesheets'
+    // `QToolTip` size, which outranks `QWidget { font-size }` from FontSize
+    // (oracle/tooltips/qt_tooltips.cpp).
+    caspar_common::tool_tip::install(ctx, tooltip_px(theme, font_px));
+}
+
+/// The tooltip font size: the theme's `QToolTip { font-size }` for this
+/// platform (11 px, 12 px for Curve on Linux and Flat on macOS), else the
+/// window's.
+pub fn tooltip_px(theme: Theme, font_px: f32) -> f32 {
+    theme
+        .stylesheet()
+        .px("QToolTip", "font-size")
+        .unwrap_or(font_px)
 }
 
 /// The height Qt gives a line of Open Sans at `font_px` (`QFontMetrics::height`,
@@ -1298,6 +1413,41 @@ pub fn push_button_metrics(theme: Theme, font_px: f32) -> caspar_common::dialog:
         box_min_width,
         height,
     }
+}
+
+fn press_looks_id() -> egui::Id {
+    egui::Id::unique("caspar-theme/press-looks")
+}
+
+fn press_shown_id() -> egui::Id {
+    egui::Id::unique("caspar-theme/press-shown")
+}
+
+/// egui draws a widget `active` both while it is held and while it has
+/// keyboard focus, where Qt shows `:pressed` only for the press and nothing
+/// for focus. So `active` is the focus (normal) look, and while a mouse
+/// button is down it is the pressed look; the style changes only when the
+/// button goes down or up. A focused widget elsewhere also shows the pressed
+/// look while the button is held (difference ui/egui-active-press-and-focus).
+pub fn follow_press(ctx: &egui::Context) {
+    let down = ctx.input(|i| i.pointer.any_down());
+    let (shown, looks) = ctx.data(|d| {
+        (
+            d.get_temp::<bool>(press_shown_id()).unwrap_or(false),
+            d.get_temp::<(egui::style::WidgetVisuals, egui::style::WidgetVisuals)>(
+                press_looks_id(),
+            ),
+        )
+    });
+    let Some((focus, pressed)) = looks else {
+        return;
+    };
+    if down == shown {
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(press_shown_id(), down));
+    let look = if down { pressed } else { focus };
+    ctx.all_styles_mut(|style| style.visuals.widgets.active = look);
 }
 
 /// The colours of a side panel's own tab bar and tab page (Live, Preview,
@@ -1510,6 +1660,46 @@ pub fn color(c: Rgba) -> Color32 {
 
 #[cfg(test)]
 mod tests {
+
+    // difference: ui/egui-active-press-and-focus
+    #[test]
+    fn active_is_the_focus_look_until_a_button_is_down() {
+        let ctx = egui::Context::default();
+        let frame = |down: Option<bool>| {
+            let mut input = egui::RawInput::default();
+            if let Some(pressed) = down {
+                input
+                    .events
+                    .push(egui::Event::PointerMoved(egui::pos2(5.0, 5.0)));
+                input.events.push(egui::Event::PointerButton {
+                    pos: egui::pos2(5.0, 5.0),
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                });
+            }
+            ctx.run_ui(input, |ui| follow_press(ui.ctx()))
+                .textures_delta
+                .clear();
+            ctx.global_style().visuals.widgets.active
+        };
+        for theme in [Theme::Flat, Theme::Curve, Theme::Light] {
+            apply(&ctx, theme, 12.0);
+            let palette = theme.palette();
+            let focus = palette.visuals().widgets.active;
+            assert_eq!(focus.bg_fill, palette.button.to_color32(), "{theme:?}");
+            assert_eq!(frame(None), focus, "{theme:?}");
+            assert_eq!(frame(Some(true)), palette.pressed_visuals(), "{theme:?}");
+            assert_eq!(frame(None), palette.pressed_visuals(), "{theme:?} held");
+            assert_eq!(frame(Some(false)), focus, "{theme:?}");
+        }
+        // High contrast: focus is outlined in the highlight.
+        let hc = high_contrast::BLACK.palette();
+        assert_eq!(
+            hc.visuals().widgets.active.bg_stroke.color,
+            hc.accent.to_color32()
+        );
+    }
     use super::*;
 
     #[test]
@@ -1651,22 +1841,45 @@ mod tests {
     // difference: ui/dock-tab-bar-grows-font-size
     #[test]
     fn the_dock_tab_bar_grows_with_the_font_size() {
-        let height = |px: f32| {
+        // The platform file decides the floor: Flat's Mac.css raises
+        // `min-height` to 18 px, Linux.css leaves Default.css's 17.
+        let height = |platform: &str, px: f32| {
             let ctx = egui::Context::default();
             apply(&ctx, Theme::Flat, px);
-            Theme::Flat
-                .palette()
+            Palette::from_stylesheet(&Theme::Flat.stylesheet_for(platform))
                 .frame_style(&ctx.global_style())
                 .bar_height
         };
         // Qt's: the font's rounded ascent + descent, never under
-        // `min-height: 17px`, and 2 + 3 px of padding (Flat's
-        // `QTabBar::tab`), measured in Qt 6 at each size.
-        assert_eq!(height(12.0), 22.0, "the original's 22 px at the default");
-        assert_eq!(height(10.0), 22.0, "min-height holds at 10 px");
-        assert_eq!(height(14.0), 24.0);
-        assert_eq!(height(16.0), 27.0);
-        assert_eq!(height(24.0), 38.0);
+        // `min-height`, and 2 + 3 px of padding (Flat's `QTabBar::tab`),
+        // measured in Qt 6 at each size with each platform's sheets.
+        let qt = [
+            (
+                "Linux",
+                [
+                    (10.0, 22.0),
+                    (12.0, 22.0),
+                    (14.0, 24.0),
+                    (16.0, 27.0),
+                    (24.0, 38.0),
+                ],
+            ),
+            (
+                "Mac",
+                [
+                    (10.0, 23.0),
+                    (12.0, 23.0),
+                    (14.0, 24.0),
+                    (16.0, 27.0),
+                    (24.0, 38.0),
+                ],
+            ),
+        ];
+        for (platform, sizes) in qt {
+            for (px, want) in sizes {
+                assert_eq!(height(platform, px), want, "{platform} at {px} px");
+            }
+        }
     }
 
     /// Panel tab bar heights Qt 6 gives each theme's Linux sheets

@@ -49,6 +49,7 @@ pub fn tab_bar_corner(ui: &egui::Ui, id: egui::Id, add: impl FnOnce(&mut egui::U
     let bar_top = body.top() - bar;
     let right = body.right();
     let pos = egui::pos2(right, bar_top + 1.0 + ((bar - BUTTON) / 2.0).max(0.0));
+    crate::focus_return::not_a_window(ui.ctx(), id);
     egui::Area::new(id)
         .order(egui::Order::Middle)
         .pivot(egui::Align2::RIGHT_TOP)
@@ -1198,6 +1199,9 @@ pub struct PanelDock {
     pub overrides: Overrides,
     /// The Clock shows two cards side by side (wider minimum).
     pub clock_side_by_side: bool,
+    /// The Server Status lock grid's minimum width
+    /// (`ServerStatusPanel::min_width`; 0 without a grid).
+    pub server_status_min_width: f32,
     drag: Option<Drag>,
 }
 
@@ -1216,6 +1220,7 @@ impl PanelDock {
             segments: BTreeMap::new(),
             overrides: Overrides::default(),
             clock_side_by_side: false,
+            server_status_min_width: 0.0,
             drag: None,
         }
     }
@@ -1275,6 +1280,9 @@ impl PanelDock {
         match tab {
             Tab::Panel(id) if self.clock_side_by_side && id == "Clock" => {
                 CLOCK_SIDE_BY_SIDE_MIN_WIDTH.max(min_width(tab))
+            }
+            Tab::Panel(id) if id == "ServerStatus" => {
+                self.server_status_min_width.max(min_width(tab))
             }
             _ => min_width(tab),
         }
@@ -2696,6 +2704,18 @@ mod tests {
         assert_eq!(right(&d), 200.0, "the 200 px rebuildLayout asks for");
         d.clock_side_by_side = true;
         assert_eq!(right(&d), CLOCK_SIDE_BY_SIDE_MIN_WIDTH);
+    }
+
+    #[test]
+    fn a_wide_lock_grid_widens_the_server_status_column() {
+        // Flat's 77 px lock buttons, four channels: the C++ QSplitter keeps
+        // the column at the grid's minimum size.
+        let mut d = dock(&[]);
+        let right = |d: &PanelDock| d.geometry(window(), Chrome::DEFAULT).columns[2].width();
+        assert!(d.tabs().contains(&Tab::Panel("ServerStatus".into())));
+        assert_eq!(right(&d), 200.0);
+        d.server_status_min_width = 361.0;
+        assert_eq!(right(&d), 361.0);
     }
 
     #[test]

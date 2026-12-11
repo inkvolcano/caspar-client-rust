@@ -10,6 +10,7 @@
 //! Names are file names (`"Attention.png"`); the Qt resource path
 //! (`":/Graphics/Images/Attention.png"`) is accepted too.
 
+use crate::tool_tip::QtToolTip;
 use std::collections::HashMap;
 
 use egui::{ColorImage, Context, Id, Image, ImageSource, TextureHandle, TextureOptions, Vec2};
@@ -173,11 +174,12 @@ pub fn paint(painter: &egui::Painter, name: &str, rect: egui::Rect) {
 /// `QMenu::addAction(QIcon(...), text)`. Falls back to plain text when the
 /// image is not embedded.
 pub fn menu_button(ui: &mut egui::Ui, enabled: bool, icon: &str, text: &str) -> egui::Response {
-    // QMenu draws action icons at the style's small icon size (16 px).
-    match image_sized(ui.ctx(), icon, Vec2::splat(16.0)) {
-        Some(image) => ui.add_enabled(enabled, egui::Button::image_and_text(image, text)),
-        None => ui.add_enabled(enabled, egui::Button::new(text)),
-    }
+    // QMenu draws action icons at the style's small icon size (16 px), in
+    // the icon column (`crate::menu::Item::icon`).
+    crate::menu::Item::new(text)
+        .icon(image_sized(ui.ctx(), icon, Vec2::splat(16.0)))
+        .enabled(enabled)
+        .ui(ui)
 }
 
 /// How [`tool_button`] draws its box: Qt style sheet `background-color`,
@@ -281,7 +283,7 @@ fn tool_button_sensed(
             );
         }
     }
-    response.on_hover_text(tip)
+    response.qt_tooltip(tip)
 }
 
 #[cfg(test)]

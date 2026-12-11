@@ -390,6 +390,10 @@ pub struct LibraryModel {
     pub thumbnail_id: i32,
     /// Timecode.
     pub timecode: String,
+    /// The C++ held a null `QString` timecode (a clip whose listing has no
+    /// length), which goes to the table as NULL rather than `''`. Read back,
+    /// it is `true` for a NULL column. Both read as an empty timecode.
+    pub timecode_null: bool,
     /// Bytes, from the server's listing; -1 when unknown, which is not zero.
     pub size: i64,
     /// The server's timestamp. `None` is the C++ null `QString`, written to the
@@ -409,6 +413,8 @@ impl Default for LibraryModel {
             r#type: String::new(),
             thumbnail_id: 0,
             timecode: String::new(),
+            // A default-constructed QString is null.
+            timecode_null: true,
             size: 0,
             timestamp: None,
         }
@@ -434,9 +440,18 @@ impl LibraryModel {
             r#type: r#type.into(),
             thumbnail_id,
             timecode: timecode.into(),
+            timecode_null: false,
             size: -1,
             timestamp: None,
         }
+    }
+
+    /// The timecode the C++ held: a null `QString` when `timecode` is
+    /// `None`, stored as NULL.
+    pub fn with_timecode(mut self, timecode: Option<String>) -> Self {
+        self.timecode_null = timecode.is_none();
+        self.timecode = timecode.unwrap_or_default();
+        self
     }
 
     /// Sets the size and timestamp the C++ constructor takes as trailing defaults.

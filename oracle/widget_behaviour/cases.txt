@@ -1,0 +1,62 @@
+# id | kind | style | ops   (see behaviour_oracle.cpp)
+keys-closed       | combo | Windows | focus down down up pgdn pgup end home ctrldown ctrlup left right
+keys-closed-fus   | combo | Fusion  | focus down pgdn end home
+enter-esc-closed  | combo | Windows | focus enter esc tab
+open-keys         | combo | Windows | focus f4 esc altdown esc altup esc space esc
+open-keys-fus     | combo | Fusion  | focus f4 esc space esc
+open-move-pick    | combo | Windows | focus space down down enter
+open-move-esc     | combo | Windows | focus space down down esc
+open-pgdn-end     | combo | Windows | focus space pgdn end home enter
+open-space-picks  | combo | Windows | focus space down space
+open-same         | combo | Windows | focus space enter
+open-alt-closes   | combo | Windows | focus altdown down altup
+open-f4-closes    | combo | Windows | focus f4 down f4
+click-open        | combo | Windows | click wait:500 row:5
+click-open-fus    | combo | Fusion  | click wait:500 row:9
+click-same        | combo | Windows | click wait:500 row:2
+click-hover       | combo | Windows | click hover:6 hover:7 enter
+click-fast        | combo | Windows | click row:5
+few-items         | combo3 | Windows | focus space esc end space esc
+few-items-fus     | combo3 | Fusion  | focus space esc end space esc
+popup-geom-last   | combo | Windows | focus end space esc
+popup-geom-last-f | combo | Fusion  | focus end space esc
+popup-geom-first-f| combo | Fusion  | focus home space esc
+typeahead-closed  | combo | Windows | focus t:c t:h wait:500 t:b t:b t:b wait:500 t:m t:e
+typeahead-repeat  | combo | Windows | focus wait:500 t:l wait:500 t:l wait:500 t:l
+typeahead-same    | combo | Windows | focus t:b t:b t:b t:b
+typeahead-case    | combo | Windows | focus t:C t:H t:E t:R t:R t:Y t:space
+typeahead-miss    | combo | Windows | focus t:x wait:500 t:z t:a
+typeahead-pause   | combo | Windows | focus t:m wait:300 t:e wait:300 t:l
+typeahead-open    | combo | Windows | focus space t:k wait:500 t:l t:i enter
+typeahead-open-b  | combo | Windows | focus space t:b t:b t:b wait:500 t:b esc
+wheel-unfocused   | combo | Windows | w:-120 w:-120 w:120 w:-60 w:-60
+wheel-ends        | combo | Windows | home w:120 end w:-120
+wheel-focused     | combo | Windows | focus w:-120 w:240
+wheel-open        | combo | Windows | click w:-120 esc
+wheel-guarded     | guarded-combo | Windows | w:-120 click esc w:-120 w:-120
+wheel-unfocused-f | combo | Fusion  | w:-120 w:120
+code-change       | combo | Windows | cur:4 cur:4 cur:0
+edit-keys         | editable | Windows | focus down down up end home
+edit-type         | editable | Windows | focus t:x t:y
+edit-complete     | editable | Windows | focus t:x wait:20 home end
+edit-complete2    | editable | Windows | focus esc
+edit-inline       | editable | Windows | click
+edit-wheel        | editable | Windows | w:-120 w:-120
+edit-enter        | editable | Windows | focus enter esc tab
+edit-open         | editable | Windows | focus f4 down enter altdown esc space
+check-space       | check | Windows | focus space space
+check-space-hold  | check | Windows | focus spacedown spaceup
+check-enter       | check | Windows | focus enter
+check-click       | check | Windows | click click clicktext clickfar
+check-up          | check | Windows | focus up
+check-down        | check | Windows | focus down
+check-left        | check | Windows | focus left
+check-right       | check | Windows | focus right
+check-other       | check | Windows | focus t:x esc tab
+tristate          | tristate | Windows | focus space space space space click
+spin-keys         | spin | Windows | focus up up down pgup pgdn enter tab
+spin-type         | spin | Windows | focus t:1 t:2 enter esc
+spin-type-out     | spin | Windows | focus end t:7 tab
+spin-wheel        | spin | Windows | w:120 w:120 w:-120
+spin-wheel-guard  | guarded-spin | Windows | w:120 click w:120
+spin-code         | spin | Windows | val:10 val:10

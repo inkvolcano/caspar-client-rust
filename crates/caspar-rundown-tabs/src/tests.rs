@@ -962,7 +962,6 @@ fn copy_item_properties_needs_a_current_row() {
     assert_eq!(clipboard.text(), "before");
 }
 
-// difference: rundown-tabs/paste-linked-clones-rewrites-clipboard-copy
 #[test]
 fn paste_as_linked_clones_links_back_to_the_rows_that_were_copied() {
     let (mut w, clipboard, tabs) = with_tabs(2);
@@ -1357,6 +1356,24 @@ fn landing_with_ctrl_or_shift_held_selects_as_qt_does() {
     w.reveal_with(Primary, tabs[0], one, ClearAndSelect);
     w.reveal_with(Primary, tabs[0], three, SelectCurrent);
     assert_eq!(selected(&w), [three]);
+}
+
+/// A Ctrl landing adds the match after the rows picked before it, in the
+/// order they were picked (`selectedItems()`, which Copy follows).
+#[test]
+fn a_ctrl_landing_keeps_the_pick_order() {
+    use crate::SelectionCommand::Toggle;
+    let (mut w, _, tabs) = with_tabs(1);
+    let ids = fill(&mut w, tabs[0], &["One", "Two", "Three"]);
+    w.tab_mut(tabs[0])
+        .unwrap()
+        .rundown
+        .select(Some(ids[0]), &[ids[2], ids[0]]);
+    w.reveal_with(Primary, tabs[0], ids[1], Toggle);
+    assert_eq!(
+        w.tab(tabs[0]).unwrap().rundown.selected_in_pick_order(),
+        [ids[2], ids[0], ids[1]]
+    );
 }
 
 // difference: rundown-tabs/search-shift-after-other-selection

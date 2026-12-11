@@ -22,18 +22,34 @@ fn reopening_a_recent_rundown_keeps_the_list_and_its_place() {
     assert_eq!(before.len(), 2);
 }
 
-// difference: db/kept-timecode-clip-without-length-c
+// A clip without a length stores NULL like the C++ (a null QString), and reads back empty.
 #[test]
-fn a_clip_without_a_length_reads_back_an_empty_timecode() {
+fn a_clip_without_a_length_stores_a_null_timecode() {
     use caspar_db::models::{DeviceModel, LibraryModel};
     let db = database();
     db.insert_device(&DeviceModel::new(
         0, "main", "10.0.0.1", 5250, "", "", "", "", "No", 0, "", 0, 0,
     ))
     .unwrap();
-    let clip = LibraryModel::new(0, "AMB", "AMB", "main", "MOVIE", 0, "");
-    db.update_library_media("10.0.0.1", &[], &[clip]);
+    let null = LibraryModel::new(0, "AMB", "AMB", "main", "MOVIE", 0, "").with_timecode(None);
+    let empty = LibraryModel::new(0, "CG", "CG", "main", "TEMPLATE", 0, "");
+    db.update_library_media("10.0.0.1", &[], &[null, empty]);
     let stored = db.get_library_media_by_device_address("10.0.0.1");
-    assert_eq!(stored.len(), 1);
-    assert_eq!(stored[0].timecode, "");
+    assert_eq!(stored.len(), 2);
+    let amb = stored.iter().find(|m| m.name == "AMB").unwrap();
+    assert_eq!(amb.timecode, "");
+    assert!(amb.timecode_null);
+    let cg = stored.iter().find(|m| m.name == "CG").unwrap();
+    assert_eq!(cg.timecode, "");
+    assert!(!cg.timecode_null);
+}
+
+// difference: db/missing-duration-unit-means-milliseconds
+#[test]
+fn a_new_database_counts_durations_in_milliseconds() {
+    let db = database();
+    assert_eq!(
+        db.get_configuration_by_name("DurationUnit").value,
+        "Milliseconds"
+    );
 }

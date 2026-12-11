@@ -23,7 +23,10 @@ Each was checked against the original source (`src/Widgets/Library`,
   media lists' database read, sort and rows are made off the window's thread
   and shown when ready (the old rows stay until then); the original read
   them on the GUI thread on every Library change, which with 50,000 clips
-  took about 0.6 s a time. The rows and their order are the same.
+  took about 0.6 s a time. The rows and their order are the same. The size
+  is what the last read found (counted after a filtered one), so the first
+  refresh after a library grows past 5,000 clips is still read on the
+  window's thread, and the ones after it are not.
   <!-- difference: panel-library/big-library-read-on-another-thread -->
 
 Kept on purpose, although odd:
@@ -57,8 +60,8 @@ Checked against Qt renders of the original in `docs/visual/library.md`.
 
 ## Large fonts (item 121)
 
-- **Fixed sizes grow with the font size setting.** Tree rows (20 px), tool
-  box headers (22 px), the header and CH/L rows and the CH/L spin boxes
+- **Fixed sizes grow with the font size setting.** Tree rows (17 px tools,
+  19 px media), tool box headers (24 px), the header and CH/L rows and the CH/L spin boxes
   (45x22, 50x22) keep the original's sizes at the 12 px default and grow
   with the text above it (`caspar_common::text_fit`), so rows do not overlap
   at large font sizes. <!-- difference: panel-library/fixed-sizes-grow-font-size-setting -->

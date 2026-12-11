@@ -21,10 +21,16 @@ counts, protected files). What differs, and why:
   original's `allPacks()` read the explanatory "No templates folder is set..."
   line out of the pack list and offered it as a pack column. The port offers no
   local packs in that case. <!-- difference: push/assignments-packs-no-templates-folder -->
-- **`errorString()` wording.** Log lines that quote a transport failure use the
-  nearest Qt wording ("Connection refused", "Host x not found", "Operation
-  canceled", "Error transferring <url> - server replied: <reason>"). They are
-  shown to the operator only, never sent anywhere. <!-- difference: push/errorstring-wording -->
+- **`errorString()` wording.** Log lines that quote a transport failure use
+  Qt 6.4.2's wording for refused, closed and reset connections, unknown hosts,
+  timeouts ("Operation canceled"), HTTP errors, refused certificates, too many
+  redirects and insecure redirects, with the status Qt reports beside them
+  (`qtcompat::network`, checked against Qt by `oracle/network`). Redirects
+  follow Qt's rules (50 at most, never `https` to `http`, headers kept, 307
+  and 308 keep the method), and certificates are checked against what the
+  system trusts. Only a handshake that fails for a reason other than the
+  certificate differs: rustls's text follows "SSL handshake failed: Error
+  during SSL handshake: " where Qt has OpenSSL's. <!-- difference: push/errorstring-wording -->
 - **Identify answers.** As in the original, every ticked target is asked at
   once and answers are logged as they arrive, so their order can vary. <!-- difference: push/identify-answers -->
 

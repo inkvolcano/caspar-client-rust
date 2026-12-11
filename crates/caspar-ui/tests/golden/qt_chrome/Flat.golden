@@ -1,0 +1,193 @@
+style 
+qt 6.4.2
+scroll.v.extent 16
+scroll.v.case 200 100 200 0
+  groove 0 17 16 166
+  handle 1 0 15 133
+  sub_line 0 0 16 17
+  add_line 0 183 16 17
+scroll.v.case 200 100 200 50
+  groove 0 17 16 166
+  handle 1 34 15 133
+  sub_line 0 0 16 17
+  add_line 0 183 16 17
+scroll.v.case 200 100 200 100
+  groove 0 17 16 166
+  handle 1 67 15 133
+  sub_line 0 0 16 17
+  add_line 0 183 16 17
+scroll.v.case 200 2000 200 0
+  groove 0 17 16 166
+  handle 1 0 15 50
+  sub_line 0 0 16 17
+  add_line 0 183 16 17
+scroll.v.case 200 2000 200 777
+  groove 0 17 16 166
+  handle 1 58 15 50
+  sub_line 0 0 16 17
+  add_line 0 183 16 17
+scroll.v.case 200 2000 200 2000
+  groove 0 17 16 166
+  handle 1 150 15 50
+  sub_line 0 0 16 17
+  add_line 0 183 16 17
+scroll.v.case 100 50000 100 25000
+  groove 0 17 16 66
+  handle 1 25 15 50
+  sub_line 0 0 16 17
+  add_line 0 83 16 17
+scroll.v.case 300 1 300 1
+  groove 0 17 16 266
+  handle 1 1 15 299
+  sub_line 0 0 16 17
+  add_line 0 283 16 17
+scroll.v.case 57 300 57 120
+  groove 0 17 16 23
+  handle 1 3 15 50
+  sub_line 0 0 16 17
+  add_line 0 40 16 17
+scroll.v.across_handle 65,65,65 28,28,28 28,28,28 28,28,28 28,28,28 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 28,28,28 28,28,28 28,28,28 28,28,28
+scroll.v.across_page 65,65,65 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28
+scroll.v.along_middle 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28
+scroll.v.hover_same 1
+scroll.v.pressed_same 1
+scroll.v.click left at 150: 100 -> 300
+scroll.v.click shift_left at 150: 100 -> 300
+scroll.v.click middle at 150: 100 -> 400
+scroll.v.click left at 195: 100 -> 120
+scroll.v.click shift_left at 195: 100 -> 120
+scroll.v.click middle at 195: 100 -> 120
+scroll.v.hold_page after_press 200 after_1s 2000
+scroll.h.extent 16
+scroll.h.case 200 100 200 0
+  groove 17 0 166 16
+  handle 0 1 133 15
+  sub_line 0 0 17 16
+  add_line 183 0 17 16
+scroll.h.case 200 100 200 50
+  groove 17 0 166 16
+  handle 34 1 133 15
+  sub_line 0 0 17 16
+  add_line 183 0 17 16
+scroll.h.case 200 100 200 100
+  groove 17 0 166 16
+  handle 67 1 133 15
+  sub_line 0 0 17 16
+  add_line 183 0 17 16
+scroll.h.case 200 2000 200 0
+  groove 17 0 166 16
+  handle 0 1 50 15
+  sub_line 0 0 17 16
+  add_line 183 0 17 16
+scroll.h.case 200 2000 200 777
+  groove 17 0 166 16
+  handle 58 1 50 15
+  sub_line 0 0 17 16
+  add_line 183 0 17 16
+scroll.h.case 200 2000 200 2000
+  groove 17 0 166 16
+  handle 150 1 50 15
+  sub_line 0 0 17 16
+  add_line 183 0 17 16
+scroll.h.case 100 50000 100 25000
+  groove 17 0 66 16
+  handle 25 1 50 15
+  sub_line 0 0 17 16
+  add_line 83 0 17 16
+scroll.h.case 300 1 300 1
+  groove 17 0 266 16
+  handle 1 1 299 15
+  sub_line 0 0 17 16
+  add_line 283 0 17 16
+scroll.h.case 57 300 57 120
+  groove 17 0 23 16
+  handle 3 1 50 15
+  sub_line 0 0 17 16
+  add_line 40 0 17 16
+scroll.h.across_handle 65,65,65 28,28,28 28,28,28 28,28,28 28,28,28 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 28,28,28 28,28,28 28,28,28 28,28,28
+scroll.h.across_page 65,65,65 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28
+scroll.h.along_middle 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 65,65,65 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28 28,28,28
+scroll.h.hover_same 1
+scroll.h.pressed_same 1
+scroll.h.click left at 150: 100 -> 300
+scroll.h.click shift_left at 150: 100 -> 300
+scroll.h.click middle at 150: 100 -> 400
+scroll.h.click left at 195: 100 -> 120
+scroll.h.click shift_left at 195: 100 -> 120
+scroll.h.click middle at 195: 100 -> 120
+scroll.h.hold_page after_press 200 after_1s 2200
+hint.scroll_left_click_absolute 0
+hint.scroll_middle_click_absolute 1
+hint.scroll_transient 0
+hint.scroll_context_menu 1
+hint.wheel_scroll_lines 3
+hint.initial_repeat_ms 0
+hint.tooltip_wake_up_ms 700
+hint.tooltip_fall_asleep_ms 2000
+hint.tooltip_frame_width 2
+hint.tooltip_opacity 255
+tooltip.palette_base 255 255 220
+tooltip.palette_text 0 0 0
+tooltip.0 pos_from_cursor 2 16 size 30 21 font_px 11 family Open Sans
+tooltip.0 margin 3 indent 1 contents 0 0 0 0 wrap 0
+  corner 0 0 0
+  edge_mid_top 0 0 0
+  inside 255 255 220
+  inside2 255 255 220
+  text 15 15 13
+tooltip.1 pos_from_cursor 2 16 size 136 21 font_px 11 family Open Sans
+tooltip.1 margin 3 indent 1 contents 0 0 0 0 wrap 0
+  corner 0 0 0
+  edge_mid_top 0 0 0
+  inside 255 255 220
+  inside2 255 255 220
+  text 2 2 2
+tooltip.2 pos_from_cursor 2 16 size 99 36 font_px 11 family Open Sans
+tooltip.2 margin 3 indent 1 contents 0 0 0 0 wrap 0
+  corner 0 0 0
+  edge_mid_top 0 0 0
+  inside 255 255 220
+  inside2 255 255 220
+  text 13 13 11
+tooltip.3 pos_from_cursor -500 16 size 666 21 font_px 11 family Open Sans
+tooltip.3 margin 3 indent 1 contents 0 0 0 0 wrap 0
+  corner 0 0 0
+  edge_mid_top 0 0 0
+  inside 255 255 220
+  inside2 255 255 220
+  text 0 0 0
+tooltip.4 pos_from_cursor 2 16 size 159 66 font_px 11 family Open Sans
+tooltip.4 margin 3 indent 1 contents 0 0 0 0 wrap 1
+  corner 0 0 0
+  edge_mid_top 0 0 0
+  inside 255 255 220
+  inside2 255 255 220
+  text 0 0 0
+tooltip.screen 800 800
+tree.row0 0 0 198 17
+tree.base 28 28 28
+tree.hover 28 28 28
+tree.selected 39 50 70
+tree.selected_top_edge 39 50 70
+tree.selected_left_edge 39 50 70
+tree.selected_hover 39 50 70
+tree.has_focus 1
+tree.selected_unfocused 39 50 70
+tree.focus_rect_pixels 26,26,26 18,18,18 18,18,18 18,18,18
+tree.current_unselected_middle 25 25 25
+tree.current_focused_middle 25 25 25
+tree.current_focused_top 18 18 18
+tree.focus_panel_column 18,18,18 25,25,25 25,25,25 25,25,25 25,25,25 25,25,25 25,25,25 25,25,25 25,25,25 25,25,25 25,25,25 25,25,25 25,25,25 25,25,25 25,25,25 25,25,25 18,18,18
+tree.current_unfocused_middle 28 28 28
+tree.current_unfocused_top 28 28 28
+list.base 28 28 28
+list.hover 25 25 25
+list.selected 39 50 70
+table.base 28 28 28
+table.hover 28 28 28
+table.selected 70 115 195
+focus.push_button has_focus 1 changed_pixels 0
+focus.check_box has_focus 1 changed_pixels 0
+focus.combo_box has_focus 1 changed_pixels 0
+focus.line_edit has_focus 1 changed_pixels 493 bbox 3 3 29 17 colour 39 50 70
+focus.tool_button has_focus 1 changed_pixels 0
