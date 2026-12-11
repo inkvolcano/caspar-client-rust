@@ -784,6 +784,9 @@ impl RundownVersionsWindow {
         let mut open = self.open;
         let mut folder = None;
         let mut close = false;
+        // `setEnabled(chosen && !this->rundown.isNull())`: once the window's
+        // own tab is closed, the view names another rundown (or none).
+        let ours = rundown.path() == self.model.rundown_path;
         let window = OsWindow::new(self.model.title.clone())
             .default_size([560.0, 380.0])
             .show(ctx, |ui| {
@@ -838,7 +841,7 @@ impl RundownVersionsWindow {
                 }
                 // Drawn last, so its buttons end the Tab order as in Qt.
                 let r = button_row_at(ui, bottom, |ui| {
-                    caspar_common::dialog::fixed_row(ui, &row, &|i| i > 1 || chosen, keys, false)
+                    caspar_common::dialog::fixed_row(ui, &row, &|i| i > 1 || (chosen && (i == 0 || ours)), keys, false)
                 });
                 match r.clicked.filter(|_| !boxed) {
                     Some(0) => self.model.open_chosen(events),
