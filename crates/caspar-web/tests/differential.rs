@@ -402,9 +402,15 @@ async fn replay(scenarios_text: &str, golden: &str, variants_text: &str, min_sce
             );
             i += 2;
         }
+        // `fe80::1%eth0` fails at once where the oracle ran, but on a machine
+        // whose eth0 has a link-local route (GitHub's runners) the SYN goes
+        // out and nothing answers until TCP gives up. An interface that is
+        // nowhere keeps the case (a scoped link-local address that fails)
+        // and its quick failure.
         let url = String::from_utf8(unhex(&f[3]))
             .unwrap()
-            .replace("PORT", &port);
+            .replace("PORT", &port)
+            .replace("%25eth0]", "%25nosuchif0]");
         let handle = if f[2] == "GET" {
             request.send_get(&url, &query)
         } else {
@@ -438,7 +444,11 @@ async fn replay(scenarios_text: &str, golden: &str, variants_text: &str, min_sce
             format!(
                 "log {} {} {} {}",
                 r.method,
-                hex(r.url.replace(&port, "PORT").as_bytes()),
+                hex(r
+                    .url
+                    .replace(&port, "PORT")
+                    .replace("%25nosuchif0]", "%25eth0]")
+                    .as_bytes()),
                 r.status_code,
                 hex(r.body.as_bytes())
             ),
