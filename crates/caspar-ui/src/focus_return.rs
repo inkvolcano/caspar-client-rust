@@ -66,7 +66,7 @@ pub fn not_a_window(ctx: &egui::Context, id: Id) {
 }
 
 fn not_a_window_key() -> Id {
-    Id::new("caspar_ui::focus_return::not_a_window")
+    Id::unique("caspar_ui::focus_return::not_a_window")
 }
 
 impl FocusReturn {

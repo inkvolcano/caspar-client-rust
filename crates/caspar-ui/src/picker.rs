@@ -312,7 +312,7 @@ fn with_native<R>(f: impl FnOnce(&mut Picker) -> R) -> R {
 /// operating system's: for tests that drive the whole window, which must
 /// not put real dialogs up (the command matrix answers them at once).
 pub fn set_launcher(launch: Launch) {
-    *native() = Picker::new(launch);
+    with_native(|picker| *picker = Picker::new(launch));
 }
 
 /// [`Picker::ask`] on the window's dialogs.

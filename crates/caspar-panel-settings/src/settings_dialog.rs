@@ -25,8 +25,8 @@ use std::time::Instant;
 
 use crate::host::{DeviceModel, OscOutputModel};
 use caspar_common::item_view;
-use caspar_common::qt_table::{Header, ItemView};
 use caspar_common::os_window::OsWindow;
+use caspar_common::qt_table::{Header, ItemView};
 use caspar_widgets::SpinBox;
 use egui::{Color32, RichText, ScrollArea, Ui};
 
