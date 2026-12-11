@@ -1,0 +1,11 @@
+# Activity: a paused clip, a looping clip and an image, no channel headers.
+panel | Activity
+size | 300 | hint
+now | 2026-12-10T12:34:56Z
+config | ShowChannelHeaders | false
+# Off, so the rows are compared where they are (the C++ keeps "No
+# Activity" above them, known issue 51, a kept difference).
+config | ShowNoActivity | false
+progress | 1 | 10 | Opening titles | MOVIE | 12.5 | 30 | 12.5 | 30 | 25 | true | false
+progress | 1 | 20 | Background loop | MOVIE | 3 | 20 | 3 | 20 | 50 | false | true
+activity | 2 | 30 | Logo bug | IMAGE | true

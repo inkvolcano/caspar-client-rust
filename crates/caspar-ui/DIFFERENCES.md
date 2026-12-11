@@ -34,6 +34,23 @@
   tick, on it, so a ticked box looks empty (C++ known issue 98). Here the tick
   is drawn in the theme's text colour and reads on the box in every theme.
   nick chose this on 2026-12-10 (item 391). <!-- difference: ui/light-check-box-tick-shows -->
+- **egui's own disabled widgets are faded, not restyled.** Qt paints a
+  disabled control with its `:disabled` rules: a transparent fill, the same
+  border and `QWidget:disabled { color }` text. egui fades a disabled widget
+  as a whole, so the port sets the fade (`Palette::disabled_alpha`) so that
+  text on the window comes out at exactly the disabled grey (128 on Flat and
+  Curve, 160 on Light); its fill and border fade a little too. The Qt-style
+  controls (`caspar_widgets`: push buttons, check boxes, combo and spin
+  boxes) take the fade off and paint Qt's disabled look exactly (item 410,
+  `theme/states.rs`). <!-- difference: ui/egui-disabled-widgets-faded -->
+- **egui's own widgets show the pressed look on a focused widget while a
+  mouse button is held elsewhere.** egui draws a widget `active` both while
+  it is held and while it has keyboard focus; Qt shows `:pressed` for the
+  press only and nothing for focus. `active` is therefore the normal look,
+  and while a mouse button is down the `:pressed` look (`theme::follow_press`),
+  so a held button looks as Qt's; for that moment a focused egui widget
+  elsewhere shows it too. Under high contrast a focused egui widget is
+  outlined in the highlight, as Windows draws focus. <!-- difference: ui/egui-active-press-and-focus -->
 - **The dock tab bar grows with the font size.** 22 px at the 12 px default
   (24 in Curve, 26 for Curve's HTTP log), as the original; at other sizes
   Qt's font height or the tab's `min-height`, whichever is more, plus the
@@ -54,6 +71,23 @@
 
 ## Keyboard (`src/shortcuts.rs`)
 
+Under other keyboard layouts the shortcuts follow Qt's `possibleKeys`
+(`egui_input::possible_keys`), checked against Qt's own xkb code on eight
+layouts (`tests/keyboard_layouts.rs`, `oracle/keyboard_layouts`). While an
+input method composes, its keys reach no shortcut, as in Qt
+(`egui_input::Composition`). Where they differ:
+
+- **A key whose character egui has no key for is the key at that place on a
+  US keyboard.** egui-winit does this so Ctrl+C works on Cyrillic and Greek
+  layouts (Qt does the same there). On Latin layouts Qt does not: Ctrl with
+  AZERTY's `$` key does nothing in the original, here it is Ctrl+] (next
+  rundown tab); Ctrl+AltGr with a letter is Ctrl with that letter here.
+  The window cannot tell, because eframe passes on only egui's key. <!-- difference: ui/layout-keys-without-egui-key -->
+- **On AZERTY the banks are Ctrl+& ... Ctrl+ç (the digit keys without
+  Shift).** Qt makes them Ctrl+Shift with the digit key, where the digits
+  are. egui reports AZERTY's Shift+& the same way as a US keyboard's Shift+2
+  (`@`, which egui has no key for), so taking Shift off would also fire the
+  banks from Ctrl+Shift+2 on US keyboards, where Qt fires nothing. <!-- difference: ui/azerty-banks-without-shift -->
 - **No keypad flag, one Enter.** egui does not say whether a key came from the
   keypad, and reports Return and the keypad's Enter both as `Enter`. The Rust
   client sees every key as a main-keyboard key and every Enter as Return.
@@ -182,6 +216,46 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   own Compact View sets the menu's check, as `compactView(CompactViewEvent)`
   does. <!-- difference: ui/edit-undo-redo-rundown-copy-paste -->
 
+## Text in other scripts (egui's text layout)
+
+Labels, names and notes in any script are stored, copied, pasted and saved
+exactly (`caspar-commands/tests/text_round_trip.rs`, and the rundown XML and
+database differentials against the C++ client). Names too long for their
+place are cut as Qt cuts them: Library rows and Simple Mode labels end in
+"…" between whole characters (`caspar_widgets::elide_right`), rundown labels
+are cut at the row's edge with no "…" (the original's label is a 5000 px
+`QLabel`). How they are drawn differs, because egui lays text out glyph by
+glyph with no shaping engine, where Qt uses HarfBuzz and the Unicode
+bidirectional algorithm:
+
+- **Right-to-left text is drawn left to right.** Hebrew and Arabic letters
+  appear in the order they are stored, mixed lines are not reordered, and
+  bidi controls (U+202E, U+2067) do nothing. Arabic letters are not joined
+  (each shows its isolated form), and Indic conjuncts and Thai marks are not
+  formed. Typing and the cursor follow the stored order too. <!-- difference: ui/no-bidi-or-shaping (no test: egui has no bidi or shaping engine; seen by eye) -->
+- **Emoji are one-colour, and sequences are drawn as their parts.** A ZWJ
+  family shows as its people side by side, a flag as two letter boxes, a
+  skin tone as a separate swatch; Qt (with a colour emoji font installed)
+  draws each as one picture. Combining accents are drawn over the letter
+  without the font's mark positioning, so stacked accents can overlap. <!-- difference: ui/emoji-sequences-drawn-as-parts (no test: egui draws one glyph per character; seen by eye) -->
+- **The text cursor steps over characters, not graphemes.** In a text
+  field the arrow keys and Backspace can land between a letter and its
+  combining accent or inside an emoji sequence, where Qt moves over the
+  whole cluster. <!-- difference: ui/cursor-steps-characters (no test: egui's TextEdit cursor; seen by hand) -->
+
+## Number fields (`src/number_locale.rs`)
+
+Every spin box shows and reads numbers in the system locale, as the
+original's `QSpinBox`es do (`0,500` under `nl_NL`); files, the database and
+AMCP keep C-locale numbers (`a_comma_locale_shows_commas_and_saves_points`).
+
+- **On Windows and macOS only the separators come from the OS.** Qt asks the
+  OS's region format for every number symbol; here the decimal and group
+  separators are the OS's (`GetLocaleInfoEx`, `NSLocale.currentLocale`, so a
+  user's own choice is followed), while the minus sign and digits come from
+  Qt's locale table for the region format's name. Linux reads
+  `LC_ALL`/`LC_NUMERIC`/`LANG` exactly as Qt does. <!-- difference: ui/number-locale-other-symbols-from-table (no test: needs a changed region setting on Windows or macOS) -->
+
 ## Window (`src/app.rs`, `src/window.rs`, `src/dock.rs`)
 
 - **The window title says RUST.** "CasparCG Client v2.3.1 build 322 - RUST"
@@ -196,10 +270,6 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   `WM_NCHITTEST` itself so the top 6 px of the client area resize the window
   (Windows 11's border is 1 px). winit draws the system frame and its own
   hit-testing, so the extra zone is not there. <!-- difference: ui/no-nativeevent-resize-zone (no test: Windows window-manager hit testing; nothing to call in a test) -->
-- **No `WheelGuard`.** It stops a wheel over an unfocused spin box, combo box
-  or slider from changing it and passes the wheel to the scroll area. egui's
-  combo boxes, drag values and sliders take no wheel input, so the page
-  scrolls already. <!-- difference: ui/no-wheelguard -->
 - **Settings > Start in fullscreen** is honoured as `loadConfiguration` does,
   besides `-f`. **File > Open Recent Rundown** reads the database's list each
   time it opens and **Clear Menu** deletes it there (`openRecentMenuHovered`,
@@ -210,8 +280,9 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 `docs/visual/window-chrome.md`.
 
-- **Light's open menu title is a darker blue.** Qt draws Fusion's highlight
-  (#308cc6) under white text there, 3.6:1. It is darkened, keeping its hue,
+- **Light's open menu title and lit menu entry are a darker blue.** Qt draws
+  Fusion's highlight (#308cc6) under white text there, 3.6:1 (the lit entry of
+  every menu too, item 382). It is darkened, keeping its hue,
   until the text meets WCAG AA, as item 121 does for other text on colour. <!-- difference: ui/light-open-menu-title-darker-blue -->
 - **Light's menus are wide enough for their shortcuts.** The C++ menus cut
   them off ("Shift" for `Shift+C`); egui sizes the menu to its entries. <!-- difference: ui/light-menus-wide-enough-shortcuts (no test: egui sizes a popup to its entries; the window-chrome screenshots, which need the C++ app, show it) -->
@@ -222,9 +293,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 
 ## Startup guard and OSC remote triggering (`src/startup.rs`, `src/remote.rs`)
 
-- **The safe start question is the platform's message box** (rfd). Where the native box cannot
-  name its buttons (Windows without common controls v6) it shows OK and Cancel, and OK is the
-  safe start. <!-- difference: ui/safe-start-question-platform-s-message (no test: a native message box needs a desktop and a person to answer it) -->
 - **Another running client is recognised on Windows only**, as in the original: its process
   list comes from `ServerProcessControl::runningNamed`, which only Windows implements. <!-- difference: ui/another-running-client-recognised-windows-only -->
 - **One subscription per address, not per row.** Each C++ row widget subscribed its own
@@ -235,11 +303,12 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 
 ## Help menu and server tools (`src/host/help.rs`)
 
-- **The Safe Start box sounds on its own.** The box asking for a safe start
-  after a failed start is the system's message box (it shows before the
-  window exists), so on Windows it plays "Exclamation" even when no
-  accessibility client has asked for the window yet, which Qt waits for
-  before playing a message box's sound (docs/parity/attention.md). <!-- difference: ui/safe-start-native-sound (no test: Windows' own message box) -->
+- **The splash screen is the original's picture in grayscale.** It is
+  `SplashScreen.png` from the C++ client, shown at the same moment (after the
+  startup guard, while the database and the window are made), the same size
+  (512 x 512), centred on the screen, frameless and see-through round the
+  picture, and gone once the window is up, but drawn in grayscale so a Rust
+  build is told apart from a C++ one at a glance. <!-- difference: ui/splash-in-grayscale -->
 - **What's New reads the change list built into the binary**
   (`docs/user/CHANGES.html`), as the original reads its Qt resource. The window
   calls `Help::whats_new_on_startup` ten seconds after it is up, as
@@ -444,7 +513,10 @@ Remote Desktop session or a monitor coming and going:
   a window snapped to half the screen is left as Windows sized it. <!-- difference: ui/new-window-frame-fitted-work-area -->
 - **Not tested on real hardware here:** a GPU driver reset or an OpenGL context lost across a
   Remote Desktop switch. eframe's glow renderer does not recreate a lost context; Windows 10 and
-  later keep the session's GPU context across RDP, which is what the port relies on. <!-- difference: ui/gl-context-across-rdp (no test: needs a Windows RDP session and a GPU) -->
+  later keep the session's GPU context across RDP, which is what the port relies on. Where OpenGL
+  cannot be used at start (Remote Desktop without a GPU, the Basic Display Adapter) the window
+  draws with wgpu instead (caspar-renderer, docs/software-rendering.md), which recreates its
+  surface; a window that started on glow is not moved to wgpu mid-show. <!-- difference: ui/gl-context-across-rdp (no test: needs a Windows RDP session and a GPU) -->
 - **Panel heights are fitted to the work area of the window's screen**, as
   `availableScreenHeight` does. Before the first frame that is the primary
   screen's; if the window opens on another screen, the layout is fitted
@@ -670,16 +742,6 @@ the servers. What differs:
 
 ## Visible timing (`src/qt_timing.rs`, item 388, `docs/parity/visible-timing.md`)
 
-- **A tooltip goes the moment the pointer leaves its widget.** Qt's tip
-  label lingers 300 ms after the Leave event (`QTipLabel::hideTip`). egui
-  stops drawing a tooltip on the frame its widget is no longer hovered and its
-  contents are gone by then, so there is nothing to keep on screen. When
-  and how a tip comes, its 10 s expiry and the 20 ms "awake" wake-up all
-  follow Qt. <!-- difference: ui/tooltip-hides-at-once-on-leave -->
-- **Every tooltip expires after 10 s.** Qt adds 40 ms per character past 100
-  (`10000 + 40 * (n - 100)`); egui does not tell the window a tooltip's text,
-  so long tips go after 10 s too. The client's tooltips are all shorter than
-  100 characters but a few Server Status relay/cache notes. <!-- difference: ui/tooltip-expiry-10-s-every-length -->
 - **A menu bar title opens its menu when the button is released.** `QMenuBar`
   opens on the press, so the C++ shows the menu one click-length earlier and
   lets a press-drag-release pick an entry; egui's menu button opens on the

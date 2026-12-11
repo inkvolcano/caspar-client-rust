@@ -702,7 +702,12 @@ pub fn run(config: &WindowConfig) -> Result<WindowReport, String> {
     if exited.is_none() {
         // Saved first, as an operator would: playing marks the rundown
         // changed, and the unsaved-changes question would hold the close.
-        let _ = std::fs::write(&quit_file, b"Save\n");
+        // Written whole under another name first: the client acts on the
+        // quit file as soon as it exists and reads it once.
+        let partial = quit_file.with_extension("partial");
+        if std::fs::write(&partial, b"Save\n").is_ok() {
+            let _ = std::fs::rename(&partial, &quit_file);
+        }
         let deadline = Instant::now() + Duration::from_secs(60);
         while Instant::now() < deadline {
             if let Ok(Some(status)) = client.0.try_wait() {

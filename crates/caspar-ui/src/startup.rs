@@ -3,7 +3,8 @@
 //!
 //! Two markers in the data folder say. `main` reads them before anything
 //! else is opened ([`StartupGuard::judge`]), asks for a safe start when the
-//! last start never got as far as its window ([`ask_safe_start`]), and writes
+//! last start never got as far as its window ([`safe_start_box`], shown by
+//! [`crate::app::Starting`]), and writes
 //! `starting.marker` ([`StartupGuard::begin`]). The window swaps it for
 //! `running.marker` once it has been on screen five seconds
 //! ([`StartupGuard::started`]), and a normal close removes both
@@ -142,31 +143,74 @@ pub fn safe_start_log_line() -> String {
     )
 }
 
-/// The `QMessageBox` of `main`: "Safe Start" (the default) or "Start
-/// Normally". True for a safe start. Where the native dialog cannot show
-/// its own button names it shows OK and Cancel, and OK is the safe start.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "the startup guard asks before the window exists, as Main.cpp does"
-)]
-pub fn ask_safe_start() -> bool {
-    let answer = rfd::MessageDialog::new()
-        .set_level(rfd::MessageLevel::Warning)
-        .set_title(crate::shell::APPLICATION_NAME)
-        .set_description(format!(
-            "The client did not finish starting last time.\n\n{}",
-            safe_start_question()
-        ))
-        .set_buttons(rfd::MessageButtons::OkCancelCustom(
-            "Safe Start".into(),
-            "Start Normally".into(),
-        ))
-        .show();
-    match answer {
-        rfd::MessageDialogResult::Custom(label) => label == "Safe Start",
-        rfd::MessageDialogResult::Ok | rfd::MessageDialogResult::Yes => true,
-        _ => false,
+/// The text of `main`'s question.
+pub const QUESTION_TEXT: &str = "The client did not finish starting last time.";
+
+/// The index of "Safe Start" among the question's buttons.
+pub const SAFE_START_BUTTON: usize = 0;
+
+/// The window's size before the question has laid itself out: the C++ box
+/// on a 96 dpi screen (443 x 252).
+pub const QUESTION_SIZE: eframe::egui::Vec2 = eframe::egui::vec2(443.0, 252.0);
+
+/// The box's background. It comes before `loadStyleSheets`, so the C++ box
+/// is the plain Fusion style: its palette's window colour, with black text.
+pub const QUESTION_FILL: eframe::egui::Color32 = eframe::egui::Color32::from_rgb(0xef, 0xef, 0xef);
+
+/// The `QMessageBox` of `main`: a warning with "Safe Start" (the default)
+/// and "Start Normally" (Esc, or closing the box).
+pub fn safe_start_box() -> caspar_common::dialog::MessageBox {
+    use caspar_common::button_box::{ButtonRole, Icon, MessageSpec};
+    let mut spec = MessageSpec::new(crate::shell::APPLICATION_NAME)
+        .icon(Icon::Warning)
+        .text(QUESTION_TEXT)
+        .informative(safe_start_question());
+    let safe = spec.add_button("Safe Start", ButtonRole::Accept);
+    spec.add_button("Start Normally", ButtonRole::Reject);
+    spec.default = Some(safe);
+    caspar_common::dialog::MessageBox::new(spec)
+}
+
+/// Fusion's light look for the question: the client's own theme is not
+/// loaded yet, as the C++ style sheet is not.
+pub fn style_question(ctx: &eframe::egui::Context) {
+    use eframe::egui;
+    if ctx.global_style().visuals.panel_fill == QUESTION_FILL {
+        return;
     }
+    let mut visuals = egui::Visuals::light();
+    visuals.panel_fill = QUESTION_FILL;
+    visuals.window_fill = QUESTION_FILL;
+    visuals.override_text_color = Some(egui::Color32::BLACK);
+    // Fusion's push buttons, measured off the C++ box: a grey frame over a
+    // near-white face; the default button's frame is the highlight blue.
+    let frame = egui::Stroke::new(1.0, egui::Color32::from_gray(171));
+    let face = egui::Color32::from_gray(246);
+    for widget in [
+        &mut visuals.widgets.inactive,
+        &mut visuals.widgets.hovered,
+        &mut visuals.widgets.active,
+    ] {
+        widget.bg_fill = face;
+        widget.weak_bg_fill = face;
+        widget.bg_stroke = frame;
+        widget.corner_radius = egui::CornerRadius::same(2);
+        widget.expansion = 0.0;
+    }
+    visuals.widgets.hovered.weak_bg_fill = egui::Color32::from_gray(250);
+    visuals.widgets.active.weak_bg_fill = egui::Color32::from_gray(225);
+    visuals.selection.stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(38, 112, 158));
+    ctx.options_mut(|o| o.theme_preference = egui::ThemePreference::Light);
+    ctx.set_visuals_of(egui::Theme::Light, visuals.clone());
+    ctx.set_visuals_of(egui::Theme::Dark, visuals);
+    ctx.set_fonts(crate::theme::fonts());
+    ctx.all_styles_mut(|style| {
+        // QApplication's default font: 9 pt, 12 px at 96 dpi.
+        for font in style.text_styles.values_mut() {
+            font.size = 12.0;
+        }
+        style.spacing.button_padding = egui::vec2(10.0, 4.0);
+    });
 }
 
 #[cfg(test)]
@@ -229,6 +273,23 @@ mod tests {
         assert!(!next.running_path().exists());
         assert!(next.starting_path().exists());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_question_is_main_cpp_s_box() {
+        use caspar_common::button_box::{ButtonRole, Icon};
+        let question = safe_start_box();
+        let spec = &question.spec;
+        assert_eq!(spec.title, "CasparCG Client");
+        assert_eq!(spec.icon, Icon::Warning);
+        assert_eq!(spec.text, QUESTION_TEXT);
+        assert_eq!(spec.informative, safe_start_question());
+        let names: Vec<&str> = spec.buttons.iter().map(|b| b.text.as_str()).collect();
+        assert_eq!(names, ["Safe Start", "Start Normally"]);
+        assert_eq!(spec.buttons[SAFE_START_BUTTON].role, ButtonRole::Accept);
+        assert_eq!(spec.default, Some(SAFE_START_BUTTON));
+        // Esc and the window's close button: the reject button.
+        assert_eq!(question.escape_answer().map(|a| a.index), Some(1));
     }
 
     #[test]

@@ -157,6 +157,10 @@ machine itself.
       sharp, nothing cut off in the rundown, Inspector and Settings; dragging the window between the
       monitors redraws it at the right size.
 - [ ] Narrator reads the rundown rows and the Settings fields (see *Screen reader* above).
+- [ ] Over Remote Desktop, and on a VM or PC with only the Microsoft Basic Display Adapter: start the
+      client. **Look for:** the window opens and works as on the console; today's log says
+      `OpenGL cannot draw the window ... falling back to wgpu` and which adapter drew it (see
+      docs/software-rendering.md).
 - [ ] Help > Bug Report > Collect a Bug Report. **Look for:** a zip with `about.txt` (Windows version
       line correct) and the day's log.
 

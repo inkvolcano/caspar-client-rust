@@ -93,11 +93,6 @@ only at layers that drew this pass (the per-frame allocation gates, item 344).
 
 ## Left, and why
 
-- **Safe Start box.** The C++ `QMessageBox` in `main` follows the rules above;
-  the Rust one is the system's own message box (`rfd`, shown before the
-  window exists), which on Windows plays "Exclamation" whether or not an
-  accessibility client has asked. `ui/safe-start-native-sound` in
-  crates/caspar-ui/DIFFERENCES.md.
 - **Activating from behind.** Qt's `SetForegroundWindow` lets Windows flash
   the taskbar instead; winit's `focus_window` forces the window to the front.
   None of the moments above can happen from behind (each is the operator's

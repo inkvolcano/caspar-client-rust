@@ -166,15 +166,29 @@ pub fn is_menu_event(event: &Event) -> bool {
 #[derive(Debug, Default)]
 pub struct SelectionFollower {
     shown: Option<bool>,
+    /// The selection the last events were for.
+    selection: u64,
 }
 
 impl SelectionFollower {
     /// The events to apply for the rundown as it is now: none when nothing
     /// changed since the last call.
-    pub fn follow(&mut self, has_current: bool, selected: usize, items: usize) -> Vec<Event> {
+    ///
+    /// `selection` stands for the current item and the selected rows: the
+    /// original fires again on every selection change, so a `(false)` that
+    /// another rundown fired in between (a tab made inactive) does not
+    /// outlast a click on a row of the rundown in front.
+    pub fn follow(
+        &mut self,
+        has_current: bool,
+        selected: usize,
+        items: usize,
+        selection: u64,
+    ) -> Vec<Event> {
         use caspar_core::events::{EmptyRundownEvent, SaveAsPresetMenuEvent};
         let on = has_current && selected > 0;
-        if self.shown == Some(on) {
+        let moved = std::mem::replace(&mut self.selection, selection) != selection;
+        if self.shown == Some(on) && !(on && moved) {
             return Vec::new();
         }
         let first = self.shown.is_none();
@@ -267,25 +281,31 @@ mod tests {
         // A new, empty rundown: off, without an EmptyRundownEvent (nothing
         // was removed).
         assert_eq!(
-            follower.follow(false, 0, 0),
+            follower.follow(false, 0, 0, 0),
             vec![SaveAsPresetMenuEvent::new(false).into()]
         );
-        assert!(follower.follow(false, 0, 0).is_empty());
+        assert!(follower.follow(false, 0, 0, 0).is_empty());
         // An item added and selected.
         assert_eq!(
-            follower.follow(true, 1, 1),
+            follower.follow(true, 1, 1, 0),
             vec![SaveAsPresetMenuEvent::new(true).into()]
         );
-        assert!(follower.follow(true, 2, 3).is_empty());
+        assert!(follower.follow(true, 2, 3, 0).is_empty());
         // Selection cleared, items left: off.
         assert_eq!(
-            follower.follow(true, 0, 3),
+            follower.follow(true, 0, 3, 0),
             vec![SaveAsPresetMenuEvent::new(false).into()]
         );
-        follower.follow(true, 1, 3);
+        follower.follow(true, 1, 3, 0);
+        // Another row picked: on again, as each itemSelectionChanged fires.
+        assert_eq!(
+            follower.follow(true, 1, 3, 7).len(),
+            1,
+            "a new selection fires Save as Preset (true) again"
+        );
         // The last item removed.
         assert_eq!(
-            follower.follow(false, 0, 0),
+            follower.follow(false, 0, 0, 0),
             vec![
                 EmptyRundownEvent::new().into(),
                 SaveAsPresetMenuEvent::new(false).into()

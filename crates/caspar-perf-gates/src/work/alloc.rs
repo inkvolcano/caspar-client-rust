@@ -19,7 +19,7 @@
 //!   strings that did not change, rebuilding `Vec`s.
 //! * **scroll**: the mouse wheel over the rundown, three lines down every
 //!   frame (checked to have moved the rows).
-//! * **osc**: 36 layers (4 channels x 9 layers) playing a clip of the rundown
+//! * **osc**: 36 layers (4 channels x 9 layers) on each server playing a clip of the rundown
 //!   each, their time, name and pause state sent at 50 Hz as a 2.4 server
 //!   sends them, with each channel's frame rate and audio levels. Rows whose
 //!   clip is playing count down every frame.
@@ -58,6 +58,13 @@ const CLIPS: usize = 10_000;
 /// The servers the perf rundown plays on.
 const SERVERS: [&str; 3] = ["Server A", "Server B", "Server C"];
 
+/// Each server's loopback address: the client tells servers (and their
+/// OSC) apart by address, so each needs its own (Linux answers on all of
+/// 127.0.0.0/8).
+fn server_address(index: usize) -> String {
+    format!("127.0.0.{}", index + 2)
+}
+
 /// What one phase measured: allocations and bytes per frame.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Phase {
@@ -76,7 +83,7 @@ pub struct Outcome {
     pub idle: Phase,
     /// The rundown scrolled by the wheel.
     pub scroll: Phase,
-    /// 36 clips playing, OSC at 50 Hz.
+    /// 36 clips playing on each of three servers, OSC at 50 Hz.
     pub osc: Phase,
 }
 
@@ -170,12 +177,14 @@ pub fn window_child(sample: u64) -> Result<Outcome, String> {
         set("HideWhatsNew", "true");
         set("EnableOscInputMonitor", "true");
         set("OscMonitorPort", &osc_port.to_string());
-        for name in SERVERS {
-            let server = FakeAmcp::start(CLIPS).map_err(|e| e.to_string())?;
+        for (index, name) in SERVERS.into_iter().enumerate() {
+            let address = server_address(index);
+            let server = FakeAmcp::listing_on(&address, caspar_perf::cls_reply(CLIPS))
+                .map_err(|e| e.to_string())?;
             db.insert_device(&caspar_db::DeviceModel::new(
                 0,
                 name,
-                "127.0.0.1",
+                &address,
                 i32::from(server.port),
                 "",
                 "",
@@ -211,7 +220,7 @@ pub fn window_child(sample: u64) -> Result<Outcome, String> {
 
     let playing = playing_layers(&std::fs::read_to_string(&rundown).map_err(|e| e.to_string())?);
     for _ in 0..WARM_UP_FRAMES {
-        window.frame(Vec::new());
+        window.frame(Vec::new(), false);
     }
     let over_rundown = window
         .find_text(ROW_TEXT)
@@ -242,7 +251,7 @@ pub fn window_child(sample: u64) -> Result<Outcome, String> {
     };
     // A second of OSC first, so every playing row has had its first update.
     for _ in 0..25 {
-        window.frame(Vec::new());
+        window.frame(Vec::new(), false);
     }
     let osc = window.phase("osc", |_| Vec::new());
     sending.store(false, Ordering::Relaxed);
@@ -265,9 +274,9 @@ struct Headless {
 
 impl Headless {
     /// One frame: the input, the app's logic and ui, the shapes tessellated.
-    /// Returns the shapes for a caller that wants to look at them. Waits for
-    /// the frame's turn first.
-    fn frame(&mut self, events: Vec<Event>) -> Vec<egui::epaint::ClippedShape> {
+    /// Returns the shapes when `keep` (empty otherwise). Waits for the
+    /// frame's turn first.
+    fn frame(&mut self, events: Vec<Event>, keep: bool) -> Vec<egui::epaint::ClippedShape> {
         let due = self.started + FRAME * (self.frames as u32);
         if let Some(wait) = due.checked_duration_since(Instant::now()) {
             std::thread::sleep(wait);
@@ -291,10 +300,13 @@ impl Headless {
             eframe::App::logic(app, ui.ctx(), frame);
             eframe::App::ui(app, ui, frame);
         });
-        let shapes = output.shapes;
-        let primitives = self.ctx.tessellate(shapes.clone(), output.pixels_per_point);
+        // Only a caller that looks at the shapes (not counted) gets a copy:
+        // eframe hands them to the tessellator by value, and a clone in the
+        // counted frame would charge the harness's allocations to the window.
+        let kept = keep.then(|| output.shapes.clone());
+        let primitives = self.ctx.tessellate(output.shapes, output.pixels_per_point);
         std::hint::black_box(&primitives);
-        shapes
+        kept.unwrap_or_default()
     }
 
     /// [`FRAMES`] frames with `events(n)` as input, counted.
@@ -305,8 +317,7 @@ impl Headless {
             let input = events(n);
             let (calls, bytes) = counting_alloc::this_thread();
             counting_alloc::sample_this_thread(self.sample);
-            let shapes = self.frame(input);
-            drop(shapes);
+            self.frame(input, false);
             counting_alloc::sample_this_thread(0);
             let (calls_after, bytes_after) = counting_alloc::this_thread();
             let calls = calls_after - calls;
@@ -337,7 +348,7 @@ impl Headless {
             }
         }
         let screen = Rect::from_min_size(Pos2::ZERO, SIZE);
-        let shapes = self.frame(Vec::new());
+        let shapes = self.frame(Vec::new(), true);
         shapes
             .iter()
             .find_map(|c| walk(&c.shape, start, c.clip_rect.intersect(screen)))
@@ -347,6 +358,8 @@ impl Headless {
 /// One clip playing on a layer: what the server says about it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Playing {
+    /// The server's name, as the rundown row has it.
+    pub device: String,
     /// Channel.
     pub channel: i32,
     /// Layer.
@@ -355,8 +368,8 @@ pub struct Playing {
     pub name: String,
 }
 
-/// The first movie of the rundown on each channel and layer: what the OSC
-/// says is playing there.
+/// The first movie of the rundown on each server, channel and layer: what
+/// the OSC says is playing there.
 pub fn playing_layers(xml: &str) -> Vec<Playing> {
     let mut out: Vec<Playing> = Vec::new();
     let field = |item: &str, tag: &str| -> Option<String> {
@@ -369,15 +382,20 @@ pub fn playing_layers(xml: &str) -> Vec<Playing> {
         if field(item, "type").as_deref() != Some("MOVIE") {
             continue;
         }
-        let (Some(name), Some(channel), Some(layer)) = (
+        let (Some(device), Some(name), Some(channel), Some(layer)) = (
+            field(item, "devicename"),
             field(item, "name"),
             field(item, "channel").and_then(|c| c.parse().ok()),
             field(item, "videolayer").and_then(|l| l.parse().ok()),
         ) else {
             continue;
         };
-        if !out.iter().any(|p| p.channel == channel && p.layer == layer) {
+        if !out
+            .iter()
+            .any(|p| p.device == device && p.channel == channel && p.layer == layer)
+        {
             out.push(Playing {
+                device,
                 channel,
                 layer,
                 name,
@@ -453,15 +471,27 @@ pub fn osc_tick(playing: &[Playing], tick: u64) -> Vec<Vec<u8>> {
     out
 }
 
+/// Each server's OSC from that server's own address, every 20 ms.
 fn send_osc(port: u16, playing: &[Playing], sending: &AtomicBool) {
-    let Ok(socket) = UdpSocket::bind("127.0.0.1:0") else {
-        return;
-    };
+    let mut servers = Vec::new();
+    for (index, name) in SERVERS.into_iter().enumerate() {
+        let Ok(socket) = UdpSocket::bind((server_address(index).as_str(), 0)) else {
+            return;
+        };
+        let layers: Vec<Playing> = playing
+            .iter()
+            .filter(|p| p.device == name)
+            .cloned()
+            .collect();
+        servers.push((socket, layers));
+    }
     let start = Instant::now();
     let mut tick = 0u64;
     while sending.load(Ordering::Relaxed) {
-        for datagram in osc_tick(playing, tick) {
-            let _ = socket.send_to(&datagram, ("127.0.0.1", port));
+        for (socket, layers) in &servers {
+            for datagram in osc_tick(layers, tick) {
+                let _ = socket.send_to(&datagram, ("127.0.0.1", port));
+            }
         }
         tick += 1;
         let due = start + Duration::from_millis(20 * tick);
@@ -608,7 +638,8 @@ mod tests {
     fn thirty_six_layers_play_and_fit_the_buffer() {
         let xml = caspar_perf::rundown_xml(2_000, 0);
         let playing = playing_layers(&xml);
-        assert_eq!(playing.len(), 36);
+        // 36 layers (4 channels x 9) on each of the three servers.
+        assert_eq!(playing.len(), 108);
         let datagrams = osc_tick(&playing, 7);
         assert!(datagrams
             .iter()

@@ -5,8 +5,12 @@ use caspar_common::rundown_timing::format_length;
 use caspar_common::timecode::{from_time_of_day, TimeOfDay};
 
 /// `Output::DEFAULT_DELAY_IN_MILLISECONDS`, the value of the DelayType and
-/// DurationUnit settings that means milliseconds; anything else is frames.
+/// DurationUnit settings that means milliseconds.
 pub const MILLISECONDS: &str = "Milliseconds";
+/// `Output::DEFAULT_DELAY_IN_FRAMES`, the only value that means frames;
+/// anything else, an unset unit included, is milliseconds as the scheduler
+/// counts it (nick's decision Q12, known issue 59).
+pub const FRAMES: &str = "Frames";
 
 /// `RundownWidgetHelper::badgeText`: "1", or "1-10" with a layer.
 pub fn badge_text(channel: i32, videolayer: i32) -> String {
@@ -54,18 +58,56 @@ pub fn human_readable_duration(seconds: f64) -> String {
 
 /// `formatSeconds`: by the DurationFormat setting, "Timecode" or readable.
 pub fn format_seconds(seconds: f64, duration_format: &str) -> String {
+    let mut out = String::new();
+    push_seconds(&mut out, seconds, duration_format);
+    out
+}
+
+/// [`format_seconds`] onto the end of `out`: the rows' labels are made
+/// every frame, so each is made in one string.
+fn push_seconds(out: &mut String, seconds: f64, duration_format: &str) {
+    use std::fmt::Write as _;
     if seconds <= 0.0 {
-        return String::new();
+        return;
     }
     if duration_format == "Timecode" {
-        format_timecode(seconds)
+        let total = seconds as i32;
+        let _ = write!(
+            out,
+            "{:02}:{:02}:{:02}",
+            total / 3600,
+            (total % 3600) / 60,
+            total % 60
+        );
+    } else if seconds < 1.0 {
+        out.push_str(&human_readable_duration(seconds));
     } else {
-        human_readable_duration(seconds)
+        let total = seconds as i32;
+        let (hours, minutes, secs) = (total / 3600, (total % 3600) / 60, total % 60);
+        let _ = if hours > 0 {
+            write!(out, "{hours}h{minutes}m")
+        } else if minutes > 0 {
+            write!(out, "{minutes}m{secs}s")
+        } else {
+            write!(out, "{secs}s")
+        };
     }
 }
 
+/// `prefix` and the seconds as [`format_seconds`] gives them, or `prefix`
+/// and `none` when that is empty, in one string.
+fn seconds_label(prefix: &str, seconds: f64, duration_format: &str, none: &str) -> String {
+    let mut out = String::with_capacity(prefix.len() + 12);
+    out.push_str(prefix);
+    push_seconds(&mut out, seconds, duration_format);
+    if out.len() == prefix.len() {
+        out.push_str(none);
+    }
+    out
+}
+
 fn to_seconds(value: i32, unit: &str, fps: f64) -> f64 {
-    if unit == MILLISECONDS {
+    if unit != FRAMES {
         value as f64 / 1000.0
     } else {
         let fps = if fps <= 0.0 { 50.0 } else { fps };
@@ -79,12 +121,12 @@ pub fn format_delay(value: i32, delay_unit: &str, duration_format: &str, fps: f6
     if value <= 0 {
         return "\u{23f3} 0".to_string();
     }
-    let readable = format_seconds(to_seconds(value, delay_unit, fps), duration_format);
-    if readable.is_empty() {
-        "\u{23f3} 0".to_string()
-    } else {
-        format!("\u{23f3} {readable}")
-    }
+    seconds_label(
+        "\u{23f3} ",
+        to_seconds(value, delay_unit, fps),
+        duration_format,
+        "0",
+    )
 }
 
 /// `formatDuration`: "⏱ -" for none. The unit is the DurationUnit setting.
@@ -92,10 +134,12 @@ pub fn format_duration(value: i32, duration_unit: &str, duration_format: &str, f
     if value <= 0 {
         return "\u{23f1} -".to_string();
     }
-    duration_label(format_seconds(
-        to_seconds(value, duration_unit, fps),
-        duration_format,
-    ))
+    seconds_duration_label(to_seconds(value, duration_unit, fps), duration_format)
+}
+
+/// [`duration_label`] of [`format_seconds`], made in one string.
+pub fn seconds_duration_label(seconds: f64, duration_format: &str) -> String {
+    seconds_label("\u{23f1} ", seconds, duration_format, "-")
 }
 
 /// The movie row's "⏱ " label around an already formatted length.
@@ -121,10 +165,7 @@ pub fn timecode_to_seconds(timecode: &str) -> f64 {
 /// The movie and audio rows' duration label before the server reports the
 /// clip: the Library's length of the clip.
 pub fn clip_duration_label(timecode: &str, duration_format: &str) -> String {
-    duration_label(format_seconds(
-        timecode_to_seconds(timecode),
-        duration_format,
-    ))
+    seconds_duration_label(timecode_to_seconds(timecode), duration_format)
 }
 
 /// The video layer label, "⧉ 10".

@@ -50,12 +50,9 @@ impl MixerItem for CropItem {
         self.tweened(channel, self.transition_duration)
     }
 
-    // Kept from the original: the shadow servers are sent the item's
-    // *duration* (`getDuration()`) where the item's own server gets the
-    // transition duration, in both executePlay and executePlayPreview.
-    fn play_shadow(&self, channel: i32) -> Vec<String> {
-        self.tweened(channel, self.base.duration)
-    }
+    // Shadows get the transition duration too, as the item's own server
+    // does (nick's decision Q4a). The original sends them the item's
+    // *duration* (`getDuration()`), known issue 17.
 
     fn stop(&self) -> Vec<String> {
         vec![c::set_crop(

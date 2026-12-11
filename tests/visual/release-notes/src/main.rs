@@ -87,6 +87,9 @@ fn main() {
         viewport: egui::ViewportBuilder::default()
             .with_title("Release notes visual")
             .with_inner_size([WIDTH, 1400.0]),
+        // glow, as the shipped client draws where OpenGL works: with wgpu also
+        // enabled, eframe would default to wgpu (docs/software-rendering.md).
+        renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
     eframe::run_native(

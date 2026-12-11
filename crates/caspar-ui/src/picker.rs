@@ -18,6 +18,7 @@
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+#[cfg(not(test))]
 use std::sync::{LazyLock, Mutex};
 use std::task::Poll;
 
@@ -287,26 +288,47 @@ fn launch_native(request: &Request) -> Receiver<Option<PathBuf>> {
     receive
 }
 
+#[cfg(not(test))]
 static NATIVE: LazyLock<Mutex<Picker>> = LazyLock::new(|| Mutex::new(Picker::native()));
 
-fn native() -> std::sync::MutexGuard<'static, Picker> {
-    NATIVE.lock().unwrap_or_else(|e| e.into_inner())
+#[cfg(not(test))]
+fn with_native<R>(f: impl FnOnce(&mut Picker) -> R) -> R {
+    f(&mut NATIVE.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+// Tests run side by side in one process, each on its own thread: one test's
+// file dialog must not make another test's window modal.
+#[cfg(test)]
+thread_local! {
+    static NATIVE: std::cell::RefCell<Picker> = std::cell::RefCell::new(Picker::native());
+}
+
+#[cfg(test)]
+fn with_native<R>(f: impl FnOnce(&mut Picker) -> R) -> R {
+    NATIVE.with(|picker| f(&mut picker.borrow_mut()))
+}
+
+/// Opens the window's dialogs with `launch` from now on, in place of the
+/// operating system's: for tests that drive the whole window, which must
+/// not put real dialogs up (the command matrix answers them at once).
+pub fn set_launcher(launch: Launch) {
+    with_native(|picker| *picker = Picker::new(launch));
 }
 
 /// [`Picker::ask`] on the window's dialogs.
 pub fn ask(request: &Request) -> Poll<Option<PathBuf>> {
-    native().ask(request)
+    with_native(|p| p.ask(request))
 }
 
 /// [`Picker::busy`] for the window's dialogs: the window is modal behind
 /// one.
 pub fn busy() -> bool {
-    native().busy()
+    with_native(|p| p.busy())
 }
 
 /// [`Picker::end_pass`] for the window's dialogs.
 pub fn end_pass() {
-    native().end_pass();
+    with_native(|p| p.end_pass());
 }
 
 /// `ask` answered as a string the way `QFileDialog` does: the path with

@@ -1,0 +1,15 @@
+# Server Status with room to lay out: two channels, a lock on one server's
+# channel, a timed lock counting down on the other, a lock on every server.
+panel | ServerStatus
+size | 300 | hint
+now | 2026-12-10T12:34:56Z
+config | ShowServers | true
+config | ShowChannelLocks | true
+config | ShowPVWButton | true
+config | ShowSTEPButton | true
+config | DisconnectMode | direct
+server | Studio A | live | 2 | 2.3.3 LTS
+server | Backup | down | 2 |
+lock | Studio A | 1
+timedlock | Backup | 2 | 300
+globallock | 2

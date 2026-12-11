@@ -71,7 +71,7 @@ fn start_server() {
         .append(true)
         .open(work.join("server.log"))
         .unwrap();
-    let mut command = std::process::Command::new("casparcg-server-2.4");
+    let mut command = std::process::Command::new(server_command());
     command
         .arg("casparcg.config")
         .current_dir(&work)
@@ -80,7 +80,7 @@ fn start_server() {
     if std::env::var_os("DISPLAY").is_none() && work.join("xvfb.pid").exists() {
         command.env("DISPLAY", ":99");
     }
-    let child = command.spawn().expect("casparcg-server-2.4 starts");
+    let child = command.spawn().expect("the server starts");
     std::fs::write(work.join("server.pid"), child.id().to_string()).unwrap();
 }
 
@@ -138,9 +138,11 @@ async fn a_server_restart_mid_show_loses_what_was_played_while_it_was_down() {
     let play = |row| on_air.execute(PlayoutType::Play, ActionSource::KeyPress, Some(row), false);
 
     // The chain's clip (AMB, 4 s, layer 10) is on air when the server dies.
+    // (On 2.3 the clip cannot open, but the layer holds its transition, which
+    // is all this test needs: the reconnect does not depend on the clip.)
     play(chain);
     let mut probe = Probe::connect().await;
-    until_layer(&mut probe, 10, "ffmpeg").await;
+    until_layer(&mut probe, 10, movie_producer()).await;
     drop(probe);
     tokio::time::sleep(Duration::from_millis(1_000)).await;
 
@@ -194,13 +196,14 @@ async fn a_server_restart_mid_show_loses_what_was_played_while_it_was_down() {
     );
     let info = probe.ok("INFO 1").await.data;
     assert!(
-        !info.contains("<producer>image</producer>") && !info.contains("<producer>ffmpeg</producer>"),
+        !info.contains("<producer>image</producer>")
+            && !info.contains(&format!("<producer>{}</producer>", movie_producer())),
         "the restarted server plays something the client did not send it after the reconnect:\n{info}"
     );
 
     // Played again: on air as usual.
     play(clip);
-    until_layer(&mut probe, 10, "ffmpeg").await;
+    until_layer(&mut probe, 10, movie_producer()).await;
     play(card);
     until_layer(&mut probe, 30, "image").await;
 
