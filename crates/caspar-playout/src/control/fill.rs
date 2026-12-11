@@ -51,7 +51,6 @@ impl MixerItem for FillItem {
             self.defer,
             self.use_mipmap,
         )
-        .into()
     }
 
     fn stop(&self) -> Vec<String> {
@@ -65,7 +64,6 @@ impl MixerItem for FillItem {
             false,
             false,
         )
-        .into()
     }
 }
 

@@ -428,7 +428,9 @@ mod tests {
             ..Default::default()
         };
         let out = t.wrap_play(1, 10, vec!["PLAY".into()]);
-        assert_eq!(out.first().unwrap(), "MIXER 1-10 MIPMAP 0");
+        // No MIPMAP 0 ahead of the reset FILL and PERSPECTIVE (decided fix:
+        // servers from 2.2 on reject it).
+        assert!(!out.iter().any(|c| c.contains("MIPMAP")));
         assert!(out.contains(&"MIXER 1-10 OPACITY 0.5 DEFER".to_string()));
         assert!(out.contains(&"MIXER 1-10 ANCHOR 0 0 DEFER".to_string()));
         assert!(out.contains(&"MIXER 1-10 BLEND Normal".to_string()));

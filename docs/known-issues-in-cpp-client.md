@@ -1626,3 +1626,42 @@ Add a note here whenever a crate's deliberate differences (in its
   can be upgraded; every release from 209 on upgrades cleanly to 262.
 - **Fix in C++:** probably not worth it; databases that old are unlikely to
   still be in use.
+
+## 110. Fill and Perspective: MIXER MIPMAP gets 400 on CasparCG 2.4
+
+- **Where:** `CasparDevice::setFill` and `setPerspective` (both overloads)
+  write `MIXER c-l MIPMAP 0` (or `1`) before every FILL or PERSPECTIVE, also
+  from the Stop/Clear resets and the movie/still transform.
+- **Effect:** CasparCG 2.4 has no MIPMAP command: every Fill or Perspective
+  item, and every clip with a transform, gets a `400 MIXER ERROR` reply
+  first. The FILL that follows still works. Seen on a real 2.4.3 server
+  (live run, 2026-12-11).
+- **Fix in C++ (decided, nick 2026-12-11: fix both):** send `MIPMAP 1` only
+  when the item has Use Mipmap on, never `MIPMAP 0`. In
+  `oracle/decided_fixes/apply.py`. A 2.0 server that had mipmapping on keeps
+  it after the item's Stop.
+- **Rust:** the same (`caspar_amcp::commands::with_mipmap`).
+
+## 111. File Recorder: the recorded frames are shown as seconds
+
+- **Where:** `RundownFileRecorderWidget::updateOscWidget` passes
+  `fileModel.getTime()`, which `frameSubscriptionReceived` set from the
+  server's `file/frame` (a frame count), to `OscTimeWidget::setTime` and to
+  the Activity panel's `PlaybackProgressEvent` as seconds.
+- **Effect:** after 1.3 s of recording at 25 fps the row shows 00:00:32:00;
+  the time runs 25 (or 50) times too fast.
+- **Fix in C++ (decided, nick 2026-12-11: fix both):** pass frames / fps.
+  In `oracle/decided_fixes/apply.py`.
+- **Rust:** the same (`RecorderOscUpdate::seconds`).
+
+## 112. Clear Output: a clip cleared while it plays shows FROZEN
+
+- **Where:** the movie widget's `channelCleared` handler only stops its
+  auto-loop; `playing` stays true and the frozen timer keeps running.
+- **Effect:** three seconds after Clear Output (or a layer clear) on a clip
+  that was playing, the row shows FROZEN, the status line shows the red
+  FROZEN message and Server Status flashes the channel's lock button.
+- **Fix in C++ (decided, nick 2026-12-11: fix both):** the handler also stops
+  `frozenTimer`, forgets the last time change and clears a raised FROZEN.
+  In `oracle/decided_fixes/apply.py`.
+- **Rust:** the same (`Engine::channel_cleared`).

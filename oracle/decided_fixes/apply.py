@@ -280,4 +280,67 @@ edit(
     count=1,
     question="KI 72",
 )
+# Live run against a real CasparCG 2.4.3 (nick 2026-12-11: "fix them in both").
+# MIXER MIPMAP is not a 2.4 command: the server answers 400 to the MIPMAP 0
+# that Fill and Perspective sent every time. MIPMAP 1 goes only when the item
+# asks for mipmapping.
+edit(
+    "Caspar/CasparDevice.cpp",
+    '    writeMessage(QString("MIXER %1-%2 MIPMAP %3").arg(channel).arg(videolayer).arg((useMipmap == true) ? "1" : "0"));\n',
+    "    if (useMipmap)\n"
+    '        writeMessage(QString("MIXER %1-%2 MIPMAP 1").arg(channel).arg(videolayer));\n',
+    count=4,
+    question="real server: MIPMAP",
+)
+
+# The File Recorder's file/frame is a frame count: the time shown (and sent to
+# Activity) is frames / fps, not the count read as seconds.
+edit(
+    "Widgets/Rundown/RundownFileRecorderWidget.cpp",
+    """        this->widgetOscTime->setTime(this->fileModel.getTime());
+        this->widgetOscTime->setFramesPerSecond(this->fileModel.getFramesPerSecond());
+""",
+    """        // file/frame counts frames: the time is frames / fps.
+        const double seconds = this->fileModel.getTime() / this->fileModel.getFramesPerSecond();
+        this->widgetOscTime->setTime(seconds);
+        this->widgetOscTime->setFramesPerSecond(this->fileModel.getFramesPerSecond());
+""",
+    count=1,
+    question="real server: recorder time",
+)
+edit(
+    "Widgets/Rundown/RundownFileRecorderWidget.cpp",
+    """                "RECORDER",
+                this->fileModel.getTime(),
+""",
+    """                "RECORDER",
+                seconds,
+""",
+    count=1,
+    question="real server: recorder time",
+)
+
+# Clear Output takes a clip off air: its time stops because nothing plays, so
+# the frozen watch forgets it and a raised FROZEN goes.
+edit(
+    "Widgets/Rundown/RundownMovieWidget.cpp",
+    """            && (videolayer == -1 || videolayer == this->command.getVideolayer()))
+            this->autoLoopController.stop();
+    });
+""",
+    """            && (videolayer == -1 || videolayer == this->command.getVideolayer()))
+        {
+            this->autoLoopController.stop();
+            // Off air: the time standing still now is not a freeze.
+            this->frozenTimer.stop();
+            this->lastTimeChange = 0;
+            this->lastTime = -1;
+            if (this->frozen)
+                setFrozen(false);
+        }
+    });
+""",
+    count=1,
+    question="real server: FROZEN after Clear Output",
+)
 print("decided fixes applied to", client)

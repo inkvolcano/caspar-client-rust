@@ -509,16 +509,16 @@ MIXER 1 CLEAR
 
 **FILL**
 
-- Load: `MIXER 1-18 MIPMAP 0` / `MIXER 1-18 FILL 0 0 1 1 0 Linear`
-- Play: `MIXER 1-18 MIPMAP 0` / `MIXER 1-18 FILL 0 0 1 1 0 Linear`
+- Load: `MIXER 1-18 FILL 0 0 1 1 0 Linear`
+- Play: `MIXER 1-18 FILL 0 0 1 1 0 Linear`
 - Pause / Resume: nothing
 - Next: nothing
-- Update: `MIXER 1-18 MIPMAP 0` / `MIXER 1-18 FILL 0 0 1 1 0 Linear`
+- Update: `MIXER 1-18 FILL 0 0 1 1 0 Linear`
 - Invoke: nothing
 - Preview: nothing
-- Stop: `MIXER 1-18 MIPMAP 0` / `MIXER 1-18 FILL 0 0 1 1`
-- Play Now: `MIXER 1-18 MIPMAP 0` / `MIXER 1-18 FILL 0 0 1 1 0 Linear`
-- Clear: `MIXER 1-18 MIPMAP 0` / `MIXER 1-18 FILL 0 0 1 1`
+- Stop: `MIXER 1-18 FILL 0 0 1 1`
+- Play Now: `MIXER 1-18 FILL 0 0 1 1 0 Linear`
+- Clear: `MIXER 1-18 FILL 0 0 1 1`
 - Clear Video Layer: `MIXER 1-18 CLEAR`
 - Clear Channel: `CLEAR 1` / `MIXER 1 CLEAR`
 
@@ -839,16 +839,16 @@ MIXER 1 CLEAR
 
 **PERSPECTIVE**
 
-- Load: `MIXER 1-40 MIPMAP 0` / `MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear`
-- Play: `MIXER 1-40 MIPMAP 0` / `MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear`
+- Load: `MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear`
+- Play: `MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear`
 - Pause / Resume: nothing
 - Next: nothing
-- Update: `MIXER 1-40 MIPMAP 0` / `MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear`
+- Update: `MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear`
 - Invoke: nothing
 - Preview: nothing
-- Stop: `MIXER 1-40 MIPMAP 0` / `MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1`
-- Play Now: `MIXER 1-40 MIPMAP 0` / `MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear`
-- Clear: `MIXER 1-40 MIPMAP 0` / `MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1`
+- Stop: `MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1`
+- Play Now: `MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear`
+- Clear: `MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1`
 - Clear Video Layer: `MIXER 1-40 CLEAR`
 - Clear Channel: `CLEAR 1` / `MIXER 1 CLEAR`
 

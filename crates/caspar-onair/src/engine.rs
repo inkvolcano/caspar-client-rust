@@ -640,6 +640,49 @@ impl<K: Copy + Ord> Engine<K> {
         for key in hit {
             self.stop_auto_loop(key, &mut out);
         }
+        // A cleared clip is off air: its time stops because nothing plays,
+        // not because the server stuck, so the frozen watch forgets it and a
+        // raised FROZEN goes (decided fix in both clients; the original only
+        // stopped the auto-loop and raised FROZEN three seconds later).
+        let cleared: Vec<K> = self
+            .slots
+            .iter()
+            .filter(|(_, slot)| match &slot.item {
+                PlayItem::Movie(movie) => AutoLoop::item_cleared(
+                    &slot.device,
+                    movie.command.channel,
+                    movie.command.videolayer,
+                    device,
+                    channel,
+                    videolayer,
+                ),
+                _ => false,
+            })
+            .map(|(&key, _)| key)
+            .collect();
+        for key in cleared {
+            self.timers.stop(key, TimerKind::FrozenCheck);
+            let Some(Slot {
+                item: PlayItem::Movie(movie),
+                device,
+                frozen: watch,
+                ..
+            }) = self.slots.get_mut(&key)
+            else {
+                continue;
+            };
+            watch.last_change = None;
+            watch.last_time = -1.0;
+            if watch.frozen {
+                watch.frozen = false;
+                out.push(Output::Frozen {
+                    item: key,
+                    device: device.clone(),
+                    channel: movie.command.channel,
+                    on: false,
+                });
+            }
+        }
         out
     }
 
