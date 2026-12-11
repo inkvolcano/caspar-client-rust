@@ -46,10 +46,10 @@ jobs:
     # the release build of the Rust client (smoke_rust) are most of it.
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check out the original client
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: inkvolcano/casparcg-client
           ref: ${{ env.ORIGINAL_REF }}
@@ -89,7 +89,7 @@ jobs:
 
       # Six oracles build the whole original client with CMake, each in its own
       # folder with its own hook; ccache compiles each source file once.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/ccache
           key: oracle-ccache-${{ github.run_id }}
@@ -171,7 +171,7 @@ jobs:
 
       - name: Upload golden diff and oracle logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: oracle-nightly
           path: |

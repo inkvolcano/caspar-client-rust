@@ -40,7 +40,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: crates/caspar-ui/src/shell.rs
       - id: v
@@ -66,7 +66,7 @@ jobs:
         scale: [100, 250]
     runs-on: windows-2025
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: |
             tests/visual/windows
@@ -111,7 +111,7 @@ jobs:
           "exe=$($exe.FullName)" >> $env:GITHUB_OUTPUT
           "C++ client: $tag ($($zip.Name))" >> $env:GITHUB_STEP_SUMMARY
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: matrix.client == 'rust'
         with:
           name: release-windows
@@ -148,7 +148,7 @@ jobs:
             -Scale ${{ steps.display.outputs.scale }} -ScaleMode ${{ steps.display.outputs.scale-mode }}
           "${{ matrix.client }}, asked ${{ matrix.scale }} %, drawn at ${{ steps.display.outputs.scale }} %: Windows scale mode ${{ steps.display.outputs.scale-mode }}, screen ${{ steps.display.outputs.screen }}" >> $env:GITHUB_STEP_SUMMARY
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: shots-${{ matrix.client }}-${{ matrix.scale }}
@@ -164,7 +164,7 @@ jobs:
         scale: [100, 250]
     runs-on: windows-2025
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: |
             tests/visual/windows
@@ -209,7 +209,7 @@ jobs:
           "exe=$($exe.FullName)" >> $env:GITHUB_OUTPUT
           "C++ client: $tag ($($zip.Name))" >> $env:GITHUB_STEP_SUMMARY
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: matrix.client == 'rust'
         with:
           name: release-windows
@@ -246,7 +246,7 @@ jobs:
             -Scale ${{ steps.display.outputs.scale }} -ScaleMode ${{ steps.display.outputs.scale-mode }}
           "${{ matrix.client }}, asked ${{ matrix.scale }} %, drawn at ${{ steps.display.outputs.scale }} %: Windows scale mode ${{ steps.display.outputs.scale-mode }}, screen ${{ steps.display.outputs.screen }}" >> $env:GITHUB_STEP_SUMMARY
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: shots-${{ matrix.client }}-${{ matrix.scale }}
@@ -257,10 +257,10 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: tests/visual/windows
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: shots-*
           path: shots
@@ -274,7 +274,7 @@ jobs:
               cat compare/$scale/summary.md >> "$GITHUB_STEP_SUMMARY"
             fi
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-side-by-side
           path: compare
