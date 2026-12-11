@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use caspar_updater::deps::template_rules::git_blob_sha;
+use caspar_common::git_blob_sha::git_blob_sha_of as git_blob_sha;
 use caspar_updater::http::{Http, Request, Response};
 use futures_util::future::BoxFuture;
 use futures_util::StreamExt;
@@ -196,6 +196,7 @@ impl Http for MockGitHub {
                     .unwrap_or("")
                     .to_string(),
                 content_length: Some(bytes.len() as u64),
+                url: None,
                 body: futures_util::stream::iter(vec![Ok(bytes)]).boxed(),
             })
         })

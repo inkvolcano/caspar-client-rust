@@ -6,10 +6,10 @@ use std::collections::BTreeMap;
 use caspar_common::{
     rundown_versions, shotbox_rules as shotbox, time_trigger_rules as time_trigger,
 };
-use caspar_ops::rules::qt;
 use caspar_ops::shotbox::write_items_envelope;
 use caspar_ops::template_installer::is_safe_segment;
 use chrono::NaiveDate;
+use qtcompat::qchar as qt;
 
 fn sections() -> BTreeMap<String, Vec<String>> {
     let text = include_str!("golden/ops_oracle.txt");
@@ -85,7 +85,7 @@ fn diff(name: &str, golden: &[String], ours: &[String]) -> Vec<String> {
 fn character_classes_match_qt() {
     let s = sections();
     let letters_qt = &s["letter_or_number"];
-    let letters_rs = ranges(qt::is_letter_or_number);
+    let letters_rs = ranges(qt::is_letter_or_number_bmp);
     // Characters Unicode assigned after Qt 6.4's tables (Unicode 14) are the
     // only allowed differences: unassigned to Qt, letters to a newer table.
     let newer: Vec<String> = diff("letter_or_number", letters_qt, &letters_rs);
@@ -132,7 +132,7 @@ fn time_triggers_match_qt() {
     for line in s["time_trigger_countdown"].iter().filter(|l| !l.is_empty()) {
         let (input, want) = line.split_once(' ').unwrap();
         assert_eq!(
-            time_trigger::countdown(time_trigger::parse(input), now),
+            time_trigger::countdown(time_trigger::parse(input), &now.and_utc()),
             want,
             "countdown {input}"
         );
@@ -159,6 +159,7 @@ fn rundown_versions_match_qt() {
     }
 }
 
+// difference: ops/shotbox-s-stored-document-wrote-items
 #[test]
 fn shotbox_matches_qt() {
     let s = sections();

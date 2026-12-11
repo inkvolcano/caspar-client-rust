@@ -1,17 +1,79 @@
 [package]
 name = "caspar-client"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 description = "CasparCG Client, the application entry (src/Shell)"
 
 [[bin]]
 name = "caspar-client"
 path = "src/main.rs"
 
+[features]
+default = []
+# See caspar-ui: template previews in the system web view, and sound.
+webview = ["caspar-ui/webview"]
+audio-out = ["caspar-ui/audio-out"]
+gtk-dialogs = ["caspar-ui/gtk-dialogs"]
+# Everything the C++ client's releases ship: NDI and preview sound, the
+# HTML template preview and GTK 3 file dialogs on GNOME. The release workflows build with it; plain builds
+# and CI leave it off so they need no audio or WebKit libraries. NDI itself
+# needs no feature: the runtime is loaded when the client starts, in every
+# build.
+release = ["caspar-ui/playback", "caspar-ui/webview", "caspar-ui/audio-out", "caspar-ui/gtk-dialogs"]
+
 [dependencies]
+caspar-log = { path = "../caspar-log" }
 caspar-ui = { path = "../caspar-ui" }
+log = { workspace = true }
 caspar-core = { path = "../caspar-core" }
+caspar-common = { path = "../caspar-common" }
+caspar-updater = { path = "../caspar-updater" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_System_Console",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# The Shift key at start (Qt's xcb QueryPointer).
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+x11rb = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { workspace = true }
+objc2-foundation = { workspace = true, features = ["NSProcessInfo"] }
 
 [build-dependencies]
 embed-resource = "3"
+
+[dev-dependencies]
+caspar-db = { path = "../caspar-db" }
+caspar-rundown-io = { path = "../caspar-rundown-io" }
+caspar-rundown-tabs = { path = "../caspar-rundown-tabs" }
+caspar-settings = { path = "../caspar-settings" }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+tempfile = { workspace = true }
+eframe = { workspace = true }
+egui_kittest = { workspace = true, features = ["eframe"] }
+image = { workspace = true }
+rusqlite = { workspace = true }
+zip = { workspace = true }
+
+[[test]]
+name = "windows_paths"
+path = "tests/windows_paths/main.rs"
+
+# Operator end-to-end tests: the real window driven by keys and mouse, one
+# workflow per file (tests/e2e/README.md).
+[[test]]
+name = "e2e"
+path = "tests/e2e/main.rs"
+
+# A test holds Shift through XTEST under Xvfb.
+[target.'cfg(all(unix, not(target_os = "macos")))'.dev-dependencies]
+x11rb = { version = "0.13", default-features = false, features = ["xtest"] }

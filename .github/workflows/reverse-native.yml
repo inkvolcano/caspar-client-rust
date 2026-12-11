@@ -1,0 +1,125 @@
+# Reverse compatibility for native settings (work item 90): Qt on Windows and
+# macOS reads the Push tool settings the Rust client writes to the registry
+# and to a plist. Linux (INI), the database, rundowns, presets and layout
+# presets are covered by oracle/reverse/build.sh; see oracle/reverse/README.md.
+
+name: Reverse native settings
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/caspar-settings/**"
+      - "oracle/reverse/**"
+      - ".github/workflows/reverse-native.yml"
+  pull_request:
+    paths:
+      - "crates/caspar-settings/**"
+      - "oracle/reverse/**"
+      - ".github/workflows/reverse-native.yml"
+  workflow_dispatch:
+    inputs:
+      original_ref:
+        description: "Branch, tag or commit of inkvolcano/casparcg-client"
+        default: main
+
+permissions:
+  contents: read
+
+env:
+  ORIGINAL_REF: ${{ inputs.original_ref || 'main' }}
+
+# A newer push to the same pull request cancels the run it replaces, so the
+# runner queue only holds runs of current code. Runs on main, schedules and
+# dispatches are never cancelled: every merge commit gets a result
+# (docs/testing/flakes.md).
+concurrency:
+  group: reverse-native-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the original client
+        uses: actions/checkout@v4
+        with:
+          repository: inkvolcano/casparcg-client
+          ref: ${{ env.ORIGINAL_REF }}
+          path: original
+          # The original may be private: ORACLE_SOURCE_TOKEN, as in oracle.yml.
+          token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.5.3"
+          cache: true
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+
+      - name: Build the Qt reader
+        shell: bash
+        run: |
+          cmake -S oracle/reverse/native -B oracle/reverse/build/native \
+            -DCMAKE_BUILD_TYPE=Release -DCLIENT_SRC="$PWD/original/src"
+          cmake --build oracle/reverse/build/native --config Release
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: The Rust client writes the native settings
+        shell: bash
+        env:
+          REVERSE_NATIVE_APP: ReverseTest-${{ github.run_id }}
+          REVERSE_SETTINGS: ${{ github.workspace }}/oracle/reverse/build/native-out
+        run: |
+          cargo test -p caspar-settings --test reverse write_native_push_settings -- --exact --ignored
+
+      - name: Qt reads them
+        shell: bash
+        run: |
+          exe=$(find oracle/reverse/build/native -type f \( -name settings_reverse.exe -o -name settings_reverse \) | head -n1)
+          if [ "$RUNNER_OS" = Windows ]; then
+            # The Qt DLLs, next to the reader.
+            windeployqt "$exe" > /dev/null
+          fi
+          status=0
+          for expected in oracle/reverse/build/native-out/*.expected; do
+            name=$(basename "$expected" .expected)
+            app=$(cat "${expected%.expected}.app")
+            "$exe" native-read CasparCG "$app" | tr -d '\r' > "oracle/reverse/build/native-out/$name.qt"
+            if diff -u "$expected" "oracle/reverse/build/native-out/$name.qt"; then
+              echo "$name: Qt reads what the Rust client wrote"
+            else
+              echo "::error::$name: Qt reads the Rust client's native settings differently"
+              status=1
+            fi
+          done
+          exit $status
+
+      - name: Remove the test settings
+        if: always()
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            for k in $(reg query 'HKCU\Software\CasparCG' 2>/dev/null | grep ReverseTest- || true); do reg delete "$k" //f || true; done
+          else
+            for f in ~/Library/Preferences/com.casparcg.ReverseTest-*.plist; do
+              [ -e "$f" ] && defaults delete "${f%.plist}" || true
+            done
+          fi
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reverse-native-${{ runner.os }}
+          path: oracle/reverse/build/native-out/
+          if-no-files-found: warn

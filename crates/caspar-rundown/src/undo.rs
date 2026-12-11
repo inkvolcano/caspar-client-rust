@@ -8,9 +8,18 @@
 /// One undo step.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UndoStep<S> {
+    /// What the step did, as the Edit menu names it.
     pub description: String,
+    /// The state before the step.
     pub before: S,
+    /// The state after it.
     pub after: S,
+    /// Who each row of `before` is, in document order: a key that stays
+    /// with a row while it lives and across Undo/Redo, so a restore can tell
+    /// which new row is which old one. Empty when not known.
+    pub before_keys: Vec<u64>,
+    /// The same for `after`.
+    pub after_keys: Vec<u64>,
 }
 
 /// `QUndoStack`, for the parts the rundown uses.
@@ -37,6 +46,7 @@ impl<S> Default for UndoStack<S> {
 }
 
 impl<S> UndoStack<S> {
+    /// Creates an `UndoStack` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -51,6 +61,7 @@ impl<S> UndoStack<S> {
         qtcompat::to_int(value).map_or(0, |n| n.max(0) as usize)
     }
 
+    /// The limit.
     pub fn limit(&self) -> usize {
         self.limit
     }
@@ -67,18 +78,22 @@ impl<S> UndoStack<S> {
         true
     }
 
+    /// The count.
     pub fn count(&self) -> usize {
         self.steps.len()
     }
 
+    /// The index.
     pub fn index(&self) -> usize {
         self.index
     }
 
+    /// Whether it can undo.
     pub fn can_undo(&self) -> bool {
         self.index > 0
     }
 
+    /// Whether it can redo.
     pub fn can_redo(&self) -> bool {
         self.index < self.steps.len()
     }
@@ -128,6 +143,27 @@ impl<S> UndoStack<S> {
         Some(&self.steps[self.index - 1].after)
     }
 
+    /// [`UndoStack::undo`], with the row keys of the state to restore.
+    pub fn undo_keyed(&mut self) -> Option<(&S, &[u64])> {
+        if self.index == 0 {
+            return None;
+        }
+        self.index -= 1;
+        let step = &self.steps[self.index];
+        Some((&step.before, &step.before_keys))
+    }
+
+    /// [`UndoStack::redo`], with the row keys of the state to restore.
+    pub fn redo_keyed(&mut self) -> Option<(&S, &[u64])> {
+        if self.index >= self.steps.len() {
+            return None;
+        }
+        self.index += 1;
+        let step = &self.steps[self.index - 1];
+        Some((&step.after, &step.after_keys))
+    }
+
+    /// Removes everything.
     pub fn clear(&mut self) {
         self.steps.clear();
         self.index = 0;
@@ -143,6 +179,8 @@ mod tests {
             description: description.to_string(),
             before,
             after,
+            before_keys: Vec::new(),
+            after_keys: Vec::new(),
         }
     }
 

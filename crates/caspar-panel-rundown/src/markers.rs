@@ -10,25 +10,35 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::deps::media_check::{Evidence, MediaCheckRules, Verdict};
 use crate::model::{ItemId, RundownItem};
+use caspar_common::media_check::{self, Evidence, Verdict};
 
 /// x offsets from the row's left edge, all on y = 18.
 pub const BADGE_WIDTH: f32 = 55.0;
+/// The missing-media mark's x.
 pub const MISSING_MEDIA_X: f32 = BADGE_WIDTH + 2.0;
+/// The simple-mode mark's x.
 pub const SIMPLE_MODE_X: f32 = BADGE_WIDTH + 20.0;
+/// The reference-image mark's x.
 pub const REFERENCE_IMAGE_X: f32 = BADGE_WIDTH + 38.0;
+/// The note mark's x.
 pub const NOTE_X: f32 = REFERENCE_IMAGE_X + 18.0;
+/// Every mark's y.
 pub const MARKER_Y: f32 = 18.0;
 
 /// One mark on a row.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Mark {
+    /// Its x offset.
     pub x: f32,
+    /// Its width.
     pub width: f32,
+    /// The glyph drawn.
     pub glyph: &'static str,
+    /// The tooltip.
     pub tooltip: String,
-    pub color: crate::qt::Rgba,
+    /// The glyph's colour.
+    pub color: qtcompat::color::Rgba,
 }
 
 /// `ReferenceImage::hoverHtml`, reduced to what a tooltip in egui can show:
@@ -40,7 +50,7 @@ pub fn note_tooltip(note: &str) -> String {
 
 /// The marks a row carries, left to right.
 pub fn marks(item: &RundownItem) -> Vec<Mark> {
-    use crate::qt::Rgba;
+    use qtcompat::color::Rgba;
     let mut out = Vec::new();
     if let Some(why) = &item.missing_media {
         out.push(Mark {
@@ -90,7 +100,9 @@ pub trait MediaSources {
     fn library(&self) -> Vec<(String, String)>;
     /// The device's media and template folders as configured.
     fn device_paths(&self, device: &str) -> (String, String);
+    /// Whether `path` is a folder.
     fn is_dir(&self, path: &str) -> bool;
+    /// Whether anything is at `path`.
     fn exists(&self, path: &str) -> bool;
 }
 
@@ -106,13 +118,33 @@ pub fn has_media_name(item_type: &str) -> bool {
 /// What one sweep found.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ScanResult {
+    /// Rows checked.
     pub checked: usize,
+    /// Rows whose media is missing.
     pub missing: usize,
+    /// Rows that could not be told.
     pub unknown: usize,
     /// Each row found missing, with its warning, for Check Before Going Live.
     pub missing_rows: Vec<(ItemId, String)>,
     /// The mark each row should carry now; rows not listed carry none.
     pub marks: HashMap<ItemId, String>,
+}
+
+impl ScanResult {
+    /// `RundownTreeWidget::checkMissingMedia`'s status bar line after a
+    /// sweep (on open, and when a watch folder changed). `None` when nothing is
+    /// missing: the original says nothing then.
+    pub fn status_text(&self) -> Option<String> {
+        if self.missing == 0 {
+            return None;
+        }
+        Some(format!(
+            "{} of {} item{} point at media that was not found - hover a warning mark to see why",
+            self.missing,
+            self.checked,
+            if self.checked == 1 { "" } else { "s" }
+        ))
+    }
 }
 
 #[derive(Default)]
@@ -125,11 +157,7 @@ struct Paths {
 
 /// `MissingMediaScanner::scan`: the Library read once, each device's folders
 /// once, every row down through the groups, children before their group.
-pub fn scan(
-    items: &[RundownItem],
-    rules: &dyn MediaCheckRules,
-    sources: &dyn MediaSources,
-) -> ScanResult {
+pub fn scan(items: &[RundownItem], sources: &dyn MediaSources) -> ScanResult {
     let mut result = ScanResult::default();
     let enabled = sources.enabled();
     let mut library_keys = HashSet::new();
@@ -146,7 +174,6 @@ pub fn scan(
     fn visit(
         item: &RundownItem,
         enabled: bool,
-        rules: &dyn MediaCheckRules,
         sources: &dyn MediaSources,
         library_keys: &HashSet<String>,
         devices_with_library: &HashSet<String>,
@@ -157,7 +184,6 @@ pub fn scan(
             visit(
                 child,
                 enabled,
-                rules,
                 sources,
                 library_keys,
                 devices_with_library,
@@ -165,7 +191,7 @@ pub fn scan(
                 result,
             );
         }
-        if !enabled || !rules.type_uses_media(&item.item_type) {
+        if !enabled || !media_check::type_uses_media(&item.item_type) {
             return;
         }
 
@@ -187,7 +213,7 @@ pub fn scan(
             }
         });
 
-        let use_template_path = rules.type_uses_template_path(item_type);
+        let use_template_path = media_check::type_uses_template_path(item_type);
         let mut evidence = Evidence {
             in_library: library_keys.contains(&format!(
                 "{}|{}",
@@ -208,17 +234,17 @@ pub fn scan(
             &paths.media_path
         };
         evidence.on_disk = evidence.path_usable
-            && rules.disk_decides(&evidence)
-            && exists_under(folder, name, &rules.extensions_for(item_type), |p| {
+            && media_check::disk_decides(&evidence)
+            && exists_under(folder, name, media_check::extensions_for(item_type), |p| {
                 sources.exists(p)
             });
 
-        match rules.verdict_for(item_type, name, &evidence) {
+        match media_check::verdict_for(item_type, name, &evidence) {
             Verdict::NotApplicable => {}
             Verdict::Missing => {
                 result.checked += 1;
                 result.missing += 1;
-                let why = rules.explain(item_type, name, &evidence);
+                let why = media_check::explain(item_type, name, &evidence);
                 result.missing_rows.push((item.id, why.clone()));
                 result.marks.insert(item.id, why);
             }
@@ -234,7 +260,6 @@ pub fn scan(
         visit(
             item,
             enabled,
-            rules,
             sources,
             &library_keys,
             &devices_with_library,
@@ -250,7 +275,7 @@ pub fn scan(
 pub fn exists_under(
     folder: &str,
     name: &str,
-    extensions: &[String],
+    extensions: &[impl AsRef<str>],
     exists: impl Fn(&str) -> bool,
 ) -> bool {
     if folder.is_empty() || name.is_empty() {
@@ -272,7 +297,7 @@ pub fn exists_under(
     }
     extensions
         .iter()
-        .any(|extension| exists(&join(&format!("{relative}{extension}"))))
+        .any(|extension| exists(&join(&format!("{relative}{}", extension.as_ref()))))
 }
 
 /// Writes a scan's marks onto the rows, clearing the rest.
@@ -290,36 +315,6 @@ mod tests {
     use super::*;
     use crate::model::Group;
     use std::cell::Cell;
-
-    struct Rules;
-    impl MediaCheckRules for Rules {
-        fn type_uses_media(&self, t: &str) -> bool {
-            has_media_name(t)
-        }
-        fn type_uses_template_path(&self, t: &str) -> bool {
-            t == "TEMPLATE"
-        }
-        fn extensions_for(&self, _: &str) -> Vec<String> {
-            vec![".mov".into()]
-        }
-        fn disk_decides(&self, e: &Evidence) -> bool {
-            !e.in_library
-        }
-        fn verdict_for(&self, _: &str, name: &str, e: &Evidence) -> Verdict {
-            if name.is_empty() {
-                Verdict::NotApplicable
-            } else if e.in_library || e.on_disk {
-                Verdict::Present
-            } else if e.library_usable || e.path_usable {
-                Verdict::Missing
-            } else {
-                Verdict::Unknown
-            }
-        }
-        fn explain(&self, _: &str, name: &str, _: &Evidence) -> String {
-            format!("{name} is not there")
-        }
-    }
 
     struct Sources {
         enabled: bool,
@@ -355,6 +350,7 @@ mod tests {
         item
     }
 
+    // difference: panel-rundown/original-s-markers-simplemodemarker-referenceimagemarker-missingmediascanner
     #[test]
     fn marks_missing_media_inside_groups() {
         let mut group = RundownItem::new(10, "GROUP", "g");
@@ -376,7 +372,7 @@ mod tests {
             enabled: true,
             library_reads: Cell::new(0),
         };
-        let result = scan(&items, &Rules, &sources);
+        let result = scan(&items, &sources);
         assert_eq!(
             sources.library_reads.get(),
             1,
@@ -385,16 +381,12 @@ mod tests {
         assert_eq!(result.checked, 4);
         assert_eq!(result.missing, 1);
         assert_eq!(result.unknown, 1, "a device with nothing to go on");
-        assert_eq!(
-            result.missing_rows,
-            vec![(ItemId(11), "gone is not there".to_string())]
-        );
+        let why = "\"gone\" was not found.\n\nIt is not in the server's library, \
+                   and no file of that name is under the configured path.";
+        assert_eq!(result.missing_rows, vec![(ItemId(11), why.to_string())]);
 
         apply_scan(&mut items, &result);
-        assert_eq!(
-            items[1].children()[0].missing_media.as_deref(),
-            Some("gone is not there")
-        );
+        assert_eq!(items[1].children()[0].missing_media.as_deref(), Some(why));
         assert_eq!(items[0].missing_media, None);
     }
 
@@ -405,7 +397,7 @@ mod tests {
             enabled: false,
             library_reads: Cell::new(0),
         };
-        let result = scan(&items, &Rules, &sources);
+        let result = scan(&items, &sources);
         assert_eq!(result, ScanResult::default());
         assert_eq!(sources.library_reads.get(), 0);
     }
@@ -413,15 +405,21 @@ mod tests {
     #[test]
     fn names_cannot_climb_out_of_the_folder() {
         let all = |_: &str| true;
-        assert!(!exists_under("/media", "../etc/passwd", &[], all));
-        assert!(!exists_under("/media", "/etc/passwd", &[], all));
-        assert!(!exists_under("/media", "C:x", &[], all));
-        assert!(!exists_under("", "clip", &[], all));
-        assert!(exists_under("/media", "sub\\clip", &[], |p| p == "/media/sub/clip"));
-        assert!(exists_under("/media/", "clip", &[".mp4".into()], |p| p
-            == "/media/clip.mp4"));
+        assert!(!exists_under(
+            "/media",
+            "../etc/passwd",
+            &[] as &[&str],
+            all
+        ));
+        assert!(!exists_under("/media", "/etc/passwd", &[] as &[&str], all));
+        assert!(!exists_under("/media", "C:x", &[] as &[&str], all));
+        assert!(!exists_under("", "clip", &[] as &[&str], all));
+        assert!(exists_under("/media", "sub\\clip", &[] as &[&str], |p| p
+            == "/media/sub/clip"));
+        assert!(exists_under("/media/", "clip", &[".mp4"], |p| p == "/media/clip.mp4"));
     }
 
+    // difference: panel-rundown/original-s-markers-simplemodemarker-referenceimagemarker-missingmediascanner
     #[test]
     fn marks_in_order() {
         let mut item = RundownItem::new(1, "MOVIE", "m");

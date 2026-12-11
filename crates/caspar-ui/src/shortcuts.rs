@@ -7,7 +7,9 @@
 //!   - [`keys`]: Qt key codes and `QKeySequence`'s portable text, which is how
 //!     the hotkeys are stored;
 //!   - [`hotkeys`]: the Settings rows, their defaults and `loadHotkeys`;
-//!   - [`release`]: `HotkeyRelease` (arming, Esc to cancel, letting go fires);
+//!   - `caspar_common::hotkey_release`: `HotkeyRelease` (arming, Esc to
+//!     cancel, letting go fires), used here as [`release`]; [`release_hint`]
+//!     is the banner shown while a key is held;
 //!   - [`map`]: `QShortcutMap`'s matching (contexts, ambiguity, chords);
 //!   - [`field`]: which keys a focused text field keeps from the shortcuts;
 //!   - [`contexts`]: the keys of the rundown tree, inspector tables, Simple
@@ -30,19 +32,18 @@ pub mod hotkeys;
 mod key_names;
 pub mod keys;
 pub mod map;
-pub mod release;
 
 use eframe::egui;
 
 use crate::config::Config;
 use crate::menu::{Command, Entry as MenuEntry, Menu};
 
+use caspar_common::hotkey_release::{self as release, Arming, Outcome as ReleaseOutcome};
 use contexts::DoubleTap;
 use field::Focus;
 use hotkeys::LoadedHotkeys;
 use keys::{key, Combo, KeySequence, Mods};
 use map::{Context, Entry, Scope, ShortcutMap};
-use release::{Arming, Outcome as ReleaseOutcome};
 
 /// Everything a shortcut can do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -54,6 +55,7 @@ pub enum Action {
     AssignBank(u8),
     /// Ctrl+] / Ctrl+[ in the rundown's focused pane.
     NextRundownTab,
+    /// Ctrl+[ in the rundown's focused pane.
     PreviousRundownTab,
     /// `QKeySequence::Find` (Ctrl+F): focus the rundown search field.
     ShowSearch,
@@ -77,13 +79,18 @@ pub const FIXED: [(&str, Action, Scope); 5] = [
 /// One key going down or up, in Qt's terms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeyEvent {
+    /// The Qt key code.
     pub key: i32,
+    /// The modifiers held.
     pub mods: Mods,
+    /// Pressed (true) or released.
     pub pressed: bool,
+    /// An auto-repeat.
     pub repeat: bool,
 }
 
 impl KeyEvent {
+    /// `key` going down.
     pub fn press(combo: Combo) -> Self {
         Self {
             key: combo.key,
@@ -93,6 +100,7 @@ impl KeyEvent {
         }
     }
 
+    /// `key` coming up.
     pub fn release(combo: Combo) -> Self {
         Self {
             key: combo.key,
@@ -102,6 +110,7 @@ impl KeyEvent {
         }
     }
 
+    /// The key and its modifiers.
     pub fn combo(self) -> Combo {
         Combo::new(self.mods, self.key)
     }
@@ -110,10 +119,13 @@ impl KeyEvent {
 /// Where the keyboard is when a key arrives.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Situation {
+    /// Which windows are active.
     pub context: Context,
+    /// Where the focus is.
     pub focus: Focus,
     /// The rundown is split in two panes (the double tap is on).
     pub split_view: bool,
+    /// The time now, in milliseconds.
     pub now_ms: u64,
 }
 
@@ -122,7 +134,12 @@ pub struct Situation {
 pub enum Effect {
     /// Run this. `mods` are the modifiers held at that moment, which the
     /// preview redirect reads (`shouldPreviewRedirect`).
-    Run { action: Action, mods: Mods },
+    Run {
+        /// What to run.
+        action: Action,
+        /// The modifiers held.
+        mods: Mods,
+    },
     /// The preview modifier went down or up (`setPreviewModifierHeld`).
     PreviewModifierHeld(bool),
     /// A release hotkey was armed, moved or let go: redraw the hint.
@@ -149,6 +166,7 @@ pub struct Keyboard {
 }
 
 impl Keyboard {
+    /// The keyboard with the hotkeys in `config` and the menus' shortcuts.
     pub fn new(config: &Config, menus: &[Menu]) -> Self {
         let mut keyboard = Self {
             loaded: LoadedHotkeys::default(),
@@ -181,14 +199,36 @@ impl Keyboard {
         self.map = ShortcutMap::new(entries);
     }
 
+    /// The hotkeys as loaded.
     pub fn loaded(&self) -> &LoadedHotkeys {
         &self.loaded
     }
 
+    /// The shortcut map.
     pub fn map(&self) -> &ShortcutMap {
         &self.map
     }
 
+    /// The shortcuts that are Alt and one printable key (enabled ones, by
+    /// the key in upper case), with whether each is an `ApplicationShortcut`.
+    /// They share Qt's shortcut map with the `&` mnemonics, so a mnemonic on
+    /// the same key makes both ambiguous (see `caspar_common::mnemonic`).
+    pub fn alt_letters(&self) -> Vec<(char, bool)> {
+        self.map
+            .entries()
+            .iter()
+            .filter(|e| e.enabled && e.scope != Scope::RundownSearch)
+            .filter_map(|e| match e.sequence.keys.as_slice() {
+                [Combo { key, mods }] if *mods == Mods::ALT && (0x20..0x7f).contains(key) => {
+                    let c = char::from(u8::try_from(*key).ok()?);
+                    Some((c.to_ascii_uppercase(), e.scope == Scope::Application))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The release hotkeys being held.
     pub fn arming(&self) -> &Arming {
         &self.arming
     }
@@ -199,6 +239,39 @@ impl Keyboard {
             .release_actions
             .get(usize::try_from(self.arming.armed_action()).ok()?)
             .copied()
+    }
+
+    /// `updateReleaseHint`: the banner while a release hotkey is held, or
+    /// `None` when nothing is held. `items` are the labels (name when the
+    /// label is empty) of the rows selected in the rundown being shown;
+    /// `held` is the keyboard's modifiers now (`queryKeyboardModifiers`).
+    pub fn release_hint(
+        &self,
+        items: &[String],
+        preview_mode: bool,
+        held: Mods,
+    ) -> Option<ReleaseHint> {
+        if !self.arming.is_armed() {
+            return None;
+        }
+        let id = usize::try_from(self.arming.armed_action()).ok();
+        let name = id
+            .and_then(|id| self.loaded.release_actions.get(id))
+            .and_then(|&action| match action {
+                Action::Command(command) => self.loaded.menu_text(command),
+                _ => None,
+            })
+            // `action->text().section('\t', 0, 0)`.
+            .map_or("Hotkey", |text| text.split('\t').next().unwrap_or(""));
+        let key_name = id
+            .and_then(|id| self.loaded.release_key_names.get(id))
+            .map_or("", String::as_str);
+        let modifier = self.loaded.preview_modifier;
+        let preview = modifier.redirects(preview_mode, held);
+        Some(ReleaseHint {
+            text: release_hint(name, items, preview, key_name, modifier.name()),
+            preview,
+        })
     }
 
     /// Switch a shortcut's action on or off (`QAction::setEnabled`): Undo with
@@ -238,6 +311,13 @@ impl Keyboard {
 
     /// One key event, through everything Qt runs it through.
     pub fn key(&mut self, event: KeyEvent, at: Situation) -> Vec<Effect> {
+        self.key_with(event, &[], at)
+    }
+
+    /// [`key`](Self::key) with the other keys the keyboard layout makes of
+    /// the press ([`egui_input::possible_keys`]), which the shortcut map
+    /// tries too, as Qt's does.
+    pub fn key_with(&mut self, event: KeyEvent, also: &[Combo], at: Situation) -> Vec<Effect> {
         let mut out = Vec::new();
         let combo = event.combo();
         let release_here = self.loaded.on_release && at.context.main_window_active;
@@ -250,7 +330,7 @@ impl Keyboard {
                 && (event.key == key::ESCAPE || event.key == self.arming.armed_key());
             let field_takes = field::claims(at.focus, combo);
             if !held_key && !field_takes {
-                match self.map.press(combo, at.context) {
+                match self.map.press_any(combo, also, at.context) {
                     map::Outcome::Fired(action) => {
                         out.push(Effect::Run {
                             action,
@@ -306,8 +386,11 @@ impl Keyboard {
 
     /// `handleReleaseHotkey` for a press; true when it took the key.
     fn release_press(&mut self, event: KeyEvent, field_takes: bool, out: &mut Vec<Effect>) -> bool {
-        let mut binding =
-            release::match_binding(&self.loaded.release_bindings, event.key, event.mods);
+        let mut binding = release::match_binding(
+            &self.loaded.release_bindings,
+            event.key,
+            event.mods.0 as u32,
+        );
         // A field that takes the key keeps it, as it would from a shortcut.
         if binding >= 0 && !event.repeat && !self.arming.is_armed() && field_takes {
             binding = -1;
@@ -345,6 +428,63 @@ impl Keyboard {
             out.push(Effect::PreviewModifierHeld(event.pressed));
         }
     }
+}
+
+/// The banner `updateReleaseHint` shows over the bottom of the window while
+/// a release hotkey is held.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReleaseHint {
+    /// The banner's text.
+    pub text: String,
+    /// Green and "to PREVIEW" when true, red and "to PROGRAM" otherwise.
+    pub preview: bool,
+}
+
+impl ReleaseHint {
+    /// The label's background: `rgba(40, 140, 60, 230)` for preview,
+    /// `rgba(190, 50, 40, 230)` for program (straight alpha, as Qt's).
+    pub fn background(&self) -> [u8; 4] {
+        if self.preview {
+            [40, 140, 60, 230]
+        } else {
+            [190, 50, 40, 230]
+        }
+    }
+
+    /// The 3 px outline over each row that will fire: `rgb(60, 190, 90)` or
+    /// `rgb(230, 70, 55)`.
+    pub fn outline(&self) -> [u8; 3] {
+        if self.preview {
+            [60, 190, 90]
+        } else {
+            [230, 70, 55]
+        }
+    }
+}
+
+/// The text of `updateReleaseHint`'s banner. `modifier` is the
+/// `PreviewModifier` setting as stored ("Shift", "Ctrl", "Alt", or anything
+/// else for none).
+pub fn release_hint(
+    name: &str,
+    items: &[String],
+    preview: bool,
+    key_name: &str,
+    modifier: &str,
+) -> String {
+    let what = match items {
+        [] => name.to_string(),
+        [one] => format!("{name} '{one}'"),
+        [first, rest @ ..] => format!("{name} '{first}' and {} more", rest.len()),
+    };
+    let mut text = format!(
+        "{what} {} - let go of {key_name} to send, Esc cancels",
+        if preview { "to PREVIEW" } else { "to PROGRAM" }
+    );
+    if !preview && matches!(modifier, "Shift" | "Ctrl" | "Alt") {
+        text += &format!(", hold {modifier} for preview");
+    }
+    text
 }
 
 fn scope_of(action: Action) -> Scope {
@@ -407,10 +547,10 @@ pub fn key_events(events: &[egui::Event], last: &mut egui::Modifiers) -> Vec<Key
     for event in events {
         let egui::Event::Key {
             key: k,
+            physical_key: _,
             pressed,
             repeat,
             modifiers,
-            ..
         } = event
         else {
             continue;
@@ -470,7 +610,9 @@ pub fn modifier_changes(last: &mut egui::Modifiers, now: egui::Modifiers, out: &
 pub struct Row {
     /// Where the key works.
     pub context: &'static str,
+    /// The keys.
     pub keys: String,
+    /// What they do.
     pub does: String,
     /// The C++ it comes from.
     pub source: &'static str,
@@ -708,6 +850,65 @@ pub fn table_markdown(rows: &[Row]) -> String {
     s
 }
 
+/// The keys of the application's own shortcuts (`Qt::ApplicationShortcut`),
+/// shared with the dialog windows (`caspar_common::os_window`): a modeless
+/// dialog window with the keyboard leaves these for the shortcut map and
+/// keeps every other key itself.
+#[derive(Clone, Default)]
+pub struct ApplicationKeys {
+    combos: std::sync::Arc<std::sync::Mutex<Vec<Combo>>>,
+    installed: bool,
+}
+
+impl ApplicationKeys {
+    /// Brings the shared keys up to date with `map` (enabled application
+    /// shortcuts of one key) and hands them to the dialog windows once.
+    /// Allocates only when they change.
+    pub fn sync(&mut self, ctx: &egui::Context, map: &ShortcutMap) {
+        let live = || {
+            map.entries()
+                .iter()
+                .filter(|e| e.scope == Scope::Application && e.enabled)
+                .filter_map(|e| match e.sequence.keys.as_slice() {
+                    [one] => Some(*one),
+                    _ => None,
+                })
+        };
+        if let Ok(mut combos) = self.combos.lock() {
+            if !combos.iter().copied().eq(live()) {
+                combos.clear();
+                combos.extend(live());
+            }
+        }
+        if !self.installed {
+            self.installed = true;
+            let combos = self.combos.clone();
+            caspar_common::os_window::set_application_keys(
+                ctx,
+                caspar_common::os_window::ApplicationKeys(std::sync::Arc::new(
+                    move |event: &egui::Event| application_key(&combos, event),
+                )),
+            );
+        }
+    }
+}
+
+/// Whether `event` presses one of `combos`, or releases its key.
+fn application_key(combos: &std::sync::Mutex<Vec<Combo>>, event: &egui::Event) -> bool {
+    let egui::Event::Key { pressed, .. } = event else {
+        return false;
+    };
+    let mut held = egui::Modifiers::default();
+    let Some(own) = key_events(std::slice::from_ref(event), &mut held).pop() else {
+        return false;
+    };
+    combos.lock().is_ok_and(|combos| {
+        combos
+            .iter()
+            .any(|c| c.key == own.key && (!pressed || c.mods == own.mods))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -760,6 +961,7 @@ mod tests {
         );
     }
 
+    // difference: ui/text-fields-treated-one-line-fields
     #[test]
     fn a_field_keeps_its_typing_but_not_the_playout_keys() {
         let mut k = Keyboard::new(&config(), &menu_bar());
@@ -803,6 +1005,7 @@ mod tests {
         );
     }
 
+    // difference: ui/key-bound-twice-two-hotkeys-or
     #[test]
     fn a_key_bound_twice_does_nothing() {
         let mut c = config();
@@ -812,6 +1015,7 @@ mod tests {
         assert!(!k.map().conflicts(Context::default()).is_empty());
     }
 
+    // difference: ui/panic-double-esc-esc-does-nothing
     #[test]
     fn panic_and_search_both_on_esc_are_ambiguous() {
         let mut c = config();
@@ -830,6 +1034,33 @@ mod tests {
             ..Default::default()
         };
         assert!(press(&mut k, "Esc", searching).is_empty());
+    }
+
+    #[test]
+    fn a_modal_box_stops_the_panic_esc() {
+        // Qt 6.4: with a modal QMessageBox open, the ApplicationShortcut panic
+        // Esc does not fire; the box takes Esc. The window passes both
+        // contexts as inactive while `dialog::modal_box_open` is true.
+        let mut c = config();
+        c.set("PanicDoubleEsc", "true");
+        let mut k = Keyboard::new(&c, &menu_bar());
+        let blocked = Situation {
+            context: Context {
+                main_window_active: false,
+                application_active: false,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let panic = run(Action::Command(Command::PanicClearAll), Mods::NONE);
+        for _ in 0..2 {
+            let effects = press(&mut k, "Esc", blocked);
+            assert!(!effects.contains(&panic), "{effects:?}");
+            assert!(
+                matches!(effects.as_slice(), [Effect::ToWidget(_)]),
+                "Esc goes on to the box: {effects:?}"
+            );
+        }
     }
 
     #[test]
@@ -873,6 +1104,52 @@ mod tests {
     }
 
     #[test]
+    fn on_release_the_banner_says_what_fires_where() {
+        let mut c = config();
+        c.set("HotkeyOnRelease", "true");
+        let mut k = Keyboard::new(&c, &menu_bar());
+        let at = Situation::default();
+        assert_eq!(k.release_hint(&[], false, Mods::NONE), None);
+        press(&mut k, "F2", at);
+        let hint = k.release_hint(&[], false, Mods::NONE).unwrap();
+        assert_eq!(
+            hint.text,
+            "Play to PROGRAM - let go of F2 to send, Esc cancels, hold Shift for preview"
+        );
+        assert_eq!(hint.background(), [190, 50, 40, 230]);
+        assert_eq!(hint.outline(), [230, 70, 55]);
+        let items = ["Intro".to_string()];
+        let hint = k.release_hint(&items, false, Mods::SHIFT).unwrap();
+        assert_eq!(
+            hint.text,
+            "Play 'Intro' to PREVIEW - let go of F2 to send, Esc cancels"
+        );
+        assert!(hint.preview);
+        assert_eq!(hint.background(), [40, 140, 60, 230]);
+        // Preview mode on: preview without the modifier.
+        assert!(k.release_hint(&[], true, Mods::NONE).unwrap().preview);
+        // The configured modifier only: Ctrl is not Shift.
+        assert!(!k.release_hint(&[], false, Mods::CTRL).unwrap().preview);
+    }
+
+    #[test]
+    fn the_release_banner_text_is_the_originals() {
+        let items = |n: &[&str]| n.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            release_hint("Stop", &items(&["A", "B", "C"]), false, "F1", "Ctrl"),
+            "Stop 'A' and 2 more to PROGRAM - let go of F1 to send, Esc cancels, hold Ctrl for preview"
+        );
+        assert_eq!(
+            release_hint("Stop", &[], false, "F1", "None"),
+            "Stop to PROGRAM - let go of F1 to send, Esc cancels"
+        );
+        assert_eq!(
+            release_hint("Hotkey", &items(&["A", "B"]), true, "", "Alt"),
+            "Hotkey 'A' and 1 more to PREVIEW - let go of  to send, Esc cancels"
+        );
+    }
+
+    #[test]
     fn on_release_a_field_that_takes_the_key_keeps_it() {
         let mut c = config();
         c.set("HotkeyOnRelease", "true");
@@ -900,6 +1177,7 @@ mod tests {
         assert!(release(&mut k, "Space", Situation::default()).is_empty());
     }
 
+    // difference: ui/split-view-holding-left-or-right
     #[test]
     fn split_view_double_tap() {
         let mut k = Keyboard::new(&config(), &menu_bar());
@@ -913,6 +1191,73 @@ mod tests {
             [Effect::ToWidget(Combo::plain(key::LEFT))]
         );
         assert_eq!(press(&mut k, "Left", at(100)), [Effect::SwitchPane]);
+    }
+
+    // difference: ui/split-view-holding-left-or-right
+    #[test]
+    fn holding_left_in_split_view_switches_panes_over_and_over() {
+        let mut k = Keyboard::new(&config(), &menu_bar());
+        let at = |now_ms| Situation {
+            split_view: true,
+            now_ms,
+            ..Default::default()
+        };
+        // Auto-repeat about every 33 ms: the double tap does not skip it, so
+        // after the first press every repeat switches again.
+        let held = |k: &mut Keyboard, now_ms| {
+            k.key(
+                KeyEvent {
+                    repeat: now_ms > 0,
+                    ..KeyEvent::press(KeySequence::from_portable("Left").keys[0])
+                },
+                at(now_ms),
+            )
+        };
+        assert_eq!(held(&mut k, 0), [Effect::ToWidget(Combo::plain(key::LEFT))]);
+        let switches = (1..=6)
+            .filter(|n| held(&mut k, n * 33) == [Effect::SwitchPane])
+            .count();
+        assert!(switches >= 3, "{switches} of 6 repeats switched");
+    }
+
+    // difference: ui/no-keypad-flag-one-enter
+    #[test]
+    fn a_hotkey_stored_with_num_never_matches() {
+        let mut c = config();
+        c.set("HotkeyPlay", "Num+5");
+        let mut k = Keyboard::new(&c, &menu_bar());
+        assert_eq!(
+            press(&mut k, "5", Situation::default()),
+            [Effect::ToWidget(Combo::plain(0x35))]
+        );
+    }
+
+    #[test]
+    fn shifted_symbol_fires_the_shortcut_on_its_unshifted_key() {
+        // Ctrl+Shift+\ on a US keyboard arrives as Ctrl+Shift+| (egui's
+        // logical key), with the \ key cap as the physical key; Qt's
+        // possibleKeys tries both, so View > Split Vertical fires.
+        let mut k = Keyboard::new(&config(), &menu_bar());
+        // As egui-winit reports Ctrl off macOS: ctrl and command both set.
+        let held = egui::Modifiers::CTRL | egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+        let mut last = held;
+        let events = [egui::Event::Key {
+            key: egui::Key::Pipe,
+            physical_key: Some(egui::Key::Backslash),
+            pressed: true,
+            repeat: false,
+            modifiers: held,
+        }];
+        let keys = key_events(&events, &mut last);
+        assert_eq!(keys.len(), 1);
+        let also = egui_input::possible_keys(&events[0]);
+        assert_eq!(
+            k.key_with(keys[0], &also, Situation::default()),
+            [Effect::Run {
+                action: Action::Command(Command::SplitVertical),
+                mods: Mods::CTRL | Mods::SHIFT,
+            }]
+        );
     }
 
     #[test]
@@ -933,13 +1278,13 @@ mod tests {
                     key: key::SHIFT,
                     mods: Mods::SHIFT,
                     pressed: true,
-                    repeat: false
+                    repeat: false,
                 },
                 KeyEvent {
                     key: key::F2,
                     mods: Mods::SHIFT,
                     pressed: true,
-                    repeat: false
+                    repeat: false,
                 },
             ]
         );
@@ -957,5 +1302,47 @@ mod tests {
             have == wanted,
             "SHORTCUTS.md is out of date: run with UPDATE_SHORTCUTS_MD=1"
         );
+    }
+
+    #[test]
+    fn dialog_windows_leave_only_the_application_keys() {
+        let config = crate::config::Config::default();
+        let keyboard = Keyboard::new(&config, &crate::menu::menu_bar());
+        let ctx = egui::Context::default();
+        let mut keys = ApplicationKeys::default();
+        keys.sync(&ctx, keyboard.map());
+        let combos = keys.combos.clone();
+        let press = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let esc = press(egui::Key::Escape, egui::Modifiers::NONE);
+        let panic_on = keyboard.loaded().panic_enabled;
+        assert_eq!(application_key(&combos, &esc), panic_on);
+        // Ctrl+] cycles the rundown tabs from any window.
+        let ctrl = egui::Modifiers::COMMAND;
+        assert!(application_key(
+            &combos,
+            &press(egui::Key::CloseBracket, ctrl)
+        ));
+        // Window shortcuts and plain keys stay the dialog's.
+        for key in [
+            egui::Key::Delete,
+            egui::Key::ArrowUp,
+            egui::Key::F2,
+            egui::Key::Home,
+        ] {
+            assert!(
+                !application_key(&combos, &press(key, egui::Modifiers::NONE)),
+                "{key:?}"
+            );
+        }
+        assert!(!application_key(
+            &combos,
+            &press(egui::Key::ArrowLeft, ctrl)
+        ));
     }
 }

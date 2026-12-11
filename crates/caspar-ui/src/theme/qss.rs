@@ -13,7 +13,8 @@
 //! wins, whether it is later in the same rule (`QScrollBar:horizontal` in
 //! Flat says `background-color` twice) or in a later rule or file.
 
-use crate::color::{self, Rgba};
+use crate::color::Rgba;
+use qtcompat::color::from_style_sheet;
 
 /// One `selector, selector { property: value; ... }` block.
 #[derive(Clone, Debug, PartialEq)]
@@ -27,18 +28,23 @@ pub struct Rule {
 /// A parsed stylesheet: the rules of every file, in the order Qt reads them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stylesheet {
+    /// The rules.
     pub rules: Vec<Rule>,
 }
 
 /// A `background-color` (or other brush) value.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Fill {
+    /// One colour.
     Solid(Rgba),
     /// `qlineargradient(x1:, y1:, x2:, y2:, stop:p color, ...)`, coordinates in
     /// the 0..1 box of the widget (Qt's `ObjectBoundingMode`).
     Linear {
+        /// Where the gradient starts.
         start: [f32; 2],
+        /// Where it ends.
         end: [f32; 2],
+        /// Its stops: position and colour.
         stops: Vec<(f32, Rgba)>,
     },
 }
@@ -60,6 +66,7 @@ impl Fill {
         self.at(0.5)
     }
 
+    /// Whether it is a gradient.
     pub fn is_gradient(&self) -> bool {
         matches!(self, Fill::Linear { .. })
     }
@@ -204,10 +211,12 @@ impl Stylesheet {
             .any(|rule| rule.selectors.contains(&selector))
     }
 
+    /// The colour `property` of `selector` has, if any.
     pub fn color(&self, selector: &str, property: &str) -> Option<Rgba> {
-        self.get(selector, property).and_then(color::parse)
+        self.get(selector, property).and_then(from_style_sheet)
     }
 
+    /// The fill `property` of `selector` has, if any.
     pub fn fill(&self, selector: &str, property: &str) -> Option<Fill> {
         self.get(selector, property).and_then(parse_fill)
     }
@@ -215,6 +224,80 @@ impl Stylesheet {
     /// A `px` length (`4px`, `0`, `-1px`).
     pub fn px(&self, selector: &str, property: &str) -> Option<f32> {
         self.get(selector, property).and_then(parse_px)
+    }
+
+    /// The value Qt's cascade gives `property` for a widget of class
+    /// `types[0]` (its base classes after it, ending in `QWidget`), or for
+    /// its sub-control `sub` (`tab`, `indicator`, `item`...), while the
+    /// pseudo-states `states` hold (`hover`, `pressed`, `disabled`,
+    /// `checked`, `selected`, `on`, `first`, `horizontal`...).
+    ///
+    /// As `QStyleSheetStyle` matches it: every simple selector `Type[::sub][:p][:!q]...`
+    /// whose type is one of `types` or `*`, whose sub-control is `sub` and
+    /// whose pseudo-states all hold (a negated one must not); of those that
+    /// set `property`, the most specific wins (pseudo-states count ten, a
+    /// type or sub-control one), a later rule among equals. Selectors with
+    /// ids, classes, attributes or descendants never match here: the caller
+    /// asks about a plain widget.
+    pub fn resolve(
+        &self,
+        types: &[&str],
+        sub: Option<&str>,
+        states: &[&str],
+        property: &str,
+    ) -> Option<&str> {
+        let mut best: Option<(u32, &str)> = None;
+        for rule in &self.rules {
+            let Some((_, value)) = rule.declarations.iter().rev().find(|(n, _)| n == property)
+            else {
+                continue;
+            };
+            for selector in &rule.selectors {
+                let Some(spec) = match_simple(selector, types, sub, states) else {
+                    continue;
+                };
+                if best.is_none_or(|(b, _)| spec >= b) {
+                    best = Some((spec, value.as_str()));
+                }
+            }
+        }
+        best.map(|(_, v)| v)
+    }
+
+    /// [`Stylesheet::resolve`] read as a colour.
+    pub fn resolve_color(
+        &self,
+        types: &[&str],
+        sub: Option<&str>,
+        states: &[&str],
+        property: &str,
+    ) -> Option<Rgba> {
+        self.resolve(types, sub, states, property)
+            .and_then(from_style_sheet)
+    }
+
+    /// [`Stylesheet::resolve`] read as a brush.
+    pub fn resolve_fill(
+        &self,
+        types: &[&str],
+        sub: Option<&str>,
+        states: &[&str],
+        property: &str,
+    ) -> Option<Fill> {
+        self.resolve(types, sub, states, property)
+            .and_then(parse_fill)
+    }
+
+    /// [`Stylesheet::resolve`] read as a `px` length.
+    pub fn resolve_px(
+        &self,
+        types: &[&str],
+        sub: Option<&str>,
+        states: &[&str],
+        property: &str,
+    ) -> Option<f32> {
+        self.resolve(types, sub, states, property)
+            .and_then(parse_px)
     }
 
     /// Every distinct selector, in first-seen order: the vocabulary panels can
@@ -230,6 +313,56 @@ impl Stylesheet {
         }
         seen
     }
+}
+
+/// The specificity `selector` matches with, if it is a simple selector for
+/// one of `types` (or `*`) and sub-control `sub` whose pseudo-states all
+/// hold in `states`.
+fn match_simple(selector: &str, types: &[&str], sub: Option<&str>, states: &[&str]) -> Option<u32> {
+    if selector.contains([' ', '#', '.', '[', '>']) {
+        return None;
+    }
+    // Type, then `::sub`, then `:state`s.
+    let (head, pseudo) = match selector.find(':') {
+        Some(at) => selector.split_at(at),
+        None => (selector, ""),
+    };
+    let (sel_sub, pseudo) = match pseudo.strip_prefix("::") {
+        Some(rest) => match rest.find(':') {
+            Some(at) => (Some(&rest[..at]), &rest[at..]),
+            None => (Some(rest), ""),
+        },
+        None => (None, pseudo),
+    };
+    // Qt's parser reads every later `:` or `::` as one more pseudo, and only
+    // the first one names the sub-control (`Selector::pseudoElement`), so
+    // `QRadioButton::indicator::unchecked` is `::indicator:unchecked`.
+    if sel_sub != sub {
+        return None;
+    }
+    let pseudo = pseudo.replace("::", ":");
+    let pseudo = pseudo.as_str();
+    let mut spec = 0;
+    if head != "*" {
+        if !types.contains(&head) {
+            return None;
+        }
+        spec += 1;
+    }
+    if sel_sub.is_some() {
+        spec += 1;
+    }
+    for p in pseudo.split(':').filter(|p| !p.is_empty()) {
+        let holds = match p.strip_prefix('!') {
+            Some(name) => !states.contains(&name),
+            None => states.contains(&p),
+        };
+        if !holds {
+            return None;
+        }
+        spec += 10;
+    }
+    Some(spec)
 }
 
 /// `12px`, `0`, `-2px`; Qt's other units never appear in the client's sheets.
@@ -262,7 +395,7 @@ pub fn parse_fill(value: &str) -> Option<Fill> {
                 "y2" => end[1] = val.parse().ok()?,
                 "stop" => {
                     let (pos, colour) = val.split_once(char::is_whitespace)?;
-                    stops.push((pos.trim().parse().ok()?, color::parse(colour.trim())?));
+                    stops.push((pos.trim().parse().ok()?, from_style_sheet(colour.trim())?));
                 }
                 _ => {}
             }
@@ -273,12 +406,25 @@ pub fn parse_fill(value: &str) -> Option<Fill> {
         stops.sort_by(|a: &(f32, Rgba), b| a.0.total_cmp(&b.0));
         return Some(Fill::Linear { start, end, stops });
     }
-    color::parse(v).map(Fill::Solid)
+    from_style_sheet(v).map(Fill::Solid)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_second_double_colon_is_a_pseudo_state() {
+        // Qt 6.4 qcssparser: only the first pseudo names the sub-control.
+        let sheet = Stylesheet::parse(
+            "QRadioButton::indicator { color: #010101; }\n\
+             QRadioButton::indicator::unchecked { color: #020202; }",
+        );
+        let r =
+            |states: &[&str]| sheet.resolve(&["QRadioButton"], Some("indicator"), states, "color");
+        assert_eq!(r(&["unchecked"]), Some("#020202"));
+        assert_eq!(r(&["checked"]), Some("#010101"));
+    }
 
     #[test]
     fn comments_and_selector_lists() {

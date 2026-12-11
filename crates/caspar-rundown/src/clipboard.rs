@@ -21,6 +21,7 @@ pub struct Clipboard<C> {
     /// followed by the rows directly in it when it is a group, the order
     /// `s_copiedCommands` kept. Paste as Linked Clones links back to them.
     pub source: RundownId,
+    /// The rows in the source rundown, in that order.
     pub source_rows: Vec<ItemId>,
     /// `s_isCutOperation`: the copy was made by Cut, so the next plain paste
     /// keeps the clone links.
@@ -45,7 +46,7 @@ impl<C: RundownCommand> Rundown<C> {
     pub fn copy_selected_items(&self) -> Clipboard<C> {
         let mut source_rows = Vec::new();
         let mut items = Vec::new();
-        for &id in &self.selected {
+        for id in self.selected_in_pick_order() {
             items.push(self.tree.to_data(id));
             source_rows.push(id);
             if self.tree.is_group(id) {
@@ -97,12 +98,32 @@ impl<C: RundownCommand> Rundown<C> {
     /// pasted item are dropped.
     pub fn paste(&mut self, items: &[ItemData<C>], place: Place, options: PasteOptions) -> bool {
         self.begin_undo("Paste Items");
-        self.paste_inner(items, place, options);
+        self.paste_inner(items, place, options, true);
         self.end_undo();
         true
     }
 
-    fn paste_inner(&mut self, items: &[ItemData<C>], place: Place, options: PasteOptions) {
+    /// [`paste`](Self::paste) of the rows read before reading failed:
+    /// `pasteXml` returns from its `catch` before it settles trigger banks,
+    /// so those rows keep the banks they arrived with.
+    pub(crate) fn paste_unsettled(
+        &mut self,
+        items: &[ItemData<C>],
+        place: Place,
+        options: PasteOptions,
+    ) {
+        self.begin_undo("Paste Items");
+        self.paste_inner(items, place, options, false);
+        self.end_undo();
+    }
+
+    fn paste_inner(
+        &mut self,
+        items: &[ItemData<C>],
+        place: Place,
+        options: PasteOptions,
+        settle_banks: bool,
+    ) {
         self.last_paste_count = 0;
 
         if let Some(enabled) = options.allow_remote_triggering {
@@ -140,6 +161,7 @@ impl<C: RundownCommand> Rundown<C> {
                 None => self.tree.child_count(parent),
             };
             let id = self.tree.insert_data(parent, index, data, 2);
+            self.note_read(id);
             if !options.preserve_clone_links {
                 for row in self.tree.subtree(id) {
                     self.tree.command_mut(row).set_clone_group_id("");
@@ -148,15 +170,23 @@ impl<C: RundownCommand> Rundown<C> {
             self.last_paste_count += 1;
         }
 
-        self.settle_banks_after_paste();
+        if settle_banks {
+            self.settle_banks_after_paste();
+        }
         self.effects.push(Effect::ItemsChanged);
     }
 
     /// A bank number arrives on a pasted command. The row takes the bank if
     /// nothing holds it; if another row holds it, the pasted one is a
-    /// duplicate and loses the number.
+    /// duplicate and loses the number. Like the original, only top-level rows
+    /// and their children are looked at: a row inside an inner group keeps
+    /// whatever bank it arrived with (oracle/rundown,
+    /// `edited/duplicate-trigger-banks` in caspar-commands' compat corpus).
     fn settle_banks_after_paste(&mut self) {
         for id in self.tree.all() {
+            if self.tree.depth(id) > 1 {
+                continue;
+            }
             let bank = self.tree.command(id).trigger_bank();
             if bank <= 0 {
                 continue;
@@ -347,8 +377,10 @@ impl<C: RundownCommand> Rundown<C> {
     /// it had none: what a Ctrl+drag carries to [`Rundown::drop_linked_clones`].
     pub fn clone_sources(&mut self) -> Vec<crate::item::Item<C>> {
         let mut sources = Vec::new();
-        for id in self.selected.clone() {
-            if self.tree.is_group(id) {
+        // `selectedItems()`, in the order the rows were picked: the clones
+        // go in in that order (dropMimeData's Ctrl branch).
+        for id in self.selection_order.clone() {
+            if !self.tree.contains(id) || self.tree.is_group(id) {
                 continue;
             }
             self.ensure_clone_group_id(id);
@@ -361,10 +393,16 @@ impl<C: RundownCommand> Rundown<C> {
     /// after the paste at the drop, the dragged rows are removed from the
     /// rundown they came from. `rows` are that rundown's selected rows as
     /// they were when the drag began. Nothing is removed when nothing landed.
+    /// `StructureChanged` goes out so on-air drops the moved rows' timers and
+    /// auto-loops (the pasted copies are new rows).
     pub fn remove_dragged_rows(&mut self, rows: &[ItemId]) {
+        if rows.is_empty() {
+            return;
+        }
         for &id in rows.iter().rev() {
             self.destroy(id);
         }
+        self.effects.push(Effect::StructureChanged);
     }
 }
 

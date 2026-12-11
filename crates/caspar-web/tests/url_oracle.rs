@@ -6,9 +6,9 @@
 //! HttpRequest::sendGet (QUrl(url) + setQuery), sendPost (QUrl(url) and the
 //! FullyEncoded body) or a redirect (QUrl::fromEncoded + resolved).
 
-use caspar_web::qt::idna::to_ace;
-use caspar_web::qt::query::UrlQuery;
-use caspar_web::qt::url::QUrl;
+use qtcompat::url::idna::to_ace;
+use qtcompat::url::query::UrlQuery;
+use qtcompat::url::qurl::QUrl;
 
 fn unhex(s: &str) -> Vec<u8> {
     (0..s.len())
@@ -43,6 +43,7 @@ fn describe(tag: &str, u: &QUrl) -> String {
     )
 }
 
+// difference: web/unicode-host-names
 #[test]
 fn qurl_matches_qt() {
     // CASPAR_WEB_URL_GOLDEN points at a larger oracle run when fuzzing:

@@ -1,0 +1,77 @@
+# Operator moves and refreshes for the Library refresh oracle (item 427).
+# Read by oracle/library_refresh/harness.cpp and by
+# crates/caspar-panel-library/src/refresh_tests.rs. One step per line:
+#   page|<list>                open a tool box page
+#   click|<list>|<row>         plain click (current + only selection + focus)
+#   ctrl-click|<list>|<row>    Ctrl+click (toggle)
+#   top|<list>|<row>           scroll so <row> is the first in view
+#   bottom|<list>              scroll to the end
+#   collapse|<category>        click an open Tools category (closes it)
+#   filter|<text>              type the search text and press Enter
+#   add|<name>|<type id>       a server list gained a row (no event yet)
+#   remove|<name>              a server list lost a row (no event yet)
+#   fire|<event>...            media / template / data / preset changed
+
+# Looking at clips, scrolled down, two selected. Clicks are on rows in view,
+# so they do not scroll.
+page|videos
+top|videos|CLIP100
+click|videos|CLIP105
+ctrl-click|videos|CLIP110
+# The thumbnail worker ends: MediaChanged with no change in the lists.
+fire|media
+
+# Again, then a refresh where the server gained a clip before them.
+top|videos|CLIP100
+click|videos|CLIP108
+add|AAA_NEW|3
+fire|media
+
+# Only the templates changed: the media lists are not rebuilt.
+top|videos|CLIP110
+click|videos|CLIP115
+add|TEMPLATE_NEW|5
+fire|template
+
+# Looking at templates when the media lists change.
+page|templates
+top|templates|TEMPLATE10
+click|templates|TEMPLATE15
+add|CLIP_NEWER|3
+fire|media
+# And when the templates change.
+remove|TEMPLATE_NEW
+fire|template
+
+# A search, then a refresh under it.
+page|videos
+filter|CLIP1
+top|videos|CLIP140
+click|videos|CLIP145
+remove|CLIP199
+fire|media
+filter|
+
+# A server goes away while another page is open (deviceRemoved fires all
+# three lists), Tools has a category collapsed.
+page|tools
+collapse|Mixer
+click|tools|Clear Output
+fire|media|template|data
+page|videos
+
+# Scrolled to the end when rows go: the view has to come back up.
+bottom|videos
+remove|CLIP299
+remove|CLIP298
+remove|CLIP297
+fire|media
+
+# Stored data and presets.
+page|data
+click|data|DATA05
+add|DATA_NEW|2
+fire|data
+page|presets
+click|presets|PRESET3
+fire|preset

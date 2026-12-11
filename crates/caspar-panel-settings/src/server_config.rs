@@ -6,12 +6,15 @@
 //! the file, and the file exactly as it will be written.
 //!
 //! The settings, their values and the checks are `ServerConfigSchema`, the
-//! file handling `ServerConfigXml` (both caspar-common, batch C); here they are
-//! reached through [`ServerConfigApi`]. Starting and stopping the server is
+//! file handling `ServerConfigXml` (both in caspar-common); here they are
+//! reached through [`ServerConfigApi`], which
+//! [`crate::rules::CommonServerConfig`] implements over them. Starting and stopping the server is
 //! [`ServerHost`] (`ServerProcessControl`, `ServerReleases::configBackupName`).
 //!
 //! Source: src/Widgets/ServerConfigDialog.{h,cpp}, ServerConfigFile.{h,cpp}.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::tool_tip::QtToolTip;
 use egui::{Color32, RichText, Ui};
 
 use crate::modal::{Answer, Buttons, Prompt};
@@ -19,116 +22,142 @@ use crate::modal::{Answer, Buttons, Prompt};
 /// `ServerConfigSchema::Version`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Version {
+    /// CasparCG Server 2.4.
     V24 = 0,
+    /// CasparCG Server 2.5.
     V25 = 1,
+    /// The master branch.
     Master = 2,
 }
 
 impl Version {
+    /// Every version, oldest first.
     pub const ALL: [Version; 3] = [Version::V24, Version::V25, Version::Master];
 
+    /// `ServerConfigSchema::versionText`.
     pub fn text(self) -> &'static str {
-        match self {
-            Version::V24 => "2.4",
-            Version::V25 => "2.5",
-            Version::Master => "2.6 / master",
-        }
+        caspar_common::server_config_schema::version_text(self.to_common())
     }
 
     /// From what the server reports ("2.5.0 7a5e4e2 Stable") or a folder
     /// name. Newer than 2.5 reads what master reads; anything unrecognised is
     /// treated as the newest.
     pub fn from_text(text: &str) -> Version {
-        if text.to_lowercase().contains("master") {
-            return Version::Master;
+        Version::from_common(caspar_common::server_config_schema::version_from_text(text))
+    }
+
+    /// Converts from `caspar-common`'s version.
+    pub fn from_common(version: caspar_common::server_config_schema::Version) -> Version {
+        use caspar_common::server_config_schema::Version as C;
+        match version {
+            C::V24 => Version::V24,
+            C::V25 => Version::V25,
+            C::Master => Version::Master,
         }
-        let bytes = text.as_bytes();
-        let mut i = 0;
-        while i < bytes.len() {
-            if bytes[i].is_ascii_digit() {
-                let start = i;
-                while i < bytes.len() && bytes[i].is_ascii_digit() {
-                    i += 1;
-                }
-                if i + 1 < bytes.len() && bytes[i] == b'.' && bytes[i + 1].is_ascii_digit() {
-                    let major: i64 = text[start..i].parse().unwrap_or(0);
-                    let m_start = i + 1;
-                    let mut j = m_start;
-                    while j < bytes.len() && bytes[j].is_ascii_digit() {
-                        j += 1;
-                    }
-                    let minor: i64 = text[m_start..j].parse().unwrap_or(0);
-                    if major < 2 || (major == 2 && minor <= 4) {
-                        return Version::V24;
-                    }
-                    if major == 2 && minor == 5 {
-                        return Version::V25;
-                    }
-                    return Version::Master;
-                }
-            } else {
-                i += 1;
-            }
+    }
+
+    /// This version in `caspar-common`'s terms.
+    pub fn to_common(self) -> caspar_common::server_config_schema::Version {
+        use caspar_common::server_config_schema::Version as C;
+        match self {
+            Version::V24 => C::V24,
+            Version::V25 => C::V25,
+            Version::Master => C::Master,
         }
-        Version::Master
     }
 }
 
 /// `ServerConfigSchema::Type`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FieldType {
+    /// On/off.
     Bool,
+    /// Whole number.
     Int,
+    /// Decimal number.
     Float,
+    /// Free text.
     Text,
+    /// File or folder path.
     Path,
+    /// One of a list of values.
     Enum,
+    /// A video mode.
     VideoMode,
+    /// Host name.
     Host,
+    /// IPv4 address.
     IPv4,
+    /// Port number.
     Port,
+    /// Time span.
     Timespan,
+    /// An element that is either there or not.
     Presence,
 }
 
 /// `ServerConfigSchema::Field`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Field {
+    /// Path of the element, relative to its owner.
     pub path: String,
+    /// Value type.
     pub kind: FieldType,
+    /// Default value as text.
     pub default_text: String,
+    /// Allowed values for an enum.
     pub values: Vec<String>,
+    /// First server version that has it.
     pub since: Version,
+    /// Label.
     pub label: String,
+    /// Help text.
     pub help: String,
+    /// Whether the element must be there.
     pub required: bool,
+    /// Whether digit groups are kept when writing.
     pub keep_groups: bool,
+    /// Whether values are case sensitive.
     pub case_sensitive: bool,
+    /// Section heading it is shown under.
     pub section: String,
 }
 
 /// `ServerConfigSchema::Page`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Page {
+    /// Page kind.
     pub kind: String,
+    /// Page title.
     pub title: String,
 }
 
 /// `ServerConfigSchema::Problem`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Problem {
+    /// Whether the server refuses to start with this problem.
     pub stops_server: bool,
+    /// Where the problem is.
     pub where_: String,
+    /// What is wrong.
     pub text: String,
 }
 
 /// `ServerConfigXml::Document`, with nodes as handles.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Document<N> {
+    /// Whether the document parsed.
     pub ok: bool,
+    /// Parse error text.
     pub error: String,
+    /// Line of the parse error.
     pub error_line: i32,
+    /// The root element.
     pub root: Option<N>,
+    /// Comments before the root element, written back as read.
+    pub before: Vec<N>,
+    /// Comments after the root element.
+    pub after: Vec<N>,
 }
 
 impl<N> Default for Document<N> {
@@ -138,6 +167,8 @@ impl<N> Default for Document<N> {
             error: String::new(),
             error_line: 0,
             root: None,
+            before: Vec::new(),
+            after: Vec::new(),
         }
     }
 }
@@ -146,34 +177,57 @@ impl<N> Default for Document<N> {
 /// the implementation owns, so a node can be changed through a shared
 /// reference, as the original changes them through `shared_ptr`.
 pub trait ServerConfigApi {
+    /// An element of the document.
     type Node: Clone + PartialEq + std::fmt::Debug;
 
+    /// Parses a config file.
     fn parse(&self, xml: &str) -> Document<Self::Node>;
+    /// Writes a document back to text.
     fn write(&self, document: &Document<Self::Node>) -> String;
+    /// An element's name.
     fn name(&self, node: &Self::Node) -> String;
+    /// An element's parent.
     fn parent(&self, node: &Self::Node) -> Option<Self::Node>;
+    /// The element at a path below this one.
     fn find(&self, node: &Self::Node, path: &str) -> Option<Self::Node>;
+    /// The first child with this name.
     fn child(&self, node: &Self::Node, name: &str) -> Option<Self::Node>;
     /// The element children, in file order; none for `None`.
     fn elements(&self, node: Option<&Self::Node>) -> Vec<Self::Node>;
+    /// The element at a path, created when missing.
     fn ensure(&self, node: &Self::Node, path: &str) -> Self::Node;
+    /// Removes an element.
     fn remove(&self, node: &Self::Node);
+    /// Moves an element among its siblings; whether it moved.
     fn move_node(&self, node: &Self::Node, delta: i32) -> bool;
+    /// Appends a child element.
     fn append_child(&self, parent: &Self::Node, child: &Self::Node);
     /// The value at a path, and whether it is there.
     fn value(&self, owner: &Self::Node, path: &str) -> (String, bool);
+    /// Sets the text at a path.
     fn set_value(&self, owner: &Self::Node, path: &str, text: &str, keep_groups: bool);
 
+    /// The pages of the editor.
     fn pages(&self) -> Vec<Page>;
+    /// The fields for an item kind.
     fn fields_for(&self, kind: &str) -> Vec<Field>;
+    /// Consumer kinds that can be added.
     fn consumer_kinds(&self) -> Vec<String>;
+    /// The label for a consumer kind.
     fn consumer_label(&self, kind: &str) -> String;
+    /// The field kind for a consumer element.
     fn consumer_field_kind(&self, element: &str) -> String;
+    /// Built-in video modes.
     fn video_modes(&self) -> Vec<String>;
+    /// Custom video modes in the document.
     fn custom_modes(&self, root: &Self::Node) -> Vec<String>;
+    /// The title of an item.
     fn item_title(&self, item: &Self::Node, kind: &str, number: i32) -> String;
+    /// A new item of a kind.
     fn new_item(&self, kind: &str, root: &Self::Node, context: Option<&Self::Node>) -> Self::Node;
+    /// The text of a new, minimal config.
     fn starter_config(&self) -> String;
+    /// Checks the document for problems.
     fn check(
         &self,
         document: &Document<Self::Node>,
@@ -188,34 +242,50 @@ pub trait ServerHost {
     fn server_executable_for(&self, server_path: &str) -> String;
     /// The folder a path is in.
     fn folder_of(&self, path: &str) -> String;
+    /// Joins a folder and a file name.
     fn join(&self, folder: &str, name: &str) -> String;
+    /// Whether a file exists.
     fn is_file(&self, path: &str) -> bool;
+    /// Reads a text file.
     fn read(&self, path: &str) -> Option<String>;
     /// `ServerReleases::configBackupName` for now, in that folder.
     fn backup_name(&self, folder: &str) -> String;
+    /// Copies a file; whether it worked.
     fn copy(&mut self, from: &str, to: &str) -> bool;
     /// Writes through a save file; the error text when it fails.
     fn write(&mut self, path: &str, text: &str) -> Result<(), String>;
+    /// A path in the OS's own form.
     fn native(&self, path: &str) -> String;
+    /// Whether the client can stop and start servers here.
     fn process_control_supported(&self) -> bool;
+    /// Whether two paths name the same file.
     fn same_path(&self, a: &str, b: &str) -> bool;
+    /// The scanner executable beside a server.
     fn scanner_path_for(&self, executable: &str) -> String;
+    /// Whether an executable is running.
     fn is_running(&self, executable: &str) -> bool;
     /// Stop these, then start those; the answer comes back through
     /// [`ServerConfigDialog::restart_finished`] with a problem ("" when fine).
     fn stop_then_start(&mut self, stop: Vec<String>, start: Vec<String>);
+    /// Whether this is Windows.
     fn windows(&self) -> bool;
 }
 
 /// One list in the tree: what it holds, where it lives, the kind of a new one.
 pub struct ListSpec {
+    /// Heading in the tree.
     pub heading: &'static str,
+    /// Title of the list.
     pub title: &'static str,
+    /// Containing element.
     pub container: &'static str,
+    /// Kind of each item.
     pub item_kind: &'static str,
+    /// Help text.
     pub help: &'static str,
 }
 
+/// The lists shown as tree headings.
 pub const LISTS: [ListSpec; 5] = [
     ListSpec { heading: "heading:controllers", title: "AMCP ports", container: "controllers", item_kind: "tcp",
         help: "The ports clients connect to. This client uses the one set for the server in Settings (usually 5250)." },
@@ -229,6 +299,7 @@ pub const LISTS: [ListSpec; 5] = [
         help: "Which Flash template host file plays at which video mode. Only read when Flash is on, on Windows." },
 ];
 
+/// The list spec for a heading.
 pub fn list_for(heading: &str) -> Option<&'static ListSpec> {
     LISTS.iter().find(|l| l.heading == heading)
 }
@@ -293,9 +364,13 @@ pub fn kind_of_item<A: ServerConfigApi + ?Sized>(
 /// element of the file.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Target<N> {
+    /// Item kind.
     pub kind: String,
+    /// The element.
     pub node: N,
+    /// Number among items of its kind.
     pub number: i32,
+    /// Depth in the tree.
     pub depth: usize,
 }
 
@@ -419,48 +494,78 @@ pub fn problem_line(problem: &Problem) -> String {
 /// What a form row edits.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Editor {
+    /// A present/absent check box.
     Presence(bool),
+    /// A combo: (shown, stored) entries and the selected index.
     Combo(Vec<(String, String)>, usize),
+    /// A line edit.
     Line {
+        /// Text.
         text: String,
+        /// Placeholder.
         placeholder: String,
+        /// Whether a Browse button picks a folder.
         path: bool,
     },
 }
 
 #[derive(Clone, Debug, PartialEq)]
+/// One row of a form.
 pub struct FormRow {
+    /// The field edited.
     pub field: Field,
+    /// Label.
     pub label: String,
+    /// Tool tip.
     pub tip: String,
+    /// The editor.
     pub editor: Editor,
 }
 
 /// The form for a target.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Form {
+    /// Title.
     pub title: String,
+    /// Notes above the rows.
     pub notes_before: Vec<String>,
+    /// The rows.
     pub rows: Vec<FormRow>,
+    /// Notes below the rows.
     pub notes_after: Vec<String>,
     /// For a heading: the kind its Add button adds.
     pub add_kind: Option<String>,
 }
 
+/// The casparcg.config editor.
 pub struct ServerConfigDialog<A: ServerConfigApi> {
+    /// Device name.
     pub device_name: String,
+    /// Server executable.
     pub server_executable: String,
+    /// Config file path.
     pub config_path: String,
+    /// Server version as reported.
     pub reported_version: String,
+    /// The document.
     pub document: Document<A::Node>,
+    /// Server version the config is checked against.
     pub version: Version,
+    /// Whether there are unsaved changes.
     pub dirty: bool,
+    /// Whether a restart is running.
     pub busy: bool,
+    /// The tree entries.
     pub targets: Vec<Target<A::Node>>,
+    /// The selected entry.
     pub current: Option<usize>,
+    /// File label text.
     pub file_label: String,
+    /// Result line and whether it is a problem.
     pub result: (String, bool),
+    /// Problems found.
     pub problems: Vec<Problem>,
+    /// Source text view.
     pub source: String,
     prompt: Option<(Prompt, Pending)>,
     refresh_due: Option<std::time::Instant>,
@@ -476,29 +581,55 @@ enum Pending {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// What to do after discarding changes.
 pub enum Then {
+    /// Load the file again.
     Reload,
+    /// Open another file.
     OpenOther,
 }
 
 /// What the dialog wants from its host after a frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
+    /// Nothing.
     None,
-    /// Pick a casparcg.config to open.
+    /// Pick a casparcg.config to open (`QFileDialog::getOpenFileName` with
+    /// this caption and Qt filter).
     OpenFile {
+        /// Folder to start in.
         start_folder: String,
+        /// Caption.
+        title: &'static str,
+        /// Qt filter.
+        filter: &'static str,
     },
-    /// Pick a folder for a Path field (relative to the config's folder).
+    /// Pick a folder for a Path field (relative to the config's folder), with
+    /// `getExistingDirectory`'s caption.
     ChooseFolder {
+        /// Folder to start in.
         start: String,
+        /// Path of the field's owner element.
         owner_path: String,
+        /// Caption.
+        title: &'static str,
     },
+    /// Show a folder in the file manager.
     OpenFolder(String),
+    /// Close the dialog.
     Close,
 }
 
 impl<A: ServerConfigApi> ServerConfigDialog<A> {
+    /// Open Other File's request: the caption and filter the original passes.
+    fn open_file_request(host: &dyn ServerHost, config_path: &str) -> Request {
+        Request::OpenFile {
+            start_folder: host.folder_of(config_path),
+            title: "Open casparcg.config",
+            filter: "CasparCG config (*.config);;All files (*)",
+        }
+    }
+
     /// Opens on the casparcg.config beside the server's executable.
     pub fn open(
         api: &A,
@@ -556,6 +687,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         dialog
     }
 
+    /// Tool tip for the version combo.
     pub fn version_tip(&self) -> String {
         if self.reported_version.is_empty() {
             "Which server version's settings are shown and checked. The server has not reported its version yet.".into()
@@ -567,10 +699,12 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         }
     }
 
+    /// Sets the result line.
     pub fn say(&mut self, text: &str, problem: bool) {
         self.result = (text.to_string(), problem);
     }
 
+    /// The window title.
     pub fn window_title(&self) -> String {
         let mut title = format!("Server Config - {}", self.device_name);
         if self.dirty {
@@ -579,6 +713,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         title
     }
 
+    /// Whether a restart can run.
     pub fn can_restart(&self, host: &dyn ServerHost) -> bool {
         host.process_control_supported()
             && !self.server_executable.is_empty()
@@ -589,6 +724,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             )
     }
 
+    /// Loads a config file.
     pub fn load(&mut self, api: &A, host: &dyn ServerHost, path: &str) {
         self.config_path = path.to_string();
         self.dirty = false;
@@ -622,6 +758,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         self.refresh(api, host);
     }
 
+    /// The tree title for a target.
     pub fn title_of(&self, api: &A, target: &Target<A::Node>) -> String {
         if target.kind.starts_with("heading:") {
             return list_for(&target.kind)
@@ -803,6 +940,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         menu
     }
 
+    /// Adds an item of a kind under an owner.
     pub fn add_item(&mut self, api: &A, kind: &str, owner: &A::Node) {
         let Some(root) = self.document.root.clone() else {
             return;
@@ -876,6 +1014,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         self.changed();
     }
 
+    /// Moves the selected item.
     pub fn move_current(&mut self, api: &A, delta: i32) {
         let Some(target) = self.current_target().cloned() else {
             return;
@@ -886,6 +1025,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         }
     }
 
+    /// Marks the document changed.
     pub fn changed(&mut self) {
         self.dirty = true;
         self.refresh_due = Some(std::time::Instant::now() + std::time::Duration::from_millis(250));
@@ -1098,6 +1238,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         }
     }
 
+    /// Saves, then restarts the server.
     pub fn restart(&mut self, host: &mut dyn ServerHost) {
         let scanner = host.scanner_path_for(&self.server_executable);
         let running = host.is_running(&self.server_executable);
@@ -1141,14 +1282,16 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 Prompt::question(
                     "Save",
                     format!("{stops} of the problems listed would stop the server from starting. Save anyway?"),
-                ),
+                )
+                .with_default(Answer::No),
                 Pending::SaveWithStops { restart: then_restart },
             );
             return;
         }
         if self.save(api, host) && then_restart {
             self.ask(
-                Prompt::question("Restart Server", self.restart_question(host)),
+                Prompt::question("Restart Server", self.restart_question(host))
+                    .with_default(Answer::No),
                 Pending::Restart,
             );
         }
@@ -1187,7 +1330,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 if self.save(api, host) && restart {
                     let question = self.restart_question(host);
                     self.ask(
-                        Prompt::question("Restart Server", question),
+                        Prompt::question("Restart Server", question).with_default(Answer::No),
                         Pending::Restart,
                     );
                 }
@@ -1198,9 +1341,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 self.load(api, host, &path);
             }
             (Pending::DiscardThen(Then::OpenOther), Answer::Yes) => {
-                return Request::OpenFile {
-                    start_folder: host.folder_of(&self.config_path),
-                };
+                return Self::open_file_request(host, &self.config_path);
             }
             (Pending::CloseSave, Answer::Discard) => return Request::Close,
             (Pending::CloseSave, Answer::Save) => {
@@ -1215,7 +1356,8 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                         Prompt::question(
                             "Save",
                             format!("{stops} of the problems listed would stop the server from starting. Save anyway?"),
-                        ),
+                        )
+                        .with_default(Answer::No),
                         Pending::SaveWithStops { restart: false },
                     );
                 }
@@ -1225,6 +1367,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         Request::None
     }
 
+    /// Draws the dialog; what the host must do.
     pub fn ui(&mut self, ui: &mut Ui, api: &A, host: &mut dyn ServerHost) -> Request {
         let mut request = Request::None;
         if let Some((prompt, pending)) = self.prompt.as_mut() {
@@ -1247,18 +1390,24 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         }
 
         ui.horizontal(|ui| {
-            ui.label(&self.file_label);
+            // labelFile: Qt::TextSelectableByMouse.
+            ui.add(egui::Label::new(&self.file_label).selectable(true));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let before = self.version;
-                egui::ComboBox::from_id_salt("server version")
+                let mut index = Version::ALL
+                    .iter()
+                    .position(|v| *v == self.version)
+                    .unwrap_or(usize::MAX);
+                let response = caspar_widgets::ComboBox::from_id_salt("server version")
                     .selected_text(self.version.text())
-                    .show_ui(ui, |ui| {
-                        for v in Version::ALL {
-                            ui.selectable_value(&mut self.version, v, v.text());
-                        }
-                    })
-                    .response
-                    .on_hover_text(self.version_tip());
+                    .show_index(ui, &mut index, Version::ALL.len(), |i| {
+                        Version::ALL[i].text()
+                    });
+                if response.changed() {
+                    self.version = Version::ALL[index];
+                }
+                // The version combo box has the focus when the window opens.
+                caspar_common::os_window::focus_on_open(response.qt_tooltip(self.version_tip()));
                 ui.label("Settings of server version");
                 if before != self.version {
                     self.refresh(api, host);
@@ -1275,7 +1424,10 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 egui::ScrollArea::vertical()
                     .id_salt("config tree")
                     .max_height((available - bottom - 40.0).max(150.0))
-                    .show(ui, |ui| {
+                    .show_qt(ui, |ui| {
+                        // A QTreeWidget's rows: no gap between them, so the
+                        // whole tree of a usual config fits without scrolling.
+                        ui.spacing_mut().item_spacing.y = 0.0;
                         ui.add_enabled_ui(self.document.ok, |ui| {
                             for i in 0..self.targets.len() {
                                 let target = &self.targets[i];
@@ -1304,13 +1456,13 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 ui.horizontal(|ui| {
                     let ok = self.document.ok && !self.busy;
                     ui.add_enabled_ui(ok, |ui| {
-                        ui.menu_button("Add", |ui| {
+                        caspar_common::menu::menu_button(ui, "Add", |ui| {
                             let mut chosen = None;
                             let mut submenu: Option<String> = None;
                             let entries = self.add_menu(api);
                             for (sub, label, kind, owner) in &entries {
                                 if label.is_empty() {
-                                    ui.separator();
+                                    caspar_common::menu::separator(ui);
                                     continue;
                                 }
                                 match sub {
@@ -1321,9 +1473,11 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                                                 .iter()
                                                 .filter(|e| e.0.as_deref() == Some(name.as_str()))
                                                 .collect();
-                                            ui.menu_button(name, |ui| {
+                                            caspar_common::menu::menu_button(ui, name, |ui| {
                                                 for (_, label, kind, owner) in subs {
-                                                    if ui.button(label).clicked() {
+                                                    if caspar_common::menu::entry(ui, label)
+                                                        .clicked()
+                                                    {
                                                         chosen =
                                                             Some((kind.clone(), owner.clone()));
                                                         ui.close();
@@ -1333,7 +1487,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                                         }
                                     }
                                     None => {
-                                        if ui.button(label).clicked() {
+                                        if caspar_common::menu::entry(ui, label).clicked() {
                                             chosen = Some((kind.clone(), owner.clone()));
                                             ui.close();
                                         }
@@ -1359,17 +1513,21 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                     }
                 });
             });
-            ui.separator();
-            egui::ScrollArea::vertical()
-                .id_salt("config form")
-                .show(ui, |ui| {
-                    if let Some(r) = self.form_ui(ui, api) {
-                        request = r;
-                    }
-                });
+            caspar_common::menu::separator(ui);
+            // In a column of its own: inside the row the form's fields were
+            // laid out side by side, and the window grew off the screen.
+            ui.vertical(|ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("config form")
+                    .show_qt(ui, |ui| {
+                        if let Some(r) = self.form_ui(ui, api) {
+                            request = r;
+                        }
+                    });
+            });
         });
 
-        ui.separator();
+        caspar_common::menu::separator(ui);
         let title = problems_title(&self.problems);
         egui::CollapsingHeader::new(title)
             .default_open(true)
@@ -1377,7 +1535,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 egui::ScrollArea::vertical()
                     .id_salt("problems")
                     .max_height(90.0)
-                    .show(ui, |ui| {
+                    .show_qt(ui, |ui| {
                         if self.problems.is_empty() && self.document.ok {
                             ui.label("Nothing found that would stop the server or lose an output.");
                         }
@@ -1395,10 +1553,9 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             egui::ScrollArea::both()
                 .id_salt("source")
                 .max_height(160.0)
-                .show(ui, |ui| {
-                    let mut text = self.source.as_str();
+                .show_qt(ui, |ui| {
                     ui.add(
-                        egui::TextEdit::multiline(&mut text)
+                        caspar_common::text_field::TextField::multiline_read_only(&self.source)
                             .code_editor()
                             .desired_width(f32::INFINITY),
                     );
@@ -1411,7 +1568,12 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             } else {
                 ui.visuals().text_color()
             };
-            ui.colored_label(color, &self.result.0);
+            // labelResult: Qt::TextSelectableByMouse.
+            ui.add(
+                egui::Label::new(egui::RichText::new(&self.result.0).color(color))
+                    .wrap()
+                    .selectable(true),
+            );
         }
 
         ui.horizontal(|ui| {
@@ -1422,14 +1584,12 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                         Pending::DiscardThen(Then::OpenOther),
                     );
                 } else {
-                    request = Request::OpenFile {
-                        start_folder: host.folder_of(&self.config_path),
-                    };
+                    request = Self::open_file_request(host, &self.config_path);
                 }
             }
             if ui
                 .button("Reload")
-                .on_hover_text("Read the file again, dropping changes not saved.")
+                .qt_tooltip("Read the file again, dropping changes not saved.")
                 .clicked()
             {
                 if self.dirty {
@@ -1452,7 +1612,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 let can_restart = self.document.ok && self.can_restart(host) && !self.busy;
                 if ui
                     .add_enabled(can_restart, egui::Button::new("Save and Restart Server"))
-                    .on_hover_text("The server reads its config only when it starts.")
+                    .qt_tooltip("The server reads its config only when it starts.")
                     .clicked()
                 {
                     self.press_save(api, host, true);
@@ -1498,14 +1658,14 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             }
             ui.horizontal(|ui| {
                 ui.add_sized([200.0, 20.0], egui::Label::new(&row.label))
-                    .on_hover_text(&row.tip);
+                    .qt_tooltip(&row.tip);
                 ui.vertical(|ui| {
                     match &row.editor {
                         Editor::Presence(on) => {
                             let mut checked = *on;
                             if ui
-                                .checkbox(&mut checked, "On")
-                                .on_hover_text(&row.tip)
+                                .add(caspar_widgets::CheckBox::new(&mut checked, "On"))
+                                .qt_tooltip(&row.tip)
                                 .changed()
                             {
                                 self.set_presence(api, &row.field, checked);
@@ -1513,14 +1673,9 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                         }
                         Editor::Combo(items, at) => {
                             let mut index = *at;
-                            egui::ComboBox::from_id_salt(("field", i, &row.field.path))
-                                .selected_text(items.get(index).map(|i| i.0.as_str()).unwrap_or(""))
+                            caspar_widgets::ComboBox::from_id_salt(("field", i, &row.field.path))
                                 .width(260.0)
-                                .show_ui(ui, |ui| {
-                                    for (n, (shown, _)) in items.iter().enumerate() {
-                                        ui.selectable_value(&mut index, n, shown);
-                                    }
-                                });
+                                .show_index(ui, &mut index, items.len(), |n| items[n].0.as_str());
                             if index != *at {
                                 let stored = items[index].1.clone();
                                 self.set_field(api, &row.field, &stored);
@@ -1535,11 +1690,13 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                                 let mut value = text.clone();
                                 if ui
                                     .add(
-                                        egui::TextEdit::singleline(&mut value)
-                                            .hint_text(placeholder)
-                                            .desired_width(260.0),
+                                        caspar_common::text_field::TextField::singleline(
+                                            &mut value,
+                                        )
+                                        .hint_text(placeholder)
+                                        .desired_width(260.0),
                                     )
-                                    .on_hover_text(&row.tip)
+                                    .qt_tooltip(&row.tip)
                                     .changed()
                                 {
                                     self.set_field(api, &row.field, &value);
@@ -1548,6 +1705,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                                     request = Some(Request::ChooseFolder {
                                         start: text.clone(),
                                         owner_path: row.field.path.clone(),
+                                        title: "Choose Folder",
                                     });
                                 }
                             });
@@ -1746,6 +1904,8 @@ mod tests {
                     error: String::new(),
                     error_line: 0,
                     root: Some(root),
+                    before: Vec::new(),
+                    after: Vec::new(),
                 }
             }
             fn write(&self, _d: &Document<N>) -> String {
@@ -2132,6 +2292,7 @@ mod tests {
         );
     }
 
+    // difference: panel-settings/dialogs-egui-modals-windows
     #[test]
     fn closing_with_changes_asks_and_busy_refuses() {
         let (mut dialog, _) = opened();

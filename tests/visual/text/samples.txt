@@ -1,0 +1,17 @@
+# pixel-size|face|text, drawn by oracle/text_render and by this crate.
+12|Regular|Opening titles on Studio A CH1-L10
+12|Regular|[12:34:56] GET http://10.0.0.5:8080/api/status → 200
+12|Regular|The quick brown fox jumps over the lazy dog 0123456789
+12|Regular|Channel 1  Server Status  Performance  Http Log  Activity
+12|Regular|Allow remote triggering, Auto Play, Delay (ms), Duration
+12|Regular|Transition: MIX  Tween: Linear  Direction: RIGHT
+12|Regular|ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz
+12|Regular|iiiilllll1111 WWWMMMmmm ...,,,;;; ()[]{} /\|!?
+12|Bold|Inspector  Library  Rundown  Clock  No Activity
+12|Bold|00:00:17:12 TEMPLATE VIDEO AUDIO
+12|Semibold|Opening titles on Studio A CH1-L10
+11|Regular|Settings for the rundown, panels and appearance
+10|Regular|Ch1 PVW STEP CPU MEM 61.0% 82.4% GMT-5 UTC
+13|Regular|Opening titles on Studio A CH1-L10
+14|Regular|The quick brown fox jumps over the lazy dog
+16|Bold|Studio A  Channel 2  Backup

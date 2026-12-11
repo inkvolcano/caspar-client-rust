@@ -78,7 +78,7 @@ pub fn escape_key(key: &str, out: &mut Vec<u8>) {
 
 /// `iniUnescapedKey`, appending to `result` (UTF-16 units).
 pub fn unescape_key(key: &[u8], result: &mut Vec<u16>) {
-    let decoded: Vec<u16> = String::from_utf8_lossy(key).encode_utf16().collect();
+    let decoded: Vec<u16> = qtcompat::from_utf8(key).encode_utf16().collect();
     let size = decoded.len();
     let mut i = 0;
     while i < size {
@@ -234,7 +234,9 @@ fn chop_trailing_spaces(s: &mut Vec<u16>, limit: usize) {
 /// What `iniUnescapedStringList` found: one string, or a list when the value
 /// had an unquoted comma.
 pub enum Unescaped {
+    /// One string.
     String(String),
+    /// A list of strings.
     List(Vec<String>),
 }
 
@@ -271,6 +273,10 @@ pub fn unescape_string_list(s: &[u8]) -> Unescaped {
     let mut list: Vec<String> = Vec::new();
     let mut chop_limit = 0;
     let mut state = State::SkipSpaces;
+    // Qt 6 decodes every unescaped run through one stateful QStringDecoder:
+    // a byte order mark is dropped only as the value's first character, and
+    // a sequence cut by an escape, quote or comma continues in the next run.
+    let mut decoder = qtcompat::Utf8Decoder::new();
 
     loop {
         match state {
@@ -350,7 +356,7 @@ pub fn unescape_string_list(s: &[u8]) -> Unescaped {
                             while j < s.len() && !matches!(s[j], b'\\' | b'"' | b',') {
                                 j += 1;
                             }
-                            result.extend(String::from_utf8_lossy(&s[i..j]).encode_utf16());
+                            result.extend(decoder.decode(&s[i..j]).encode_utf16());
                             i = j;
                         }
                     }
@@ -508,6 +514,7 @@ fn trimmed(mut s: &[u8]) -> &[u8] {
 /// The outcome of reading an INI file.
 #[derive(Clone, Debug, Default)]
 pub struct Parsed {
+    /// The keys and values read.
     pub map: SettingsMap,
     /// `readIniFile` reported a format error (a section header with no `]`).
     /// QSettings reports this as `FormatError` when the file is opened.
@@ -515,6 +522,42 @@ pub struct Parsed {
     /// A line in a section had no `=` and was not a comment. QSettings sets
     /// `FormatError` for this only once that section is parsed.
     pub section_format_error: bool,
+    /// Every section as `readIniFile` left it for lazy parsing (QSettings'
+    /// `unparsedIniSections`), in QMap order.
+    pub sections: Vec<Section>,
+}
+
+/// A section of an INI file, which QSettings parses only when a lookup needs
+/// it (see [`section_for_key`]).
+#[derive(Clone, Debug)]
+pub struct Section {
+    /// Its name with a trailing `/`, or `""` for `[General]`.
+    pub name: String,
+    /// Whether it parses without a format error.
+    pub ok: bool,
+    /// The keys it holds.
+    pub keys: Vec<Key>,
+}
+
+/// `QConfFileSettingsPrivate::ensureSectionParsed`: which of the not yet
+/// parsed `sections` (in QMap order, as [`Parsed::sections`]) QSettings
+/// parses when `key` is looked up. Only one, and none for a key whose
+/// nearest preceding section is not a prefix of it.
+pub fn section_for_key<'a>(
+    sections: impl IntoIterator<Item = &'a str>,
+    key: &str,
+) -> Option<&'a str> {
+    let sections: Vec<&str> = sections.into_iter().collect();
+    if key.contains('/') {
+        // upperBound(key), then one back: the greatest section <= key.
+        let nearest = sections
+            .iter()
+            .rev()
+            .find(|s| qtcompat::compare_utf16(s, key) != Ordering::Greater)?;
+        (!nearest.is_empty() && key.starts_with(*nearest)).then_some(*nearest)
+    } else {
+        sections.first().filter(|s| s.is_empty()).copied()
+    }
 }
 
 /// `readIniFile` followed by `readIniSection` on every section.
@@ -561,7 +604,7 @@ pub fn parse(data: &[u8]) -> Parsed {
                 current.clear();
             } else {
                 if name.eq_ignore_ascii_case(b"%general") {
-                    current = String::from_utf8_lossy(&name[1..]).into_owned();
+                    current = qtcompat::from_utf8(&name[1..]);
                 } else {
                     let mut units = Vec::new();
                     unescape_key(name, &mut units);
@@ -575,13 +618,22 @@ pub fn parse(data: &[u8]) -> Parsed {
     flush(&current, current_start.min(data.len()), data.len());
 
     for (section, lines) in &sections {
-        read_section(&section.0, lines, &mut parsed);
+        let before = parsed.section_format_error;
+        parsed.section_format_error = false;
+        let keys = read_section(&section.0, lines, &mut parsed);
+        parsed.sections.push(Section {
+            name: section.0.clone(),
+            ok: !parsed.section_format_error,
+            keys,
+        });
+        parsed.section_format_error |= before;
     }
     parsed
 }
 
-/// `readIniSection`.
-fn read_section(section: &str, data: &[u8], parsed: &mut Parsed) {
+/// `readIniSection`; returns the keys it read.
+fn read_section(section: &str, data: &[u8], parsed: &mut Parsed) -> Vec<Key> {
+    let mut keys = Vec::new();
     let mut pos = 0;
     while let Some((start, len, equals)) = read_ini_line(data, &mut pos) {
         let line = &data[start..start + len];
@@ -603,8 +655,10 @@ fn read_section(section: &str, data: &[u8], parsed: &mut Parsed) {
             Unescaped::List(list) => string_list_to_variant_list(&list),
             Unescaped::String(s) => string_to_variant(&s),
         };
+        keys.push(Key(key.clone()));
         parsed.map.insert(Key(key), value);
     }
+    keys
 }
 
 /// `writeIniFile`, with the line ending Qt uses on the platform (`"\n"`, or
@@ -644,8 +698,17 @@ pub fn write(map: &SettingsMap, eol: &str) -> Vec<u8> {
         out.extend_from_slice(eol.as_bytes());
 
         // A QMap keyed by the rest of the key: sorted, and a later duplicate
-        // (impossible here, keys are unique) would win.
+        // wins. Keys can collide: an INI line `\=x` reads as the key "/",
+        // which is written as section "" and key "", as `=x` is.
         entries.sort_by(|a, b| qtcompat::compare_utf16(&a.0, &b.0));
+        let mut deduped: Vec<(String, &Value)> = Vec::with_capacity(entries.len());
+        for entry in entries.drain(..) {
+            match deduped.last_mut() {
+                Some(last) if last.0 == entry.0 => *last = entry,
+                _ => deduped.push(entry),
+            }
+        }
+        *entries = deduped;
         for (key, value) in entries.iter() {
             escape_key(key, &mut out);
             out.push(b'=');

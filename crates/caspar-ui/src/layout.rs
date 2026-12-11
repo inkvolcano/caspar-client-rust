@@ -3,7 +3,7 @@
 //! The C++ reads the layout rows from the configuration and builds Qt layouts
 //! straight away. Here the same reading produces a [`Layout`], a plain
 //! description of the columns, what is in them and how big each piece wants to
-//! be; [`crate::dock`] turns it into an `egui_dock` tree. Keeping the decisions
+//! be; [`crate::dock`] places and draws it. Keeping the decisions
 //! here lets them be tested without a window.
 //!
 //! What the configuration says:
@@ -19,17 +19,22 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::config::Config;
-use crate::pending_common::panel_fit::{fit_panel_height, panel_column_scale};
-use crate::pending_common::panel_registry;
+use caspar_common::panel_fit::{fit_panel_height, panel_column_scale};
+use caspar_common::panel_registry;
 
 /// Width the C++ gives the main column and each side column (`QSplitter::setSizes`).
 pub const MAIN_COLUMN_WIDTH: i32 = 1038;
+/// Starting width of a side column.
 pub const SIDE_COLUMN_WIDTH: i32 = 200;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// How a panel's height behaves (`PanelSizeMode_<id>`).
 pub enum SizeMode {
+    /// Fixed height.
     Fixed,
+    /// The operator can drag it.
     Resizable,
+    /// Takes spare height.
     Expanding,
 }
 
@@ -47,8 +52,11 @@ impl SizeMode {
 /// One panel as placed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PanelSlot {
+    /// The panel's id.
     pub id: String,
+    /// How its height behaves.
     pub mode: SizeMode,
+    /// Whether it is collapsed.
     pub collapsed: bool,
     /// The fixed height it is given, after fitting the column to the screen.
     /// `None` means it takes what the layout gives it.
@@ -64,6 +72,7 @@ pub struct PanelSlot {
 /// What a side column holds, top to bottom.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ColumnItem {
+    /// A panel.
     Panel(PanelSlot),
     /// Empty space that pushes what follows down (Qt `addStretch`).
     Stretch,
@@ -76,15 +85,21 @@ pub enum CompoundRow {
     /// `panel` is `None` when the id names no panel this client has: the row is
     /// still consumed, as in the C++.
     Span {
+        /// The panel, if this client has it.
         panel: Option<PanelSlot>,
+        /// The first column it covers.
         start: usize,
+        /// How many columns it covers.
         span: usize,
+        /// Whether it takes spare height.
         stretch: bool,
     },
     /// Ordinary panels, one sub-column per column of the group; an empty
     /// sub-column is a spacer.
     Segment {
+        /// Each column's items.
         columns: Vec<Vec<ColumnItem>>,
+        /// Whether the row takes spare height.
         stretch: bool,
     },
     /// Spare height at the bottom when no row takes it.
@@ -92,23 +107,29 @@ pub enum CompoundRow {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// What a column holds.
 pub enum ColumnContent {
     /// The rundown, or in Simple Mode the button grid.
     Main {
+        /// Simple Mode is on.
         simple_mode: bool,
     },
+    /// A side column's panels.
     Side {
+        /// Its items, top to bottom.
         items: Vec<ColumnItem>,
     },
     /// A side column with nothing in it, shown because `ShowEmptyPanels` is on.
     Empty,
     /// Neighbouring side columns merged because a panel spans them.
     Compound {
+        /// The rows.
         rows: Vec<CompoundRow>,
     },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// One column of the main window.
 pub struct Column {
     /// The column names this occupies (`mainwindow`, `panel1`, ...); more than
     /// one for a compound column.
@@ -117,12 +138,16 @@ pub struct Column {
     pub width: i32,
     /// Only the main column grows with the window.
     pub stretch: bool,
+    /// What it holds.
     pub content: ColumnContent,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// The main window's columns, as `MainWindow::setupUiLayout` builds them.
 pub struct Layout {
+    /// Simple Mode is on.
     pub simple_mode: bool,
+    /// The columns, left to right.
     pub columns: Vec<Column>,
 }
 
@@ -149,15 +174,14 @@ fn column_db_key(col: &str) -> Option<&'static str> {
 
 /// `QString::split(",", Qt::SkipEmptyParts)`.
 fn split_skip_empty(value: &str) -> Vec<String> {
-    value
-        .split(',')
-        .filter(|s| !s.is_empty())
+    qtcompat::string::split_skip_empty(value, ",")
+        .into_iter()
         .map(str::to_string)
         .collect()
 }
 
 fn to_int(value: &str) -> i32 {
-    qtcompat::to_int(value).unwrap_or(0)
+    qtcompat::to_int_or_zero(value)
 }
 
 struct Reader<'a, P: PanelSource> {
@@ -558,9 +582,74 @@ pub fn build<P: PanelSource>(config: &Config, panels: &P, available_height: i32)
         }
     }
 
+    keep_last_home(&mut out);
     Layout {
         simple_mode,
         columns: out,
+    }
+}
+
+/// A panel listed more than once is shown only where it was listed last.
+/// `rebuildLayout` adds the one widget to every place that names it, and
+/// each `addWidget` reparents it, so it ends up in the last column built
+/// (and the last place in it); the places before keep their spacing but
+/// show nothing. Found by item 383 (window chrome) through the C++ minimum
+/// window size.
+fn keep_last_home(columns: &mut [Column]) {
+    fn visit(columns: &mut [Column], f: &mut dyn FnMut(&mut Option<PanelSlot>)) {
+        let side = |items: &mut Vec<ColumnItem>, f: &mut dyn FnMut(&mut Option<PanelSlot>)| {
+            items.retain_mut(|item| match item {
+                ColumnItem::Panel(slot) => {
+                    let mut held = Some(slot.clone());
+                    f(&mut held);
+                    held.is_some()
+                }
+                ColumnItem::Stretch => true,
+            });
+        };
+        for column in columns.iter_mut() {
+            match &mut column.content {
+                ColumnContent::Side { items } => side(items, f),
+                ColumnContent::Compound { rows } => {
+                    for row in rows.iter_mut() {
+                        match row {
+                            CompoundRow::Span { panel, .. } => f(panel),
+                            CompoundRow::Segment { columns, .. } => {
+                                for items in columns.iter_mut() {
+                                    side(items, f);
+                                }
+                            }
+                            CompoundRow::Stretch => {}
+                        }
+                    }
+                }
+                ColumnContent::Main { .. } | ColumnContent::Empty => {}
+            }
+        }
+    }
+    let mut last: BTreeMap<String, usize> = BTreeMap::new();
+    let mut at = 0usize;
+    visit(columns, &mut |slot| {
+        if let Some(slot) = slot {
+            last.insert(slot.id.clone(), at);
+        }
+        at += 1;
+    });
+    let mut at = 0usize;
+    visit(columns, &mut |slot| {
+        if slot.as_ref().is_some_and(|s| last.get(&s.id) != Some(&at)) {
+            *slot = None;
+        }
+        at += 1;
+    });
+    // A column whose every panel moved on is still there, empty, at its
+    // 200 px (the container keeps only its stretch).
+    for column in columns.iter_mut() {
+        if let ColumnContent::Side { items } = &column.content {
+            if !items.iter().any(|i| matches!(i, ColumnItem::Panel(_))) {
+                column.content = ColumnContent::Empty;
+            }
+        }
     }
 }
 
@@ -677,10 +766,25 @@ fn compound_column<P: PanelSource>(
 impl Layout {
     /// Every panel placed, in reading order.
     pub fn panel_ids(&self) -> Vec<&str> {
-        fn items<'a>(items: &'a [ColumnItem], out: &mut Vec<&'a str>) {
+        self.slots().into_iter().map(|p| p.id.as_str()).collect()
+    }
+
+    /// The panels with a `PanelResizeHandle` under them: dragging it stores
+    /// `<id>PanelHeight` when the mouse is let go.
+    pub fn resize_handles(&self) -> Vec<&str> {
+        self.slots()
+            .into_iter()
+            .filter(|p| p.resize_handle)
+            .map(|p| p.id.as_str())
+            .collect()
+    }
+
+    /// Every placed panel's slot, in reading order.
+    pub fn slots(&self) -> Vec<&PanelSlot> {
+        fn items<'a>(items: &'a [ColumnItem], out: &mut Vec<&'a PanelSlot>) {
             for item in items {
                 if let ColumnItem::Panel(p) = item {
-                    out.push(&p.id);
+                    out.push(p);
                 }
             }
         }
@@ -691,7 +795,7 @@ impl Layout {
                 ColumnContent::Compound { rows } => {
                     for row in rows {
                         match row {
-                            CompoundRow::Span { panel: Some(p), .. } => out.push(&p.id),
+                            CompoundRow::Span { panel: Some(p), .. } => out.push(p),
                             CompoundRow::Segment { columns, .. } => {
                                 columns.iter().for_each(|c| items(c, &mut out))
                             }
@@ -864,6 +968,36 @@ mod tests {
     }
 
     #[test]
+    fn a_panel_listed_twice_shows_only_where_it_was_listed_last() {
+        let mut c = Config::new();
+        c.set("LayoutColumnOrder", "panel1,mainwindow,panel2");
+        c.set("LayoutPanel1", "Clock,Library,Clock");
+        c.set("LayoutPanel2", "Inspector,Library");
+        let layout = build(&c, &AllPanels, 1080);
+        let ids: Vec<Vec<&str>> = layout
+            .columns
+            .iter()
+            .map(|col| match &col.content {
+                ColumnContent::Side { items } => items
+                    .iter()
+                    .filter_map(|i| match i {
+                        ColumnItem::Panel(p) => Some(p.id.as_str()),
+                        ColumnItem::Stretch => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            })
+            .collect();
+        assert_eq!(ids, [vec!["Clock"], vec![], vec!["Inspector", "Library"]]);
+
+        // Every panel of a column listed again later: the column stays, empty.
+        c.set("LayoutPanel1", "Inspector");
+        let layout = build(&c, &AllPanels, 1080);
+        assert_eq!(layout.columns[0].content, ColumnContent::Empty);
+        assert_eq!(layout.columns[0].width, SIDE_COLUMN_WIDTH);
+    }
+
+    #[test]
     fn collapsed_panels_shrink_to_their_header() {
         let c = config(&[
             ("LayoutColumnOrder", "mainwindow,panel1"),
@@ -883,6 +1017,7 @@ mod tests {
         assert_eq!(p.height, Some(25));
     }
 
+    // difference: ui/panel-heights-fitted-work-area-window
     #[test]
     fn a_tall_column_is_fitted_to_the_screen() {
         // 600 + 400 wanted, 700 available, 120 of chrome: 580 / 1000. The

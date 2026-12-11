@@ -2,9 +2,9 @@
 //! `oracle/status_panels`. Cases where the port differs on purpose are listed
 //! in DIFFERENCES.md and checked here as differences.
 
+use caspar_common::log_lines;
+use caspar_core::events::DurationChangedEvent as DurationChanged;
 use caspar_panel_status::clock::{gmt_offset_string, timezone_menu, Zone};
-use caspar_panel_status::deps::events::DurationChanged;
-use caspar_panel_status::deps::log_lines;
 use caspar_panel_status::duration::Duration;
 use caspar_panel_status::http_log::{playout_entry, response_entry};
 use caspar_panel_status::log_viewer::day_label;
@@ -82,6 +82,7 @@ fn duration_counts_down_as_the_original_in_drop_frame() {
     }
 }
 
+// difference: panel-status/duration-countdown-without-drop-frame-notation
 #[test]
 fn duration_without_drop_frame_differs_on_purpose() {
     // The original parses "00:00:00:00" as a QTime, which is invalid, so it
@@ -129,6 +130,7 @@ fn day_labels_read_as_the_original() {
     }
 }
 
+// difference: panel-status/http-log-lines-keep-n-from
 #[test]
 fn http_log_lines_match_except_for_resubstitution() {
     for (url, text) in cases("http") {

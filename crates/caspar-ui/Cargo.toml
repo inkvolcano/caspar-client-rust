@@ -1,22 +1,150 @@
 [package]
 name = "caspar-ui"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
-description = "The client's window: egui + egui_dock shell, theme, layout and panels"
+publish = false
+description = "The client's window: egui shell, theme, Qt-style panel layout and panels"
+
+[features]
+default = []
+# caspar-client's `release` feature turns on playback, webview and audio-out,
+# so a release does everything the C++ client's releases do (docs/releasing.md).
+# NDI viewers play their source's sound (QAudioSink). libasound2-dev.
+playback = ["caspar-panel-ndi/playback"]
+# Render HTML templates and OGraf graphics in the Preview panel (system web
+# view; Linux needs libwebkit2gtk-4.1-dev and X11).
+webview = ["caspar-preview/webview"]
+# Play the Live stream's and a previewed clip's sound (Linux needs
+# libasound2-dev).
+audio-out = ["caspar-preview/audio-out"]
+# File dialogs on GNOME and the other GTK desktops are GTK 3's own chooser,
+# as the C++ client's (Qt's gtk3 platform theme); without it they are the
+# desktop portal's (Linux needs libgtk-3-dev, which WebKit already needs).
+gtk-dialogs = ["dep:gtk"]
 
 [dependencies]
-eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
-egui_dock = "0.23"
+caspar-widgets = { path = "../caspar-widgets" }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
+caspar-screens = { path = "../caspar-screens" }
+caspar-dnd = { path = "../caspar-dnd" }
+caspar-amcp = { path = "../caspar-amcp" }
+caspar-panel-action = { path = "../caspar-panel-action" }
+caspar-sheets = { path = "../caspar-sheets" }
+caspar-renderer = { path = "../caspar-renderer" }
+# AccessKit: screen readers (item 120, docs/accessibility.md).
+# clipboard: text fields copy to and paste from the system clipboard (arboard,
+# and smithay-clipboard on Wayland); without it they only had the window's
+# own memory (item 281, docs/parity/clipboard.md).
+eframe = { workspace = true, features = ["accesskit", "clipboard"] }
+# Colour emoji from the system emoji font, like Qt's font fallback.
+fontique = { workspace = true }
+caspar-panel-ndi = { path = "../caspar-panel-ndi" }
 qtcompat = { path = "../qtcompat" }
+egui_extras = { version = "0.38", default-features = false, features = ["image"] }
+image = { workspace = true }
+caspar-panel-library = { path = "../caspar-panel-library" }
+caspar-panel-rundown = { path = "../caspar-panel-rundown" }
+caspar-panel-status = { path = "../caspar-panel-status" }
 caspar-core = { path = "../caspar-core" }
+caspar-log = { path = "../caspar-log" }
 caspar-db = { path = "../caspar-db" }
 caspar-panel-settings = { path = "../caspar-panel-settings" }
-tokio = { version = "1.54.1", features = ["rt"] }
-rfd = "0.18"
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync"] }
+rfd = { workspace = true }
 caspar-gpi = { path = "../caspar-gpi" }
+caspar-onair = { path = "../caspar-onair" }
+caspar-playout = { path = "../caspar-playout" }
 caspar-rundown = { path = "../caspar-rundown" }
-chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+caspar-rundown-tabs = { path = "../caspar-rundown-tabs" }
+arboard = { version = "3.7", default-features = false }
+caspar-ops = { path = "../caspar-ops" }
+caspar-panel-inspector = { path = "../caspar-panel-inspector" }
+caspar-osc = { path = "../caspar-osc" }
+caspar-repository = { path = "../caspar-repository" }
+caspar-commands = { path = "../caspar-commands" }
+caspar-rundown-io = { path = "../caspar-rundown-io" }
+caspar-settings = { path = "../caspar-settings" }
+caspar-web = { path = "../caspar-web" }
+log = { workspace = true }
+chrono = { workspace = true }
+# qt_file_dialog: the request to, and answer from, its process.
+serde_json = { workspace = true }
+# mock: the shell runs the media panels on in-memory services without a database.
+caspar-preview = { path = "../caspar-preview", features = ["mock"] }
+# The window handle: Windows cursor subclass, X11 WM_CLASS (native_cursor.rs).
+raw-window-handle = { workspace = true }
+caspar-updater = { path = "../caspar-updater", features = ["ui"] }
+if-addrs = "0.16"
+# qt_file_dialog: icon-theme SVGs drawn as Qt draws them (the module builds on every OS).
+resvg = { workspace = true }
+
+# The global menu bar, as the Qt client has on macOS (item 280, docs/parity/macos-menu-bar.md).
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { workspace = true }
+# The region format for number fields (NSLocale.currentLocale, as Qt's
+# CFLocaleCopyCurrent); Windows calls kernel32 directly; Linux reads LANG like Qt.
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSLocale", "NSString"] }
+# NSEvent.doubleClickInterval, as Qt's Cocoa theme reads it (item 282).
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSEvent"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# file_dialog: GTK 3's file chooser where Qt's gtk3 theme shows it.
+gtk = { version = "0.19", optional = true }
+# native_cursor.rs: Qt's WM_CLASS and the theme's "dnd-move" cursor.
+x11rb = { version = "0.13", default-features = false, features = ["cursor"] }
 
 [dev-dependencies]
-tokio = { version = "1.54.1", features = ["rt", "sync"] }
+# src/row_text_oracle.rs reads patterns in tests/golden/row_text.known.
+regex = { workspace = true }
+tempfile = { workspace = true }
+# tests/settings_misc.rs checks Generate makes a v4 UUID.
+uuid = { workspace = true }
+# tests/template_push_settings.rs reuses caspar-updater's mock GitHub.
+futures-util = { workspace = true }
+reqwest = { workspace = true, features = ["stream"] }
+sha1 = { workspace = true }
+hex = { workspace = true }
+base64 = { workspace = true }
+read-fonts = "0.46"
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "net", "io-util", "macros"] }
+# tests/panel_panic_during_autoplay.rs
+caspar-onair = { path = "../caspar-onair" }
+caspar-playout = { path = "../caspar-playout" }
+# tests/locale_time.rs: the oracle's zones, its gzipped golden, MockRundown
+# (also host/triggers.rs tests).
+chrono-tz = { workspace = true }
+flate2 = { workspace = true }
+caspar-ops = { path = "../caspar-ops", features = ["mock"] }
+# tests/settings_window.rs: drives the Settings dialog through its widgets.
+egui_kittest = { version = "0.38", default-features = false, features = ["eframe"] }
+# tests/cjk_fonts.rs: the provider eframe installs in the window (its
+# `system_fonts` feature), installed by hand in a headless context.
+egui_system_font_provider = "0.38"
+rusqlite = { workspace = true }
+# examples/stress_show.rs
+caspar-perf = { path = "../caspar-perf" }
+
+# tests/native_dialog_window.rs reads the dialog's X11 hints back.
+[target.'cfg(all(unix, not(target_os = "macos")))'.dev-dependencies]
+x11rb = { version = "0.13", default-features = false }
+
+# tests/native_dialog_window.rs reads the dialog's owner and the main
+# window's enabled state back.
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+
+[[test]]
+name = "native_dialog_window"
+harness = false
+
+# Only an example names it; in the library it turns on the PNG/JPEG/BMP/GIF
+# decoders behind egui_extras' image loaders.
+[package.metadata.cargo-machete]
+ignored = ["image"]
+
+# AppKit menus need the main thread: the test has its own main (item 280).
+[[test]]
+name = "mac_menu_bar"
+harness = false

@@ -1,0 +1,61 @@
+# Weekly dependency updates, one PR per ecosystem per week (item 157).
+# Grouping keeps lockfile churn to a single Cargo.lock change a week instead
+# of one PR per crate. See docs/dependencies.md ("Updates and the MSRV").
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Europe/Amsterdam
+    open-pull-requests-limit: 5
+    groups:
+      # egui, eframe, egui_extras and egui_dock move together: each egui_dock
+      # release targets one egui minor, and caspar-preview pins its own egui
+      # line. These upgrades need the visual check in docs/developer-guide.md.
+      egui:
+        patterns: ["egui", "egui_*", "eframe", "epaint", "emath", "ecolor"]
+      # The digest family (sha1, sha2, md-5) moves as one, and with
+      # tungstenite, which picks the sha1 line: two lines of it in the tree
+      # mean two digest stacks (docs/dependencies.md).
+      digest:
+        patterns: ["sha1", "sha2", "md-5", "digest", "tungstenite", "tokio-tungstenite"]
+      cargo-minor-patch:
+        patterns: ["*"]
+        exclude-patterns: ["egui", "egui_*", "eframe", "epaint", "emath", "ecolor", "sha1", "sha2", "md-5", "digest", "tungstenite", "tokio-tungstenite"]
+        update-types: [minor, patch]
+    # A new sha1/sha2/md-5 line is bumped by hand, together with
+    # tokio-tungstenite once it uses that line: alone it brings back a second
+    # digest stack, which CI would not notice (deny.toml allows duplicates).
+    ignore:
+      - dependency-name: sha1
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: sha2
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: md-5
+        update-types: [version-update:semver-major, version-update:semver-minor]
+  # The fuzz crate has its own lockfile (cargo fuzz builds it on nightly).
+  - package-ecosystem: cargo
+    directory: /fuzz
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Europe/Amsterdam
+    open-pull-requests-limit: 1
+    groups:
+      fuzz:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Europe/Amsterdam
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns: ["*"]

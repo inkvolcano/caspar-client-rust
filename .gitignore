@@ -2,3 +2,7 @@
 /oracle/build
 /oracle/push/build
 /oracle/*/build/
+__pycache__/
+*.pyc
+/third_party/*/target
+/third_party/*/Cargo.lock

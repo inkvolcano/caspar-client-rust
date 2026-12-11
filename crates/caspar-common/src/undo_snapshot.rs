@@ -74,7 +74,7 @@ pub fn without_pictures(xml: &str) -> String {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     map_pictures(xml, |picture| {
-        let key = format!("@{}", sha1_smol::Sha1::from(picture.as_bytes()).digest());
+        let key = format!("@{}", crate::git_blob_sha::sha1_hex(picture.as_bytes()));
         held.insert(key.clone(), picture.to_string());
         key
     })
@@ -132,7 +132,7 @@ pub fn pack(xml: &str) -> Vec<u8> {
 
 /// An undo step's rundown, given back exactly.
 pub fn unpack(packed: &[u8]) -> String {
-    with_pictures(&crate::qt::from_utf8(&q_uncompress(packed)))
+    with_pictures(&qtcompat::from_utf8(&q_uncompress(packed)))
 }
 
 #[cfg(test)]

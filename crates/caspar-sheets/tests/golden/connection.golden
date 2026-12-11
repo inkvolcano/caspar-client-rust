@@ -1,0 +1,26 @@
+case <html><script>window.sheetConnection = { "tab": "LINEUP", "homelineup": "12", "awaylineup": "12" };</script></html>
+  declared 1 valid 1 tab [LINEUP] sets [] digit 0 blocks [homelineup]=12 [awaylineup]=12
+case <script>window.sheetConnection = {"tab":"CALENDAR","key":"row"};</script>
+  declared 1 valid 1 tab [CALENDAR] sets [] digit 0 blocks [row]=1
+case <script>window.sheetConnection={ 'tab': 'TEAMS', 'team': '1', 'sets': 'NUMBER:digit' };</script>
+  declared 1 valid 1 tab [TEAMS] sets [NUMBER] digit 1 blocks [team]=1
+case <script>window.sheetConnection = { "tab": "X", "sets": "ID" , "a": "0", "b": "-3", "c": "abc", "d": " 4 " };</script>
+  declared 1 valid 1 tab [X] sets [ID] digit 0 blocks [a]=1 [b]=1 [c]=1 [d]=4
+case <script>window.sheetConnection = { "homelineup": "12" };</script>
+  declared 1 valid 0 tab [] sets [] digit 0 blocks [homelineup]=12
+case <script>window.sheetConnection = {};</script>
+  declared 1 valid 0 tab [] sets [] digit 0 blocks 
+case <script>var nothing = 1;</script>
+  declared 0 valid 0 tab [] sets [] digit 0 blocks 
+case <script>window.sheetConnection = { "tab": "ONLY" };</script>
+  declared 1 valid 1 tab [ONLY] sets [] digit 0 blocks 
+case <script>\\nwindow.sheetConnection = {\\r\\n  "tab": "MULTI",\\r\\n  "field": "2"\\r\\n};\\n</script>
+  declared 1 valid 1 tab [MULTI] sets [] digit 0 blocks [field]=2
+case <img src="data:image/png;base64,AAAA+/==window.sheetConnection = { tab: x }"><script>window.sheetConnection = { "tab": "AFTER", "k": "3" };</script>
+  declared 1 valid 1 tab [AFTER] sets [] digit 0 blocks [k]=3
+case \\xef\\xbb\\xbf<script>window.sheetConnection = { "tab": "BOM", "sets": "NAME: DIGIT " };</script>
+  declared 1 valid 1 tab [BOM] sets [NAME] digit 1 blocks 
+case <script>window.sheetConnection = { "tab": "A" }; window.sheetConnection = { "tab": "B" };</script>
+  declared 1 valid 1 tab [A] sets [] digit 0 blocks 
+case <script>window.sheetConnection  =  { "tab" : "SPACED" , "x-y": "2", "key": "pick" };</script>
+  declared 1 valid 1 tab [SPACED] sets [] digit 0 blocks [pick]=1

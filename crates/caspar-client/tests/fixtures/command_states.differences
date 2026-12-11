@@ -1,0 +1,15 @@
+# Cells (or one kind of line in them) the Rust window may write differently
+# from the C++ client in command_states.transcript, with the reason:
+#   STATE | COMMAND -- reason              the whole cell
+#   STATE | COMMAND | FIELD -- reason      only FIELD: lines (say focus)
+# `*` stands for any state or any command.
+
+# C++ known issue 106: after a split the focus jumps to a Server Status
+# button; the Rust rundown keeps the keys.
+* | View>Split Horizontal | focus -- C++ KI 106
+* | View>Split Vertical | focus -- C++ KI 106
+
+# Simple Mode's grid takes the arrow keys while nothing has the focus (or the
+# pointer is over it), so Rust leaves the focus empty where Qt focuses the
+# SimpleModeWidget; the keys act the same.
+* | View>Simple Mode | focus -- the grid reads the arrows with no focus

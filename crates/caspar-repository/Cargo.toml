@@ -1,14 +1,25 @@
 [package]
 name = "caspar-repository"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 description = "Port of src/Repository: the rundown repository (RRUP) client"
 
 [dependencies]
-caspar-web = { path = "../caspar-web" }
-log = "0.4"
-tokio = { version = "1", features = ["net", "io-util", "rt", "sync", "time", "macros"] }
+qtcompat = { path = "../qtcompat", features = ["url"] }
+log = { workspace = true }
+tokio = { workspace = true, features = ["net", "io-util", "rt", "sync", "time", "macros"] }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["net", "io-util", "rt", "rt-multi-thread", "sync", "time", "macros", "test-util"] }
+tokio = { workspace = true, features = [
+    "net",
+    "io-util",
+    "rt",
+    "rt-multi-thread",
+    "sync",
+    "time",
+    "macros",
+    "test-util",
+] }

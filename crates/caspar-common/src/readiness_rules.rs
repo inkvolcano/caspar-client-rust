@@ -21,9 +21,13 @@ use std::collections::{HashMap, HashSet};
 pub struct Item {
     /// The window's own index, to select the row.
     pub id: i32,
+    /// Label shown in the rundown.
     pub label: String,
+    /// Server (device) name.
     pub device: String,
+    /// Channel on the server.
     pub channel: i32,
+    /// Whether the item is skipped when the rundown plays.
     pub disabled: bool,
 }
 
@@ -42,26 +46,35 @@ impl Default for Item {
 /// What the client knows of one server.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Server {
+    /// Whether the server is in the client's settings.
     pub known: bool,
+    /// Whether the server is connected.
     pub connected: bool,
+    /// Channels locked against playout.
     pub locked_channels: HashSet<i32>,
 }
 
 /// What a finding is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
+    /// A server that is unknown or not connected.
     Server,
+    /// A locked channel.
     Locked,
+    /// Missing media.
     Media,
+    /// The run sheet itself.
     Sheet,
 }
 
 /// One thing to look at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
+    /// Kind.
     pub kind: Kind,
     /// The row it is about, or the first of several.
     pub item: i32,
+    /// Text.
     pub text: String,
 }
 

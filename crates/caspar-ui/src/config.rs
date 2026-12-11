@@ -11,11 +11,13 @@
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// The Configuration table, as name/value rows.
 pub struct Config {
     values: BTreeMap<String, String>,
 }
 
 impl Config {
+    /// No rows.
     pub fn new() -> Self {
         Self::default()
     }
@@ -30,8 +32,21 @@ impl Config {
         self.values.insert(name.into(), value.into());
     }
 
+    /// Every row, by name.
     pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
         self.values.iter().map(|(k, v)| (k.as_str(), v.as_str()))
+    }
+
+    /// The rows whose name starts with `prefix`, by name, without walking
+    /// the others.
+    pub fn with_prefix<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = (&'a str, &'a str)> {
+        self.values
+            .range::<str, _>((
+                std::ops::Bound::Included(prefix),
+                std::ops::Bound::Unbounded,
+            ))
+            .take_while(move |(k, _)| k.starts_with(prefix))
+            .map(|(k, v)| (k.as_str(), v.as_str()))
     }
 
     /// The rows of `src/Core/Sql/Schema.sql` the shell reads, with the values a
@@ -44,6 +59,10 @@ impl Config {
             ("Theme", "Flat"),
             ("ShowPreviewBorder", "true"),
             ("ShowChannelHeaders", "true"),
+            // OscTimeWidget: a rundown row shows no in and out points.
+            ("DisableInAndOutPoints", "true"),
+            // ... and counts a playing clip's time down.
+            ("ReverseOscTime", "true"),
             ("LayoutColumnOrder", "panel1,mainwindow,panel2"),
             ("LayoutPanel1", "AudioLevels,Library,StatusBar"),
             (

@@ -84,3 +84,54 @@ untouched default), and deletes duplicate `Configuration` rows. That changes
 what is on disk, so it has to be one script in both clients: added to the C++
 client first and copied here, so that a database stamped 263 by either means
 the same thing to the other.
+
+## Going back to the C++ client
+
+The C++ `DatabaseManager::upgradeDatabase` only runs scripts while
+`version + 1 <= DATABASE_VERSION`, so it leaves a database at or above its own
+version untouched and starts on it without a check. A new change script
+(`ChangeScript-263` and on) must therefore land in the C++ client first and be
+copied here, never the other way round. `oracle/reverse/build.sh` shows the
+C++ client reads a database the Rust client wrote as it reads its own.
+
+## Both clients on one database at once (work item 291)
+
+An operator trying this client will often keep the C++ one open, and both use
+`~/.CasparCG/Client/Database.s3db`. `oracle/two_clients_db/build.sh` runs
+`crates/caspar-db/tests/two_clients/scenario.txt` with two client processes on
+one file, for every pair: C++ and C++, C++ and Rust, Rust and C++, Rust and
+Rust (`tests/two_clients/<pair>.txt`). The C++ side is the client's own
+`DatabaseManager`; `tests/two_clients.rs` replays the scenario in the test and
+compares. What they show:
+
+- **Nothing is damaged.** Both clients use SQLite's own locking (rollback
+  journal, no WAL, no `PRAGMA`s), and `PRAGMA integrity_check` is `ok` after
+  every pair. The way to damage the file is the one SQLite warns of for every
+  program: a database on a network share whose locking does not work.
+- **Both wait 5 s for the other.** Qt's SQLite driver sets a 5000 ms busy
+  timeout (`QSQLITE_BUSY_TIMEOUT`); rusqlite sets the same, and
+  `Database::open` sets it explicitly (`BUSY_TIMEOUT`). A write that meets the
+  other client's write waits and then lands. Neither client holds a write
+  open for long, so in practice they take turns.
+- **Each client keeps the settings it read.** Settings are read once and
+  cached (`getConfigurationByName`, in both clients), so a setting changed in
+  one client is not seen by the other until it restarts; the other's file
+  value is there for anything that reads the table directly
+  (`getAllConfigurations`, the Settings dialog's Cancel). Each write is by
+  name, so the last client to write a setting wins, and nothing else is lost.
+  The C++ Settings dialog's Cancel puts back every setting that changed while
+  it was open, which includes one the other client changed meanwhile.
+- **A write held up for more than 5 s fails.** Both clients log the
+  statement (`[C] Failed to execute sql query: ... database is locked`) and
+  carry on with the old value. The Rust client also says so on the status bar
+  (`Database::take_write_failures`), where the C++ client said nothing.
+- **A COMMIT held up for more than 5 s (the other side reading).** The C++
+  client ignores the failed COMMIT: its change stays in its cache as if saved,
+  and its transaction stays open with SQLite's PENDING lock, so the other
+  client can neither write nor read the file (every read fails after 5 s) until
+  the C++ client's next write commits both changes. If the C++ client quits
+  first, the change is lost without a word. The Rust client rolls the
+  transaction back, logs and shows it, and reads its settings again; the other
+  client carries on at once (DIFFERENCES.md,
+  `db/failed-commit-rolled-back-shown`). Next to a C++ client that hits this,
+  a Rust client is locked out like a C++ one would be, and says so.

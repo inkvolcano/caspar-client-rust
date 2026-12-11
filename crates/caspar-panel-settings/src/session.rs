@@ -8,36 +8,49 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use crate::catalog::{self, Kind, Row, ROWS, SECTIONS};
-use crate::deps::{
+use crate::dialog_rules;
+use crate::host::{
     LayoutRules, PackListing, SettingsBackend, SettingsServices, SCOPE_PANEL, SCOPE_SIMPLE,
 };
-use crate::qt;
 
 /// A setting shown on a row: changed marks and Reset Section.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tag {
+    /// Configuration key.
     pub key: String,
     /// Schema.sql's value where it has one, else the built-in default.
     pub def: String,
+    /// Section part the row is in.
     pub part: &'static str,
 }
 
 /// One search result: "Section › text".
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SearchHit {
+    /// Section.
     pub section: &'static str,
+    /// Part.
     pub part: &'static str,
+    /// Row id.
     pub id: String,
+    /// Line shown.
     pub line: String,
 }
 
+/// Delay before a font size change applies.
 pub const FONT_SIZE_DEBOUNCE: Duration = Duration::from_millis(150);
+/// Delay before a slider change applies.
 pub const SLIDER_DEBOUNCE: Duration = Duration::from_millis(200);
 
+/// Settings as they were when the dialog opened, and what is tagged.
 pub struct Session {
+    /// Configuration at open.
     pub config_at_open: BTreeMap<String, String>,
+    /// Layout rows at open.
     pub layout_at_open: BTreeMap<String, String>,
+    /// Relay rows at open.
     pub relay_at_open: BTreeMap<String, String>,
+    /// Tagged rows.
     pub tags: Vec<Tag>,
     pending_reset: Vec<(String, String)>,
     section_to_reopen: String,
@@ -65,7 +78,7 @@ pub fn read_layout_keys(
 impl Session {
     /// Before anything in the dialog can write.
     pub fn open(backend: &dyn SettingsBackend, rules: &dyn LayoutRules) -> Self {
-        let fresh = qt::schema_defaults(&backend.schema_sql());
+        let fresh = dialog_rules::schema_defaults(&backend.schema_sql());
         let tags = catalog::tagged()
             .into_iter()
             .map(|(key, def, part)| {
@@ -90,6 +103,7 @@ impl Session {
         }
     }
 
+    /// The tag for a key.
     pub fn tag(&self, key: &str) -> Option<&Tag> {
         self.tags.iter().find(|t| t.key == key)
     }
@@ -103,7 +117,7 @@ impl Session {
         if stored.is_empty() {
             stored = tag.def.clone();
         }
-        if qt::same_setting(&stored, &tag.def) {
+        if dialog_rules::same_setting(&stored, &tag.def) {
             None
         } else {
             Some(tag.def.clone())
@@ -265,6 +279,7 @@ impl Session {
         self.sliders_due = Some(now + SLIDER_DEBOUNCE);
     }
 
+    /// Whether there are changes not yet written.
     pub fn has_pending(&self) -> bool {
         self.pending_font.is_some() || self.sliders_due.is_some()
     }
@@ -356,7 +371,7 @@ fn shown_text(text: &str) -> String {
             _ => {}
         }
     }
-    qt::simplified(&plain)
+    qtcompat::string::simplified(&plain)
 }
 
 fn searchable(row: &Row) -> bool {
@@ -430,7 +445,9 @@ pub fn search(text: &str, customize_headers: bool) -> Vec<SearchHit> {
             if shown.is_empty() {
                 continue;
             }
-            if !qt::contains_ci(&shown, wanted) && !qt::contains_ci(tip, wanted) {
+            if !qtcompat::string::contains_case_insensitive(&shown, wanted)
+                && !qtcompat::string::contains_case_insensitive(tip, wanted)
+            {
                 continue;
             }
             if shown.ends_with(':') {
@@ -460,8 +477,11 @@ pub fn search(text: &str, customize_headers: bool) -> Vec<SearchHit> {
 /// One row of the pack list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PackItem {
+    /// Pack name.
     pub name: String,
+    /// Text shown.
     pub text: String,
+    /// Whether it is ticked.
     pub ticked: bool,
 }
 
@@ -507,13 +527,13 @@ pub fn fill_relay_pack_list(
         } else if pack.files > 0 {
             detail = format!("  \u{2014}  {} file(s)", pack.files);
         }
-        if qt::list_contains_ci(assigned_here, &pack.name) {
+        if qtcompat::string::list_contains_case_insensitive(assigned_here, &pack.name) {
             detail.push_str("  \u{b7}  assigned to this machine");
         }
         items.push(PackItem {
             name: pack.name.clone(),
             text: format!("{}{}", pack.name, detail),
-            ticked: qt::list_contains_ci(&ticked, &pack.name),
+            ticked: qtcompat::string::list_contains_case_insensitive(&ticked, &pack.name),
         });
         seen.push(pack.name.to_lowercase());
     }
@@ -664,7 +684,7 @@ pub fn time_zone_choices(
     for tz in zones {
         let offset = now.with_timezone(tz).offset().fix().local_minus_utc();
         items.push((
-            format!("{} ({})", tz.name(), qt::gmt_offset_text(offset)),
+            format!("{} ({})", tz.name(), dialog_rules::gmt_offset_text(offset)),
             tz.name().to_string(),
         ));
     }
@@ -675,6 +695,7 @@ pub fn time_zone_choices(
 mod tests {
     use super::*;
 
+    // difference: panel-settings/settings-rows-data
     #[test]
     fn search_finds_rows_by_text_and_tooltip() {
         let hits = search("thumbnail", false);

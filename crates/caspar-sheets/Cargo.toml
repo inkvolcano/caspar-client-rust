@@ -1,0 +1,53 @@
+[package]
+name = "caspar-sheets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Google Sheets data for templates: the resolver, the client-hosted sheet cache, the template relay, the live run sheet, and the Sheets panel"
+
+[dependencies]
+caspar-widgets = { path = "../caspar-widgets" }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
+caspar-db = { path = "../caspar-db" }
+caspar-ops = { path = "../caspar-ops", default-features = false }
+chrono = { workspace = true }
+egui = { workspace = true }
+flate2 = { workspace = true }
+hex = { workspace = true }
+image = { workspace = true }
+log = { workspace = true }
+md-5 = { workspace = true }
+percent-encoding = "2.3.2"
+qtcompat = { path = "../qtcompat", features = ["net"] }
+# Fonts for run sheet text Helvetica lacks (pdf_font); egui reads fonts with it too.
+read-fonts = "0.46"
+# Only for the reason phrase a server sent (net_error::reply_reason).
+hyper = { version = "1", default-features = false }
+regex = { workspace = true }
+reqwest = { workspace = true }
+# Only to read which TLS failure a reqwest error holds (net_error).
+rustls = { version = "0.23", default-features = false, features = ["std"] }
+sha1 = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = [
+    "net",
+    "rt",
+    "rt-multi-thread",
+    "time",
+    "sync",
+    "macros",
+    "io-util",
+] }
+
+[dev-dependencies]
+caspar-log = { path = "../caspar-log" }
+caspar-updater = { path = "../caspar-updater" }
+eframe = { workspace = true }
+tempfile = { workspace = true }
+serde_json = { workspace = true }
+
+# md-5 is imported as `md5`, which cargo-machete does not map back.
+[package.metadata.cargo-machete]
+ignored = ["md-5"]

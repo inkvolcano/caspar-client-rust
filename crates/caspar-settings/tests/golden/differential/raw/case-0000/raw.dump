@@ -1,0 +1,5 @@
+spaced/%u20ac=string:@Unknown\u{28}x\u{29}@@lit spaced
+spaced/A%[x]=string:\u{9}
+groups:spaced
+keys:
+status:format

@@ -1,0 +1,53 @@
+[package]
+name = "caspar-preview"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Live video, preview and audio panels of the CasparCG client"
+
+[features]
+default = []
+# In-memory stand-ins (the `mock` module) for examples and tests; kept out
+# of normal builds. The crate's own tests and examples turn it on through
+# the dev-dependency on itself below.
+mock = []
+# Play the Live stream's and a previewed clip's sound on this machine.
+# Linux builds need the ALSA headers (libasound2-dev).
+audio-out = ["dep:cpal", "caspar-ndi/playback"]
+# Render HTML templates and OGraf graphics in the Preview panel.
+# Linux builds need libwebkit2gtk-4.1-dev; Windows uses WebView2, macOS WKWebView.
+webview = ["dep:wry", "dep:raw-window-handle", "dep:gtk"]
+
+[dependencies]
+caspar-widgets = { path = "../caspar-widgets" }
+base64 = { workspace = true }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
+caspar-ndi = { path = "../caspar-ndi" }
+cpal = { workspace = true, optional = true }
+egui = { version = "0.38", default-features = false }
+log = { workspace = true }
+image = { workspace = true, features = ["tga", "tiff", "webp"] }
+qtcompat = { path = "../qtcompat" }
+raw-window-handle = { workspace = true, optional = true }
+regex = { workspace = true }
+serde_json = { workspace = true }
+wry = { version = "0.58", optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = { version = "0.19", optional = true }
+
+[dev-dependencies]
+caspar-preview = { path = ".", features = ["mock"] }
+eframe = { workspace = true }
+flate2 = { workspace = true }
+tempfile = { workspace = true }
+
+
+[[example]]
+name = "preview"
+
+[[example]]
+name = "template_parity"
+required-features = ["webview"]

@@ -5,14 +5,22 @@ use crate::effect::{Effect, Scheduler};
 use crate::PlayoutType;
 use caspar_amcp::commands as amcp;
 
+/// The fields of `RouteVideolayerCommand` this item plays with.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RouteVideolayerCommand {
+    /// Channel on the server.
     pub channel: i32,
+    /// Video layer on the channel.
     pub videolayer: i32,
+    /// Delay before the item fires.
     pub delay: i32,
+    /// Duration of the item.
     pub duration: i32,
+    /// Whether the item is skipped when the rundown plays.
     pub disabled: bool,
+    /// Channel the route takes its picture from.
     pub from_channel: i32,
+    /// Video layer the route takes its picture from.
     pub from_videolayer: i32,
     /// Frames; 0 sends no FRAMES_DELAY.
     pub output_delay: i32,
@@ -33,13 +41,17 @@ impl Default for RouteVideolayerCommand {
     }
 }
 
+/// A video layer route item as it plays out: its command and play state.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RouteVideolayer {
+    /// The item's command: the settings it plays with.
     pub command: RouteVideolayerCommand,
+    /// Play state.
     pub state: PlayState,
 }
 
 impl RouteVideolayer {
+    /// Creates a `RouteVideolayer` from the given parts.
     pub fn new(command: RouteVideolayerCommand) -> Self {
         RouteVideolayer {
             command,
@@ -72,6 +84,7 @@ impl RouteVideolayer {
         }
     }
 
+    /// Runs the item's stop action and returns the effects to carry out.
     pub fn execute_stop(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::stop(
@@ -86,7 +99,10 @@ impl RouteVideolayer {
     /// `executePlay`.
     pub fn execute_play(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
-        let content = if self.state.loaded {
+        // The original sends the shadows `PLAY <layer>-<layer>` here
+        // (RundownRouteVideolayerWidget.cpp:340, C++ known issue 71); the port
+        // sends every server the item's channel.
+        let content = if self.state.loaded_on(c.channel) {
             layer::play_loaded(c.channel, c.videolayer)
         } else {
             if c.output_delay == 0 {
@@ -128,10 +144,11 @@ impl RouteVideolayer {
                 c.output_delay,
             )
         }]);
-        self.state.loaded();
+        self.state.loaded(self.command.channel);
         out
     }
 
+    /// Runs the item's clear videolayer action and returns the effects to carry out.
     pub fn execute_clear_videolayer(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::clear_videolayer(
@@ -143,6 +160,7 @@ impl RouteVideolayer {
         out
     }
 
+    /// Runs the item's clear channel action and returns the effects to carry out.
     pub fn execute_clear_channel(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::clear_channel(ctx, self.command.channel));
@@ -173,6 +191,25 @@ mod tests {
         assert_eq!(
             lines(&r.execute(PlayoutType::Load, &ctx(&t)))[0],
             "main: LOADBG 2-10 route://1-20 FRAMES_DELAY 2"
+        );
+    }
+
+    // difference: playout/route-videolayer-shadow-play-after-load
+    #[test]
+    fn play_after_load_sends_the_shadows_the_item_s_channel() {
+        let t = targets();
+        let mut r = RouteVideolayer::new(RouteVideolayerCommand {
+            channel: 2,
+            videolayer: 49,
+            from_channel: 1,
+            from_videolayer: 1,
+            ..Default::default()
+        });
+        r.execute(PlayoutType::Load, &ctx(&t));
+        assert_eq!(
+            // The scheduler's timer firing after Play.
+            lines(&r.execute_play(&ctx(&t))),
+            ["main: PLAY 2-49", "backup: PLAY 2-49"]
         );
     }
 }

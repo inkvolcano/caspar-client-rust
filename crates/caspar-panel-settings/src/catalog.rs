@@ -56,42 +56,64 @@ pub enum IntRead {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+/// What editor a row uses and how its value is stored.
 pub enum Kind {
     /// A check box written as `on` / `off`.
     Check {
+        /// Value stored when ticked.
         on: &'static str,
+        /// Value stored when not ticked.
         off: &'static str,
+        /// How the stored value is read back.
         read: Read,
     },
     /// A spin box written as `QString::number`.
     Int {
+        /// Lowest value.
         min: i32,
+        /// Highest value.
         max: i32,
+        /// Step size.
         step: i32,
+        /// Suffix shown after the number.
         suffix: &'static str,
+        /// How the stored value is read back.
         read: IntRead,
     },
     /// `addDoubleSetting`: one decimal, steps of 0.5.
     Double {
+        /// Lowest value.
         min: f64,
+        /// Highest value.
         max: f64,
+        /// Suffix shown after the number.
         suffix: &'static str,
+        /// Value used when unset or invalid.
         default: f64,
     },
     /// A line edit, written trimmed when editing finishes.
-    Text { placeholder: &'static str },
+    Text {
+        /// Placeholder text.
+        placeholder: &'static str,
+    },
     /// A combo box: (shown, stored).
     Combo(&'static [(&'static str, &'static str)]),
     /// A colour swatch with a picker.
     Color {
+        /// Whether the picker offers an alpha channel.
         alpha: bool,
-        default: crate::qt::Argb,
+        /// Colour used when unset.
+        default: Rgba,
     },
     /// A channel colour slider: integer positions, stored as position / divisor.
     Slider {
+        /// Lowest slider position.
         min: i32,
+        /// Highest slider position.
         max: i32,
+        /// Default slider position.
         default: i32,
+        /// Stored value = position / divisor.
         divisor: f64,
     },
     /// A group title.
@@ -103,14 +125,19 @@ pub enum Kind {
 }
 
 #[derive(Clone, Copy, Debug)]
+/// One row of the Settings dialog.
 pub struct Row {
     /// The configuration key when the row holds one, else a unique name.
     pub id: &'static str,
+    /// The section part (tab) the row belongs to.
     pub part: &'static str,
     /// The group heading the row sits under ("" for none).
     pub group: &'static str,
+    /// Text shown beside the editor.
     pub label: &'static str,
+    /// Tool tip.
     pub tip: &'static str,
+    /// What editor the row uses.
     pub kind: Kind,
     /// `Some(default)` when the row is tagged: changed marks, Reset Section.
     /// The default is replaced by Schema.sql's where it has one.
@@ -155,6 +182,36 @@ pub fn kept_on_cancel(key: &str) -> bool {
         || key.ends_with("PanelHeight")
         || key.starts_with("SheetsPanel")
         || key.starts_with("SheetsHiddenCols_")
+}
+
+/// A row's tooltip as shown: a setting read only at startup says so on its row
+/// (`registerSetting`).
+pub fn tip(row: &Row) -> String {
+    let mut tip = row.tip.to_string();
+    if RESTART_KEYS.contains(&row.id) {
+        if !tip.is_empty() {
+            tip.push('\n');
+        }
+        tip.push_str("Takes effect when the client starts again.");
+    }
+    tip
+}
+
+/// The tooltip of a row's label, where the original gives the label one:
+/// the rows `addIntSetting`/`addDoubleSetting`/`addTextSetting` build carry
+/// the row's tip on the label too (without the restart line), and the
+/// reference picture row has a label tip of its own. Every other label has
+/// none (oracle/tooltips, settings_tooltips.golden).
+pub fn label_tip(row: &Row) -> Option<&'static str> {
+    match row.id {
+        "ReferencePictureSource" => Some("The Inspector's From Preview button takes an item's reference picture from the server's preview channel."),
+        "RundownVersionsKept" | "AsRunDays" | "AsRunFolder" | "LogDays" | "FrozenAlarmSeconds"
+        | "WatchFolderSeconds" | "GatewayRecheckSeconds" | "MeterClipLevel" | "LoudnessTarget"
+        | "LoudnessAmberLU" | "LoudnessRedLU" | "ScannerPort" | "ServerReleasesUrl"
+        | "ServerNightliesUrl" | "RunSheetAmberSeconds" | "RunSheetRedSeconds"
+        | "LiveRunSheetToken" => Some(row.tip),
+        _ => None,
+    }
 }
 
 /// Keys whose restore on Cancel has to restart the web server.
@@ -229,6 +286,7 @@ pub fn hotkey_defaults() -> Vec<(String, String)> {
     values.into_iter().collect()
 }
 
+/// Log level combo entries: (shown, stored).
 pub const LOG_LEVELS: &[(&str, &str)] = &[
     ("Disable", "-1"),
     ("Info", "0"),
@@ -237,8 +295,10 @@ pub const LOG_LEVELS: &[(&str, &str)] = &[
     ("Debug", "3"),
 ];
 
+/// Serial baud rate combo entries.
 pub const BAUD_RATES: &[(&str, &str)] = &[("9600", "9600"), ("115200", "115200")];
 
+/// Modifier keys that can open the preview on click.
 pub const PREVIEW_MODIFIERS: &[&str] = &["Shift", "Ctrl", "Alt", "None"];
 
 /// The loudness standards: (shown, LUFS). The combo ends in Custom.
@@ -247,12 +307,14 @@ pub const LOUDNESS_PRESETS: &[(&str, f64)] = &[
     ("ATSC A/85 (-24 LKFS)", -24.0),
     ("Streaming (-16 LUFS)", -16.0),
     ("Streaming, loud (-14 LUFS)", -14.0),
+    // No value: picking it leaves the target as it is.
+    ("Custom", f64::NAN),
 ];
 
-/// Which loudness standard the target is (the combo's index; the length of
-/// [`LOUDNESS_PRESETS`] is Custom).
+/// Which loudness standard the target is (the combo's index; the last entry
+/// of [`LOUDNESS_PRESETS`] is Custom).
 pub fn loudness_preset_index(target: f64) -> usize {
-    let mut index = LOUDNESS_PRESETS.len();
+    let mut index = LOUDNESS_PRESETS.len() - 1;
     for (i, (_, lufs)) in LOUDNESS_PRESETS.iter().enumerate() {
         if (lufs - target).abs() < 0.05 {
             index = i;
@@ -261,7 +323,7 @@ pub fn loudness_preset_index(target: f64) -> usize {
     index
 }
 
-use crate::qt::Argb;
+use qtcompat::color::Rgba;
 
 const fn check(
     id: &'static str,
@@ -392,7 +454,7 @@ const fn color(
     group: &'static str,
     label: &'static str,
     alpha: bool,
-    default: Argb,
+    default: Rgba,
     tag: &'static str,
 ) -> Row {
     Row {
@@ -463,11 +525,14 @@ const LK: &str = "Look";
 const SV: &str = "Server Settings";
 const LR: &str = "Live Run Sheet";
 
+/// Duration display format combo entries.
 pub const DURATION_FORMATS: &[(&str, &str)] = &[
     ("Human Readable", "HumanReadable"),
     ("Timecode (HH:MM:SS)", "Timecode"),
 ];
+/// Delay unit combo entries.
 pub const DELAY_UNITS: &[(&str, &str)] = &[("Frames", "Frames"), ("Milliseconds", "Milliseconds")];
+/// Reference image source combo entries.
 pub const REFERENCE_SOURCES: &[(&str, &str)] = &[
     (
         "Automatic: NDI if the channel has an output, else a server still",
@@ -479,15 +544,18 @@ pub const REFERENCE_SOURCES: &[(&str, &str)] = &[
         "server",
     ),
 ];
+/// Server disconnect behaviour combo entries.
 pub const DISCONNECT_MODES: &[(&str, &str)] = &[
     ("Ask before disconnecting", "ask"),
     ("Disconnect at once", "direct"),
     ("Hidden", "hidden"),
 ];
+/// NDI bandwidth combo entries.
 pub const NDI_BANDWIDTHS: &[(&str, &str)] = &[
     ("High (Full Quality)", "high"),
     ("Low (Reduced Quality)", "low"),
 ];
+/// NDI frame rate limit combo entries.
 pub const NDI_FPS_LIMITS: &[(&str, &str)] = &[
     ("Off (Source Rate)", "0"),
     ("30 fps", "30"),
@@ -495,11 +563,14 @@ pub const NDI_FPS_LIMITS: &[(&str, &str)] = &[
     ("10 fps", "10"),
     ("5 fps", "5"),
 ];
+/// NDI scaling combo entries.
 pub const NDI_SCALING: &[(&str, &str)] = &[
     ("Smooth (High Quality)", "smooth"),
     ("Fast (Low CPU)", "fast"),
 ];
+/// Theme combo entries.
 pub const THEMES: &[(&str, &str)] = &[("Curve", "Curve"), ("Flat", "Flat"), ("Light", "Light")];
+/// Panel size mode combo entries.
 pub const SIZE_MODES: &[(&str, &str)] = &[
     ("Fixed", "fixed"),
     ("Resizable", "resizable"),
@@ -521,6 +592,11 @@ pub const ROWS: &[Row] = &[
     check("AutoRefreshLibrary", G, "Library", "Refresh library automatically", "", Read::IsOn, Some("false")),
     int("RefreshLibraryInterval", G, "Library", "Interval:", "", 5, 99, 1, " seconds", IntRead::Clamp(0), Some("60")),
     check("ShowThumbnailTooltip", G, "Library", "Show thumbnail tooltip", "", Read::IsOn, Some("true")),
+    // Not in the C++ client (item 214): off by default, so the window does
+    // what the C++ does unless it is turned on.
+    check("RescanAfterLibraryRefresh", G, "Library", "Rescan after refreshing the library",
+        "After Refresh Library, look for Sheets projects again and, once the lists have arrived,\nmark missing media in the open rundowns again (when that setting is on).",
+        Read::IsOn, Some("false")),
     group("g.database", G, "Database"),
     check("StoreThumbnailsInDatabase", G, "Database", "Store thumbnails in database", "", Read::IsOn, Some("true")),
     custom("DeleteThumbnails", G, "Database", "Delete thumbnails:", ""),
@@ -631,9 +707,9 @@ pub const ROWS: &[Row] = &[
     Row { tag: Some("UTC"), ..custom("ClockTimezone2", PN, "Clock", "Clock Timezone 2:", "") },
     check("ClockShowLabels", PN, "Clock", "Time zone name under each clock", "", Read::UnsetOrOn, Some("true")),
     check("ClockStacked", PN, "Clock", "One clock above the other", "", Read::IsOn, Some("false")),
-    Row { part: PN, ..color("ClockColor1", "Clock", "Clock 1 color:", true, Argb::rgba(220, 220, 220, 230), "#e6dcdcdc") },
-    Row { part: PN, ..color("ClockColor2", "Clock", "Clock 2 color:", true, Argb::rgba(80, 200, 200, 220), "#dc50c8c8") },
-    Row { part: PN, ..color("ClockShadowColor", "Clock", "Shadow color:", false, Argb::rgb(55, 55, 55), "#ff373737") },
+    Row { part: PN, ..color("ClockColor1", "Clock", "Clock 1 color:", true, Rgba::new(220, 220, 220, 230), "#e6dcdcdc") },
+    Row { part: PN, ..color("ClockColor2", "Clock", "Clock 2 color:", true, Rgba::new(80, 200, 200, 220), "#dc50c8c8") },
+    Row { part: PN, ..color("ClockShadowColor", "Clock", "Shadow color:", false, Rgba::rgb(55, 55, 55), "#ff373737") },
 
     // ── Look ─────────────────────────────────────────────────
     group("k.channel", LK, "Channel Colors"),
@@ -643,12 +719,12 @@ pub const ROWS: &[Row] = &[
     Row { id: "ChannelColorLightness", part: LK, group: "Channel Colors", label: "Lightness:", tip: "", kind: Kind::Slider { min: 0, max: 100, default: 30, divisor: 100.0 }, tag: Some("0.3") },
     custom("k.preview", LK, "Channel Colors", "Preview:", ""),
     group("k.interface", LK, "Interface Colors"),
-    Row { part: LK, ..color("PVWButtonColor", "Interface Colors", "PVW button:", false, Argb::rgb(200, 150, 0), "#ffc89600") },
-    Row { part: LK, ..color("STEPButtonColor", "Interface Colors", "STEP button:", false, Argb::rgb(100, 60, 160), "#ff643ca0") },
-    Row { part: LK, ..color("PreviewBorderColor", "Interface Colors", "Preview border:", true, Argb::rgba(230, 200, 40, 220), "#dce6c828") },
-    Row { part: LK, ..color("AutostepHighlightColor", "Interface Colors", "Autostep highlight:", true, Argb::rgba(100, 60, 160, 40), "#28643ca0") },
-    Row { part: LK, ..color("ActiveIndicatorColor", "Interface Colors", "Active indicator:", true, Argb::rgba(0, 0, 0, 0), "#00000000") },
-    Row { part: LK, ..color("LibrarySectionLineColor", "Interface Colors", "Library section line:", false, Argb::rgb(76, 175, 80), "#ff4caf50") },
+    Row { part: LK, ..color("PVWButtonColor", "Interface Colors", "PVW button:", false, Rgba::rgb(200, 150, 0), "#ffc89600") },
+    Row { part: LK, ..color("STEPButtonColor", "Interface Colors", "STEP button:", false, Rgba::rgb(100, 60, 160), "#ff643ca0") },
+    Row { part: LK, ..color("PreviewBorderColor", "Interface Colors", "Preview border:", true, Rgba::new(230, 200, 40, 220), "#dce6c828") },
+    Row { part: LK, ..color("AutostepHighlightColor", "Interface Colors", "Autostep highlight:", true, Rgba::new(100, 60, 160, 40), "#28643ca0") },
+    Row { part: LK, ..color("ActiveIndicatorColor", "Interface Colors", "Active indicator:", true, Rgba::new(0, 0, 0, 0), "#00000000") },
+    Row { part: LK, ..color("LibrarySectionLineColor", "Interface Colors", "Library section line:", false, Rgba::rgb(76, 175, 80), "#ff4caf50") },
     group("k.header", LK, "Header Colors"),
     custom("k.master", LK, "Header Colors", "Master:", ""),
     custom("k.rundown", LK, "Header Colors", "Active Rundown:", ""),
@@ -800,9 +876,12 @@ pub fn header_rows() -> Vec<(String, [String; 3])> {
     rows
 }
 
-pub const HEADER_LINE_DEFAULT: Argb = Argb::rgb(70, 115, 195);
-pub const HEADER_BLOCK_DEFAULT: Argb = Argb::rgb(70, 115, 195);
-pub const HEADER_TEXT_DEFAULT: Argb = Argb::rgb(255, 255, 255);
+/// Default rundown header line colour.
+pub const HEADER_LINE_DEFAULT: Rgba = Rgba::rgb(70, 115, 195);
+/// Default rundown header block colour.
+pub const HEADER_BLOCK_DEFAULT: Rgba = Rgba::rgb(70, 115, 195);
+/// Default rundown header text colour.
+pub const HEADER_TEXT_DEFAULT: Rgba = Rgba::rgb(255, 255, 255);
 
 /// Every tagged setting: (key, built-in default, part). The default is the one
 /// in code; Schema.sql's replaces it where it has one.
@@ -820,12 +899,13 @@ pub fn tagged() -> Vec<(String, String, &'static str)> {
             HEADER_TEXT_DEFAULT,
         ];
         for (key, def) in keys.iter().zip(defaults) {
-            tags.push((key.clone(), def.name_argb(), LK));
+            tags.push((key.clone(), def.name_hex_argb(), LK));
         }
     }
     tags
 }
 
+/// The catalog row with this id. Panics when there is none.
 pub fn row(id: &str) -> &'static Row {
     ROWS.iter()
         .find(|r| r.id == id)
@@ -835,6 +915,21 @@ pub fn row(id: &str) -> &'static Row {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn startup_settings_say_so_in_their_tooltip() {
+        assert_eq!(
+            tip(row("LogDays")).lines().last(),
+            Some("Takes effect when the client starts again.")
+        );
+        assert!(!tip(row("DelayType")).contains("starts again"));
+        assert!(label_tip(row("ReferencePictureSource"))
+            .unwrap()
+            .starts_with("The Inspector's From Preview"));
+        // The label keeps the plain tip; the restart line is the editor's.
+        assert!(!label_tip(row("LogDays")).unwrap().contains("starts again"));
+        assert_eq!(label_tip(row("DelayType")), None);
+    }
 
     #[test]
     fn every_part_belongs_to_a_section() {
@@ -848,6 +943,7 @@ mod tests {
         }
     }
 
+    // difference: panel-settings/settings-rows-data
     #[test]
     fn ids_are_unique() {
         let mut seen = std::collections::HashSet::new();
@@ -856,6 +952,7 @@ mod tests {
         }
     }
 
+    // difference: panel-settings/rescan-after-library-refresh-row
     #[test]
     fn tagged_defaults_match_the_original() {
         let tags = tagged();
@@ -876,8 +973,10 @@ mod tests {
         assert_eq!(get("SheetsCacheUrl"), None);
         assert_eq!(get("HotkeyStop"), None);
         assert_eq!(get("PreviewModifier"), None);
-        // 60 in buildNavigation, 34 from the shared helpers, 48 swatches.
-        assert_eq!(tags.len(), 142);
+        // 60 in buildNavigation, 34 from the shared helpers, 48 swatches,
+        // and the Rust-only RescanAfterLibraryRefresh (item 214).
+        assert_eq!(get("RescanAfterLibraryRefresh").as_deref(), Some("false"));
+        assert_eq!(tags.len(), 143);
     }
 
     #[test]
@@ -886,9 +985,9 @@ mod tests {
             if let Kind::Color { default, .. } = row.kind {
                 assert_eq!(
                     row.tag,
-                    Some(default.name_argb().as_str()).map(|_| row.tag.unwrap())
+                    Some(default.name_hex_argb().as_str()).map(|_| row.tag.unwrap())
                 );
-                assert_eq!(row.tag.unwrap(), default.name_argb(), "{}", row.id);
+                assert_eq!(row.tag.unwrap(), default.name_hex_argb(), "{}", row.id);
             }
             if let Kind::Slider {
                 default, divisor, ..
@@ -896,7 +995,7 @@ mod tests {
             {
                 assert_eq!(
                     row.tag.unwrap(),
-                    crate::qt::number(default as f64 / divisor),
+                    qtcompat::fmt_g(default as f64 / divisor),
                     "{}",
                     row.id
                 );
@@ -919,6 +1018,8 @@ mod tests {
         assert_eq!(loudness_preset_index(-24.04), 1);
         assert_eq!(loudness_preset_index(-14.0), 3);
         assert_eq!(loudness_preset_index(-20.0), 4);
+        assert_eq!(LOUDNESS_PRESETS[loudness_preset_index(-20.0)].0, "Custom");
+        assert_eq!(loudness_preset_index(f64::NAN), 4);
     }
 
     #[test]

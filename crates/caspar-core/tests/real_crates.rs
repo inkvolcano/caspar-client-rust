@@ -4,8 +4,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use caspar_core::deps::{CasparDevice, DeviceEvent, DeviceModel, Store};
 use caspar_core::events::Event;
+use caspar_core::interfaces::{CasparDevice, DeviceEvent, DeviceModel, Store};
 use caspar_core::library_manager::Services;
 use caspar_core::{AmcpDevice, DeviceManager, EventManager, LibraryManager};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -48,7 +48,14 @@ fn a_new_database_answers_the_settings_the_managers_read() {
         all.get("RefreshLibraryInterval").map(String::as_str),
         Some("60")
     );
-    assert!(store.get_devices().is_empty());
+    // A new database on Windows starts with a "Localhost" server, as the
+    // C++ client's did; elsewhere it has none.
+    let devices: Vec<String> = store.get_devices().into_iter().map(|d| d.name).collect();
+    if cfg!(windows) {
+        assert_eq!(devices, ["Localhost"]);
+    } else {
+        assert!(devices.is_empty());
+    }
 }
 
 #[tokio::test]
@@ -108,7 +115,7 @@ async fn an_amcp_device_writes_the_commands_and_passes_on_the_signals() {
                 assert_eq!(version, "2.4.0 Stable");
                 break;
             }
-            DeviceEvent::ResponseChanged(_) => {}
+            DeviceEvent::ResponseChanged(_) | DeviceEvent::Received(_) => {}
             other => panic!("unexpected {other:?}"),
         }
     }
@@ -214,6 +221,86 @@ async fn a_server_in_the_database_is_connected_and_its_media_list_lands_in_the_l
     assert_eq!(stored[0].version, "2.4.0 Stable");
     assert_eq!(stored[0].channels, 2);
     assert_eq!(stored[0].channel_formats, "1080i5000,720p5000");
+
+    task.abort();
+    devices.uninitialize();
+}
+
+/// Venue acceptance run (item 108): on one start in three the server was
+/// sent the whole handshake twice. The startup refresh was dealt with after
+/// the socket was up but before the "connected" signal was, so it asked the
+/// server for everything and the signal then asked again. The C++ client
+/// does it all on one thread and asks once. Here the library is held back
+/// until the connection is up, which is the slow first frame that lost the
+/// race at the venue.
+#[tokio::test]
+async fn a_server_already_up_when_the_library_first_runs_is_asked_once() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = i32::from(listener.local_addr().unwrap().port());
+
+    let database = database();
+    database
+        .insert_device(&DeviceModel::new(
+            0,
+            "Local",
+            "127.0.0.1",
+            port,
+            "",
+            "",
+            "",
+            "",
+            "No",
+            0,
+            "",
+            0,
+            0,
+        ))
+        .unwrap();
+
+    let events = Arc::new(EventManager::new());
+    let devices = DeviceManager::new(
+        Arc::clone(&database) as Arc<dyn Store>,
+        AmcpDevice::factory(),
+    );
+    let library = LibraryManager::new(Services {
+        events: Arc::clone(&events),
+        devices: devices.clone(),
+        database: Arc::clone(&database) as Arc<dyn Store>,
+    });
+
+    library.initialize();
+    devices.initialize();
+
+    let (socket, _) = within("the connection", listener.accept()).await.unwrap();
+    let device = devices.device_by_name("Local").unwrap();
+    within("the device to say it is up", async {
+        while !device.is_connected() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await;
+
+    let task = tokio::spawn(library.run());
+
+    let (reader, _writer) = socket.into_split();
+    let mut lines = BufReader::new(reader).lines();
+    let mut heard = Vec::new();
+    while let Ok(Ok(Some(line))) =
+        tokio::time::timeout(Duration::from_millis(500), lines.next_line()).await
+    {
+        heard.push(line);
+    }
+    assert_eq!(
+        heard,
+        [
+            "VERSION SERVER",
+            "INFO",
+            "CLS",
+            "TLS",
+            "DATA LIST",
+            "THUMBNAIL LIST",
+        ]
+    );
 
     task.abort();
     devices.uninitialize();

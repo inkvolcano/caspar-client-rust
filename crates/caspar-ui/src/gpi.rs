@@ -19,7 +19,7 @@
 
 use std::sync::Arc;
 
-use caspar_core::deps::Store;
+use caspar_core::interfaces::Store;
 use caspar_core::{GpiHandle, GpiOutputFields, GpiOutputs, GpiRuntime, GpiUpdate};
 use caspar_rundown::playout_engine::Host;
 use caspar_rundown::{ActionSource, Rundown, RundownCommand, RundownId};
@@ -64,6 +64,7 @@ pub type OutputKey = (RundownId, ItemId);
 pub struct ShellGpi {
     runtime: GpiRuntime,
     outputs: GpiOutputs<OutputKey>,
+    binding_changes: usize,
 }
 
 impl ShellGpi {
@@ -73,6 +74,7 @@ impl ShellGpi {
         Self {
             runtime,
             outputs: GpiOutputs::new(),
+            binding_changes: 0,
         }
     }
 
@@ -104,26 +106,38 @@ impl ShellGpi {
 
     /// `SettingsDialog::gpiBindingChanged` → `RundownWidget::gpiBindingChanged`.
     pub fn binding_changed(&mut self, port: i32, action: caspar_db::PlayoutType) {
+        self.binding_changes += 1;
         self.runtime.binding_changed(port, action);
     }
 
+    /// How many `gpiBindingChanged` calls arrived, including those that
+    /// left the binding as it was (a new edge on the same action).
+    pub fn binding_changes(&self) -> usize {
+        self.binding_changes
+    }
+
+    /// What each GPI port triggers.
     pub fn bindings(&self) -> &GpiBindings {
         self.runtime.bindings()
     }
 
-    /// Once per frame: deliver every GPI pulse since the last frame to every
-    /// open rundown, as `gpiPortTriggered` does
-    /// (`executeCommand(binding, GpiPulse, nullptr, true)`).
-    /// `preview_redirect` is `shouldPreviewRedirect()` (the PVW toggle or
-    /// the preview modifier key). Returns what happened, connection changes
-    /// included, so the caller can redraw the GPI icons.
-    pub fn frame<'a, C: RundownCommand + 'a>(
-        &mut self,
+    /// What the box reported since the last call (pulses already mapped to
+    /// their bound action). Call it once per frame, then hand the pulses to
+    /// the open rundowns with [`deliver`](Self::deliver).
+    pub fn pump(&mut self) -> Vec<GpiUpdate> {
+        self.runtime.pump()
+    }
+
+    /// Deliver the pulses among `updates` to every open rundown, as
+    /// `gpiPortTriggered` does (`executeCommand(binding, GpiPulse, nullptr,
+    /// true)`). `preview_redirect` is `shouldPreviewRedirect()` (the PVW
+    /// toggle or the preview modifier key).
+    pub fn deliver<'a, C: RundownCommand + 'a>(
+        updates: &[GpiUpdate],
         rundowns: impl IntoIterator<Item = &'a mut Rundown<C>>,
         host: &dyn Host,
         preview_redirect: bool,
-    ) -> Vec<GpiUpdate> {
-        let updates = self.runtime.pump();
+    ) {
         let pulses: Vec<_> = updates
             .iter()
             .filter_map(|update| match update {
@@ -131,19 +145,33 @@ impl ShellGpi {
                 GpiUpdate::ConnectionStateChanged(_) => None,
             })
             .collect();
-        if !pulses.is_empty() {
-            for rundown in rundowns {
-                for &playout in &pulses {
-                    rundown.execute_command(
-                        host,
-                        playout,
-                        ActionSource::GpiPulse,
-                        None,
-                        preview_redirect,
-                    );
-                }
+        if pulses.is_empty() {
+            return;
+        }
+        for rundown in rundowns {
+            for &playout in &pulses {
+                rundown.execute_command(
+                    host,
+                    playout,
+                    ActionSource::GpiPulse,
+                    None,
+                    preview_redirect,
+                );
             }
         }
+    }
+
+    /// [`pump`](Self::pump) and [`deliver`](Self::deliver) in one. Returns
+    /// what happened, connection changes included, so the caller can redraw
+    /// the GPI icons.
+    pub fn frame<'a, C: RundownCommand + 'a>(
+        &mut self,
+        rundowns: impl IntoIterator<Item = &'a mut Rundown<C>>,
+        host: &dyn Host,
+        preview_redirect: bool,
+    ) -> Vec<GpiUpdate> {
+        let updates = self.pump();
+        Self::deliver(&updates, rundowns, host, preview_redirect);
         updates
     }
 

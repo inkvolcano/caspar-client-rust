@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 
 use chrono::NaiveDateTime;
 
-use crate::deps::{status, ConfigStore, OpsEvent, Rundown, DEFAULT_RUNDOWN_NAME};
-use crate::rules::qt::to_int;
+use crate::host::{status, ConfigStore, OpsEvent, Rundown, DEFAULT_RUNDOWN_NAME};
 use caspar_common::rundown_versions as rules;
+use qtcompat::to_int_or_zero as to_int;
 
 /// Settings > Rundown versions kept (build 314), 10 unless set.
 pub fn versions_kept(config: &dyn ConfigStore) -> usize {
@@ -85,6 +85,7 @@ pub fn keep_version(rundown_path: &str, replacement: &[u8], now: NaiveDateTime, 
 /// One row of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Version {
+    /// The saved copy.
     pub path: PathBuf,
     /// "Mon 16 Nov 2026, 14:32:05"
     pub saved: String,
@@ -95,13 +96,19 @@ pub struct Version {
 /// The window's state, without the window.
 #[derive(Debug, Clone)]
 pub struct RundownVersions {
+    /// The rundown's path.
     pub rundown_path: String,
+    /// The window title.
     pub title: String,
+    /// The line above the list.
     pub info: String,
+    /// The saved copies, newest first.
     pub versions: Vec<Version>,
+    /// The copy chosen.
     pub chosen: Option<usize>,
 }
 
+/// Shown instead of the window for an unsaved rundown.
 pub const NOT_SAVED: &str = "This rundown has not been saved yet, so it has no versions.";
 
 impl RundownVersions {
@@ -123,6 +130,7 @@ impl RundownVersions {
         Some(model)
     }
 
+    /// Lists the saved copies again.
     pub fn fill(&mut self, config: &dyn ConfigStore) {
         let folder = rules::folder_for(&self.rundown_path);
         let names = rules::versions_among(&self.rundown_path, &list_files(Path::new(&folder)));
@@ -203,6 +211,10 @@ impl RundownVersions {
         else {
             return Ok(());
         };
+        // `if (!this->rundown) return;`: the window's own tab was closed.
+        if rundown.path() != self.rundown_path {
+            return Ok(());
+        }
         let data = fs::read(&chosen).map_err(|_| "That version could not be read.".to_string())?;
         keep_version(&self.rundown_path, &data, now, versions_kept(config));
         fs::write(&self.rundown_path, &data)
@@ -217,7 +229,7 @@ impl RundownVersions {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::MemoryConfig;
+    use crate::host::MemoryConfig;
     use crate::mock::MockRundown;
     use chrono::{Duration, NaiveDate};
 
@@ -316,5 +328,26 @@ mod tests {
         assert_eq!(ev.last().unwrap(), &status("Version put back", 4000));
         assert_eq!(model.versions.len(), 2, "what was there is kept first");
         assert_eq!(fs::read(&model.versions[0].path).unwrap(), b"second");
+    }
+
+    /// The window's own tab is gone (the view now names another rundown):
+    /// Put Back does nothing, as the C++ returns when its QPointer is null.
+    #[test]
+    fn put_back_does_nothing_once_its_tab_is_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Show.xml");
+        let p = path.to_str().unwrap().to_string();
+        let config = MemoryConfig::default();
+        fs::write(&path, b"first").unwrap();
+        keep_version(&p, b"second", t0(), 10);
+        fs::write(&path, b"second").unwrap();
+        let mut model = RundownVersions::open_for(&MockRundown::new(&p), &config).unwrap();
+        model.chosen = Some(0);
+        let mut other = MockRundown::new("/shows/Other.xml");
+        let mut ev = Vec::new();
+        model.put_back(&mut other, &config, t0(), &mut ev).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"second");
+        assert_eq!(other.reloads, 0);
+        assert!(ev.is_empty());
     }
 }

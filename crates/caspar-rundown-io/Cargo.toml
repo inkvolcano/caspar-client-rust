@@ -1,0 +1,23 @@
+[package]
+name = "caspar-rundown-io"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Rundown files: open, save, save as, recent files, auto-save recovery copies, crash recovery and the unsaved-changes prompts"
+
+[dependencies]
+caspar-common = { path = "../caspar-common" }
+caspar-db = { path = "../caspar-db" }
+caspar-ops = { path = "../caspar-ops", default-features = false }
+qtcompat = { path = "../qtcompat" }
+chrono = { workspace = true }
+log = { workspace = true }
+
+[dev-dependencies]
+caspar-commands = { path = "../caspar-commands" }
+caspar-settings = { path = "../caspar-settings" }
+flate2 = { workspace = true }
+tempfile = { workspace = true }
+caspar-core = { path = "../caspar-core" }

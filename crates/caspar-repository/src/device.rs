@@ -12,8 +12,9 @@
 //!   that never connected). Losing an established connection reports
 //!   `ConnectionStateChanged { connected: false }` and arms the timer.
 //! - `disconnect_device` closes the socket without the disconnected signal,
-//!   reports `ConnectionStateChanged { connected: false }` itself, and leaves
-//!   a pending retry timer running, as the original does.
+//!   reports `ConnectionStateChanged { connected: false }` itself, and
+//!   cancels a pending retry, as caspar-amcp does (the original left the
+//!   timer running; see DIFFERENCES.md).
 //! - Messages are only written while connected; otherwise they are dropped.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -39,7 +40,10 @@ pub const RECONNECT_INTERVAL: Duration = Duration::from_secs(5);
 pub enum RepositoryEvent {
     /// `connectionStateChanged`. `connected` is what `isConnected()` returns
     /// when the signal is emitted.
-    ConnectionStateChanged { connected: bool },
+    ConnectionStateChanged {
+        /// Whether the repository is connected.
+        connected: bool,
+    },
     /// `repositoryChanged`.
     RepositoryChanged(RepositoryChange),
 }
@@ -114,10 +118,12 @@ impl RepositoryDevice {
         self.connected.load(Ordering::SeqCst)
     }
 
+    /// The port.
     pub fn port(&self) -> u16 {
         self.port
     }
 
+    /// The address.
     pub fn address(&self) -> &str {
         &self.address
     }
@@ -177,9 +183,9 @@ impl Actor {
         }
         if self.connecting.is_none() {
             let target = (self.address.clone(), self.port);
-            self.connecting = Some(tokio::spawn(
-                async move { TcpStream::connect(target).await },
-            ));
+            self.connecting = Some(tokio::spawn(async move {
+                connect_in_order(&target.0, target.1).await
+            }));
         }
         self.schedule_reconnect();
     }
@@ -217,6 +223,7 @@ impl Actor {
                     if let Some(c) = self.connecting.take() {
                         c.abort();
                     }
+                    self.retry_at = None;
                     self.set_connected(false);
                 }
                 Step::Command(Command::Write(bytes)) => {
@@ -233,7 +240,7 @@ impl Actor {
                 Step::Connected(result) => {
                     self.connecting = None;
                     if let Some(stream) = result {
-                        stream.set_nodelay(true).ok();
+                        // Nagle stays on, as on the original's QTcpSocket.
                         // a message cut off by the previous connection's loss
                         // must not run into the first one on this connection
                         self.parser.clear();
@@ -270,4 +277,26 @@ enum Step {
     Connected(Option<TcpStream>),
     Read(usize),
     Lost,
+}
+
+/// `QTcpSocket::connectToHost`: every address the name resolves to, in
+/// order, then the whole list again ([`qtcompat::socket::connect_order`]);
+/// each try that has not answered after `QT_CONNECT_TIMEOUT` (30 s) is given
+/// up, the last one included (`_q_connectToNextAddress` starts the timer for
+/// every address, `_q_abortConnectionAttempt` ends the attempt when none is
+/// left).
+async fn connect_in_order(host: &str, port: u16) -> std::io::Result<TcpStream> {
+    const QT_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+    let addresses: Vec<_> = tokio::net::lookup_host((host, port)).await?.collect();
+    let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, "host not found");
+    for address in qtcompat::socket::connect_order(&addresses) {
+        let result = tokio::time::timeout(QT_CONNECT_TIMEOUT, TcpStream::connect(address))
+            .await
+            .unwrap_or_else(|_| Err(std::io::ErrorKind::TimedOut.into()));
+        match result {
+            Ok(stream) => return Ok(stream),
+            Err(error) => last = error,
+        }
+    }
+    Err(last)
 }

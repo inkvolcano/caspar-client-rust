@@ -9,10 +9,13 @@
 
 use std::path::Path;
 
-use crate::qt_extra::{clean_path, trimmed};
+use qtcompat::file_info::clean_path;
+use qtcompat::string::trimmed;
 
+/// The templates folder, resolved.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Root {
+    /// Whether the folder can be used.
     pub usable: bool,
     /// Absolute, when usable.
     pub path: String,
@@ -27,6 +30,7 @@ fn problem(text: String) -> Root {
     }
 }
 
+/// Resolves the templates folder the operator typed.
 pub fn resolve(typed: &str) -> Root {
     let typed = trimmed(typed);
     if typed.is_empty() {

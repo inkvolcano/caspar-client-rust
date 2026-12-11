@@ -135,7 +135,12 @@ fn changes_wait_until_they_are_applied() {
 
     pick(&mut r, "a");
     r.take_effects();
+    caspar_log::capture::start();
     r.apply_repository_changes();
+    assert_eq!(
+        caspar_log::capture::taken(),
+        ["[D] Apply repository changes"]
+    );
     // The added items are for the selected story, so they keep waiting.
     assert_eq!(outline(&r), "a b");
     assert!(r.has_repository_changes());
@@ -269,4 +274,264 @@ fn play_now_if_channel_plays_the_rows_on_that_channel() {
     pick(&mut r, "d");
     assert!(r.remote_control(&h, control, Some(1), false));
     assert!(!r.remote_control(&h, control, Some(2), false));
+}
+
+// ----- OSC control of single rows and trigger banks -----
+
+mod item_control {
+    use super::*;
+    use crate::remote::{
+        bank_of_uid, bank_uid, item_control_address, item_controls, parse_item_control_address,
+    };
+    use crate::TriggerBanks;
+
+    fn remote(r: &mut R, label: &str, uid: &str) -> ItemId {
+        let row = id(r, label);
+        let command = r.tree_mut().command_mut(row);
+        command.allow_remote_triggering = true;
+        command.remote_trigger_id = uid.into();
+        row
+    }
+
+    fn logs(effects: &[Effect]) -> Vec<String> {
+        effects
+            .iter()
+            .filter_map(|e| match e {
+                Effect::PlayoutAction {
+                    action,
+                    label,
+                    device,
+                    channel,
+                    videolayer,
+                } => Some(format!("{action}|{label}|{device}|{channel}|{videolayer}")),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn addresses_are_the_original_filters() {
+        assert_eq!(
+            item_control_address("cue1", PlayoutType::PauseResume).as_deref(),
+            Some("/control/cue1/pause")
+        );
+        assert_eq!(
+            item_control_address("", PlayoutType::Play).as_deref(),
+            Some("/control//play")
+        );
+        assert_eq!(
+            parse_item_control_address("/control/cue1/clearvideolayer"),
+            Some(("cue1", PlayoutType::ClearVideoLayer))
+        );
+        assert_eq!(
+            parse_item_control_address("/control//play"),
+            Some(("", PlayoutType::Play))
+        );
+        // The rundown's own controls are not item controls.
+        assert_eq!(parse_item_control_address("/control/play"), None);
+        assert_eq!(parse_item_control_address("/control/a/up"), None);
+        assert_eq!(bank_uid(3), "bank3");
+        assert_eq!(bank_of_uid("bank3"), Some(3));
+        assert_eq!(bank_of_uid("bank"), None);
+        assert_eq!(bank_of_uid("bank+3"), None);
+    }
+
+    // difference: rundown/osc-triggers-single-rows-trigger-banks
+    #[test]
+    fn each_type_answers_what_its_widget_subscribed() {
+        use PlayoutType::*;
+        assert_eq!(
+            item_controls("STILL"),
+            [
+                Stop,
+                Play,
+                PlayNow,
+                Load,
+                PauseResume,
+                Next,
+                Clear,
+                ClearVideoLayer,
+                ClearChannel
+            ]
+        );
+        assert!(!item_controls("GROUP").contains(&PlayNow));
+        assert!(!item_controls("TEMPLATE").contains(&PauseResume));
+        assert_eq!(item_controls("PLAYOUTCOMMAND"), [Play, PlayNow]);
+        assert_eq!(item_controls("CUSTOMCOMMAND").len(), 12);
+        for none in [
+            "SEPARATOR",
+            "AUTOPLAYGATEWAY",
+            "FOCUSGATEWAY",
+            "COMMANDGATEWAY",
+            "STOPAUTOLOOPS",
+            "NOPE",
+        ] {
+            assert!(item_controls(none).is_empty(), "{none}");
+        }
+    }
+
+    // difference: rundown/osc-triggers-single-rows-trigger-banks
+    #[test]
+    fn a_row_plays_on_its_own_address_and_logs_it() {
+        let mut r = build("m:a s:b");
+        let h = TestHost::default();
+        let a = remote(&mut r, "a", "cue1");
+        r.tree_mut().node_mut(a).item.device_name = "srv".into();
+        r.tree_mut().command_mut(a).channel_override = 4;
+        r.take_effects();
+
+        assert!(!r.item_remote_trigger(&h, a, PlayoutType::Play, None, false, false));
+        assert!(!r.item_remote_trigger(&h, a, PlayoutType::Play, Some(0), false, false));
+        assert!(r.take_effects().is_empty());
+        assert_eq!(r.tree().command(a).channel_override, 4);
+
+        assert!(r.item_remote_trigger(&h, a, PlayoutType::PlayNow, Some(1), false, false));
+        // The preview override goes first.
+        assert_eq!(r.tree().command(a).channel_override, 0);
+        let effects = r.take_effects();
+        assert_eq!(executes(&r, &effects), ["a:PlayNow"]);
+        assert_eq!(logs(&effects), ["Play (OSC)|a|srv|1|10"]);
+
+        assert_eq!(r.rows_for_item_control("cue1", PlayoutType::Play), [a]);
+        assert!(r
+            .rows_for_item_control("cue2", PlayoutType::Play)
+            .is_empty());
+    }
+
+    #[test]
+    fn only_allowed_rows_answer() {
+        let mut r = build("m:a");
+        let h = TestHost::default();
+        let a = id(&r, "a");
+        r.tree_mut().command_mut(a).remote_trigger_id = "cue1".into();
+        assert!(r
+            .rows_for_item_control("cue1", PlayoutType::Play)
+            .is_empty());
+        assert!(!r.item_remote_trigger(&h, a, PlayoutType::Play, Some(1), false, false));
+        assert!(r.item_control_addresses().is_empty());
+    }
+
+    #[test]
+    fn a_locked_channel_is_skipped_and_not_logged() {
+        let mut r = build("m:a");
+        let h = TestHost {
+            locked: vec![("srv", 1)],
+            ..TestHost::default()
+        };
+        let a = remote(&mut r, "a", "x");
+        r.tree_mut().node_mut(a).item.device_name = "srv".into();
+        // Locked on the item's own channel; the override is already gone.
+        r.tree_mut().command_mut(a).channel_override = 2;
+        r.take_effects();
+        assert!(!r.item_remote_trigger(&h, a, PlayoutType::Play, Some(1), false, false));
+        assert!(r.take_effects().is_empty());
+        assert_eq!(r.tree().command(a).channel_override, 0);
+    }
+
+    // difference: rundown/osc-triggers-single-rows-trigger-banks
+    #[test]
+    fn a_disabled_row_still_fires_as_its_widget_did() {
+        let mut r = build("m:a");
+        let h = TestHost::default();
+        let a = remote(&mut r, "a", "x");
+        r.tree_mut().command_mut(a).disabled = true;
+        r.take_effects();
+        assert!(r.item_remote_trigger(&h, a, PlayoutType::Stop, Some(1), false, false));
+        let effects = r.take_effects();
+        assert_eq!(executes(&r, &effects), ["a:Stop"]);
+    }
+
+    #[test]
+    fn a_top_level_group_runs_through_the_rundown() {
+        let mut r = build("G[a b] H[I[c]]");
+        let h = TestHost::default();
+        let g = remote(&mut r, "G", "g");
+        r.tree_mut().command_mut(g).duration = 5000;
+        r.take_effects();
+        assert!(r.item_remote_trigger(&h, g, PlayoutType::Play, Some(1), false, true));
+        let effects = r.take_effects();
+        assert_eq!(executes(&r, &effects), ["G:Play", "a:Play", "b:Play"]);
+        assert!(effects.contains(&Effect::DurationChanged { duration: 5000 }));
+        let osc: Vec<String> = logs(&effects)
+            .into_iter()
+            .filter(|l| l.contains("(OSC)"))
+            .collect();
+        assert_eq!(osc, ["Play (OSC)|G||1|10"]);
+        assert!(r.tree().node(g).used);
+        assert!(!r.tree().node(id(&r, "a")).used);
+
+        // A group inside a group does nothing, but is still logged.
+        let inner = remote(&mut r, "I", "i");
+        r.take_effects();
+        assert!(r.item_remote_trigger(&h, inner, PlayoutType::Play, Some(1), false, true));
+        let effects = r.take_effects();
+        assert!(executes(&r, &effects).is_empty());
+        assert_eq!(logs(&effects), ["Play (OSC)|I||1|10"]);
+        assert!(!r.tree().node(inner).used);
+    }
+
+    #[test]
+    fn a_bank_fires_its_row_without_the_switch() {
+        let banks = TriggerBanks::new();
+        let mut r = build_with("m:a m:b", banks.clone());
+        let h = TestHost::default();
+        let b = pick(&mut r, "b");
+        r.assign_bank(3);
+        r.tree_mut().command_mut(b).channel_override = 2;
+        r.take_effects();
+
+        assert_eq!(r.rows_for_bank(3), [b]);
+        assert!(r
+            .item_control_addresses()
+            .contains(&"/control/bank3/clearchannel".to_string()));
+        assert!(!r
+            .item_control_addresses()
+            .contains(&"/control/bank3/update".to_string()));
+
+        assert_eq!(r.bank_triggered(&h, 3), Some(b));
+        assert!(r.bank_remote_trigger(&h, b, PlayoutType::Play, Some(1)));
+        assert!(r.tree().node(b).active);
+        // Tracked on the channel it had when the bank fired (the override).
+        assert_eq!(r.current_playing().get(&2), Some(&b));
+        assert_eq!(r.tree().command(b).channel_override, 0);
+        let effects = r.take_effects();
+        assert_eq!(executes(&r, &effects), ["b:Play"]);
+        assert_eq!(logs(&effects), ["Play (OSC)|b|srv|1|10"]);
+    }
+
+    // difference: rundown/osc-triggers-single-rows-trigger-banks
+    #[test]
+    fn a_bank_checks_the_lock_before_clearing_the_override() {
+        let mut r = build("m:a");
+        let h = TestHost {
+            locked: vec![("srv", 2)],
+            ..TestHost::default()
+        };
+        let a = pick(&mut r, "a");
+        r.assign_bank(1);
+        r.tree_mut().node_mut(a).item.device_name = "srv".into();
+        r.tree_mut().command_mut(a).channel_override = 2;
+        r.take_effects();
+        assert!(!r.bank_remote_trigger(&h, a, PlayoutType::Play, Some(1)));
+        assert_eq!(r.tree().command(a).channel_override, 2);
+        assert!(!r.tree().node(a).active);
+        assert!(r.take_effects().is_empty());
+        assert!(!r.bank_remote_trigger(&h, a, PlayoutType::Play, Some(0)));
+    }
+}
+
+// difference: rundown/repository-change-whose-items-have-no
+#[test]
+fn a_change_without_a_story_waits_while_nothing_is_selected() {
+    let mut r = stories();
+    r.add_repository_change(add("", "n"));
+    r.apply_repository_changes();
+    // Nothing selected reads as the empty story, which is the change's.
+    assert_eq!(outline(&r), "a b c");
+    assert!(r.has_repository_changes());
+
+    pick(&mut r, "a");
+    r.apply_repository_changes();
+    assert!(!r.has_repository_changes());
+    assert!(outline(&r).contains('n'), "{}", outline(&r));
 }

@@ -4,9 +4,9 @@
 //! This computes every line again with the Rust port and requires the same
 //! text.
 
-use caspar_updater::deps::bug_report_rules as br;
-use caspar_updater::deps::client_release as cr;
-use caspar_updater::deps::server_releases as sr;
+use caspar_common::bug_report_rules as br;
+use caspar_common::client_release as cr;
+use caspar_common::server_releases as sr;
 use caspar_updater::process_control as pc;
 
 fn unescape(text: &str) -> String {
@@ -62,10 +62,8 @@ fn build(b: &sr::Build) -> String {
     let date = match b.date {
         None => "invalid".to_string(),
         Some(d) if b.kind == sr::Kind::Nightly => d.format("%Y-%m-%d %H:%M").to_string(),
-        Some(d) => d
-            .with_timezone(&chrono::Utc)
-            .format("%Y-%m-%dT%H:%M:%SZ")
-            .to_string(),
+        // GitHub dates are kept as UTC.
+        Some(d) => d.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
     };
     format!(
         "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
@@ -92,12 +90,13 @@ fn run(f: &[String]) -> String {
         "isNewer" => yes(cr::is_newer(&cr::parse(&a(1)), &cr::parse(&a(2)))),
         "choiceLabel" => cr::choice_label(&cr::parse(&a(1)), &cr::parse(&a(2)), a(3) == "1"),
         "normaliseSource" => cr::normalise_source(&a(1)),
-        "isAllowedSource" => yes(cr::is_allowed_source(&a(1))),
+        // The original's list, whatever CASPAR_UPDATE_SOURCE this was built with.
+        "isAllowedSource" => yes(cr::is_allowed_source_in(&a(1), &[cr::ORIGINAL_SOURCE])),
         "assetFor" => {
             let names: Vec<String> = a(2).split('|').map(str::to_string).collect();
-            cr::asset_for(&a(1), &names)
+            cr::asset_for(&a(1), &names).unwrap_or_default().to_string()
         }
-        "sha256For" => cr::sha256_for(&a(1), &a(2)),
+        "sha256For" => cr::sha256_for(&a(1), &a(2)).unwrap_or_default(),
         "isPlainFileName" => yes(cr::is_plain_file_name(&a(1))),
         "isSha256Hex" => yes(cr::is_sha256_hex(&a(1))),
         "parseRecord" => {
@@ -140,7 +139,7 @@ fn run(f: &[String]) -> String {
             sr::order_branches(a(1).split('|').map(str::to_string).collect()).join("|")
         }
         "isRelativeConfigPath" => yes(sr::is_relative_config_path(&a(1))),
-        "configBackupName" => sr::config_backup_name_for_date(date(&a(1))),
+        "configBackupName" => sr::config_backup_name(date(&a(1))),
         "carryConfig" => {
             let c = sr::carry_config(&a(1), &a(2));
             format!("{}\n--\n{}", c.xml, c.changed.join("\n"))
@@ -231,4 +230,18 @@ fn the_golden_file_covers_every_case() {
         cases, golden,
         "regenerate with oracle/caspar-updater/build.sh"
     );
+}
+
+// difference: updater/non-ascii-digits-release-tags-separators
+#[test]
+fn only_ascii_digits_are_digits_in_a_tag() {
+    // U+0662 U+0665 U+0661: "251" in Arabic-Indic digits. As Qt's \d (and
+    // not the Rust regex default), they are not digits.
+    assert_eq!(sr::version_numbers("CasparCG 2.5.1"), Some((2, 5, 1)));
+    assert_eq!(
+        sr::version_numbers("CasparCG \u{662}.\u{665}.\u{661}"),
+        None
+    );
+    assert_eq!(sr::version_numbers("2.\u{665}.1"), None);
+    assert_eq!(sr::version_numbers("2.5.\u{661}"), Some((2, 5, 0)));
 }

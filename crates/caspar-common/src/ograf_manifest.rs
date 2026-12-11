@@ -17,8 +17,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::ograf_library::strip_suffix_ci;
-use crate::qt_extra::trimmed;
 use crate::qt_json::{self, Json, JsonObject, JsonValue};
+use qtcompat::string::trimmed;
 
 /// The one switch. Off by default, and every entry point asks first.
 pub fn is_enabled_in(setting_value: &str) -> bool {
@@ -32,32 +32,48 @@ pub fn is_manifest_file_name(file_name: &str) -> bool {
     strip_suffix_ci(file_name, ".ograf.json").is_some_and(|stem| !stem.is_empty())
 }
 
+/// An action the graphic offers besides play, update and stop.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CustomAction {
+    /// Id.
     pub id: String,
+    /// Name.
     pub name: String,
 }
 
+/// An OGraf graphic's manifest (`*.ograf.json`), as far as the client uses it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Manifest {
+    /// Whether the manifest parsed.
     pub valid: bool,
+    /// Error.
     pub error: String,
 
+    /// Id.
     pub id: String,
+    /// Name.
     pub name: String,
+    /// Description.
     pub description: String,
+    /// Version.
     pub version: String,
+    /// The graphic's main file, relative to the manifest.
     pub main: String,
 
     /// A graphic triggered by one play and one stop is a stepCount of 1, and
     /// -1 means dynamic or unknown.
     pub step_count: i32,
 
+    /// Whether the graphic plays in real time.
     pub supports_real_time: bool,
+    /// Whether the graphic can be rendered frame by frame.
     pub supports_non_real_time: bool,
 
+    /// JSON schema of the graphic's data.
     pub schema: JsonObject,
+    /// Actions besides play, update and stop.
     pub custom_actions: Vec<CustomAction>,
+    /// Thumbnail files, relative to the manifest.
     pub thumbnails: Vec<String>,
 }
 
@@ -112,14 +128,21 @@ pub fn default_data_for(schema: &JsonObject) -> JsonObject {
 /// on the tree item, so the numbers matter: this is the same mapping
 /// `window.debugDataModes` produces.
 pub mod mode {
+    /// Text.
     pub const TEXT: i32 = 0;
+    /// Integer.
     pub const INTEGER: i32 = 1;
+    /// Decimal.
     pub const DECIMAL: i32 = 2;
+    /// Boolean.
     pub const BOOLEAN: i32 = 3;
+    /// Color.
     pub const COLOR: i32 = 4;
+    /// Cycle.
     pub const CYCLE: i32 = 5;
 }
 
+/// One data field of the schema, as a row of the data table.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Field {
     /// Dotted path, so a nested object flattens onto one row.
@@ -128,7 +151,9 @@ pub struct Field {
     pub label: String,
     /// The default rendered for the table.
     pub value: String,
+    /// Whether the schema gives a default.
     pub has_default: bool,
+    /// Mode.
     pub mode: i32,
     /// `left|center|right` for a select.
     pub cycle_values: String,
@@ -156,7 +181,7 @@ pub fn render_default(value: &Json) -> String {
             if number == whole as f64 {
                 whole.to_string()
             } else {
-                crate::qt_extra::fmt_g(number)
+                qtcompat::fmt_g(number)
             }
         }
         Json::Array(_) | Json::Object(_) => trimmed(&qt_json::to_compact(value)).to_string(),
@@ -250,6 +275,7 @@ fn refused(error: &str) -> Manifest {
     }
 }
 
+/// Parses a manifest; an unreadable one comes back with `valid` false and `error` set.
 pub fn parse(json: &[u8]) -> Manifest {
     let root = match qt_json::parse(json) {
         Err(e) => {

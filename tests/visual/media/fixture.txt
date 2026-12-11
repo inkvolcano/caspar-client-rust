@@ -1,0 +1,190 @@
+# Visual parity fixture for the Live, Preview, Audio Levels and NDI panels
+# and the Presenter View dialog (work item 186). One block per picture, each
+# rendered in a fresh process by oracle/visual_media (the C++ client's
+# widgets) and by caspar-visual-media (the Rust panels), with the same data:
+#
+#   scene NAME                 starts a block; the picture is NAME.png
+#   panel live|preview|levels|ndi|presenter
+#   size W H                   the widget's size in pixels (panels keep their
+#                              own fixed height where the original sets one)
+#   config NAME VALUE          a configuration row (rest of the line is VALUE)
+#   device NAME|CHANNELS       a server (127.0.0.1:1, never connected)
+#   media NAME|DEVICE|TYPE     a library row with thumbnail.png as its thumbnail
+#   select NAME|DEVICE|TYPE    a library item selected (LibraryItemSelectedEvent)
+#   levels V1 .. V8            one OSC audio reading for the first server's
+#                              channel 1 (int32 peaks, as the server sends)
+#   levels-after MS V1 .. V8   another reading, MS milliseconds after the one
+#                              before (the meters fall and hold their peaks)
+#   media-path DIR             the last server's Media path, relative to this
+#                              file (media/CLIP.webm is a 2 s VP8 test clip)
+#   ndi-tile N|NAME|STATE      NDI tile N given source NAME, then STATE:
+#                              connecting (no frame yet), frame (thumbnail.png
+#                              arrived as its first frame) or lost (a frame,
+#                              then Signal Lost)
+#   wait MS                    keep the event loop running MS milliseconds
+#                              before the picture (a movie's first frame)
+#   safe-start                 SafeStart::setActive(true)
+#   ndi-available              the NDI panel as if the runtime had loaded
+#                              (the C++ client loads it on Windows only)
+#   collapse                   the panel menu's Collapse
+
+scene 01-live
+panel live
+size 300 188
+
+scene 02-live-collapsed
+panel live
+size 300 188
+collapse
+
+scene 03-preview-empty
+panel preview
+size 300 188
+
+scene 04-preview-thumbnail
+panel preview
+size 300 188
+device Studio A|2
+media AMB|Studio A|STILL
+select AMB|Studio A|STILL
+
+scene 05-preview-movie-not-found
+panel preview
+size 300 188
+config PreviewLegacyMode false
+config PreviewShowMovies true
+device Studio A|2
+select GO1080P25|Studio A|MOVIE
+
+scene 06-preview-collapsed
+panel preview
+size 300 188
+collapse
+
+scene 07-levels-no-server
+panel levels
+size 386 147
+
+scene 08-levels-one-server
+panel levels
+size 386 147
+device Studio A|2
+
+scene 09-levels-reading
+panel levels
+size 386 147
+device Studio A|2
+levels 1518500249 1073741824 536870912 214748364 67882551 21474836 2147483647 0
+
+scene 10-levels-two-servers
+panel levels
+size 386 147
+device Studio A|1
+device Studio B|2
+
+scene 11-levels-collapsed
+panel levels
+size 386 147
+collapse
+
+scene 12-ndi-runtime-missing
+panel ndi
+size 300 188
+
+scene 13-ndi-safe-start
+panel ndi
+size 300 188
+safe-start
+
+scene 14-ndi-one-output
+panel ndi
+size 300 188
+ndi-available
+
+scene 15-ndi-four-outputs
+panel ndi
+size 300 188
+ndi-available
+config NdiOutputCount 4
+config NdiLayout 2x2
+
+scene 16-ndi-collapsed
+panel ndi
+size 300 188
+ndi-available
+collapse
+
+scene 17-presenter-no-server
+panel presenter
+size 560 260
+
+scene 18-presenter-not-connected
+panel presenter
+size 560 260
+device Studio A|2
+
+scene 19-presenter-on
+panel presenter
+size 560 260
+device Studio A|2
+config LiveRunSheet true
+config PresenterOutputOn true
+config PresenterOutputServer Studio A
+config PresenterOutputChannel 2
+config PresenterOutputLayer 999
+
+# Work item 379: more states.
+
+scene 20-preview-movie
+panel preview
+size 300 188
+config PreviewLegacyMode false
+config PreviewShowMovies true
+device Studio A|2
+media-path media
+select CLIP|Studio A|MOVIE
+wait 1500
+
+scene 21-levels-falling
+panel levels
+size 386 147
+device Studio A|2
+levels 2147483647 1518500249 1073741824 760318634 536870912 268435456 2147483647 1073741824
+levels-after 700 214748364 107374182 67882551 21474836 6788255 2147483 0 0
+# The C++ readout redraws on its monitor's 250 ms tick: wait for one.
+wait 400
+
+scene 22-levels-two-servers-reading
+panel levels
+size 386 147
+device Studio A|8
+device Studio B|2
+levels 1518500249 1073741824 536870912 214748364 67882551 21474836 2147483647 0
+
+scene 23-ndi-connecting
+panel ndi
+size 300 188
+ndi-available
+ndi-tile 0|STUDIO-PC (Camera 1)|connecting
+
+scene 24-ndi-frame
+panel ndi
+size 300 188
+ndi-available
+ndi-tile 0|STUDIO-PC (Camera 1)|frame
+
+scene 25-ndi-signal-lost
+panel ndi
+size 300 188
+ndi-available
+ndi-tile 0|STUDIO-PC (Camera 1)|lost
+
+scene 26-ndi-four-mixed
+panel ndi
+size 300 188
+ndi-available
+config NdiOutputCount 4
+config NdiLayout 2x2
+ndi-tile 0|STUDIO-PC (Camera 1)|frame
+ndi-tile 1|STUDIO-PC (Camera 2)|connecting
+ndi-tile 2|GFX (Program)|lost

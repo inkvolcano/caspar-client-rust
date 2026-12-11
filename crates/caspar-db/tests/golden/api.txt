@@ -2,9 +2,9 @@ OK
 config DatabaseVersion = Configuration{131|DatabaseVersion|262}
 config NoSuchSetting = Configuration{0||}
 config AutoSaveMinutes = Configuration{88|AutoSaveMinutes|5}
-config BrandNewSetting = Configuration{132|BrandNewSetting|fresh}
-config BrandNewSetting = Configuration{132|BrandNewSetting|changed}
-getAllConfigurations -> 132
+config BrandNewSetting = Configuration{133|BrandNewSetting|fresh}
+config BrandNewSetting = Configuration{133|BrandNewSetting|changed}
+getAllConfigurations -> 133
   ActiveIndicatorPerChannel=true
   ActivityGrowMode=grow
   AllowShellCommands=false
@@ -19,6 +19,7 @@ getAllConfigurations -> 132
   DisableAudioInStream=true
   DisableInAndOutPoints=true
   DisconnectMode=ask
+  DurationUnit=Milliseconds
   EnableOscInputControl=true
   EnableOscInputMonitor=true
   EnableOscInputWebSocket=true

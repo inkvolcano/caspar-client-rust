@@ -43,8 +43,12 @@ pub fn clip_db() -> f64 {
 /// A venue delivering to -1 or -2 dBTP sets its own (Settings, build 314):
 /// called at startup and when the setting changes. Bounded to -20..0.
 pub fn set_clip_db(db: f64) {
-    // qBound(min, v, max) is qMax(min, qMin(max, v)).
-    let bounded = (-20.0f64).max(0.0f64.min(db));
+    // qBound(min, v, max) is qMax(min, qMin(max, v)), with Qt's comparisons:
+    // qMin(a, b) is `a < b ? a : b` and qMax(a, b) is `a < b ? b : a`, so a
+    // NaN comes out as -20 (f64::min/max would ignore it and give 0).
+    let q_min = |a: f64, b: f64| if a < b { a } else { b };
+    let q_max = |a: f64, b: f64| if a < b { b } else { a };
+    let bounded = q_max(-20.0, q_min(0.0, db));
     CLIP_LEVEL.store(bounded.to_bits(), Ordering::Relaxed);
 }
 
@@ -59,6 +63,7 @@ pub fn peak_fall_db_per_second() -> f64 {
     12.0
 }
 
+/// How fast the bar falls, in dB per second.
 pub fn bar_fall_db_per_second() -> f64 {
     30.0
 }
@@ -70,6 +75,7 @@ pub fn stale_after_ms() -> i64 {
     1000
 }
 
+/// One audio meter bar: level, held peak and clip indicator, moved by the ballistics rules.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Meter {
     level_db: f64,
@@ -98,6 +104,7 @@ impl Default for Meter {
 }
 
 impl Meter {
+    /// Creates a `Meter` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -187,10 +194,12 @@ impl Meter {
         }
     }
 
+    /// Level shown, in dB.
     pub fn level(&self) -> f64 {
         self.level_db
     }
 
+    /// Peak held, in dB.
     pub fn peak(&self) -> f64 {
         self.peak_db
     }
@@ -201,6 +210,7 @@ impl Meter {
         self.has_reading && self.peak_db > db_min()
     }
 
+    /// Whether the clip indicator is lit.
     pub fn clipped(&self) -> bool {
         self.is_clipped
     }

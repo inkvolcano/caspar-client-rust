@@ -6,12 +6,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use caspar_core::bus::{Bus, Subscription};
-use caspar_core::deps::{
+use caspar_core::device_manager::DeviceManager;
+use caspar_core::event_manager::EventManager;
+use caspar_core::interfaces::{
     CasparDevice, DeviceEvent, DeviceModel, GpiPortModel, GpoPortModel, LibraryModel, SharedDevice,
     Store, ThumbnailModel,
 };
-use caspar_core::device_manager::DeviceManager;
-use caspar_core::event_manager::EventManager;
 use caspar_core::library_manager::Services;
 
 /// A database that answers from memory and writes down what it is told.
@@ -27,6 +27,8 @@ pub struct FakeDatabase {
     pub thumbnails: Mutex<Vec<ThumbnailModel>>,
     /// Every write, in order, as one line each.
     pub writes: Mutex<Vec<String>>,
+    /// How often the thumbnails were read with their pictures.
+    pub picture_reads: std::sync::atomic::AtomicUsize,
 }
 
 impl FakeDatabase {
@@ -163,7 +165,17 @@ impl Store for FakeDatabase {
     }
 
     fn get_thumbnail_by_device_address(&self, _address: &str) -> Vec<ThumbnailModel> {
+        self.picture_reads
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.thumbnails.lock().unwrap().clone()
+    }
+
+    fn get_thumbnail_keys_by_device_address(&self, _address: &str) -> Vec<ThumbnailModel> {
+        let mut keys = self.thumbnails.lock().unwrap().clone();
+        for key in &mut keys {
+            key.data.clear();
+        }
+        keys
     }
 
     fn update_thumbnail(&self, model: &ThumbnailModel) {
@@ -238,6 +250,10 @@ impl CasparDevice for FakeDevice {
         self.called("disconnect");
     }
 
+    fn write(&self, command: &str) {
+        self.called(command);
+    }
+
     fn refresh_server_version(&self) {
         self.called("VERSION");
     }
@@ -264,6 +280,10 @@ impl CasparDevice for FakeDevice {
 
     fn retrieve_thumbnail(&self, name: &str) {
         self.called(&format!("THUMBNAIL RETRIEVE {name}"));
+    }
+
+    fn set_disable_commands(&self, disable: bool) {
+        self.called(&format!("disable commands {disable}"));
     }
 
     fn subscribe(&self) -> Subscription<DeviceEvent> {

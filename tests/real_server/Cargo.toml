@@ -1,0 +1,21 @@
+[package]
+name = "caspar-real-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Tests against a real CasparCG server (2.4, headless). Ignored unless the real-server workflow starts one."
+
+[dev-dependencies]
+base64 = { workspace = true }
+caspar-amcp = { path = "../../crates/caspar-amcp" }
+caspar-common = { path = "../../crates/caspar-common" }
+caspar-commands = { path = "../../crates/caspar-commands" }
+caspar-core = { path = "../../crates/caspar-core" }
+caspar-db = { path = "../../crates/caspar-db" }
+caspar-onair = { path = "../../crates/caspar-onair" }
+caspar-rundown = { path = "../../crates/caspar-rundown" }
+image = { workspace = true }
+roxmltree = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time", "rt", "rt-multi-thread", "macros", "net", "io-util"] }

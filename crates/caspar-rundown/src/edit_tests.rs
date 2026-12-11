@@ -12,19 +12,41 @@ fn group_cmd() -> BasicCommand {
 
 // ----- remove -----
 
+// Where the current row goes is QItemSelectionModel's rule (the row above,
+// else below, else none), checked against Qt 6 and the original's rundown by
+// oracle/clone_factory.
 #[test]
-fn remove_takes_the_selected_rows_and_the_next_row_becomes_current() {
+fn remove_takes_the_selected_rows_and_the_row_above_becomes_current() {
     let mut r = build("a b c d");
     pick_many(&mut r, &["b", "c"]);
     r.remove_selected_items();
     assert_eq!(outline(&r), "a d");
-    assert_eq!(label(&r, r.current()), "d");
+    assert_eq!(label(&r, r.current()), "a");
     assert!(r.selected().is_empty());
     assert!(r.take_effects().contains(&Effect::StructureChanged));
 }
 
+// A click after a removal is a fresh selection: Shift SelectCurrent then
+// replaces the clicked row, as Qt's finalize ran at the removal itself and
+// nothing was left pending (deep review of #428).
 #[test]
-fn removing_the_last_row_makes_the_one_above_current_and_then_the_group() {
+fn a_click_after_a_removal_leaves_no_finalize_pending() {
+    let mut r = build("a b c d");
+    pick(&mut r, "b");
+    r.remove_selected_items();
+    // A click (`CoreRundownVm::select`): the model rebuilt for row c.
+    pick_many(&mut r, &["c"]);
+    r.set_held(crate::Held {
+        ctrl: false,
+        shift: true,
+    });
+    r.select_edge_item(true);
+    let selected: Vec<String> = r.selected().iter().map(|&id| label(&r, Some(id))).collect();
+    assert_eq!(selected, ["d"]);
+}
+
+#[test]
+fn removing_the_last_row_makes_the_one_above_current_and_then_none() {
     let mut r = build("G[a b]");
     pick(&mut r, "b");
     r.remove_selected_items();
@@ -32,7 +54,24 @@ fn removing_the_last_row_makes_the_one_above_current_and_then_the_group() {
     pick(&mut r, "a");
     r.remove_selected_items();
     assert_eq!(outline(&r), "G[]");
-    assert_eq!(label(&r, r.current()), "G");
+    // Qt leaves nothing current, not the parent.
+    assert_eq!(r.current(), None);
+}
+
+#[test]
+fn removing_the_first_row_makes_the_one_below_current() {
+    let mut r = build("a b c");
+    pick(&mut r, "a");
+    r.remove_selected_items();
+    assert_eq!(label(&r, r.current()), "b");
+}
+
+#[test]
+fn removing_a_group_around_the_current_row_leaves_nothing_current() {
+    let mut r = build("a G[b c] d");
+    pick(&mut r, "b");
+    r.destroy(r.tree().parent(r.current().unwrap()).unwrap());
+    assert_eq!(r.current(), None);
 }
 
 #[test]
@@ -166,6 +205,7 @@ fn grouping_needs_a_current_row_and_a_selection() {
     assert_eq!(r.undo_stack().count(), 0);
 }
 
+// difference: rundown/moving-or-grouping-row-keeps-row
 #[test]
 fn grouped_rows_keep_everything_on_their_commands() {
     let mut r = build("a b");
@@ -194,10 +234,13 @@ fn grouped_rows_keep_everything_on_their_commands() {
 fn ungrouping_a_group_puts_what_was_in_it_in_its_place() {
     let mut r = build("a G[b c] d");
     pick(&mut r, "G");
+    r.take_effects();
     r.ungroup_items();
     assert_eq!(outline(&r), "a b c d");
     // The row above the group becomes current.
     assert_eq!(label(&r, r.current()), "a");
+    // The group row is gone: on-air drops its slot on this.
+    assert!(r.take_effects().contains(&Effect::StructureChanged));
 }
 
 #[test]
@@ -310,6 +353,7 @@ fn a_group_moves_with_everything_in_it() {
     assert_eq!(outline(&r), "a d G[b H[c]]");
 }
 
+// difference: rundown/inner-group-moves-up-down-inside
 #[test]
 fn an_inner_group_moves_within_its_outer_group() {
     // Deliberate difference: the original inserted it at the top level.
@@ -331,6 +375,17 @@ fn move_out_puts_the_row_after_its_group() {
     r.move_item_out_of_group();
     assert_eq!(outline(&r), "G[b] a c");
     assert_eq!(label(&r, r.current()), "a");
+}
+
+#[test]
+fn moving_the_last_row_out_removes_the_group_and_says_so() {
+    let mut r = build("G[a] c");
+    pick(&mut r, "a");
+    r.take_effects();
+    r.move_item_out_of_group();
+    assert_eq!(outline(&r), "a c");
+    // On-air drops the removed group's slot on this.
+    assert!(r.take_effects().contains(&Effect::StructureChanged));
 }
 
 #[test]
@@ -540,6 +595,7 @@ fn with_nothing_current_the_edge_row_is_taken() {
     assert_eq!(label(&r, r.current()), "a");
 }
 
+// difference: rundown/stepping-selection-above-or-below-inner
 #[test]
 fn an_inner_group_steps_by_its_row_number_at_the_top_level() {
     // Kept from the original: for a group, the next row is looked up at the
@@ -559,10 +615,22 @@ fn go_to_top_and_bottom() {
     assert_eq!(label(&r, r.current()), "c");
     let effects = r.take_effects();
     assert!(matches!(effects[0], Effect::CurrentItemChanged { .. }));
-    assert!(matches!(effects[1], Effect::ScrollTo { .. }));
+    // `selectEdgeItem`: the last row at the bottom of the view.
+    assert!(matches!(
+        effects[1],
+        Effect::ScrollTo {
+            hint: crate::ScrollHint::PositionAtBottom,
+            ..
+        }
+    ));
     // Already there: scrolled to, not reselected.
     r.select_edge_item(true);
     assert_eq!(r.take_effects().len(), 1);
+    r.select_edge_item(false);
+    assert!(r.take_effects().contains(&Effect::ScrollTo {
+        item: r.current().unwrap(),
+        hint: crate::ScrollHint::PositionAtTop,
+    }));
     r.select_edge_item(false);
     assert_eq!(label(&r, r.current()), "a");
 }
@@ -677,6 +745,7 @@ fn every_row_is_new_after_a_restore() {
     assert!(r.take_effects().contains(&Effect::StructureChanged));
 }
 
+// difference: rundown/after-undo-redo-trigger-banks-registered
 #[test]
 fn bank_assignments_follow_the_rebuilt_rows_at_every_depth() {
     let mut r = build("G[a] b");
@@ -734,6 +803,7 @@ fn the_undo_limit_is_taken_only_before_anything_is_done() {
     assert!(!r.set_undo_limit(10));
 }
 
+// difference: rundown/removed-moved-rows-forgotten-autoplay-completely
 #[test]
 fn moved_rows_leave_the_autoplay_queue_and_the_last_fired_table() {
     let host = TestHost::default();
@@ -762,4 +832,16 @@ fn a_command_trait_duplicate_drops_the_bank() {
     assert_eq!(copy.trigger_bank, 0);
     assert_eq!(copy.note, "n");
     assert_eq!(copy.clone_group_id, "g");
+}
+
+#[test]
+fn an_inspector_edit_takes_its_description_when_it_ends() {
+    let mut r = build("a");
+    r.begin_edit_capture("Edit");
+    cmd(&mut r, "a").channel = 4;
+    r.commit_edit_capture_as("Edit Opening titles");
+    assert!(!r.has_edit_capture());
+    assert_eq!(r.undo_stack().undo_text(), Some("Edit Opening titles"));
+    r.commit_edit_capture_as("Edit again");
+    assert_eq!(r.undo_stack().count(), 1, "no capture, no step");
 }

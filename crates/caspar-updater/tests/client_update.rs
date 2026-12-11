@@ -4,8 +4,9 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use caspar_updater::client_update::{ClientUpdater, UpdaterEnv};
-use caspar_updater::deps::Settings;
+use caspar_common::client_release as cr;
+use caspar_updater::client_update::{self, ClientUpdater, UpdaterEnv};
+use caspar_updater::host::Settings;
 use caspar_updater::http::scripted::ScriptedHttp;
 use sha2::{Digest, Sha256};
 
@@ -80,10 +81,33 @@ fn release(tag: &str, notes: &str, with_sums: bool) -> String {
     )
 }
 
+/// The release list of a repository.
+fn list_url(source: &str) -> String {
+    format!("https://api.github.com/repos/{source}/releases?per_page=50")
+}
+
+/// The C++ client's repository publishes `releases`; every other source this
+/// build asks has published nothing yet.
 fn github(releases: &[String]) -> ScriptedHttp {
+    github_answering(200, format!("[{}]", releases.join(",")))
+}
+
+/// The C++ client's repository answers `status` and `body`; every other source
+/// has published nothing yet.
+fn github_answering(status: u16, body: String) -> ScriptedHttp {
     let http = ScriptedHttp::new();
-    http.route("GET", API, 200, format!("[{}]", releases.join(",")));
+    http.route("GET", API, status, body);
+    for source in cr::allowed_sources() {
+        if source != cr::ORIGINAL_SOURCE {
+            http.route("GET", &list_url(source), 200, "[]");
+        }
+    }
     http
+}
+
+/// How many release lists a check asks for before anything else is fetched.
+fn lists_asked() -> usize {
+    client_update::sources(MapSettings::with(&[]).as_ref()).len()
 }
 
 fn updater(
@@ -185,6 +209,7 @@ async fn up_to_date_says_so() {
     assert_eq!(u.notes, None, "no notes, no notes box");
 }
 
+// difference: updater/network-error-texts-close-qt-s
 #[tokio::test]
 async fn failures_are_said_in_the_originals_words() {
     let dir = tempfile::tempdir().unwrap();
@@ -199,8 +224,7 @@ async fn failures_are_said_in_the_originals_words() {
             "Could not reach it: Error transferring https://api.github.com/repos/inkvolcano/casparcg-builds/releases?per_page=50 - server replied: Internal Server Error",
         ),
     ] {
-        let http = ScriptedHttp::new();
-        http.route("GET", API, status, "{}");
+        let http = github_answering(status, "{}".into());
         let mut u = updater(&dir, settings.clone(), &http);
         u.check().await;
         assert_eq!(u.said.text, said);
@@ -235,27 +259,29 @@ async fn failures_are_said_in_the_originals_words() {
     );
 }
 
+// difference: updater/stored-updatesource-not-allowed-cleared
 #[tokio::test]
-async fn a_source_off_the_list_is_ignored_and_said_to_be() {
+async fn a_source_off_the_list_is_cleared_and_said_to_be() {
     let dir = tempfile::tempdir().unwrap();
     let http = github(&[release("v2.3.1-209", "", true)]);
-    let mut u = updater(
-        &dir,
-        MapSettings::with(&[("UpdateSource", "github:evil/builds")]),
-        &http,
-    );
+    let settings = MapSettings::with(&[("UpdateSource", "github:evil/builds")]);
+    let mut u = updater(&dir, settings.clone(), &http);
     assert!(u.said.problem);
     assert!(u
         .said
         .text
-        .starts_with("A different update source is configured, and is being ignored"));
-    assert_eq!(u.source(), "inkvolcano/casparcg-builds");
+        .starts_with("A different update source was configured, and has been cleared"));
+    assert_eq!(settings.get("UpdateSource"), "", "the row is cleared");
+    assert_eq!(u.source(), cr::default_source());
     u.check().await;
-    assert_eq!(
-        http.requests()[0].url,
-        API,
-        "the fixed source is asked, not the configured one"
+    assert!(
+        http.requests().iter().all(|r| !r.url.contains("evil")),
+        "the fixed sources are asked, not the configured one"
     );
+
+    // Said once: the next opening has nothing to say about it.
+    let again = updater(&dir, settings, &http);
+    assert_eq!(again.said.text, "Nothing has been checked yet.");
 
     let u = updater(
         &dir,
@@ -268,6 +294,106 @@ async fn a_source_off_the_list_is_ignored_and_said_to_be() {
         "an allowed source in another case is honoured"
     );
     assert!(!u.said.problem);
+}
+
+// difference: updater/stored-updatesource-not-allowed-cleared
+#[tokio::test]
+async fn the_cpp_clients_update_source_row_is_never_warned_about() {
+    // What a venue upgraded from the C++ client may have stored. Whatever this
+    // build was compiled to ask, it is not a problem, and the row stays for
+    // the C++ client to read after a rollback.
+    let dir = tempfile::tempdir().unwrap();
+    let http = github(&[release("v2.3.1-209", "", true)]);
+    for stored in [
+        "inkvolcano/casparcg-builds",
+        "github:inkvolcano/casparcg-builds@main",
+    ] {
+        let settings = MapSettings::with(&[("UpdateSource", stored)]);
+        let mut u = updater(&dir, settings.clone(), &http);
+        assert_eq!(u.said.text, "Nothing has been checked yet.");
+        assert!(!u.said.problem);
+        assert_eq!(settings.get("UpdateSource"), stored, "left as it is");
+        u.check().await;
+        assert!(!u.said.problem, "{}", u.said.text);
+    }
+}
+
+// difference: updater/every-compiled-source-asked-each-check
+#[tokio::test]
+async fn every_compiled_in_source_is_asked_and_merged() {
+    if cr::allowed_sources().len() < 2 {
+        // Releases have one source (KNOWN_SOURCES); CI compiles this test
+        // once more with two (ci.yml) to keep the merging tested.
+        return;
+    }
+    let second = cr::allowed_sources()[1];
+    let dir = tempfile::tempdir().unwrap();
+    let http = ScriptedHttp::new();
+    http.route(
+        "GET",
+        API,
+        200,
+        format!("[{}]", release("v2.3.1-209", "from builds", true)),
+    );
+    // Dual-published 209 and a newer 210 only in the second source.
+    let in_second = format!(
+        "[{},{}]",
+        release("v2.3.1-210", "## What's new\n\n- ten", true)
+            .replace("/assets/", "/second-assets/"),
+        release("v2.3.1-209", "from second", true).replace("/assets/", "/second-assets/"),
+    );
+    http.route("GET", &list_url(second), 200, in_second);
+
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    assert!(u.shown_source().contains(cr::ORIGINAL_SOURCE));
+    assert!(u.shown_source().contains(second));
+    u.check().await;
+    let urls: Vec<String> = http.requests().iter().map(|r| r.url.clone()).collect();
+    assert_eq!(
+        urls,
+        vec![API.to_string(), list_url(second)],
+        "the preferred source first"
+    );
+    assert_eq!(
+        u.labels,
+        vec!["2.3.1 build 210  (newest)", "2.3.1 build 209  (newer)"],
+        "a build published in both places is offered once"
+    );
+    assert_eq!(u.shown_source(), second, "210 comes from the second source");
+    assert!(u.offers[u.chosen.unwrap()]
+        .asset_url
+        .contains("/second-assets/v2.3.1-210/"));
+    u.choose(1);
+    assert_eq!(
+        u.shown_source(),
+        cr::ORIGINAL_SOURCE,
+        "and 209 from the preferred source"
+    );
+    assert!(u.offers[u.chosen.unwrap()]
+        .asset_url
+        .contains("/assets/v2.3.1-209/"));
+
+    // The preferred source is the stored one, when it is allowed.
+    let http2 = ScriptedHttp::new();
+    http2.route("GET", API, 200, "[]");
+    http2.route("GET", &list_url(second), 200, "[]");
+    let mut u = updater(&dir, MapSettings::with(&[("UpdateSource", second)]), &http2);
+    u.check().await;
+    assert_eq!(http2.requests()[0].url, list_url(second));
+
+    // One source down: the other's builds are still offered.
+    let http3 = ScriptedHttp::new();
+    http3.route("GET", API, 500, "{}");
+    http3.route(
+        "GET",
+        &list_url(second),
+        200,
+        format!("[{}]", release("v2.3.1-210", "", true)),
+    );
+    let mut u = updater(&dir, MapSettings::with(&[]), &http3);
+    u.check().await;
+    assert!(!u.said.problem, "{}", u.said.text);
+    assert_eq!(u.labels, vec!["2.3.1 build 210  (newest)"]);
 }
 
 #[tokio::test]
@@ -304,8 +430,9 @@ async fn a_verified_download_is_kept_and_remembered() {
     assert!(u.buttons().install && u.buttons().reveal);
 
     let requests = http.requests();
+    let n = lists_asked();
     assert_eq!(
-        requests[1].headers,
+        requests[n].headers,
         vec![
             ("Accept".to_string(), "application/octet-stream".to_string()),
             ("User-Agent".to_string(), "CasparCG-Client".to_string()),
@@ -313,7 +440,7 @@ async fn a_verified_download_is_kept_and_remembered() {
         "the checksums are asked for as bytes"
     );
     assert_eq!(
-        requests[2].url,
+        requests[n + 1].url,
         "https://api.github.com/assets/v2.3.1-209/zip"
     );
 
@@ -407,7 +534,7 @@ async fn no_checksums_no_download() {
     );
     assert_eq!(
         http.requests().len(),
-        1,
+        lists_asked(),
         "not one byte of the package was asked for"
     );
 
@@ -574,4 +701,233 @@ fn the_previous_build_is_named_from_its_note() {
     assert!(confirm
         .informative
         .contains("The build running now, 2.3.1 build 208, is kept in its place"));
+}
+
+/// The release v2.3.1-209 with checksums, its package `package` bytes.
+fn downloadable(package: &[u8]) -> ScriptedHttp {
+    let asset = "casparcg-client-v2.3.1-209-windows.zip";
+    let http = github(&[release("v2.3.1-209", "", true)]);
+    http.route(
+        "GET",
+        "https://api.github.com/assets/v2.3.1-209/sums",
+        200,
+        format!("{}  {asset}\n", sha(package)),
+    );
+    http.route(
+        "GET",
+        "https://api.github.com/assets/v2.3.1-209/zip",
+        200,
+        package.to_vec(),
+    );
+    http
+}
+
+#[tokio::test]
+async fn a_canceled_download_keeps_nothing() {
+    // Several 4 KB chunks, so the cancel lands between two of them.
+    let package = vec![b'z'; 64 * 1024];
+    let dir = tempfile::tempdir().unwrap();
+    let http = downloadable(&package);
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    u.check().await;
+    let job = u.begin_download().expect("a download is offered");
+    let cancel = job.canceller();
+    let outcome = job
+        .run(move |event| {
+            if let client_update::JobEvent::Percent(_) = event {
+                cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        })
+        .await;
+    assert_eq!(
+        outcome,
+        client_update::DownloadOutcome::Problem("The download failed: Operation canceled".into())
+    );
+    u.finish_download(outcome);
+    assert!(u.said.problem);
+    assert!(!u.buttons().install);
+    assert_eq!(
+        std::fs::read_dir(u.env.staging_folder()).unwrap().count(),
+        0,
+        "no package, no .part, no record"
+    );
+}
+
+#[tokio::test]
+async fn a_download_canceled_before_the_package_fetches_nothing_more() {
+    let dir = tempfile::tempdir().unwrap();
+    let http = downloadable(PACKAGE);
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    u.check().await;
+    let job = u.begin_download().unwrap();
+    job.canceller()
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let outcome = job.run(|_| {}).await;
+    assert!(matches!(
+        outcome,
+        client_update::DownloadOutcome::Problem(_)
+    ));
+    assert!(!http.requests().iter().any(|r| r.url.ends_with("/zip")));
+    assert_eq!(
+        std::fs::read_dir(u.env.staging_folder()).unwrap().count(),
+        0
+    );
+}
+
+/// Closing the dialog stops its download, as closing the C++ dialog destroys
+/// its QNetworkAccessManager and with it the reply.
+// difference: updater/close-cancels-download
+#[cfg(feature = "ui")]
+#[test]
+fn closing_the_update_dialog_cancels_its_download() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let http = downloadable(PACKAGE);
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    rt.block_on(u.check());
+    let staging = u.env.staging_folder();
+    let mut dialog = caspar_updater::ui::UpdateDialog::new(u, rt.handle().clone());
+    // Spawned on a current-thread runtime nobody drives yet: nothing has run.
+    dialog.download(&egui::Context::default());
+    drop(dialog);
+    rt.block_on(async { tokio::time::sleep(std::time::Duration::from_millis(300)).await });
+    let left: Vec<_> = std::fs::read_dir(&staging)
+        .map(|d| d.map(|e| e.unwrap().file_name()).collect())
+        .unwrap_or_default();
+    assert!(left.is_empty(), "kept after close: {left:?}");
+    assert!(!http.requests().iter().any(|r| r.url.ends_with("/zip")));
+}
+
+/// Work item 299: installed where the user may not write (Program Files for
+/// a user who is not an administrator). The staging folder beside the
+/// application cannot be made, so the package cannot be kept: the dialog
+/// says "Could not write to <folder>", as the original's did, and offers no
+/// install. Unix only (file modes); skipped where they are not enforced.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_install_folder_the_user_may_not_write_says_so() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let http = downloadable(PACKAGE);
+    let install = dir.path().join("install");
+    std::fs::create_dir_all(&install).unwrap();
+    let mode = |m| std::fs::set_permissions(&install, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0o555);
+    if std::fs::create_dir(install.join("probe")).is_ok() {
+        eprintln!("file modes are not enforced for this user (root?); skipped");
+        mode(0o755);
+        return;
+    }
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    u.check().await;
+    let staging = u.env.staging_folder();
+    let job = u.begin_download().expect("a download is offered");
+    let outcome = job.run(|_| {}).await;
+    mode(0o755);
+    assert_eq!(
+        outcome,
+        client_update::DownloadOutcome::Problem(format!("Could not write to {staging}"))
+    );
+    u.finish_download(outcome);
+    assert!(u.said.problem);
+    assert!(!u.buttons().install);
+}
+
+/// Answers like `inner`, except that the package sends its first chunk and
+/// then nothing more, as a server that stalls mid-download.
+struct StallingHttp {
+    inner: ScriptedHttp,
+}
+
+impl caspar_updater::http::Http for StallingHttp {
+    fn send(
+        &self,
+        request: caspar_updater::http::Request,
+    ) -> futures_util::future::BoxFuture<'static, Result<caspar_updater::http::Response, String>>
+    {
+        use futures_util::StreamExt;
+        let stall = request.url.ends_with("/zip");
+        let answer = self.inner.send(request);
+        Box::pin(async move {
+            let mut response = answer.await?;
+            if stall {
+                let first = response.body.next().await;
+                response.body = futures_util::stream::iter(first)
+                    .chain(futures_util::stream::pending())
+                    .boxed();
+            }
+            Ok(response)
+        })
+    }
+}
+
+fn part_files(staging: &str) -> Vec<String> {
+    std::fs::read_dir(staging)
+        .map(|d| {
+            d.flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.ends_with(".part"))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// A stalled server sends nothing more, so a cancel checked only between
+/// chunks would never be seen. The job is raced against the cancel instead,
+/// and a second download started meanwhile keeps its own part file.
+// difference: updater/close-cancels-download
+#[tokio::test]
+async fn cancel_stops_a_stalled_download_and_spares_the_next_one() {
+    let package = vec![b'z'; 64 * 1024];
+    let dir = tempfile::tempdir().unwrap();
+    let http = StallingHttp {
+        inner: downloadable(&package),
+    };
+    let http = Arc::new(http);
+    let mut u = ClientUpdater::new(env(&dir, true), MapSettings::with(&[]), http.clone());
+    u.check().await;
+    let staging = u.env.staging_folder();
+
+    let first = u.begin_download().unwrap();
+    let first_cancel = first.canceller();
+    let first = tokio::spawn(first.run(|_| {}));
+    let second = u.begin_download().unwrap();
+    let second_cancel = second.canceller();
+    let second = tokio::spawn(second.run(|_| {}));
+
+    // Both are now stalled after their first chunk, each with a part file.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while part_files(&staging).len() < 2 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{:?}",
+            part_files(&staging)
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+
+    first_cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+    let outcome = tokio::time::timeout(std::time::Duration::from_secs(2), first)
+        .await
+        .expect("a canceled download ends although the server sends nothing")
+        .unwrap();
+    assert_eq!(
+        outcome,
+        client_update::DownloadOutcome::Problem("The download failed: Operation canceled".into())
+    );
+    assert_eq!(
+        part_files(&staging).len(),
+        1,
+        "the second download's part file is still there"
+    );
+
+    second_cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+    tokio::time::timeout(std::time::Duration::from_secs(2), second)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(part_files(&staging).is_empty());
 }

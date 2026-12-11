@@ -10,7 +10,9 @@ use crate::global::panel;
 /// `PanelRegistry::Entry`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Entry {
+    /// The panel's id, as layouts store it.
     pub id: &'static str,
+    /// Name shown in menus.
     pub display_name: &'static str,
     /// 0 means no fixed default: the panel takes what the column gives it.
     pub default_height: i32,
@@ -145,10 +147,12 @@ pub fn offered_ids(include_legacy: bool) -> Vec<&'static str> {
         .collect()
 }
 
+/// Whether panel `id` is a legacy panel.
 pub fn is_legacy(id: &str) -> bool {
     find(id).is_some_and(|p| p.legacy)
 }
 
+/// Whether `id` is a known panel.
 pub fn contains(id: &str) -> bool {
     find(id).is_some()
 }
@@ -161,6 +165,7 @@ pub fn display_name(id: &str) -> String {
     }
 }
 
+/// The default height of panel `id`; 0 for an unknown panel.
 pub fn default_height(id: &str) -> i32 {
     find(id).map_or(0, |p| p.default_height)
 }
@@ -170,6 +175,7 @@ pub fn compact_height(id: &str) -> i32 {
     find(id).map_or(25, |p| p.compact_height)
 }
 
+/// The default size mode of panel `id`; `"fixed"` for an unknown panel.
 pub fn default_size_mode(id: &str) -> &'static str {
     find(id).map_or("fixed", |p| p.default_size_mode)
 }
@@ -382,22 +388,26 @@ mod tests {
 
     #[test]
     fn the_sizing_modes_are_the_ones_the_dialog_already_showed() {
-        for (id, mode) in [
-            ("AudioLevels", "fixed"),
-            ("Preview", "resizable"),
-            ("Library", "expanding"),
-            ("Inspector", "expanding"),
-            ("Activity", "expanding"),
-            ("ServerStatus", "fixed"),
-            ("TriggerBanks", "fixed"),
-            ("Live", "resizable"),
-            ("NDI", "resizable"),
-            ("Sheets", "resizable"),
-            ("SimpleInspector", "resizable"),
-            ("Clock", "fixed"),
-            ("StatusBar", "fixed"),
+        for (id, mode, what) in [
+            ("AudioLevels", "fixed", "Audio Levels is fixed"),
+            ("Preview", "resizable", "Preview is resizable"),
+            ("Library", "expanding", "Library expands"),
+            ("Inspector", "expanding", "Inspector expands"),
+            ("Activity", "expanding", "Activity expands"),
+            ("ServerStatus", "fixed", "Server Status is fixed"),
+            ("TriggerBanks", "fixed", "Trigger Banks is fixed"),
+            ("Live", "resizable", "Live is resizable"),
+            ("NDI", "resizable", "NDI is resizable"),
+            ("Sheets", "resizable", "Google Sheets is resizable"),
+            (
+                "SimpleInspector",
+                "resizable",
+                "Simple Inspector is resizable",
+            ),
+            ("Clock", "fixed", "Clock is fixed"),
+            ("StatusBar", "fixed", "the Status Bar is fixed"),
         ] {
-            assert_eq!(default_size_mode(id), mode, "{id} is {mode}");
+            assert_eq!(default_size_mode(id), mode, "{what}");
         }
     }
 

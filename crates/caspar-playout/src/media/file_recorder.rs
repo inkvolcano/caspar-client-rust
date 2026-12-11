@@ -7,16 +7,22 @@ use crate::effect::{Effect, Scheduler};
 use crate::PlayoutType;
 use caspar_amcp::commands as amcp;
 
+/// The fields of `FileRecorderCommand` this item plays with.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FileRecorderCommand {
+    /// Channel on the server.
     pub channel: i32,
+    /// Delay before the item fires.
     pub delay: i32,
+    /// Duration of the item.
     pub duration: i32,
+    /// Whether the item is skipped when the rundown plays.
     pub disabled: bool,
     /// The file name.
     pub output: String,
     /// The ffmpeg arguments sent after the name.
     pub preset: String,
+    /// Whether the alpha channel is kept.
     pub with_alpha: bool,
 }
 
@@ -28,20 +34,30 @@ impl Default for FileRecorderCommand {
             duration: 0,
             disabled: false,
             output: "Output.mxf".into(),
-            preset: String::new(),
+            preset: caspar_common::global::file_recorder::DEFAULT_PRESET.into(),
             with_alpha: false,
         }
     }
 }
 
+/// A file recorder item as it plays out: its command and play state.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct FileRecorder {
+    /// The item's command: the settings it plays with.
     pub command: FileRecorderCommand,
+    /// Whether the row shows its time as recording (red):
+    /// `widgetOscTime->setRecording`, on from `executePlay`, off from
+    /// `executeStop`, whether or not the server was connected.
+    pub recording: bool,
 }
 
 impl FileRecorder {
+    /// Creates a `FileRecorder` from the given parts.
     pub fn new(command: FileRecorderCommand) -> Self {
-        FileRecorder { command }
+        FileRecorder {
+            command,
+            recording: false,
+        }
     }
 
     /// `executeCommand`: every clear stops the recording.
@@ -61,15 +77,18 @@ impl FileRecorder {
         }
     }
 
+    /// Runs the item's stop action and returns the effects to carry out.
     pub fn execute_stop(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(ctx.send_each(vec![amcp::stop_file_recorder(
             self.command.channel,
             &self.command.output,
         )]));
+        self.recording = false;
         out
     }
 
+    /// Runs the item's play action and returns the effects to carry out.
     pub fn execute_play(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
         let mut out = ctx.send_each(vec![amcp::start_file_recorder(
@@ -81,6 +100,7 @@ impl FileRecorder {
         if ctx.mark_used_items {
             out.push(Effect::MarkUsed);
         }
+        self.recording = true;
         out
     }
 }
@@ -115,5 +135,24 @@ mod tests {
             );
         }
         assert!(r.execute(PlayoutType::Load, &ctx(&t)).is_empty());
+    }
+
+    #[test]
+    fn play_and_stop_turn_the_recording_time_red_and_back() {
+        let t = targets();
+        let mut r = FileRecorder::default();
+        assert!(!r.recording);
+        r.execute(PlayoutType::PlayNow, &ctx(&t));
+        assert!(r.recording, "executePlay: setRecording(true)");
+        // Load does nothing to it; a clear stops it.
+        r.execute(PlayoutType::Load, &ctx(&t));
+        assert!(r.recording);
+        r.execute(PlayoutType::ClearVideoLayer, &ctx(&t));
+        assert!(!r.recording, "executeStop: setRecording(false)");
+        // A disabled row does not run executeCommand at all.
+        r.execute(PlayoutType::PlayNow, &ctx(&t));
+        r.command.disabled = true;
+        r.execute(PlayoutType::Stop, &ctx(&t));
+        assert!(r.recording);
     }
 }

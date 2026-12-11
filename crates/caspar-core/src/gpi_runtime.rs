@@ -11,15 +11,14 @@
 //! into [`GpiUpdate`]s once per frame ([`GpiRuntime::pump`]).
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+// std and tokio, or loom's under `--cfg caspar_loom` (tests/loom.rs).
+use crate::sync::shim::{mpsc, Arc as FlagArc, AtomicBool, Ordering};
 use std::sync::Arc;
-
-use tokio::sync::mpsc;
 
 use caspar_gpi::SerialOpener;
 
-use crate::deps::{GpiDevice, GpiPortModel, PlayoutType, Store};
 use crate::gpi_manager::GpiManager;
+use crate::interfaces::{GpiDevice, GpiPortModel, PlayoutType, Store};
 
 pub use caspar_gpi::GpiEvent;
 
@@ -31,15 +30,26 @@ pub enum GpiCommand {
     /// `GpiManager::reinitialize` (Settings: serial port or baud rate).
     Reinitialize,
     /// `getGpiDevice()->setupGpiPort`.
-    SetupGpiPort { gpi: i32, rising_edge: bool },
+    SetupGpiPort {
+        /// GPI port.
+        gpi: i32,
+        /// Whether it fires on the rising edge (otherwise the falling edge).
+        rising_edge: bool,
+    },
     /// `getGpiDevice()->setupGpoPort`.
     SetupGpoPort {
+        /// GPO port.
         gpo: i32,
+        /// Pulse length, in milliseconds.
         pulse_length_millis: i32,
+        /// Whether the trigger fires on the rising edge (otherwise the falling edge).
         rising_edge: bool,
     },
     /// `getGpiDevice()->trigger` (a GPI Output item fired).
-    Trigger { gpo: i32 },
+    Trigger {
+        /// GPO port.
+        gpo: i32,
+    },
 }
 
 /// A cheap, cloneable way to ask the worker for something. It also answers
@@ -47,7 +57,7 @@ pub enum GpiCommand {
 #[derive(Clone)]
 pub struct GpiHandle {
     commands: mpsc::UnboundedSender<GpiCommand>,
-    connected: Arc<AtomicBool>,
+    connected: FlagArc<AtomicBool>,
 }
 
 impl GpiHandle {
@@ -175,7 +185,12 @@ pub enum GpiUpdate {
     /// open rundown is to run
     /// `executeCommand(playout, Action::ActionType::GpiPulse, nullptr, true)`
     /// on its current item. Items without "Allow GPI" ignore it.
-    Pulse { port: i32, playout: PlayoutType },
+    Pulse {
+        /// GPI port that pulsed.
+        port: i32,
+        /// Playout action to run.
+        playout: PlayoutType,
+    },
 }
 
 /// The UI thread's side of the GPI box.
@@ -197,7 +212,7 @@ impl GpiRuntime {
         Self {
             handle: GpiHandle {
                 commands,
-                connected: Arc::new(AtomicBool::new(false)),
+                connected: FlagArc::new(AtomicBool::new(false)),
             },
             events,
             bindings,
@@ -234,6 +249,8 @@ impl GpiRuntime {
                         if forward.send(event).is_err() {
                             break;
                         }
+                        // Read by GpiRuntime::pump, once a frame.
+                        crate::wake::wake();
                     }
                 });
                 device
@@ -251,10 +268,12 @@ impl GpiRuntime {
         self.handle.clone()
     }
 
+    /// Whether it is connected.
     pub fn is_connected(&self) -> bool {
         self.handle.is_connected()
     }
 
+    /// The bindings.
     pub fn bindings(&self) -> &GpiBindings {
         &self.bindings
     }

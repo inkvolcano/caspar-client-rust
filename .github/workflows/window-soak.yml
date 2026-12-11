@@ -1,0 +1,71 @@
+# Window soak (crates/caspar-soak `window`, work item 345): the real
+# caspar-client window under Xvfb for hours against a fake CasparCG
+# server with OSC at 50 Hz, an autoplay chain, Auto-Loops, a time trigger
+# every minute, auto-save every minute and a GPI box on a pty. Memory,
+# threads, handles, frame times, log and AutoSave sizes are sampled every
+# minute; growth beyond the budgets in crates/caspar-soak/src/window.rs
+# fails the run. Weekly for 5 h 30 min (GitHub stops a job at 6 h); a 12-hour
+# run needs a machine of your own (crates/caspar-soak/README.md).
+
+name: Window soak
+
+on:
+  schedule:
+    - cron: "41 2 * * 6"
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: "How long to run (e.g. 30m, 2h, 5h30m; GitHub stops a job at 6h)"
+        default: "5h30m"
+
+concurrency:
+  group: window-soak
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  window-soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      DURATION: ${{ inputs.duration || '5h30m' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: window-soak
+
+      - name: Install Xvfb, socat and the window's libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y -q --no-install-recommends xvfb socat libxkbcommon-x11-0 libgl1-mesa-dri
+
+      - name: Build
+        run: cargo build --release --locked -p caspar-client -p caspar-soak
+
+      - name: Window soak for ${{ env.DURATION }}
+        run: >
+          xvfb-run -a -s "-screen 0 1920x1080x24"
+          target/release/caspar-soak window
+          --client target/release/caspar-client
+          --duration "$DURATION"
+          --out window-soak
+
+      - name: Job summary
+        if: always()
+        run: cat window-soak/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: window-soak-${{ github.run_id }}
+          path: |
+            window-soak/summary.md
+            window-soak/samples.csv
+            window-soak/client-stderr.log
+            window-soak/server-stats.txt
+            window-soak/home/.CasparCG/Client/Logs/
+          if-no-files-found: ignore

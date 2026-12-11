@@ -15,16 +15,20 @@
 //! `QString::arg`, so a `%1`..`%99` inside a name was replaced by a later
 //! column. The port writes each column as it is.
 
-use crate::deps::LibraryModel;
 use crate::rows::{col, to_int, Row};
+use crate::view_model::LibraryModel;
 
+/// MIME type for dragged library items.
 pub const LIBRARY_ITEM_MIME: &str = "application/library-item";
+/// MIME type for a dragged stored-data item.
 pub const LIBRARY_DATA_ITEM_MIME: &str = "application/library-dataitem";
 
 /// What is being dragged out of the Library.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LibraryDrag {
+    /// One of the MIME types above.
     pub mime: &'static str,
+    /// The payload text.
     pub data: String,
 }
 
@@ -80,6 +84,7 @@ pub fn data_item(row: &Row) -> LibraryDrag {
 /// `TemplateDataTreeBaseWidget::dropMimeData`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Dropped {
+    /// Library items, as parsed from the payload.
     Items(Vec<LibraryModel>),
     /// The preset XML.
     Preset(String),
@@ -182,6 +187,7 @@ mod tests {
         assert_eq!(dropped, Dropped::Items(vec![a.to_model(), b.to_model()]));
     }
 
+    // difference: panel-library/drag-payloads-keep-n-names
     #[test]
     fn a_name_with_a_percent_sign_survives() {
         let a = row("50%2 off.mov", 1);
@@ -217,6 +223,7 @@ mod tests {
         assert_eq!(decode(&drag), Some(Dropped::Data("scores".into())));
     }
 
+    // difference: panel-library/malformed-drag-payload-refused
     #[test]
     fn a_malformed_payload_is_refused_rather_than_read_past_its_end() {
         let drag = LibraryDrag {

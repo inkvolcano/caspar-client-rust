@@ -1,0 +1,238 @@
+# script sha256 51cc47b173bf6061c2546f2fd1307573207e813a5783288a0a77ca7b7f79fe5d
+initialize
+db be1c7e7f56625bcfcb89c3da13b162b2e93dbf842e880fe8a2e356d1dd31836a
+[1] device-insert
+insertDevice -> 
+db bd34bd9d94276fa073caebae50327654da8dedcaf0666911cb0c2f9ab83d0e71
+[2] device-insert
+insertDevice -> 
+db a1f90d76f5b9ea93b44521e30fd0e3dd95a84c19f532a2eae14573cf4beb1d54
+[3] device-insert
+insertDevice -> 
+db bf1d8c7693b328c09d4f176eb4eef3158f0fd8896fb1209b30d47922b295c521
+[4] device-name
+Device{0|||0||||||0||0|0|||}
+[5] recent-insert
+db 50bab26b65bed48cfe6cfab90ef1d9232c0b2c97bfe154091f47d9ac5b34319a
+[6] lib-data-address
+getLibraryDataByDeviceAddress -> 0
+[7] get-config
+Configuration{1|FontSize|12}
+[8] device-channels
+db 6b75f4fcaa9922fb4de5c7465185da92073215922f54c8c8fac97ef46174de3c
+[9] type-by-value
+Type{0|}
+[10] library-details
+db 6b75f4fcaa9922fb4de5c7465185da92073215922f54c8c8fac97ef46174de3c
+[11] config
+db bbf023108fbdff70570077b3557c00cdb7daa3d688ee7111174bc30ba6dac949
+[12] osc-insert
+db 8fe944027892dffcb28020b6cfbbe4c97d946b1161e7629dc60c40f52123b84e
+[13] library-media
+db 8fe944027892dffcb28020b6cfbbe4c97d946b1161e7629dc60c40f52123b84e
+[14] get-format
+Format{1|PAL|720|576|25}
+[15] lib-data-filter
+getLibraryDataByFilter -> 0
+[16] layout-save
+db c2afecf6ed4b07f9aa4690dae40185bfc7d45389fddca74c859214259de683d3
+[17] library-media
+db c86a8f54a6e44bdc0d4ac46ddcd7308d75ee53facca4cb48abcbae0717fca173
+[18] config
+db 17908e6b71d4363a17ee4c3dabd7c2da6d246e14907b80eb9ffd4800efa6237a
+[19] get-config
+Configuration{18|RundownRepository|}
+[20] library-delete
+db 17908e6b71d4363a17ee4c3dabd7c2da6d246e14907b80eb9ffd4800efa6237a
+[21] lib-media-address
+getLibraryMediaByDeviceAddress -> 0
+[22] osc-name
+OscOutput{2|Ü|10.1.0.1|-5|}
+[23] preset
+Preset{0||}
+[24] preset-insert
+db d08cbee3913b1228eed5e408421a899d65c1e593115dad538e760390a4256851
+[25] preset-delete
+db 17908e6b71d4363a17ee4c3dabd7c2da6d246e14907b80eb9ffd4800efa6237a
+[26] osc-delete
+db 17908e6b71d4363a17ee4c3dabd7c2da6d246e14907b80eb9ffd4800efa6237a
+[27] gpo
+db 34acf64533d7bc1e4311135450ed940eabf5ebb831b154ec27f79014b6f975cd
+[28] sql
+sql -> ok
+db b7100bef35c82554ce2c317e629cd19da8d579621a3f8e72e34d46293763322d
+[29] thumbnails-delete
+db b7100bef35c82554ce2c317e629cd19da8d579621a3f8e72e34d46293763322d
+[30] config
+db a4b8eeb8bccab75c3cb77bd21ede87d3a674d6c96bdb30010a8cdd3c14605dbf
+[31] gpi-ports
+getGpiPorts -> 12
+  GpiPort{0|1|Stop}
+  GpiPort{1|1|Play}
+  GpiPort{2|1|Play Now}
+  GpiPort{3|1|Pause / Resume}
+  GpiPort{4|1|Load}
+  GpiPort{5|1|Next}
+  GpiPort{6|1|Update}
+  GpiPort{7|1|Invoke}
+  GpiPort{8|1|Preview}
+  GpiPort{9|1|Clear}
+  GpiPort{10|1|Clear Video Layer}
+  GpiPort{11|1|Clear Channel}
+[32] sql
+sql -> ok
+db e3f97960797567993487e02a223fd1109232430409a5027750d57d896cda5761
+[33] thumb-name-device
+Thumbnail{0|||||}
+[34] layout-save
+db e825e70aef8e886532dc411c319206a96e80cfef08e61c73298d124cdc863440
+[35] device-version
+db e825e70aef8e886532dc411c319206a96e80cfef08e61c73298d124cdc863440
+[36] gpi
+db fb774b35169549698ff938df0fc39e6e3b8ba15b70c5c60980517e454a78b61d
+[37] osc-delete
+db fb774b35169549698ff938df0fc39e6e3b8ba15b70c5c60980517e454a78b61d
+[38] device-version
+db fb774b35169549698ff938df0fc39e6e3b8ba15b70c5c60980517e454a78b61d
+[39] thumbnail
+db fb774b35169549698ff938df0fc39e6e3b8ba15b70c5c60980517e454a78b61d
+[40] devices
+getDevice -> 3
+  Device{2|Backup|truck.local|-1|admin|s3cr;et	|OB\nvan|~|No|2|720p5000|2|3|C:/server/template||}
+  Device{3|Main|truck.local|5251|admin||OB\nvan|2.4.0 a5e0f4c Stable||2|nope|3|0|||C:\\server\\casparcg.exe}
+  Device{1|Ü-Wagen|truck.local|5251|admin|s3cr;et	||~|Yes|2|PAL|3|1|C:/server/template|C:/server/media|C:\\server\\casparcg.exe}
+[41] lib-data-filter
+getLibraryDataByFilter -> 0
+[42] osc-insert
+db 830a1d7b1214b1968f3ad172317c87afed3064a09343c63c40620a9eb83897fa
+[43] gpi
+db cc3a53dd2ee8219a8bef9bdacc31d7dfcd6ba6d11359da11c24777cae981492f
+[44] preset-insert
+db 665b54ea992cc753d9242a5114e90a90cf6aaaa77d4370dfa71cf9498a7f44f2
+[45] layouts
+getLayoutPresets -> 0
+[46] library-media
+db 665b54ea992cc753d9242a5114e90a90cf6aaaa77d4370dfa71cf9498a7f44f2
+[47] sql
+sql -> ok
+db 3bae941e79f76b6e03616542e8a7a9caedc301b6ff99a5e401f2fb0fa2dc2f77
+[48] preset
+Preset{0||}
+[49] sql
+sql -> ok
+db d3d88b3083d4c54361c2bae54c47589195b09d0f47fc9d73da8ab3859a3f0673
+[50] layout-save
+db d3728d2d8a3f96b526be64d0e4bd4f026bfcb37b8138bd32f3472823396e70fd
+[51] config
+db 3edb9dd79efec8ff7d4b440952b0a31e4bfc7c3d26f245c7fb1f73748a087e89
+[52] lib-media-address
+getLibraryMediaByDeviceAddress -> 0
+[53] layouts
+getLayoutPresets -> 0
+[54] thumb-name-device
+Thumbnail{0|||||}
+[55] device-insert
+insertDevice -> 
+db 9e25a40d045cb808aa489eb6095827a9339602a4852adb2fbe4340b9298eacb1
+[56] device-channels
+db bab78eacc835334ec0b79edfb60394cd51c7e9f4b9241371f312f49981159679
+[57] device-insert
+insertDevice -> 
+db 03f0c117816f2ce7964570ea45831d3bf559fe31d5df19c330b8c0d7d4058110
+[58] library-details
+db 03f0c117816f2ce7964570ea45831d3bf559fe31d5df19c330b8c0d7d4058110
+[59] presets
+getPreset -> 1
+  Preset{1|~|}
+[60] thumbnail
+db 03f0c117816f2ce7964570ea45831d3bf559fe31d5df19c330b8c0d7d4058110
+[61] device-insert
+insertDevice -> 
+db 0d6a4dc32847298add57c644152e15f458bad6607df6d53b11284c7c1653c272
+[62] layout-save
+db 73282909eb6f926b2518dab0ac4d4dd742b5979cbc33c49248655019cf1d81e9
+[63] layout-save
+db cb183602e6a036b7cf68bbcecaa72159623acbfbd0a87bedc659071c203a512f
+[64] recent-insert
+db b36bd08c289d1a115c0071387384e44c589f2c8fe69c3c20373021a2e2d404e1
+[65] layouts
+getLayoutPresets -> 1
+  LayoutPreset{4|morning|panel|x	y}
+[66] config
+db b0fda91c3460f8f5b07da0ea6d9c17d57d1af7179135f2692c0b25d5557afce8
+[67] get-config
+Configuration{0||}
+[68] layout-delete
+db b0fda91c3460f8f5b07da0ea6d9c17d57d1af7179135f2692c0b25d5557afce8
+[69] layouts
+getLayoutPresets -> 1
+  LayoutPreset{4|morning|panel|x	y}
+[70] recent
+getOpenRecent -> 2
+  /shows/rundown-1.xml
+  /shows/rundown-4.xml
+[71] recent-insert
+db c58dde6afd4bd307921be679c08e5d256d6e5e7835826e0576ecfce68983ebce
+[72] config
+db 1810581c52106cc3a74b1a66254c9d68b9c4cb1bcb7f115d24508d74c76635cd
+[73] device-address
+Device{4|Main 'A'|::1|0||||~|No|3|1080i5000|1|0|C:/server/template|C:/server/media|}
+[74] device-name
+Device{3|Main|truck.local|5251|admin||OB\nvan|2.4.0 a5e0f4c Stable||2|nope|3|0|||C:\\server\\casparcg.exe}
+[75] device-name
+Device{3|Main|truck.local|5251|admin||OB\nvan|2.4.0 a5e0f4c Stable||2|nope|3|0|||C:\\server\\casparcg.exe}
+[76] layouts
+getLayoutPresets -> 0
+[77] thumbnail
+db 1810581c52106cc3a74b1a66254c9d68b9c4cb1bcb7f115d24508d74c76635cd
+[78] config
+db 0d3272f548aa69dc9060e8bec71c69b533ceac125248caf72592af345c8fdde0
+[79] device-address
+Device{4|Main 'A'|::1|0||||~|No|3|1080i5000|1|0|C:/server/template|C:/server/media|}
+[80] type-by-value
+Type{0|}
+[81] preset-filter
+getPresetByFilter -> 0
+[82] presets
+getPreset -> 1
+  Preset{1|~|}
+[83] devices
+getDevice -> 6
+  Device{6|||-1||s3cr;et	||~|No|2||3|3||C:/server/media|C:\\server\\casparcg.exe}
+  Device{2|Backup|truck.local|-1|admin|s3cr;et	|OB\nvan|~|No|2|720p5000|2|3|C:/server/template||}
+  Device{3|Main|truck.local|5251|admin||OB\nvan|2.4.0 a5e0f4c Stable||2|nope|3|0|||C:\\server\\casparcg.exe}
+  Device{4|Main 'A'|::1|0||||~|No|3|1080i5000|1|0|C:/server/template|C:/server/media|}
+  Device{5|main|10.1.0.2|-1||s3cr;et	|Studio 1|||0|720p5000|3|2|||}
+  Device{1|Ü-Wagen|truck.local|5251|admin|s3cr;et	||~|Yes|2|PAL|3|1|C:/server/template|C:/server/media|C:\\server\\casparcg.exe}
+[84] device-insert
+insertDevice -> 
+db 0e3e79b43c14136df8d39eaa205664547016196674cfc0e73c103a16ebcf7bbb
+[85] lib-device-filter
+getLibraryByDeviceIdAndFilter -> 0
+[86] gpo-ports
+getGpoPorts -> 8
+  GpoPort{0|1|100}
+  GpoPort{1|1|100}
+  GpoPort{2|1|100}
+  GpoPort{3|1|-1}
+  GpoPort{4|1|100}
+  GpoPort{5|1|100}
+  GpoPort{6|1|100}
+  GpoPort{7|1|100}
+[87] recent
+getOpenRecent -> 3
+  /shows/it's.xml
+  /shows/rundown-1.xml
+  /shows/rundown-4.xml
+[88] config
+db 81a10a38e9cec1d84fdc236beb3ef8ed90823846ae4707927cd442819b595a1d
+[89] device-delete
+db 81a10a38e9cec1d84fdc236beb3ef8ed90823846ae4707927cd442819b595a1d
+[90] config
+db 883eb013e12a6b516151be5d09be26db3604668c1fec94516da9e3ea8ae28e15
+[91] thumbnail
+db 883eb013e12a6b516151be5d09be26db3604668c1fec94516da9e3ea8ae28e15
+[92] library-details
+db 883eb013e12a6b516151be5d09be26db3604668c1fec94516da9e3ea8ae28e15
+[93] thumbs-address
+getThumbnailByDeviceAddress -> 0

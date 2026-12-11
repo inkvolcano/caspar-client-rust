@@ -15,9 +15,17 @@
 //! * [`control`] - mixer and control items (item 14 of the plan).
 //!
 //! [`Context`]: media::Context
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
+#![deny(missing_docs)]
 
+pub mod clear_delayed;
 pub mod control;
 pub mod effect;
+pub mod from_commands;
 pub mod media;
 pub mod playout_type;
 pub mod target;

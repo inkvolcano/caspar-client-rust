@@ -1,0 +1,56 @@
+# RelayClient's pure functions. env lines set a setting (CASPARCG_TEST_<name>).
+manifest|{"relay":"r","packs":[{"name":"SEVILLE","version":"v1","files":[{"path":"a"},{"path":"b"}]},{"name":"","version":"x","files":[]},{"name":"LYON"},{"version":"nameless"}]}
+manifest|not json
+manifest|{"packs":{}}
+tree|{"sha":"x","tree":[{"path":"SEVILLE","type":"tree"},{"path":"SEVILLE/a.html","type":"blob"},{"path":"README.md","type":"blob"},{"path":".github/ci.yml","type":"blob"},{"path":"MARSEILLE/x/y.css","type":"blob"},{"path":"SEVILLE/b.html","type":"blob"},{"path":"bad:name/x","type":"blob"},{"path":"CON/x","type":"blob"},{"path":"with space/x","type":"blob"},{"path":"dots./x","type":"blob"}],"truncated":false}
+tree|[]
+packof|SEVILLE/css/site.css
+packof|README.md
+packof|.github/workflows/ci.yml
+packof|../x/y.html
+packof|/x.html
+packof|a/
+packof|NUL.txt/x
+packof|Ünïcode/x
+packof|a(b)+c_d-e.f/x
+assigned|{"*":["SHARED"," TRIM ",""]}
+assigned|{"*":"not-a-list"}
+assigned|{}
+assigned|{"*":null}
+assigned|{"somebody-else-entirely":["X"]}
+names|{"*":[]}
+names|{}
+names|{"somebody-else-entirely":["X"]}
+env|RelayPacks|
+forthis|{}
+forthis|{"*":[]}
+forthis|{"*":["A","B"]}
+env|RelayPacks| SEVILLE , ,LYON ,
+forthis|{}
+forthis|{"somebody-else-entirely":["X"]}
+env|RelayPacksLocal|true
+forthis|{"*":["A","B"]}
+env|RelayPacksLocal|false
+source
+env|RelayUrl|https://relay.example/relay.php
+env|RelayEnabled|true
+source
+env|RelayUrl|  https://relay.example/relay.php?site=1
+source
+env|RelayUrl|github:owner/repo
+env|RelayGitHubApi|https://ghe.example/api/v3//
+source
+env|RelayUrl|GitHub:owner/repo/@ main
+env|RelayGitHubApi|
+env|RelayPollMinutes|0
+env|RelayFilesPerPoll|7
+env|RelayCheckInHeartbeat|-5
+source
+env|RelayUrl|github:owner/repo@feature/x
+env|RelayPollMinutes|5
+env|RelayFilesPerPoll|abc
+env|RelayCheckInHeartbeat|abc
+source
+env|RelayCheckInHeartbeat|0
+env|RelayUrl|
+source

@@ -10,6 +10,13 @@
 #   casparcg-client-v<version>-macos-x86_64.dmg
 #   casparcg-client-v<version>-linux-amd64.deb          (what the updater picks on Linux)
 #   casparcg-client-v<version>-linux-x86_64.AppImage
+# and, for reading crash reports (packaging/symbols.sh, docs/crash-reports.md):
+#   casparcg-client-v<version>-linux-x86_64-symbols.tar.xz
+#   casparcg-client-v<version>-macos-arm64-symbols.tar.xz
+#   casparcg-client-v<version>-macos-x86_64-symbols.tar.xz
+#
+# CasparCG Template Push (caspar-push, packaging/push/) ships inside the deb and
+# the dmgs, beside the client. Not in the AppImage, which runs one program.
 name: release-unix
 
 on:
@@ -22,13 +29,34 @@ on:
   pull_request:
     paths:
       - packaging/**
+      - about.toml
       - .github/workflows/release-unix.yml
       - crates/caspar-client/**
+      - tests/smoke/**
+      - crates/caspar-log/**
+      - crates/caspar-push/**
 
 env:
   # Dry runs on a pull request get a version that sorts below every release.
   VERSION: ${{ inputs.version || 'v0.0.0-0' }}
   CARGO_TERM_COLOR: always
+  # Where packaging/ffmpeg/build.sh puts the ffmpeg and ffprobe every package
+  # ships beside the client, built from the release pinned in ffmpeg.lock.
+  FFMPEG_DIR: ${{ github.workspace }}/target/ffmpeg
+  # Where the build's Check for Updates looks (ClientRelease::allowedSources,
+  # fixed at compile time): where release.yml publishes, as the C++ client
+  # does, and nowhere else. Not this repository: a tag pushed here must not
+  # reach venues without going through publish (docs/security.md).
+  CASPAR_UPDATE_SOURCE: inkvolcano/casparcg-builds
+
+# A newer push to the same pull request cancels the run it replaces, so the
+# runner queue only holds runs of current code. Runs on main, schedules and
+# dispatches are never cancelled: every merge commit gets a result
+# (docs/testing/flakes.md). Called from another workflow, the caller's name
+# keeps this group apart from the caller's own.
+concurrency:
+  group: release-unix-${{ github.event.pull_request.number || github.sha }}-${{ github.workflow }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   linux:
@@ -40,20 +68,28 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          # Pull requests restore the cache but never save one (docs/testing/ci-speed.md).
+          save-if: ${{ github.event_name != 'pull_request' }}
           key: release-linux
 
-      - name: Build
-        run: cargo build --release --locked -p caspar-client
+      # The release feature set (caspar-client's `release`: NDI and preview
+      # sound, HTML template preview) needs ALSA and WebKitGTK to build; the
+      # deb's Depends picks up their runtime packages through dpkg-shlibdeps.
+      - name: Install build libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libasound2-dev libwebkit2gtk-4.1-dev
 
-      # appimagetool validates the desktop file and refuses without this.
+      # cargo-about for the THIRD-PARTY-NOTICES.txt every package carries
+      # (packaging/notices); appimagetool validates the desktop file with
+      # desktop-file-utils and refuses without it.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
       - name: Install packaging tools
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q desktop-file-utils
-          desktop-file-validate packaging/linux/casparcg-client.desktop
-
-      - name: Package deb
-        run: packaging/linux/make-deb.sh "$VERSION" target/release/caspar-client dist
 
       - name: Fetch appimagetool
         run: |
@@ -62,23 +98,64 @@ jobs:
           echo "46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1  $RUNNER_TEMP/appimagetool" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/appimagetool"
 
-      - name: Package AppImage
-        run: APPIMAGETOOL="$RUNNER_TEMP/appimagetool" packaging/linux/make-appimage.sh "$VERSION" target/release/caspar-client dist
+      # ffmpeg and ffprobe for the deb and the AppImage, built once per FFmpeg
+      # release and build script (packaging/ffmpeg/build.sh), then cached.
+      - name: FFmpeg cache
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: target/ffmpeg
+          key: ffmpeg-linux-x86_64-ubuntu-22.04-${{ hashFiles('packaging/ffmpeg/**') }}
+
+      - name: FFmpeg
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y -q nasm
+          packaging/ffmpeg/build.sh linux-x86_64 "$FFMPEG_DIR"
+
+      # The client with line tables, its symbols split off before packaging,
+      # Template Push, the notices, the deb and the AppImage, in the
+      # reproducible environment (packaging/reproducible-env.sh): the same
+      # script the reproducible job builds twice and compares.
+      - name: Build and package
+        env:
+          APPIMAGETOOL: ${{ runner.temp }}/appimagetool
+        run: packaging/linux/build-release.sh "$VERSION" dist
 
       # Install the deb the way a venue would, so a missing Depends shows here
       # and not on a playout machine, then open the window for a few seconds.
       - name: Smoke test
+        # bash, so a pipeline (-version | head) fails when the program does.
+        shell: bash
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q xvfb ./dist/*.deb
           /usr/bin/casparcg-client --version
+          test -s /usr/share/doc/casparcg-client/THIRD-PARTY-NOTICES.txt
           set +e
           timeout 10 xvfb-run -a -s "-screen 0 1280x800x24" /usr/bin/casparcg-client
           status=$?
           set -e
           # 124: still running when timeout stopped it, which is the pass.
           [ "$status" -eq 124 ] || { echo "client exited with $status before 10 s"; exit 1; }
+          # The FFmpeg the client finds from /usr/bin/casparcg-client: its own,
+          # in ../lib/casparcg-client, runnable on a bare 22.04.
+          /usr/lib/casparcg-client/ffmpeg -hide_banner -version | head -n 1
+          /usr/lib/casparcg-client/ffprobe -hide_banner -version | head -n 1
+          test -f /usr/share/doc/casparcg-client/FFMPEG-NOTICE.txt
           APPIMAGE_EXTRACT_AND_RUN=1 ./dist/*.AppImage --version
+          (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE"/dist/*.AppImage --appimage-extract >/dev/null)
+          "$RUNNER_TEMP/squashfs-root/usr/bin/ffprobe" -hide_banner -version | head -n 1
+
+      # Template Push from the installed deb: its window opens and stays open.
+      - name: Smoke test Template Push
+        run: |
+          test -x /usr/bin/casparcg-template-push
+          set +e
+          timeout 10 xvfb-run -a -s "-screen 0 1280x800x24" /usr/bin/casparcg-template-push
+          status=$?
+          set -e
+          [ "$status" -eq 124 ] || { echo "Template Push exited with $status before 10 s"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -106,10 +183,38 @@ jobs:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
+          # Pull requests restore the cache but never save one (docs/testing/ci-speed.md).
+          save-if: ${{ github.event_name != 'pull_request' }}
           key: release-macos-${{ matrix.arch }}
 
+      # Paths, linker and timestamps as in every release build
+      # (docs/reproducible-builds.md).
+      - name: Reproducible environment
+        run: packaging/reproducible-env.sh >> "$GITHUB_ENV"
+
+      # Line tables left in the object files (unpacked), which the Symbols
+      # step gathers into a dSYM with dsymutil.
       - name: Build
-        run: cargo build --release --locked -p caspar-client --target ${{ matrix.target }}
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
+          CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: unpacked
+        run: cargo build --release --locked -p caspar-client --features release --target ${{ matrix.target }}
+
+      - name: Symbols
+        run: packaging/symbols.sh macos-${{ matrix.arch }} "$VERSION" target/${{ matrix.target }}/release/caspar-client dist
+      # CasparCG Template Push, packaged beside the client (packaging/push/).
+      - name: Build Template Push
+        run: cargo build --release --locked -p caspar-push --target ${{ matrix.target }}
+
+      # THIRD-PARTY-NOTICES.txt for every package this job makes (packaging/notices).
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - name: Third-party notices
+        shell: bash
+        run: |
+          packaging/notices/generate.sh "$VERSION" "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
+          echo "THIRD_PARTY_NOTICES=$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt" >> "$GITHUB_ENV"
 
       # As in the C++ client's macos.yaml: only when the secrets are there.
       - name: Install the Apple certificate
@@ -129,15 +234,32 @@ jobs:
             security list-keychain -d user -s "$KEYCHAIN_PATH"
           fi
 
+      - name: FFmpeg cache
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: target/ffmpeg
+          key: ffmpeg-macos-${{ matrix.arch }}-${{ hashFiles('packaging/ffmpeg/**') }}
+
+      - name: FFmpeg
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          # x86 assembly for the Intel build; the arm64 one needs none.
+          if [[ "${{ matrix.arch }}" == "x86_64" ]]; then brew install nasm; fi
+          packaging/ffmpeg/build.sh macos-${{ matrix.arch }} "$FFMPEG_DIR"
+
       - name: Package dmg
         env:
           MACOS_SIGN_NAME: ${{ secrets.MACOS_SIGN_NAME }}
           APPLEID: ${{ secrets.APPLEID }}
           APPLEIDPASS: ${{ secrets.APPLEIDPASS }}
           APPLEIDTEAM: ${{ secrets.APPLEIDTEAM }}
+          PUSH_BINARY: target/${{ matrix.target }}/release/caspar-push
         run: packaging/macos/package.sh ${{ matrix.arch }} "$VERSION" target/${{ matrix.target }}/release/caspar-client dist
 
       - name: Smoke test
+        # bash, so a pipeline (-version | head) fails when the program does.
+        shell: bash
         run: |
           DMG=$(ls dist/*.dmg)
           MOUNT=$(mktemp -d)
@@ -145,14 +267,124 @@ jobs:
           APP="$MOUNT/CasparCG Client.app"
           plutil -lint "$APP/Contents/Info.plist"
           lipo "$APP/Contents/MacOS/casparcg-client" -verify_arch ${{ matrix.arch }}
+          lipo "$APP/Contents/MacOS/ffmpeg" -verify_arch ${{ matrix.arch }}
+          lipo "$APP/Contents/MacOS/ffprobe" -verify_arch ${{ matrix.arch }}
+          test -f "$APP/Contents/Resources/FFMPEG-NOTICE.txt"
           test -L "$MOUNT/Applications"
+          PUSH="$MOUNT/CasparCG Template Push.app"
+          plutil -lint "$PUSH/Contents/Info.plist"
+          lipo "$PUSH/Contents/MacOS/CasparCG Template Push" -verify_arch ${{ matrix.arch }}
+          test -s "$PUSH/Contents/Resources/THIRD-PARTY-NOTICES.txt"
+          test -s "$APP/Contents/Resources/THIRD-PARTY-NOTICES.txt"
+          test -s "$MOUNT/THIRD-PARTY-NOTICES.txt"
           if [[ "${{ matrix.arch }}" == "arm64" ]]; then
             "$APP/Contents/MacOS/casparcg-client" --version
+            "$APP/Contents/MacOS/ffmpeg" -hide_banner -version | head -n 1
+            "$APP/Contents/MacOS/ffprobe" -hide_banner -version | head -n 1
           fi
-          hdiutil detach "$MOUNT"
+          packaging/macos/detach.sh "$MOUNT"
 
       - uses: actions/upload-artifact@v4
         with:
           name: release-macos-${{ matrix.arch }}
-          path: dist/*.dmg
+          path: |
+            dist/*.dmg
+            dist/*-symbols.tar.xz
           if-no-files-found: error
+
+  # The packages as a venue gets them, on a newer OS than they were built on:
+  # installed, started headless against a fake CasparCG Server with a rundown
+  # on the command line, closed, and checked (exit code, log errors, database
+  # and logs in ~/.CasparCG/Client). See tests/smoke/README.md.
+  smoke-linux:
+    needs: linux
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [deb, appimage]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests/smoke
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-linux
+          path: dist
+
+      - name: Install
+        id: install
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb
+          if [ "${{ matrix.package }}" = deb ]; then
+            sudo apt-get install -y -q ./dist/*.deb
+            echo "client=/usr/bin/casparcg-client" >> "$GITHUB_OUTPUT"
+          else
+            chmod +x dist/*.AppImage
+            echo "client=$(ls "$PWD"/dist/*.AppImage)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Smoke test
+        env:
+          # No FUSE on the runner; the AppImage unpacks itself instead.
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: >-
+          xvfb-run -a -s "-screen 0 1920x1080x24"
+          python3 tests/smoke/smoke.py "${{ steps.install.outputs.client }}" --work "$RUNNER_TEMP/smoke"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-linux-${{ matrix.package }}
+          path: ${{ runner.temp }}/smoke
+          if-no-files-found: ignore
+
+  smoke-macos:
+    needs: macos
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests/smoke
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-macos-${{ matrix.arch }}
+          path: dist
+
+      # The Intel build runs under Rosetta on the Apple silicon runner.
+      - name: Rosetta
+        if: matrix.arch == 'x86_64'
+        run: |
+          arch -x86_64 /usr/bin/true 2>/dev/null || softwareupdate --install-rosetta --agree-to-license
+          arch -x86_64 /usr/bin/true
+
+      # Installed as a venue does: the app dragged out of the dmg.
+      - name: Install
+        run: |
+          MOUNT=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT" dist/*.dmg
+          mkdir -p "$RUNNER_TEMP/Applications"
+          ditto "$MOUNT/CasparCG Client.app" "$RUNNER_TEMP/Applications/CasparCG Client.app"
+          packaging/macos/detach.sh "$MOUNT"
+
+      - name: Smoke test
+        run: >-
+          python3 tests/smoke/smoke.py
+          "$RUNNER_TEMP/Applications/CasparCG Client.app/Contents/MacOS/casparcg-client"
+          --work "$RUNNER_TEMP/smoke"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-macos-${{ matrix.arch }}
+          path: ${{ runner.temp }}/smoke
+          if-no-files-found: ignore

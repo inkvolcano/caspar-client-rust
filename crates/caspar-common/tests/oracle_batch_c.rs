@@ -60,7 +60,10 @@ fn all_elements(document: &Document) -> Vec<NodePtr> {
     all
 }
 
-fn actual(record: &Value, parsed: &mut HashMap<String, (Document, Vec<NodePtr>)>) -> Value {
+pub(crate) fn actual(
+    record: &Value,
+    parsed: &mut HashMap<String, (Document, Vec<NodePtr>)>,
+) -> Value {
     let r = record;
     match s(&r["k"]) {
         "hsl" => json!(channel_badge::hsl_f_name(bits(&r["h"]), bits(&r["s"]), bits(&r["l"]))),
@@ -116,9 +119,25 @@ fn actual(record: &Value, parsed: &mut HashMap<String, (Document, Vec<NodePtr>)>
         }
         "source" => json!({
             "out": client_release::normalise_source(s(&r["in"])),
-            "allowed": client_release::is_allowed_source(s(&r["in"])),
+            "allowed": client_release::is_allowed_source_in(s(&r["in"]), &[client_release::ORIGINAL_SOURCE]),
         }),
         "sha" => json!(client_release::sha256_for("app.zip", s(&r["in"])).unwrap_or_default()),
+        "asset" => {
+            let names: Vec<String> = r["in"].as_array().unwrap().iter().map(|n| s(n).to_string()).collect();
+            json!(client_release::asset_for(s(&r["platform"]), &names).unwrap_or_default())
+        }
+        "label" => json!(client_release::choice_label(
+            &client_release::parse(s(&r["in"])),
+            &client_release::parse(s(&r["running"])),
+            r["newest"].as_bool().unwrap(),
+        )),
+        "record" => {
+            let d = client_release::parse_record(s(&r["in"]));
+            json!({
+                "valid": d.valid, "tag": d.tag, "asset": d.asset, "sha256": d.sha256,
+                "size": d.size.to_string(), "when": d.when,
+            })
+        }
         "loglines" => Value::Array(
             log_lines::parse(s(&r["in"]))
                 .iter()
@@ -191,12 +210,56 @@ fn actual(record: &Value, parsed: &mut HashMap<String, (Document, Vec<NodePtr>)>
         }
         "tag" => json!(server_releases::version_from_tag(s(&r["in"]))),
         "size" => json!(server_releases::listing_size(s(&r["in"])).to_string()),
+        "github-releases" => server_releases::parse_github_releases(s(&r["in"]).as_bytes())
+            .into_iter()
+            .map(|b| {
+                json!({
+                    "kind": if b.kind == server_releases::Kind::PreRelease { "pre" } else { "stable" },
+                    "version": b.version,
+                    "title": b.title,
+                    "date": b.date.map(|d| d.format("%Y-%m-%dT%H:%M:%SZ").to_string()).unwrap_or_default(),
+                    "size": b.size.to_string(),
+                    "url": b.url,
+                    "notes": b.notes,
+                    "sha256": b.sha256,
+                })
+            })
+            .collect(),
         other => panic!("unknown record kind {other}"),
     }
 }
 
+/// Server config inputs where the port writes something else on purpose
+/// (DIFFERENCES.md, "Server config whitespace in values" and "Server config
+/// namespaces"): the input, the original's text and the port's text in its
+/// `written` output.
+const DELIBERATE_XML: &[(&str, &str, &str)] = &[
+    (
+        "<a b=\"x\ty\nz\r\nw &#10; &amp;\"/>",
+        "b=\"x y z w \n &amp;\"",
+        "b=\"x y z w &#10; &amp;\"",
+    ),
+    (
+        "<a xmlns=\"u\" xmlns:p=\"v\" p:c=\"1\" d=\"2\"><p:e/></a>",
+        "<a p:c=\"1\" d=\"2\">\n    <e />",
+        "<a xmlns=\"u\" xmlns:p=\"v\" p:c=\"1\" d=\"2\">\n    <p:e />",
+    ),
+];
+
 /// What the original wrote for a record, in the shape [`actual`] returns.
-fn expected(r: &Value) -> Value {
+pub(crate) fn expected(r: &Value) -> Value {
+    if matches!(s(&r["k"]), "xml" | "xml-damaged") {
+        if let Some((_, original, port)) = DELIBERATE_XML
+            .iter()
+            .find(|(input, ..)| *input == s(&r["in"]))
+        {
+            let mut out = r["out"].clone();
+            let written = s(&out["written"]);
+            assert!(written.contains(original), "golden changed: {written}");
+            out["written"] = json!(written.replace(original, port));
+            return out;
+        }
+    }
     match s(&r["k"]) {
         "badge" => json!({"hue": r["hue"], "out": r["out"]}),
         "release" => json!({
@@ -204,6 +267,10 @@ fn expected(r: &Value) -> Value {
             "build": r["build"], "text": r["text"], "describe": r["describe"],
         }),
         "source" => json!({"out": r["out"], "allowed": r["allowed"]}),
+        "record" => json!({
+            "valid": r["valid"], "tag": r["tag"], "asset": r["asset"], "sha256": r["sha256"],
+            "size": r["size"], "when": r["when"],
+        }),
         "item" => json!({"title": r["title"], "new": r["new"]}),
         "carry" => json!({"xml": r["xml"], "changed": r["changed"]}),
         _ => r["out"].clone(),
@@ -213,7 +280,7 @@ fn expected(r: &Value) -> Value {
 /// Qt's JSON writer escapes half of a surrogate pair as `\\uXXXX` on its own,
 /// which serde_json refuses. A Rust string cannot hold one either: the port
 /// gives U+FFFD in its place, as Qt does when the text is written as UTF-8.
-fn lone_surrogates_to_fffd(line: &str) -> String {
+pub(crate) fn lone_surrogates_to_fffd(line: &str) -> String {
     let surrogate = |s: &str| {
         u16::from_str_radix(s, 16)
             .ok()

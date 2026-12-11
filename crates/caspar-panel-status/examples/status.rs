@@ -2,24 +2,28 @@
 //!
 //!     cargo run -p caspar-panel-status --example status
 
+use caspar_common::qt_chrome::QtScrollArea as _;
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use caspar_core::events::{
+    AutoLoopCountdownEvent as AutoLoopCountdown, ChannelActivityEvent as ChannelActivity,
+    DurationChangedEvent as DurationChanged, PlaybackProgressEvent as PlaybackProgress,
+    StatusbarEvent as Statusbar,
+};
 use caspar_panel_status::activity::{ActivityHost, ActivityPanel, ActivitySettings};
 use caspar_panel_status::clock::{ClockHost, ClockPanel, ClockSettings};
-use caspar_panel_status::deps::events::{
-    AutoLoopCountdown, ChannelActivity, DurationChanged, PlaybackProgress, Statusbar,
-};
-use caspar_panel_status::deps::process_control::{ProcessControl, Running};
 use caspar_panel_status::duration::Duration;
 use caspar_panel_status::http_log::{HttpLog, HttpLogHost, HttpLogPanel};
 use caspar_panel_status::log_viewer::{LogViewer, LogViewerHost};
 use caspar_panel_status::osc_time::OscTime;
 use caspar_panel_status::performance::{PerformanceHost, PerformancePanel, SheetsKeyUsage};
+use caspar_panel_status::server_status::ProcessControl;
 use caspar_panel_status::server_status::{
     CacheStatus, RelayStatus, ServerInfo, ServerStatusHost, ServerStatusPanel, ServerStatusSettings,
 };
 use caspar_panel_status::status_bar::StatusBar;
+use caspar_updater::process_control::Running;
 use chrono::{DateTime, NaiveDate, Utc};
 use eframe::egui;
 
@@ -398,7 +402,7 @@ impl eframe::App for App {
         egui::Panel::right("right")
             .default_size(380.0)
             .show(ui, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| {
+                egui::ScrollArea::vertical().show_qt(ui, |ui| {
                     self.server.ui(ui, &mut self.mock);
                     ui.separator();
                     self.activity.ui(ui, &mut self.mock);
@@ -411,8 +415,7 @@ impl eframe::App for App {
             self.duration.ui(
                 ui,
                 now,
-                egui::Color32::from_rgb(220, 220, 220),
-                egui::Color32::from_gray(55),
+                &caspar_panel_status::duration::DurationStyle::default(),
             );
             ui.separator();
             ui.strong("OSC time (a rundown row's)");
@@ -444,6 +447,9 @@ fn main() -> eframe::Result {
         "caspar-panel-status",
         eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default().with_inner_size([1100.0, 760.0]),
+            // glow, as the visual parity pictures expect: with wgpu also
+            // enabled, eframe would default to wgpu (docs/software-rendering.md).
+            renderer: eframe::Renderer::Glow,
             ..Default::default()
         },
         Box::new(|_| Ok(Box::new(App::new()))),

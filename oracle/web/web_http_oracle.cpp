@@ -5,8 +5,11 @@
 //
 // Scenarios: crates/caspar-web/tests/data/http_scenarios.txt
 //   R <path> <hex response>      response for a request path ("AUTH": 401
-//                                until a Basic Authorization header arrives)
+//                                until a Basic Authorization header arrives;
+//                                "AUTH <realm> <base64>": 401 for <realm> until
+//                                "Basic <base64>" arrives)
 //   S <name> <method> <hex url> [<hex key> <hex value>]...
+//   N                            a new HttpRequest (and QNetworkAccessManager)
 // "PORT" in URLs and responses is the server's port; in the output it is
 // written back as PORT so runs compare.
 //
@@ -33,6 +36,16 @@ static QByteArray respond(const QByteArray& head)
     QByteArray target = head.split(' ').value(1);
     QByteArray path = target.split('?').value(0);
     QByteArray resp = routes.value(path, "HTTP/1.1 404 Not Found\r\nContent-Length: 7\r\n\r\nmissing");
+    if (resp.startsWith("AUTH ")) {
+        // "AUTH <realm> <base64>": 401 for realm <realm> unless the client
+        // sends exactly "Basic <base64>" (added by mutation testing, item 364)
+        QList<QByteArray> f = resp.split(' ');
+        int at = head.indexOf("\r\nAuthorization: ");
+        QByteArray value = at < 0 ? QByteArray() : head.mid(at + 17, head.indexOf("\r\n", at + 2) - at - 17);
+        if (value != "Basic " + f.value(2))
+            return "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"" + f.value(1) + "\"\r\nContent-Length: 6\r\n\r\ndenied";
+        return "HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(value.size()) + "\r\n\r\n" + value;
+    }
     if (resp == "AUTH") {
         int at = head.indexOf("\r\nAuthorization: ");
         if (at < 0)
@@ -90,9 +103,14 @@ int main(int argc, char** argv)
         }
     });
 
-    HttpRequest request;
+    HttpRequest* request = new HttpRequest;
     int index = 0;
     std::function<void()> next = [&]() {
+        while (index < scenarios.size() && scenarios[index][0] == "N") {
+            request->deleteLater();
+            request = new HttpRequest;
+            ++index;
+        }
         if (index == scenarios.size()) {
             app.quit();
             return;
@@ -105,13 +123,18 @@ int main(int argc, char** argv)
         QString url = QString::fromUtf8(QByteArray::fromHex(f[3])).replace("PORT", portText);
         printf("== %s\n", f[1].constData());
         if (f[2] == "GET")
-            request.sendGet(url, query);
+            request->sendGet(url, query);
         else
-            request.sendPost(url, query);
+            request->sendPost(url, query);
     };
 
+    // WEB_ORACLE_SETTLE_MS: wait that long after a reply before reading what
+    // the server received, so a request Qt sends after finishing the reply
+    // (the one past the redirect limit) is counted where it belongs.
+    const int settle = qEnvironmentVariableIntValue("WEB_ORACLE_SETTLE_MS");
     QObject::connect(&HttpResponseLog::getInstance(), &HttpResponseLog::responseReceived,
                      [&](const QString& method, const QString& url, int status, const QString& body) {
+        QTimer::singleShot(settle, [&, method, url, status, body]() {
         QByteArray wire = received;
         wire.replace("zstd, br, gzip, deflate", "gzip, deflate");
         wire.replace(portText, "PORT");
@@ -120,6 +143,7 @@ int main(int argc, char** argv)
                status, body.toUtf8().toHex().constData());
         fflush(stdout);
         QTimer::singleShot(0, next);
+        });
     });
 
     QTimer::singleShot(0, next);

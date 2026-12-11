@@ -23,12 +23,12 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
-use crate::deps::server_releases::{self as sr, Build, Kind};
-use crate::deps::{Devices, Settings};
+use crate::host::{Devices, Settings};
 use crate::http::{self, Http, Request};
 use crate::platform;
 use crate::process_control::{self, Processes};
 use crate::release_watcher;
+use caspar_common::server_releases::{self as sr, Build, Kind};
 
 pub use crate::client_update::Said;
 
@@ -40,7 +40,7 @@ pub fn size_text(bytes: i64) -> String {
     if bytes >= 1024 * 1024 * 1024 {
         return format!(
             "{} GB",
-            crate::qt::fmt_f(bytes as f64 / (1024.0 * 1024.0 * 1024.0), 1)
+            qtcompat::fmt_f(bytes as f64 / (1024.0 * 1024.0 * 1024.0), 1)
         );
     }
     // qRound64: half away from zero, by adding a half and truncating.
@@ -51,11 +51,17 @@ pub fn size_text(bytes: i64) -> String {
 /// One line of the build list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Row {
+    /// A branch or kind heading.
     Heading(String),
+    /// A build.
     Build {
+        /// Its index in the builds.
         index: usize,
+        /// Its title.
         title: String,
+        /// When it was published.
         published: String,
+        /// Its size.
         size: String,
     },
 }
@@ -74,7 +80,9 @@ fn listing_request(url: &str, json: bool) -> Request {
 /// What the listings found, and what went wrong on the way.
 #[derive(Clone, Debug, Default)]
 pub struct Listing {
+    /// Every build found.
     pub builds: Vec<Build>,
+    /// One line per listing that failed.
     pub problems: Vec<String>,
 }
 
@@ -141,20 +149,13 @@ pub async fn list_builds(http: &dyn Http, releases_url: &str, nightlies_url: &st
 /// `QUrl::toPercentEncoding` with its defaults: everything but unreserved
 /// characters (A-Z a-z 0-9 - . _ ~) is encoded.
 pub fn percent_encode(text: &str) -> String {
-    let mut out = String::new();
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
-            out.push(byte as char);
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
+    qtcompat::percent::to_percent_encoding_str(text)
 }
 
 /// What Download and Install is about to do, for the question.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InstallPlan {
+    /// The question to ask.
     pub question: String,
 }
 
@@ -168,19 +169,28 @@ pub struct InstallJob {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// Progress from an install, for the dialog to show.
 pub enum JobEvent {
+    /// A line for the result label.
     Say(String),
+    /// Download progress, 0 to 100.
     Percent(u8),
     /// Unpacking: an indeterminate progress bar.
     Unpacking(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// How an install ended.
 pub enum InstallOutcome {
     /// The new server's folder (the target, or the one folder inside it).
     Installed(String),
     /// Nothing installed; `problem` false for a download the operator stopped.
-    Failed { text: String, problem: bool },
+    Failed {
+        /// What to say.
+        text: String,
+        /// Whether it is a problem rather than a cancel.
+        problem: bool,
+    },
 }
 
 fn remove_quietly(path: &str) {
@@ -203,6 +213,7 @@ impl InstallJob {
         }
     }
 
+    /// Downloads and unpacks the build, reporting through `event`.
     pub async fn run(self, event: impl Fn(JobEvent) + Send) -> InstallOutcome {
         let part_path = format!("{}.part", self.zip_path);
         let mut part = match std::fs::File::create(&part_path) {
@@ -422,7 +433,10 @@ pub fn unzip(zip_path: &str, target: &str) -> Result<(), String> {
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
         let Some(relative) = entry.enclosed_name() else {
-            return Err(format!("{}: Path contains '..'", entry.name()));
+            return Err(format!(
+                "{}: Path contains '..'",
+                entry.name().unwrap_or_default()
+            ));
         };
         let out = std::path::Path::new(target).join(relative);
         if entry.is_dir() {
@@ -439,12 +453,15 @@ pub fn unzip(zip_path: &str, target: &str) -> Result<(), String> {
 }
 
 /// Free bytes on the volume holding a folder; None when it cannot be told.
+#[allow(unsafe_code)] // GetDiskFreeSpaceExW: see docs/unsafe.md
 pub fn bytes_available(folder: &str) -> Option<u64> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
         let wide = crate::platform::windows::wide(&platform::to_native_separators(folder));
         let mut free: u64 = 0;
+        // SAFETY: `wide` is NUL-terminated and outlives the call; `free` is a
+        // u64 the call may write; the two totals it may skip are null.
         let ok = unsafe {
             GetDiskFreeSpaceExW(
                 wide.as_ptr(),
@@ -472,34 +489,52 @@ fn root_path(folder: &str) -> String {
     }
 }
 
+/// Download CasparCG Server (`ServerDownloadDialog`): listing, installing and switching to server builds for one server, without the dialog.
 pub struct ServerDownload {
+    /// The server this is for.
     pub device_name: String,
     settings: Arc<dyn Settings>,
     devices: Arc<dyn Devices>,
     http: Arc<dyn Http>,
 
+    /// The server executable configured now; empty when unknown.
     pub current_executable: String,
+    /// Its folder.
     pub current_folder: String,
+    /// Whether the setting names a folder rather than an executable.
     pub configured_as_folder: bool,
+    /// The version the server reports.
     pub running_version: String,
 
+    /// The builds listed.
     pub builds: Vec<Build>,
+    /// One line per listing that failed.
     pub listing_problems: Vec<String>,
+    /// The build chosen.
     pub chosen: Option<usize>,
 
+    /// Whether pre-releases and nightlies are listed.
     pub show_prereleases: bool,
     /// The "Install into" field, native separators.
     pub parent_folder: String,
+    /// Whether the old config is copied into the new folder.
     pub keep_config: bool,
+    /// Whether the server's path is switched to the new build.
     pub point_server: bool,
 
+    /// The folder the install goes into.
     pub target_folder: String,
+    /// Where the download is saved.
     pub zip_path: String,
+    /// The new server's folder, once installed.
     pub installed_folder: String,
     building: Option<Build>,
 
+    /// The result line.
     pub said: Said,
+    /// An install is running.
     pub busy: bool,
+    /// A listing is running.
     pub listing: bool,
     /// Installing is done on Windows only, as in the original. A field rather
     /// than a cfg so the install path is tested everywhere.
@@ -507,6 +542,7 @@ pub struct ServerDownload {
 }
 
 impl ServerDownload {
+    /// The state for server `device_name`.
     pub fn new(
         device_name: &str,
         settings: Arc<dyn Settings>,
@@ -561,6 +597,7 @@ impl ServerDownload {
         }
     }
 
+    /// The dialog title.
     pub fn title(&self) -> String {
         format!("Download CasparCG Server - {}", self.device_name)
     }
@@ -585,6 +622,7 @@ impl ServerDownload {
         current + "."
     }
 
+    /// Whether the current folder has a `casparcg.config`.
     pub fn has_config(&self) -> bool {
         !self.current_folder.is_empty()
             && platform::is_file(&platform::file_path(
@@ -593,6 +631,7 @@ impl ServerDownload {
             ))
     }
 
+    /// The Keep config check box's tooltip.
     pub fn keep_config_tooltip(&self) -> &'static str {
         if self.has_config() {
             "The new build's own config is kept beside it as casparcg.config.shipped, to look up new options."
@@ -610,6 +649,7 @@ impl ServerDownload {
 
     // ---- listing ---------------------------------------------------------------
 
+    /// Clears the list and returns the listing work to run off the UI.
     pub fn begin_listing(&mut self) -> impl std::future::Future<Output = Listing> + Send + 'static {
         self.builds.clear();
         self.listing_problems.clear();
@@ -623,6 +663,7 @@ impl ServerDownload {
         async move { list_builds(http.as_ref(), &releases, &nightlies).await }
     }
 
+    /// Fills the list from `listing`, keeping the chosen build where it is still there.
     pub fn finish_listing(&mut self, listing: Listing) {
         let selected_url = self
             .chosen
@@ -645,6 +686,7 @@ impl ServerDownload {
         }
     }
 
+    /// Lists the builds again.
     pub async fn refresh(&mut self) {
         let listing = self.begin_listing().await;
         self.finish_listing(listing);
@@ -702,8 +744,7 @@ impl ServerDownload {
         Row::Build {
             index,
             title,
-            published: build
-                .date
+            published: local_time(build)
                 .map(|d| d.format("%Y-%m-%d %H:%M").to_string())
                 .unwrap_or_default(),
             size: size_text(build.size),
@@ -773,7 +814,8 @@ impl ServerDownload {
             return None;
         }
 
-        self.target_folder = sr::unique_folder(&parent, &sr::folder_name(&build), platform::exists);
+        self.target_folder = sr::unique_folder(&parent, &sr::folder_name(&build), platform::exists)
+            .unwrap_or_default();
         if self.target_folder.is_empty() {
             self.say(
                 format!(
@@ -850,6 +892,7 @@ impl ServerDownload {
         })
     }
 
+    /// Takes a progress event from the install.
     pub fn apply(&mut self, event: JobEvent) {
         match event {
             JobEvent::Say(text) | JobEvent::Unpacking(text) => self.say(text, false),
@@ -934,7 +977,7 @@ impl ServerDownload {
         let xml = String::from_utf8_lossy(&bytes).to_string();
 
         // The backup first, beside the original.
-        let backup_name = sr::config_backup_name(chrono::Local::now().naive_local(), |name| {
+        let backup_name = sr::config_backup_name_at(chrono::Local::now().naive_local(), |name| {
             platform::exists(&platform::file_path(&self.current_folder, name))
         });
         let backup = platform::file_path(&self.current_folder, &backup_name);
@@ -1005,6 +1048,7 @@ impl ServerDownload {
         self.devices.connect_if_disconnected(&self.device_name);
     }
 
+    /// The question asked when the server still runs from the old folder.
     pub fn switch_question(&self) -> String {
         format!(
             "The server is still running from the old folder.\n\nStop it and its scanner, and start the new ones now?\n\nEvery output of '{}' stops until the new server is up.",
@@ -1055,4 +1099,21 @@ impl ServerDownload {
         self.busy
             .then_some("Stop the download? What has arrived so far is thrown away.")
     }
+}
+
+/// `build.date.toLocalTime()`. A GitHub release's date is UTC (it was written
+/// with a `Z`); a nightly's listing time carries no zone, which Qt reads as
+/// local time already.
+fn local_time(build: &Build) -> Option<chrono::NaiveDateTime> {
+    use chrono::TimeZone;
+    let date = build.date?;
+    if build.kind == Kind::Nightly {
+        return Some(date);
+    }
+    Some(
+        chrono::Utc
+            .from_utc_datetime(&date)
+            .with_timezone(&chrono::Local)
+            .naive_local(),
+    )
 }

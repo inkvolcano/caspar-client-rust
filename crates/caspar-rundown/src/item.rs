@@ -2,41 +2,87 @@
 //!
 //! In the C++ client a row is a `QTreeWidgetItem`, the widget set on it (an
 //! `AbstractRundownWidget`), that widget's `LibraryModel` and its command. Here
-//! it is an [`Item`]: the four `LibraryModel` fields the rundown reads, and the
-//! command. The command type is a parameter, so this crate does not depend on
-//! the crate that ports `Core/Commands`; it asks for [`RundownCommand`].
+//! it is an [`Item`]: the four `LibraryModel` fields the rundown reads, the
+//! two things the widget itself saves (colour, a movie's timecode) and the
+//! command. Rundown logic is written against [`RundownCommand`], so its tests
+//! run on a small double ([`crate::BasicCommand`]); the client's rows hold
+//! `caspar_commands::Command`, which implements the trait in
+//! [`crate::command_impl`].
 
 /// The `Rundown::` item type names of `Common/Global.h` that rundown logic
 /// tells apart.
 pub mod types {
+    /// Group.
     pub const GROUP: &str = "GROUP";
+    /// Movie.
     pub const MOVIE: &str = "MOVIE";
+    /// Still.
     pub const STILL: &str = "STILL";
+    /// Template.
     pub const TEMPLATE: &str = "TEMPLATE";
+    /// Audio.
     pub const AUDIO: &str = "AUDIO";
+    /// Imagescroller.
     pub const IMAGESCROLLER: &str = "IMAGESCROLLER";
+    /// Autoplaygateway.
     pub const AUTOPLAYGATEWAY: &str = "AUTOPLAYGATEWAY";
+    /// Focusgateway.
     pub const FOCUSGATEWAY: &str = "FOCUSGATEWAY";
+    /// Commandgateway.
     pub const COMMANDGATEWAY: &str = "COMMANDGATEWAY";
+
+    /// The mixer rows that connect `EventManager::preview` (the Inspector
+    /// fires it on every mixer value it changes) to their `preview` slot:
+    /// `Rundown{Anchor,BlendMode,Brightness,Chroma,Clip,Contrast,Crop,Fill,
+    /// Grid,Levels,Opacity,Perspective,Rotation,Saturation,Volume}Widget`.
+    /// Commit, Keyer and Reset do not listen.
+    pub const ANSWER_PREVIEW_EVENT: [&str; 15] = [
+        "ANCHOR",
+        "BLENDMODE",
+        "BRIGHTNESS",
+        "CHROMAKEY",
+        "CLIP",
+        "CONTRAST",
+        "CROP",
+        "FILL",
+        "GRID",
+        "LEVELS",
+        "OPACITY",
+        "PERSPECTIVE",
+        "ROTATION",
+        "SATURATION",
+        "VOLUME",
+    ];
 }
 
 /// The item types rundown logic treats differently. Everything else is
 /// [`ItemKind::Other`]: a row that is executed and nothing more.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemKind {
+    /// A group of items.
     Group,
+    /// A movie (video clip).
     Movie,
+    /// A still (image).
     Still,
+    /// A template.
     Template,
+    /// An audio clip.
     Audio,
+    /// An image scroller.
     ImageScroller,
+    /// A gateway autoplay passes through.
     AutoPlayGateway,
+    /// A gateway that moves the focus.
     FocusGateway,
+    /// A gateway that runs a command.
     CommandGateway,
+    /// Any other item: executed and nothing more.
     Other,
 }
 
 impl ItemKind {
+    /// Builds it from type.
     pub fn from_type(type_name: &str) -> ItemKind {
         match type_name {
             types::GROUP => ItemKind::Group,
@@ -52,6 +98,7 @@ impl ItemKind {
         }
     }
 
+    /// Whether it is gateway.
     pub fn is_gateway(self) -> bool {
         matches!(
             self,
@@ -73,81 +120,13 @@ impl ItemKind {
     }
 }
 
-/// The gateway fields of `GatewayCommand`, as the rundown reads them.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GatewayProps {
-    pub gateway_id: String,
-    pub is_exit: bool,
-    pub exit_label: String,
-    pub selected_exit_label: String,
-    pub condition_enabled: bool,
-    /// 0 after, 1 before, 2 at or after, 3 at or before, 4 equals.
-    pub condition_operator: i32,
-    pub condition_hour: i32,
-    pub condition_minute: i32,
-    pub condition_second: i32,
-    pub condition_exit_label: String,
-}
-
-impl Default for GatewayProps {
-    fn default() -> Self {
-        GatewayProps {
-            gateway_id: String::new(),
-            is_exit: false,
-            exit_label: "Exit A".to_string(),
-            selected_exit_label: "Exit A".to_string(),
-            condition_enabled: false,
-            condition_operator: 0,
-            condition_hour: 0,
-            condition_minute: 0,
-            condition_second: 0,
-            condition_exit_label: String::new(),
-        }
-    }
-}
-
-impl GatewayProps {
-    /// `GatewayCommand::getEffectiveExitLabel`, with the clock handed in:
-    /// `now_ms` is milliseconds since local midnight, as `QTime` counts them.
-    ///
-    /// The condition's exit when the condition is enabled, names an exit and
-    /// holds; otherwise the selected exit. A condition time that is not a time
-    /// of day (25:00:00) never holds. "Equals" compares hour, minute and
-    /// second; the other four compare instants, so "after 12:00:00" holds from
-    /// one millisecond past noon.
-    pub fn effective_exit_label(&self, now_ms: u32) -> &str {
-        if !self.condition_enabled || self.condition_exit_label.is_empty() {
-            return &self.selected_exit_label;
-        }
-        let valid = (0..24).contains(&self.condition_hour)
-            && (0..60).contains(&self.condition_minute)
-            && (0..60).contains(&self.condition_second);
-        if !valid {
-            return &self.selected_exit_label;
-        }
-        let at_seconds = (self.condition_hour * 3600
-            + self.condition_minute * 60
-            + self.condition_second) as u32;
-        let at_ms = at_seconds * 1000;
-        let holds = match self.condition_operator {
-            0 => now_ms > at_ms,
-            1 => now_ms < at_ms,
-            2 => now_ms >= at_ms,
-            3 => now_ms <= at_ms,
-            4 => now_ms / 1000 == at_seconds,
-            _ => false,
-        };
-        if holds {
-            &self.condition_exit_label
-        } else {
-            &self.selected_exit_label
-        }
-    }
-}
+/// The gateway fields of `GatewayCommand`, as the rundown reads them: the one
+/// definition, in the commands crate.
+pub use caspar_commands::GatewayProps;
 
 /// What rundown logic reads and writes on a command.
 ///
-/// The crate that ports `Core/Commands` implements this for its command type.
+/// Implemented for `caspar_commands::Command` in [`crate::command_impl`].
 /// `Clone` is how an item is duplicated; `PartialEq` is how undo knows whether
 /// an operation changed anything (the original compared two serialisations of
 /// the rundown).
@@ -155,29 +134,63 @@ pub trait RundownCommand: Clone + PartialEq {
     /// `AbstractCommand::getChannel`: the preview override when one is set,
     /// the configured channel otherwise.
     fn channel(&self) -> i32;
+    /// Sets the channel that overrides the item's own.
     fn set_channel_override(&mut self, channel: i32);
+    /// Clear channel override.
     fn clear_channel_override(&mut self);
+    /// The video layer on the channel.
     fn videolayer(&self) -> i32;
+    /// The duration of the item.
     fn duration(&self) -> i32;
+    /// Whether GPI inputs may trigger it.
     fn allow_gpi(&self) -> bool;
 
+    /// Whether the item is skipped when the rundown plays.
     fn disabled(&self) -> bool;
+    /// Sets whether the item is skipped when the rundown plays.
     fn set_disabled(&mut self, disabled: bool);
 
+    /// The clone group the item belongs to.
     fn clone_group_id(&self) -> &str;
+    /// Sets the clone group the item belongs to.
     fn set_clone_group_id(&mut self, id: &str);
 
+    /// The bank the trigger fires.
     fn trigger_bank(&self) -> i32;
+    /// Sets the bank the trigger fires.
     fn set_trigger_bank(&mut self, bank: i32);
 
+    /// The story id.
     fn story_id(&self) -> &str;
+
+    /// `AbstractCommand::getAllowRemoteTriggering`: the row answers its own
+    /// `/control/<id>/...` OSC addresses.
+    fn allow_remote_triggering(&self) -> bool {
+        false
+    }
+    /// `AbstractCommand::getRemoteTriggerId`: the `<id>` in those addresses.
+    fn remote_trigger_id(&self) -> &str {
+        ""
+    }
 
     /// AutoPlay of a movie, still, template or group. False for every other
     /// command, which also ignores the setter.
     fn auto_play(&self) -> bool {
         false
     }
+    /// Sets whether the next item plays when this one ends.
     fn set_auto_play(&mut self, _auto_play: bool) {}
+
+    /// Auto-Loop (enabled, delay in seconds) of a movie, still, template or
+    /// group: the commands `forEachSelectedAutoLoopCommand` reaches. `None`
+    /// for every other command, which also ignores the setters.
+    fn auto_loop(&self) -> Option<(bool, i32)> {
+        None
+    }
+    /// `setAutoLoop`.
+    fn set_auto_loop(&mut self, _auto_loop: bool) {}
+    /// `setAutoLoopDelay`, in seconds.
+    fn set_auto_loop_delay(&mut self, _seconds: i32) {}
 
     /// `GroupCommand::getLoop`.
     fn group_loop(&self) -> bool {
@@ -196,6 +209,7 @@ pub trait RundownCommand: Clone + PartialEq {
     fn gateway(&self) -> Option<&GatewayProps> {
         None
     }
+    /// The gateway, for changing.
     fn gateway_mut(&mut self) -> Option<&mut GatewayProps> {
         None
     }
@@ -225,27 +239,43 @@ pub trait RundownCommand: Clone + PartialEq {
 pub struct Item<C> {
     /// `LibraryModel::getType`: "MOVIE", "GROUP" and so on.
     pub type_name: String,
+    /// Label shown in the rundown.
     pub label: String,
+    /// Name.
     pub name: String,
+    /// Server (device) name.
     pub device_name: String,
+    /// The row's colour as the widget saves it (a stylesheet colour). Empty
+    /// until set: [`Item::new`] leaves it to the caller, since the colour a
+    /// new row starts with depends on its type
+    /// (`caspar_commands::item_types::default_color`).
+    pub color: String,
+    /// A movie's `<timecode>`, kept by the movie widget; empty for the rest.
+    pub timecode: String,
+    /// The item's command: the settings it plays with.
     pub command: C,
 }
 
 impl<C> Item<C> {
+    /// Creates an `Item` from the given parts.
     pub fn new(type_name: &str, label: &str, name: &str, device_name: &str, command: C) -> Self {
         Item {
             type_name: type_name.to_string(),
             label: label.to_string(),
             name: name.to_string(),
             device_name: device_name.to_string(),
+            color: String::new(),
+            timecode: String::new(),
             command,
         }
     }
 
+    /// The kind.
     pub fn kind(&self) -> ItemKind {
         ItemKind::from_type(&self.type_name)
     }
 
+    /// Whether it is group.
     pub fn is_group(&self) -> bool {
         self.type_name == types::GROUP
     }
@@ -268,13 +298,16 @@ impl<C> Item<C> {
 /// element `RundownTreeBaseWidget::writeProperties` writes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ItemData<C> {
+    /// The item itself.
     pub item: Item<C>,
     /// Written for groups only; false for everything else.
     pub expanded: bool,
+    /// Child items.
     pub children: Vec<ItemData<C>>,
 }
 
 impl<C> ItemData<C> {
+    /// An item with no children.
     pub fn leaf(item: Item<C>) -> Self {
         ItemData {
             item,
@@ -283,6 +316,7 @@ impl<C> ItemData<C> {
         }
     }
 
+    /// A group with its children.
     pub fn group(item: Item<C>, expanded: bool, children: Vec<ItemData<C>>) -> Self {
         ItemData {
             item,

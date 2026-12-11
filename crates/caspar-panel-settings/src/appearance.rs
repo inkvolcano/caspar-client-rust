@@ -7,20 +7,29 @@
 use std::collections::BTreeMap;
 
 use crate::catalog::HEADER_PANELS;
-use crate::deps::SettingsBackend;
-use crate::qt::{self, Argb};
+use crate::dialog_rules;
+use crate::host::SettingsBackend;
+use qtcompat::color::Rgba;
 
+/// Default golden-angle step between channel hues, in degrees.
 pub const DEFAULT_ANGLE: f64 = 137.508;
+/// Default hue of channel 1, in degrees.
 pub const DEFAULT_OFFSET: f64 = 120.0;
+/// Default channel colour saturation (0 to 1).
 pub const DEFAULT_SATURATION: f64 = 0.65;
+/// Default channel colour lightness (0 to 1).
 pub const DEFAULT_LIGHTNESS: f64 = 0.30;
 
 /// The channel colour parameters (`ChannelColor`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChannelColor {
+    /// Hue step between channels, in degrees.
     pub angle: f64,
+    /// Hue of channel 1, in degrees.
     pub offset: f64,
+    /// Saturation (0 to 1).
     pub saturation: f64,
+    /// Lightness (0 to 1).
     pub lightness: f64,
 }
 
@@ -43,8 +52,8 @@ impl ChannelColor {
     }
 
     /// The badge colour of a channel.
-    pub fn color(&self, channel: i32) -> Argb {
-        qt::hsl_to_rgb(self.hue(channel) / 360.0, self.saturation, self.lightness)
+    pub fn color(&self, channel: i32) -> Rgba {
+        dialog_rules::hsl_to_rgb(self.hue(channel) / 360.0, self.saturation, self.lightness)
     }
 
     /// Brighter, for the active indicator.
@@ -52,6 +61,7 @@ impl ChannelColor {
         (self.saturation + 0.20).min(1.0)
     }
 
+    /// The lightness used for an active (on-air) channel badge.
     pub fn active_lightness(&self) -> f64 {
         (self.lightness + 0.20).min(0.50)
     }
@@ -61,24 +71,41 @@ impl ChannelColor {
 /// the stored text; empty means "use the built-in one".
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Appearance {
+    /// PVW button colour.
     pub pvw_button: String,
+    /// Step button colour.
     pub step_button: String,
+    /// Preview border colour.
     pub preview_border: String,
+    /// Auto-step highlight colour.
     pub autostep_highlight: String,
+    /// Active-item indicator colour.
     pub active_indicator: String,
+    /// Library section line colour.
     pub library_section_line: String,
+    /// Master rundown header line colour.
     pub header_line_master: String,
+    /// Master rundown header block colour.
     pub header_block_master: String,
+    /// Master rundown header text colour.
     pub header_text_master: String,
+    /// Rundown header line colour.
     pub header_line_rundown: String,
+    /// Rundown header block colour.
     pub header_block_rundown: String,
+    /// Rundown header text colour.
     pub header_text_rundown: String,
+    /// Whether the header colours above are used instead of the theme's.
     pub customize_headers: bool,
     /// Per panel (`Library`, `Inspector`, ...): line, block and text overrides.
     pub panel_overrides: BTreeMap<String, [String; 3]>,
+    /// First clock colour.
     pub clock_color1: String,
+    /// Second clock colour.
     pub clock_color2: String,
+    /// Clock shadow colour.
     pub clock_shadow: String,
+    /// Channel badge colour rules.
     pub channel: ChannelColor,
 }
 

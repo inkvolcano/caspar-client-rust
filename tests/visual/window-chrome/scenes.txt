@@ -1,0 +1,39 @@
+# name theme [menu=<title>] [ConfigName=Value ...]
+# One start of the client per line; see capture.py. Values may not hold spaces.
+Flat-window Flat
+Flat-menu-File Flat menu=File
+Flat-menu-Edit Flat menu=Edit
+Flat-menu-View Flat menu=View
+Flat-menu-Library Flat menu=Library
+Flat-menu-Rundown Flat menu=Rundown
+Flat-menu-Playout Flat menu=Playout
+Flat-menu-Other Flat menu=Other
+Flat-menu-Help Flat menu=Help
+Curve-window Curve
+Curve-menu-File Curve menu=File
+Curve-menu-Edit Curve menu=Edit
+Curve-menu-View Curve menu=View
+Curve-menu-Library Curve menu=Library
+Curve-menu-Rundown Curve menu=Rundown
+Curve-menu-Playout Curve menu=Playout
+Curve-menu-Other Curve menu=Other
+Curve-menu-Help Curve menu=Help
+Light-window Light
+Light-menu-File Light menu=File
+Light-menu-Edit Light menu=Edit
+Light-menu-View Light menu=View
+Light-menu-Library Light menu=Library
+Light-menu-Rundown Light menu=Rundown
+Light-menu-Playout Light menu=Playout
+Light-menu-Other Light menu=Other
+Light-menu-Help Light menu=Help
+# Layout presets (the Configuration rows a preset carries), on the default theme.
+Flat-preset-four-columns Flat LayoutColumnOrder=panel1,mainwindow,panel2,panel3 LayoutPanel3=Live,Performance,Clock
+Flat-preset-reordered Flat LayoutColumnOrder=panel2,mainwindow,panel1 PanelCollapsed_Library=true
+Flat-preset-span Flat LayoutColumnOrder=panel1,panel3,mainwindow,panel2 LayoutPanel3=Live PanelSpan_Library=1
+Flat-simple-mode Flat SimpleMode=true
+Light-simple-mode Light SimpleMode=true
+Curve-simple-mode Curve SimpleMode=true
+# Pane frames and column widths (items 225, 226).
+Curve-preset-four-columns Curve LayoutColumnOrder=panel1,mainwindow,panel2,panel3 LayoutPanel3=Live,Performance,Clock
+Light-preset-four-columns Light LayoutColumnOrder=panel1,mainwindow,panel2,panel3 LayoutPanel3=Live,Performance,Clock

@@ -49,8 +49,11 @@ pub struct TemplateData {
     pub models: Vec<(String, String)>,
     /// Send the first value as-is (stored data on the server).
     pub use_stored_data: bool,
+    /// Whether template data is sent as JSON.
     pub send_as_json: bool,
+    /// Whether template data keys are sent in upper case.
     pub use_uppercase_data: bool,
+    /// How newlines in template data are sent.
     pub newline_behavior: NewlineBehavior,
 }
 
@@ -67,7 +70,7 @@ impl TemplateData {
         }
         let upper = |s: String| {
             if self.use_uppercase_data {
-                s.to_uppercase()
+                qtcompat::case::to_upper(&s)
             } else {
                 s
             }
@@ -139,26 +142,41 @@ fn json_string(out: &mut String, text: &str) {
     out.push('"');
 }
 
+/// The fields of `TemplateCommand` this item plays with.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TemplateCommand {
+    /// Channel on the server.
     pub channel: i32,
+    /// Video layer on the channel.
     pub videolayer: i32,
+    /// Flash (template host) layer the template plays on.
     pub flashlayer: i32,
+    /// Delay before the item fires.
     pub delay: i32,
+    /// Duration of the item.
     pub duration: i32,
+    /// Whether the item is skipped when the rundown plays.
     pub disabled: bool,
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub trigger_on_next: bool,
+    /// Whether the next item plays when this one ends.
     pub auto_play: bool,
+    /// Template name.
     pub template_name: String,
+    /// Data.
     pub data: TemplateData,
     /// The invoke labels; `invoke_hotkey_index` picks the one sent.
     pub invokes: Vec<String>,
+    /// Hotkey index to invoke.
     pub invoke_hotkey_index: i32,
     /// A one-shot label set from outside (`setPendingInvokeOverride`),
     /// used by the next Invoke instead of the selected one.
     pub pending_invoke_override: String,
+    /// Whether the item loops by itself.
     pub auto_loop: bool,
+    /// Seconds between automatic loops.
     pub auto_loop_delay: i32,
+    /// MIXER transform applied when the item goes to air.
     pub transform: TransformData,
 }
 
@@ -175,7 +193,7 @@ impl Default for TemplateCommand {
             auto_play: false,
             template_name: String::new(),
             data: TemplateData::default(),
-            invokes: Vec::new(),
+            invokes: vec![String::new()],
             invoke_hotkey_index: 0,
             pending_invoke_override: String::new(),
             auto_loop: false,
@@ -200,9 +218,12 @@ impl TemplateCommand {
     }
 }
 
+/// A template item as it plays out: its command, label and play state.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Template {
+    /// The item's command: the settings it plays with.
     pub command: TemplateCommand,
+    /// Label shown in the rundown.
     pub label: String,
     /// Added (CG ADD with play off) and waiting for CG PLAY.
     pub loaded: bool,
@@ -211,6 +232,7 @@ pub struct Template {
 }
 
 impl Template {
+    /// Creates a `Template` from the given parts.
     pub fn new(command: TemplateCommand) -> Self {
         Template {
             command,
@@ -447,6 +469,7 @@ impl Template {
         out
     }
 
+    /// Runs the item's clear videolayer action and returns the effects to carry out.
     pub fn execute_clear_videolayer(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = Self::clear_timers();
         out.extend(super::layer::clear_videolayer(
@@ -458,6 +481,7 @@ impl Template {
         out
     }
 
+    /// Runs the item's clear channel action and returns the effects to carry out.
     pub fn execute_clear_channel(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = Self::clear_timers();
         out.extend(super::layer::clear_channel(ctx, self.command.channel));
@@ -667,6 +691,7 @@ mod tests {
         assert_eq!(tp.execute(PlayoutType::Preview, &ctx(&far)).len(), 2);
     }
 
+    // difference: playout/template-data-json-has-every-quote
     #[test]
     fn data_as_json_is_sorted_and_escaped_twice() {
         let data = TemplateData {
@@ -711,5 +736,15 @@ mod tests {
             ..base
         };
         assert_eq!(value(&html), "A &AMP; B&LT;BR&GT;C\\\\");
+    }
+
+    // difference: playout/template-data-xml-key-containing-value
+    #[test]
+    fn data_as_xml_puts_the_value_into_a_key_containing_value() {
+        let data = TemplateData {
+            models: vec![("f#VALUE".into(), "x".into())],
+            ..Default::default()
+        };
+        assert!(data.text().contains("id=\\\"fx\\\""), "{}", data.text());
     }
 }

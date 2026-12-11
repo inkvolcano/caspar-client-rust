@@ -3,18 +3,23 @@
 //!
 //! Source: src/Widgets/LayoutEditorWidget.{h,cpp}, LayoutPresetBar.{h,cpp}.
 
+use caspar_common::cursor::QtCursor;
+use caspar_common::tool_tip::QtToolTip;
 use std::collections::BTreeMap;
 
 use egui::Ui;
 
-use crate::deps::{
+use crate::host::{
     LayoutPresetModel, LayoutRules, PanelCatalog, SettingsBackend, SettingsServices,
+    DEFAULT_STATUS_TIMEOUT_MS,
 };
 use crate::modal::{Answer, Buttons, Prompt};
 
+/// The layout columns, in order.
 pub const ALL_COLUMNS: [&str; 5] = ["panel1", "panel2", "panel3", "panel4", "mainwindow"];
 const PANEL_COLUMNS: [&str; 4] = ["panel1", "panel2", "panel3", "panel4"];
 
+/// The name shown for a column id.
 pub fn column_display_name(id: &str) -> String {
     match id {
         "panel1" => "Panel 1".into(),
@@ -30,7 +35,9 @@ pub fn column_display_name(id: &str) -> String {
 /// column. Nothing is written until [`LayoutEditor::save`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LayoutEditor {
+    /// Prefix of the configuration keys edited.
     pub key_prefix: String,
+    /// Column ids shown.
     pub columns: Vec<String>,
     /// Panel ids in each column, keyed by column id ("panel1".."panel4").
     pub panels: BTreeMap<String, Vec<String>>,
@@ -39,6 +46,7 @@ pub struct LayoutEditor {
 }
 
 impl LayoutEditor {
+    /// An editor over keys with this prefix.
     pub fn new(key_prefix: &str) -> Self {
         LayoutEditor {
             key_prefix: key_prefix.to_string(),
@@ -206,18 +214,140 @@ impl LayoutEditor {
         target.insert(index, id.to_string());
     }
 
+    /// The lists a panel can be in, left to right as drawn: the panel columns
+    /// in column order, then Hidden (`None`).
+    pub fn lists(&self) -> Vec<Option<String>> {
+        self.columns
+            .iter()
+            .filter(|c| c.as_str() != "mainwindow")
+            .map(|c| Some(c.clone()))
+            .chain(std::iter::once(None))
+            .collect()
+    }
+
+    /// Where a panel is: its list and row.
+    pub fn find_panel(&self, id: &str) -> Option<(Option<String>, usize)> {
+        for (column, list) in &self.panels {
+            if let Some(at) = list.iter().position(|p| p == id) {
+                return Some((Some(column.clone()), at));
+            }
+        }
+        self.hidden
+            .iter()
+            .position(|p| p == id)
+            .map(|at| (None, at))
+    }
+
+    /// Alt+Left / Alt+Right on a focused column: one place along the order.
+    /// Returns whether it moved.
+    pub fn nudge_column(&mut self, column: &str, step: Nudge) -> bool {
+        let Some(from) = self.columns.iter().position(|c| c == column) else {
+            return false;
+        };
+        let to = match step {
+            Nudge::Left | Nudge::Up => from.checked_sub(1),
+            Nudge::Right | Nudge::Down => Some(from + 1).filter(|&t| t < self.columns.len()),
+        };
+        let Some(to) = to else { return false };
+        self.move_column(from, to);
+        true
+    }
+
+    /// Alt+arrows on a focused panel: Up and Down move it within its list,
+    /// Left and Right into the list beside it (the last list is Hidden), at
+    /// the same row or the end of a shorter list. Returns whether it moved.
+    pub fn nudge_panel(&mut self, id: &str, step: Nudge) -> bool {
+        let Some((list, at)) = self.find_panel(id) else {
+            return false;
+        };
+        match step {
+            Nudge::Up => {
+                if at == 0 {
+                    return false;
+                }
+                self.move_panel(id, list.as_deref(), at - 1);
+            }
+            Nudge::Down => {
+                let len = self.list(list.as_deref()).len();
+                if at + 1 >= len {
+                    return false;
+                }
+                // Before the entry after the next one (the gap it leaves counts).
+                self.move_panel(id, list.as_deref(), at + 2);
+            }
+            Nudge::Left | Nudge::Right => {
+                let lists = self.lists();
+                let Some(here) = lists.iter().position(|l| *l == list) else {
+                    return false;
+                };
+                let there = match step {
+                    Nudge::Left => here.checked_sub(1),
+                    _ => Some(here + 1).filter(|&t| t < lists.len()),
+                };
+                let Some(there) = there else { return false };
+                let target = lists[there].clone();
+                self.move_panel(id, target.as_deref(), at);
+            }
+        }
+        true
+    }
+
+    fn list(&self, column: Option<&str>) -> &[String] {
+        match column {
+            Some(c) => self.panels.get(c).map(Vec::as_slice).unwrap_or(&[]),
+            None => &self.hidden,
+        }
+    }
+
+    /// Draws the editor.
     pub fn ui(&mut self, ui: &mut Ui, catalog: &dyn PanelCatalog) {
         ui.label("Column Order (drag to reorder):");
         let mut column_move = None;
+        let mut column_nudge = None;
+        let mut keyboard_hint = false;
+        let count = self.columns.len();
         ui.horizontal(|ui| {
             for (i, column) in self.columns.iter().enumerate() {
-                let id = ui.scope_id().with(("column", &self.key_prefix, i));
-                let response = ui.dnd_drag_source(id, ColumnDrag(i), |ui| {
-                    ui.add(
-                        egui::Button::new(column_display_name(column)).sense(egui::Sense::hover()),
-                    );
+                // Keyed by the column, not its place, so focus follows a move.
+                let id = egui::Id::unique(("layout-editor-column", &self.key_prefix, column));
+                // `QListWidget::startDrag`: the column stays in the list and
+                // its picture follows the cursor where it was grabbed.
+                let response = caspar_common::drag_look::list_drag_source(
+                    ui,
+                    id,
+                    || ColumnDrag(i),
+                    |ui| {
+                        ui.add(
+                            egui::Button::new(column_display_name(column))
+                                .sense(egui::Sense::hover()),
+                        );
+                    },
+                );
+                // The drag handle is read out as the column it carries.
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::accesskit::Role::ListItem,
+                        true,
+                        column_display_name(column),
+                    )
                 });
-                if let Some(payload) = response.response.dnd_release_payload::<ColumnDrag>() {
+                movable_entry(ui, &response, i, count, "Alt+Left and Alt+Right move it.");
+                if response.has_focus() {
+                    keyboard_hint = true;
+                    if let Some(step) = nudge_from_keys(ui, true) {
+                        column_nudge = Some((column.clone(), step));
+                    }
+                }
+                // A QListWidget row keeps the arrow (egui's drag source
+                // shows a hand); a drag over the list moves
+                // (setDefaultDropAction(Qt::MoveAction)).
+                if response.hovered() && !response.dragged() {
+                    QtCursor::Arrow.set(ui.ctx());
+                }
+                if response.dnd_hover_payload::<ColumnDrag>().is_some() {
+                    caspar_common::cursor::drop_here(ui.ctx(), QtCursor::DragMove);
+                }
+                if let Some(payload) = response.dnd_release_payload::<ColumnDrag>() {
                     column_move = Some((payload.0, i));
                 }
             }
@@ -225,8 +355,12 @@ impl LayoutEditor {
         if let Some((from, to)) = column_move {
             self.move_column(from, to);
         }
+        if let Some((column, step)) = column_nudge {
+            self.nudge_column(&column, step);
+        }
 
         let mut panel_move: Option<(String, Option<String>, usize)> = None;
+        let mut panel_nudge: Option<(String, Nudge)> = None;
         ui.horizontal_top(|ui| {
             let columns: Vec<String> = self
                 .columns
@@ -236,28 +370,41 @@ impl LayoutEditor {
                 .collect();
             for column in &columns {
                 let list = self.panels.get(column).cloned().unwrap_or_default();
-                if let Some(drop) = panel_list(
+                let out = panel_list(
                     ui,
                     &column_display_name(column),
                     &list,
                     catalog,
                     &self.key_prefix,
-                ) {
+                );
+                if let Some(drop) = out.dropped {
                     panel_move = Some((drop.0, Some(column.clone()), drop.1));
                 }
+                keyboard_hint |= out.focused;
+                if out.nudge.is_some() {
+                    panel_nudge = out.nudge;
+                }
             }
-            if let Some(drop) = panel_list(
+            let out = panel_list(
                 ui,
                 "Hidden",
                 &self.hidden.clone(),
                 catalog,
                 &self.key_prefix,
-            ) {
+            );
+            if let Some(drop) = out.dropped {
                 panel_move = Some((drop.0, None, drop.1));
+            }
+            keyboard_hint |= out.focused;
+            if out.nudge.is_some() {
+                panel_nudge = out.nudge;
             }
         });
         if let Some((id, to, index)) = panel_move {
             self.move_panel(&id, to.as_deref(), index);
+        }
+        if let Some((id, step)) = panel_nudge {
+            self.nudge_panel(&id, step);
         }
 
         ui.horizontal(|ui| {
@@ -266,7 +413,67 @@ impl LayoutEditor {
                 self.reset_defaults();
             }
         });
+        // Only while an entry has focus, so the page looks as before otherwise.
+        if keyboard_hint {
+            ui.weak(KEYBOARD_HINT);
+        }
     }
+}
+
+/// Shown under the editor while one of its entries has keyboard focus.
+pub const KEYBOARD_HINT: &str =
+    "Keyboard: Alt+arrow keys move the focused column or widget (Alt+Left/Right between panels).";
+
+/// Which way Alt+arrow moves a focused entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Nudge {
+    /// Alt+Up.
+    Up,
+    /// Alt+Down.
+    Down,
+    /// Alt+Left.
+    Left,
+    /// Alt+Right.
+    Right,
+}
+
+/// The Alt+arrow pressed this frame, consumed. Columns lie in a row, so only
+/// Left and Right count for them.
+fn nudge_from_keys(ui: &Ui, row: bool) -> Option<Nudge> {
+    use egui::{Key, Modifiers};
+    ui.input_mut(|i| {
+        if i.consume_key(Modifiers::ALT, Key::ArrowLeft) {
+            Some(Nudge::Left)
+        } else if i.consume_key(Modifiers::ALT, Key::ArrowRight) {
+            Some(Nudge::Right)
+        } else if row {
+            None
+        } else if i.consume_key(Modifiers::ALT, Key::ArrowUp) {
+            Some(Nudge::Up)
+        } else if i.consume_key(Modifiers::ALT, Key::ArrowDown) {
+            Some(Nudge::Down)
+        } else {
+            None
+        }
+    })
+}
+
+/// A keyboard-movable entry: a focus ring, and its place and the keys for a
+/// screen reader ("2 of 5", then the hint as its description).
+fn movable_entry(ui: &Ui, response: &egui::Response, at: usize, of: usize, keys: &str) {
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            response.rect.expand(1.0),
+            2.0,
+            ui.visuals().selection.stroke,
+            egui::StrokeKind::Outside,
+        );
+    }
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.set_position_in_set(at + 1);
+        node.set_size_of_set(of);
+        node.set_description(keys.to_string());
+    });
 }
 
 #[derive(Clone, Copy)]
@@ -275,43 +482,87 @@ struct ColumnDrag(usize);
 #[derive(Clone)]
 struct PanelDrag(String);
 
-/// One column's list; `Some((panel, index))` when something was dropped on it.
+/// What one column's list saw this frame.
+#[derive(Default)]
+struct ListOutput {
+    /// `(panel, index)` dropped on it.
+    dropped: Option<(String, usize)>,
+    /// One of its entries has keyboard focus.
+    focused: bool,
+    /// The focused entry and the Alt+arrow pressed on it.
+    nudge: Option<(String, Nudge)>,
+}
+
+/// Draws one column's list.
 fn panel_list(
     ui: &mut Ui,
     title: &str,
     ids: &[String],
     catalog: &dyn PanelCatalog,
     salt: &str,
-) -> Option<(String, usize)> {
-    let mut dropped = None;
+) -> ListOutput {
+    let mut out = ListOutput::default();
+    let keys = format!(
+        "In {title}. Alt+Up and Alt+Down move it, Alt+Left and Alt+Right to the next list."
+    );
     ui.group(|ui| {
         ui.set_min_width(120.0);
         ui.vertical(|ui| {
             ui.strong(title);
-            let (_, payload) =
-                ui.dnd_drop_zone::<PanelDrag, _>(egui::Frame::default().inner_margin(4.0), |ui| {
+            // The list box (a framed `QListWidget`), drawn as egui's drop
+            // zone draws itself at rest; it takes drops without changing
+            // colour.
+            let rest = ui.visuals().widgets.inactive;
+            let zone = egui::Frame::default()
+                .inner_margin(4.0)
+                .fill(rest.bg_fill)
+                .stroke(rest.bg_stroke)
+                .show(ui, |ui| {
                     ui.set_min_height(120.0);
                     for (i, id) in ids.iter().enumerate() {
-                        let response = ui
-                            .dnd_drag_source(
-                                ui.scope_id().with((salt, title, id)),
-                                PanelDrag(id.clone()),
-                                |ui| {
-                                    ui.label(catalog.display_name(id));
-                                },
+                        // Keyed by the panel alone, so focus follows it to
+                        // another list.
+                        let response = caspar_common::drag_look::list_drag_source(
+                            ui,
+                            egui::Id::unique(("layout-editor-panel", salt, id)),
+                            || PanelDrag(id.clone()),
+                            |ui| {
+                                ui.label(catalog.display_name(id));
+                            },
+                        );
+                        // The drag handle is read out as the panel it carries.
+                        response.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::accesskit::Role::ListItem,
+                                true,
+                                catalog.display_name(id),
                             )
-                            .response;
+                        });
+                        if response.hovered() && !response.dragged() {
+                            QtCursor::Arrow.set(ui.ctx());
+                        }
+                        movable_entry(ui, &response, i, ids.len(), &keys);
+                        if response.has_focus() {
+                            out.focused = true;
+                            if let Some(step) = nudge_from_keys(ui, false) {
+                                out.nudge = Some((id.clone(), step));
+                            }
+                        }
                         if let Some(payload) = response.dnd_release_payload::<PanelDrag>() {
-                            dropped = Some((payload.0.clone(), i));
+                            out.dropped = Some((payload.0.clone(), i));
                         }
                     }
                 });
-            if let (Some(payload), None) = (payload, &dropped) {
-                dropped = Some((payload.0.clone(), ids.len()));
+            let payload = zone.response.dnd_release_payload::<PanelDrag>();
+            if zone.response.dnd_hover_payload::<PanelDrag>().is_some() {
+                caspar_common::cursor::drop_here(ui.ctx(), QtCursor::DragMove);
+            }
+            if let (Some(payload), None) = (payload, &out.dropped) {
+                out.dropped = Some((payload.0.clone(), ids.len()));
             }
         });
     });
-    dropped
+    out
 }
 
 // ── Saved layouts ───────────────────────────────────────────
@@ -328,7 +579,9 @@ enum Waiting {
 
 /// The saved-layouts row: one widget for both scopes.
 pub struct LayoutPresetBar {
+    /// The preset scope.
     pub scope: String,
+    /// The presets in the scope.
     pub presets: Vec<LayoutPresetModel>,
     /// The id of the selected preset, -1 for "(none saved yet)".
     pub selected: i32,
@@ -338,6 +591,7 @@ pub struct LayoutPresetBar {
 /// What a bar action did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BarOutcome {
+    /// Nothing happened.
     Nothing,
     /// Saved, renamed or deleted: the list changed.
     Changed,
@@ -348,6 +602,7 @@ pub enum BarOutcome {
 }
 
 impl LayoutPresetBar {
+    /// A bar for a scope, loaded from the backend.
     pub fn new(scope: &str, backend: &dyn SettingsBackend) -> Self {
         let mut bar = LayoutPresetBar {
             scope: scope.to_string(),
@@ -368,10 +623,12 @@ impl LayoutPresetBar {
         }
     }
 
+    /// Whether a preset is selected.
     pub fn has_selection(&self) -> bool {
         self.selected > 0
     }
 
+    /// The selected preset's name ("" for none).
     pub fn selected_name(&self) -> String {
         if !self.has_selection() {
             return String::new();
@@ -414,7 +671,8 @@ impl LayoutPresetBar {
                             existing.name
                         ),
                     )
-                    .with_buttons(Buttons::YesNo),
+                    .with_buttons(Buttons::YesNo)
+                    .with_default(Answer::No),
                 );
             }
         }
@@ -435,7 +693,7 @@ impl LayoutPresetBar {
         }
         services.status(
             &format!("Saved layout \"{}\" ({} settings)", name, values.len()),
-            0,
+            DEFAULT_STATUS_TIMEOUT_MS,
             false,
         );
         BarOutcome::Changed
@@ -473,10 +731,15 @@ impl LayoutPresetBar {
         for key in rules.keys_for(&self.scope) {
             backend.set_config(&key, values.get(&key).map(String::as_str).unwrap_or(""));
         }
-        services.status(&format!("Applied layout \"{}\"", selected.name), 0, false);
+        services.status(
+            &format!("Applied layout \"{}\"", selected.name),
+            DEFAULT_STATUS_TIMEOUT_MS,
+            false,
+        );
         BarOutcome::Applied
     }
 
+    /// Renames the selected preset.
     pub fn rename(
         &mut self,
         typed: &str,
@@ -506,6 +769,7 @@ impl LayoutPresetBar {
         BarOutcome::Changed
     }
 
+    /// The question asked before deleting.
     pub fn delete_question(&self) -> Prompt {
         Prompt::question(
             "Delete Layout",
@@ -514,8 +778,10 @@ impl LayoutPresetBar {
                 self.selected_name()
             ),
         )
+        .with_default(Answer::No)
     }
 
+    /// Deletes the selected preset.
     pub fn delete(&mut self, backend: &mut dyn SettingsBackend) -> BarOutcome {
         if !self.has_selection() {
             return BarOutcome::Nothing;
@@ -570,7 +836,7 @@ impl LayoutPresetBar {
                 } else {
                     self.selected_name()
                 };
-                egui::ComboBox::from_id_salt(("presets", &self.scope))
+                caspar_widgets::ComboBox::from_id_salt(("presets", &self.scope))
                     .selected_text(shown)
                     .width(220.0)
                     .show_ui(ui, |ui| {
@@ -582,11 +848,11 @@ impl LayoutPresetBar {
                         }
                     })
                     .response
-                    .on_hover_text("Layouts you have saved for this mode.");
+                    .qt_tooltip("Layouts you have saved for this mode.");
                 let has = self.has_selection();
                 if ui
                     .add_enabled(has, egui::Button::new("Apply"))
-                    .on_hover_text("Put the selected layout back.")
+                    .qt_tooltip("Put the selected layout back.")
                     .clicked()
                 {
                     let outcome = self.apply(backend, rules, services);
@@ -595,7 +861,7 @@ impl LayoutPresetBar {
                 }
                 if ui
                     .button("Save As...")
-                    .on_hover_text("Save the current arrangement under a name.")
+                    .qt_tooltip("Save the current arrangement under a name.")
                     .clicked()
                 {
                     self.prompt = Some((
@@ -605,7 +871,7 @@ impl LayoutPresetBar {
                 }
                 if ui
                     .add_enabled(has, egui::Button::new("Rename..."))
-                    .on_hover_text("Rename the selected layout.")
+                    .qt_tooltip("Rename the selected layout.")
                     .clicked()
                 {
                     self.prompt = Some((
@@ -615,7 +881,7 @@ impl LayoutPresetBar {
                 }
                 if ui
                     .add_enabled(has, egui::Button::new("Delete"))
-                    .on_hover_text("Delete the selected layout.")
+                    .qt_tooltip("Delete the selected layout.")
                     .clicked()
                 {
                     self.prompt = Some((self.delete_question(), Waiting::Delete));
@@ -640,24 +906,26 @@ impl LayoutPresetBar {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::{SCOPE_PANEL, SCOPE_SIMPLE};
-    use crate::mock::{FixedPanels, MemoryBackend, RecordingServices, SimpleLayoutRules};
+    use crate::host::{SCOPE_PANEL, SCOPE_SIMPLE};
+    use crate::mock::{MemoryBackend, RecordingServices};
+    use crate::rules::{CommonLayoutRules, CommonPanels};
 
     #[test]
     fn an_empty_database_gets_the_default_order() {
         let backend = MemoryBackend::new();
         let mut editor = LayoutEditor::new("");
-        editor.load(&backend, &FixedPanels);
+        editor.load(&backend, &CommonPanels);
         assert_eq!(
             editor.columns,
             vec!["panel1", "mainwindow", "panel2", "panel3", "panel4"]
         );
-        // Every panel but the legacy one is offered as hidden.
-        assert_eq!(editor.hidden.len(), 12);
+        // Every panel but the legacy ones is offered as hidden.
+        let offered = caspar_common::panel_registry::offered_ids(false).len();
+        assert_eq!(editor.hidden.len(), offered);
         assert!(!editor.hidden.contains(&"Duration".to_string()));
 
         let mut simple = LayoutEditor::new("Simple");
-        simple.load(&backend, &FixedPanels);
+        simple.load(&backend, &CommonPanels);
         assert_eq!(
             simple.columns,
             vec!["mainwindow", "panel1", "panel2", "panel3", "panel4"]
@@ -671,7 +939,7 @@ mod tests {
             .with("LayoutPanel2", "Library, Preview,,Duration")
             .with("ShowLegacyPanels", "true");
         let mut editor = LayoutEditor::new("");
-        editor.load(&backend, &FixedPanels);
+        editor.load(&backend, &CommonPanels);
         assert_eq!(
             editor.columns,
             vec!["panel2", "mainwindow", "panel1", "panel3", "panel4"]
@@ -682,14 +950,15 @@ mod tests {
         );
         assert!(!editor.hidden.contains(&"Library".to_string()));
         assert!(!editor.hidden.contains(&"Duration".to_string()));
-        assert_eq!(editor.hidden.len(), 10);
+        let every = caspar_common::panel_registry::offered_ids(true).len();
+        assert_eq!(editor.hidden.len(), every - 3);
     }
 
     #[test]
     fn save_leaves_empty_columns_out_of_the_order() {
         let mut backend = MemoryBackend::new().with("SimpleLayoutPanel3", "Clock");
         let mut editor = LayoutEditor::new("Simple");
-        editor.load(&backend, &FixedPanels);
+        editor.load(&backend, &CommonPanels);
         editor.move_panel("Library", Some("panel1"), 0);
         editor.save(&mut backend);
         assert_eq!(
@@ -709,7 +978,7 @@ mod tests {
     fn reset_puts_the_default_panels_back() {
         let backend = MemoryBackend::new();
         let mut editor = LayoutEditor::new("");
-        editor.load(&backend, &FixedPanels);
+        editor.load(&backend, &CommonPanels);
         editor.reset_defaults();
         assert_eq!(
             editor.columns,
@@ -748,6 +1017,140 @@ mod tests {
         assert_eq!(editor.columns.last().map(String::as_str), Some("panel1"));
     }
 
+    #[test]
+    fn alt_arrows_move_panels_within_and_between_lists() {
+        let mut editor = LayoutEditor::new("");
+        editor.reset_defaults();
+        // Lists left to right: panel1, panel2, panel3, panel4, Hidden.
+        assert!(editor.nudge_panel("Clock", Nudge::Down));
+        assert_eq!(editor.panels["panel2"][..2], ["ServerStatus", "Clock"]);
+        assert!(editor.nudge_panel("Clock", Nudge::Up));
+        assert!(!editor.nudge_panel("Clock", Nudge::Up), "already first");
+        // Sideways keeps the row, or goes to the end of a shorter list.
+        assert!(editor.nudge_panel("Inspector", Nudge::Left));
+        assert_eq!(editor.panels["panel1"].last().unwrap(), "Inspector");
+        assert!(editor.nudge_panel("Preview", Nudge::Right));
+        assert_eq!(editor.panels["panel2"][1], "Preview");
+        for _ in 0..3 {
+            assert!(editor.nudge_panel("Preview", Nudge::Right));
+        }
+        assert_eq!(editor.hidden, vec!["Preview"]);
+        assert!(
+            !editor.nudge_panel("Preview", Nudge::Right),
+            "Hidden is last"
+        );
+        let last = editor.panels["panel1"].last().cloned().unwrap();
+        assert!(!editor.nudge_panel(&last, Nudge::Down), "already last");
+        assert!(!editor.nudge_panel("Nope", Nudge::Down));
+    }
+
+    #[test]
+    fn alt_arrows_move_columns() {
+        let mut editor = LayoutEditor::new("");
+        editor.reset_defaults();
+        assert!(editor.nudge_column("mainwindow", Nudge::Left));
+        assert_eq!(editor.columns[..2], ["mainwindow", "panel1"]);
+        assert!(!editor.nudge_column("mainwindow", Nudge::Left));
+        assert!(editor.nudge_column("panel4", Nudge::Left));
+        assert_eq!(editor.columns[3..], ["panel4", "panel3"]);
+        assert!(!editor.nudge_column("panel3", Nudge::Right));
+    }
+
+    /// Draws the editor for a few frames with these events in the first.
+    fn run_editor(
+        ctx: &egui::Context,
+        editor: &mut LayoutEditor,
+        events: Vec<egui::Event>,
+    ) -> egui::accesskit::TreeUpdate {
+        let mut events = Some(events);
+        let mut tree = None;
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1000.0, 800.0),
+                )),
+                events: events.take().unwrap_or_default(),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| editor.ui(ui, &CommonPanels));
+            output.textures_delta.clear();
+            tree = output.platform_output.accesskit_update;
+        }
+        tree.expect("AccessKit is on")
+    }
+
+    fn alt(key: egui::Key) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::ALT,
+        }
+    }
+
+    // difference: panel-settings/layout-editor-keyboard-moves
+    #[test]
+    fn the_editor_moves_the_focused_entry_from_the_keyboard() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut editor = LayoutEditor::new("Simple");
+        editor.reset_defaults();
+        run_editor(&ctx, &mut editor, vec![]);
+
+        let clock = egui::Id::unique(("layout-editor-panel", "Simple", "Clock"));
+        ctx.memory_mut(|m| m.request_focus(clock));
+        run_editor(&ctx, &mut editor, vec![]);
+        let tree = run_editor(&ctx, &mut editor, vec![alt(egui::Key::ArrowDown)]);
+        assert_eq!(editor.panels["panel2"][1], "Clock");
+        // Focus stays on the entry it moved, which reads its new place.
+        assert_eq!(ctx.memory(|m| m.focused()), Some(clock));
+        let node = tree
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == clock.accesskit_id())
+            .map(|(_, n)| n.clone())
+            .expect("the entry is in the tree");
+        assert_eq!(node.label(), Some("Clock"));
+        assert_eq!(node.position_in_set(), Some(2));
+        assert_eq!(node.size_of_set(), Some(8));
+        assert!(node.description().unwrap().contains("In Panel 2"));
+
+        run_editor(&ctx, &mut editor, vec![alt(egui::Key::ArrowRight)]);
+        assert_eq!(editor.panels["panel3"], vec!["Clock"]);
+        assert_eq!(ctx.memory(|m| m.focused()), Some(clock));
+
+        let column = egui::Id::unique(("layout-editor-column", "Simple", "panel1"));
+        ctx.memory_mut(|m| m.request_focus(column));
+        run_editor(&ctx, &mut editor, vec![]);
+        run_editor(&ctx, &mut editor, vec![alt(egui::Key::ArrowRight)]);
+        assert_eq!(editor.columns[..2], ["mainwindow", "panel1"]);
+        assert_eq!(ctx.memory(|m| m.focused()), Some(column));
+        // Up and Down do nothing on a column.
+        run_editor(&ctx, &mut editor, vec![alt(egui::Key::ArrowDown)]);
+        assert_eq!(editor.columns[..2], ["mainwindow", "panel1"]);
+    }
+
+    #[test]
+    fn tab_reaches_the_editor_entries() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut editor = LayoutEditor::new("");
+        editor.reset_defaults();
+        let tab = egui::Event::Key {
+            key: egui::Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        run_editor(&ctx, &mut editor, vec![]);
+        run_editor(&ctx, &mut editor, vec![tab.clone()]);
+        let first = egui::Id::unique(("layout-editor-column", "", "panel1"));
+        assert_eq!(ctx.memory(|m| m.focused()), Some(first));
+    }
+
     fn setup() -> (MemoryBackend, RecordingServices) {
         let backend = MemoryBackend::new()
             .with("LayoutColumnOrder", "panel1,mainwindow")
@@ -755,10 +1158,11 @@ mod tests {
         (backend, RecordingServices::default())
     }
 
+    // difference: panel-settings/saved-layouts-written-layoutpreset-s-json
     #[test]
     fn saving_a_layout_keeps_only_set_keys() {
         let (mut backend, mut services) = setup();
-        let rules = SimpleLayoutRules;
+        let rules = CommonLayoutRules;
         let mut bar = LayoutPresetBar::new(SCOPE_PANEL, &backend);
         assert!(!bar.has_selection());
         assert_eq!(
@@ -775,12 +1179,14 @@ mod tests {
         assert_eq!(bar.selected_name(), "Show A");
         assert_eq!(
             backend.presets[0].data,
-            "LayoutColumnOrder=panel1,mainwindow\nLayoutPanel1=Library"
+            r#"{"LayoutColumnOrder":"panel1,mainwindow","LayoutPanel1":"Library"}"#
         );
         assert_eq!(
             services.calls.last().unwrap(),
             "status Saved layout \"Show A\" (2 settings)"
         );
+        // `StatusbarEvent(text)`: the three-second default, not "until replaced".
+        assert_eq!(services.status_timeouts.last(), Some(&3000));
 
         // The same name again asks first.
         match bar.save_as("show a", false, &mut backend, &rules, &mut services) {
@@ -797,7 +1203,7 @@ mod tests {
     #[test]
     fn applying_writes_every_key_of_the_scope() {
         let (mut backend, mut services) = setup();
-        let rules = SimpleLayoutRules;
+        let rules = CommonLayoutRules;
         let mut bar = LayoutPresetBar::new(SCOPE_PANEL, &backend);
         bar.save_as("A", false, &mut backend, &rules, &mut services);
         backend.set_config("LayoutPanel2", "Clock");
@@ -813,6 +1219,7 @@ mod tests {
             services.calls.last().unwrap(),
             "status Applied layout \"A\""
         );
+        assert_eq!(services.status_timeouts.last(), Some(&3000));
 
         backend.presets[0].data = "Unknown=1".into();
         match bar.apply(&mut backend, &rules, &mut services) {
@@ -827,7 +1234,7 @@ mod tests {
     #[test]
     fn rename_refuses_a_name_in_use_and_delete_removes() {
         let (mut backend, mut services) = setup();
-        let rules = SimpleLayoutRules;
+        let rules = CommonLayoutRules;
         let mut bar = LayoutPresetBar::new(SCOPE_PANEL, &backend);
         bar.save_as("A", false, &mut backend, &rules, &mut services);
         bar.save_as("B", false, &mut backend, &rules, &mut services);

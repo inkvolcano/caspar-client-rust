@@ -41,6 +41,20 @@ pub enum DeviceEvent {
     ThumbnailChanged(Vec<CasparThumbnail>),
     /// `THUMBNAIL RETRIEVE`: the thumbnail, base64-encoded PNG.
     ThumbnailRetrieveChanged(String),
+    /// A reply arrived: its first line, trimmed. Sent by the connection
+    /// before the reply's other events, never by [`interpret`]. The original
+    /// writes `Received message from <address>:<port>: <line>\r\n` to the log
+    /// at this point, on the GUI thread, and its Library slots run right
+    /// after; the port writes the line where the replies are handled in that
+    /// same order ([`log_received`]), so the log reads as the original's.
+    Received(String),
+}
+
+/// `CasparDevice::readMessage`'s log line for a reply from `address:port`.
+/// Called by whoever handles the server's [`DeviceEvent::Received`] in order
+/// with the reply's other events (`caspar-core`'s `LibraryManager`).
+pub fn log_received(address: &str, port: impl std::fmt::Display, first_line: &str) {
+    tracing::debug!("Received message from {address}:{port}: {first_line}\\r\\n");
 }
 
 /// `QString::trimmed`.
@@ -80,10 +94,13 @@ pub fn interpret(reply: &Reply) -> Vec<DeviceEvent> {
     }
 
     let body = lines.get(1..).unwrap_or(&[]);
+    // `ReplyParser` always puts the header first; a reply made by hand may
+    // have no lines at all.
+    let header = lines.first().cloned().unwrap_or_default();
 
     match reply.command {
         AmcpCommand::Cls => {
-            events.push(DeviceEvent::ResponseChanged(lines[0].clone()));
+            events.push(DeviceEvent::ResponseChanged(header.clone()));
             let items = body
                 .iter()
                 .map(|line| media_listing::parse_line(line))
@@ -108,7 +125,7 @@ pub fn interpret(reply: &Reply) -> Vec<DeviceEvent> {
             events.push(DeviceEvent::MediaChanged(items));
         }
         AmcpCommand::Tls => {
-            events.push(DeviceEvent::ResponseChanged(lines[0].clone()));
+            events.push(DeviceEvent::ResponseChanged(header.clone()));
             let items = body
                 .iter()
                 .map(|l| CasparTemplate {
@@ -120,7 +137,7 @@ pub fn interpret(reply: &Reply) -> Vec<DeviceEvent> {
         AmcpCommand::Info => events.push(DeviceEvent::InfoChanged(body.to_vec())),
         AmcpCommand::InfoSystem => events.push(DeviceEvent::InfoSystemChanged(body.to_vec())),
         AmcpCommand::DataList => {
-            events.push(DeviceEvent::ResponseChanged(lines[0].clone()));
+            events.push(DeviceEvent::ResponseChanged(header.clone()));
             let items = body
                 .iter()
                 .map(|l| CasparData {
@@ -130,7 +147,7 @@ pub fn interpret(reply: &Reply) -> Vec<DeviceEvent> {
             events.push(DeviceEvent::DataChanged(items));
         }
         AmcpCommand::ThumbnailList => {
-            events.push(DeviceEvent::ResponseChanged(lines[0].clone()));
+            events.push(DeviceEvent::ResponseChanged(header.clone()));
             // A row without a timestamp and a size would crash the original;
             // here it is left out.
             let items = body
@@ -182,6 +199,43 @@ mod tests {
             .filter_map(|l| parser.feed_line(l))
             .flat_map(|r| interpret(&r))
             .collect()
+    }
+
+    #[test]
+    fn a_clip_whose_length_is_unknown_has_no_timecode() {
+        let got = events(&[
+            "200 CLS OK",
+            "\"KNOWN\" MOVIE 100 20170413141413 50 1/25",
+            "\"NO FRAMES\" MOVIE 100 20170413141413 abc 1/25",
+            "",
+        ]);
+        let DeviceEvent::MediaChanged(items) = &got[1] else {
+            panic!("{got:?}");
+        };
+        assert_eq!(items[0].timecode, "00:00:02:00");
+        assert_eq!(items[1].name, "NO FRAMES");
+        assert_eq!(items[1].timecode, "");
+    }
+
+    #[test]
+    fn a_reply_without_lines_reads_as_empty() {
+        for command in [
+            AmcpCommand::Cls,
+            AmcpCommand::Tls,
+            AmcpCommand::DataList,
+            AmcpCommand::ThumbnailList,
+            AmcpCommand::Info,
+        ] {
+            for code in [200, 404] {
+                let reply = Reply {
+                    code,
+                    command,
+                    lines: Vec::new(),
+                };
+                // Nothing to read, and nothing to panic on.
+                let _ = interpret(&reply);
+            }
+        }
     }
 
     #[test]

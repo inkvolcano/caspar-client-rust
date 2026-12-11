@@ -20,19 +20,22 @@ use std::io::Cursor;
 use base64::Engine;
 use image::{DynamicImage, ImageFormat, ImageReader};
 
-use crate::qt_extra::trimmed;
+use qtcompat::string::trimmed;
 
+/// Maximum side.
 pub const MAX_SIDE: u32 = 480;
 
 /// Every hover shows its picture in the same frame. 16:9, so a full-frame
 /// grab fills it exactly; anything else is fitted inside it without
 /// distortion, and a small picture is enlarged to fit like the rest.
 pub const HOVER_WIDTH: i32 = 384;
+/// Hover height.
 pub const HOVER_HEIGHT: i32 = 216;
 
 /// JPEG quality the original saves with.
 const JPEG_QUALITY: u8 = 85;
 
+/// File suffixes a reference image may have, lower case.
 pub fn file_suffixes() -> &'static [&'static str] {
     &["png", "jpg", "jpeg", "bmp", "gif"]
 }
@@ -48,6 +51,7 @@ fn suffix(path: &str) -> &str {
     }
 }
 
+/// Whether `path` names an image file.
 pub fn is_image_file(path: &str) -> bool {
     file_suffixes().contains(&suffix(path).to_lowercase().as_str())
 }
@@ -115,6 +119,7 @@ pub fn encode(source: &DynamicImage) -> String {
     )
 }
 
+/// Builds it from file.
 pub fn from_file(path: &str) -> String {
     match ImageReader::open(path)
         .ok()

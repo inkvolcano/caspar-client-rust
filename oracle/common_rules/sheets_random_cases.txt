@@ -1,0 +1,442 @@
+# Random run sheet, live run sheet and relay check-in cases (oracle/sheets/gen_cases.py,
+# seed 176, item 176). Do not edit; oracle/common_rules/run.sh runs them.
+runsheet.starts	90000	59.5	10	86400	59.5	1.5	0	0	3600	592.974	10	3599.6	1.5	200000	1.5	86400	30	200000	-1	86400	200000	3600	10	59.5
+runsheet.starts	54950	2918.164093840681	-1	1.5	59.5	3599.6	1.5
+runsheet.starts	-5	59.5	0.04	0	86400	0.5	0.5	200000	3600	1.5	10	0.5	-1	59.96	0.04	59.96	1.5	200000	0.04	2882.5462197997567	0.5	30	59.5	86400	3600	1.5
+runsheet.starts	-1	1.5	59.96	0	30	10	1.5	0.5	30	0.04	0	3600
+runsheet.starts	-1	0.5	3600	30	59.96	-1	0.5	0.04	30	59.5	59.5	0	59.96	0.5	0.5	10	59.5	3599.6	59.96	3599.6
+runsheet.starts	80183	3599.6	200000	10	428.744	59.5	200000	59.5	3599.6	59.5	-1	3599.6	0.04	1.5	0.04	3600	1.5	-1	0.5	1.5	0.5	0.5	30
+runsheet.starts	1	59.5	86400	200000	3600	59.5	1.5	30	200000	0	86400	1.5	86400	59.5	0	86400	0.5	0.5	59.5
+runsheet.starts	90000	3600	3599.6	-1	0	10	86400	180.531	3600	3600
+runsheet.starts	90000	59.96
+runsheet.starts	-1	400.414	200000
+runsheet.starts	1	3599.6
+runsheet.starts	1	86400	1.5	59.96	0	0.5	200000	277.344	59.96	203.648	0	3600	59.5	200000	0	0.04	10	10
+runsheet.starts	-1	3600	10	30
+runsheet.starts	-1
+runsheet.starts	-5	-1	0.5	3600	2990.581224861041	0.04	59.96	200000	19.126	507.392	576.774	30	374.642	0	200000	0.5
+runsheet.starts	86399	30	-1	1.5	1.5	86400	3599.6	0	59.5	0	0.5	200000	59.5	0	30	0.04	253.499	2910.524768818912	-1	3600	10	0.5	403.157	1292.9357057305938	3600	1713.496227164696
+runsheet.starts	-5	59.96	59.96	6.945	3600	59.96	59.5	3600	10	200000	0.5	3599.6	10	30	1.5	-1	3600	0.04	-1	1.5	0.04	0	3600
+runsheet.starts	86399	0.5	86400	3599.6	3600	59.5	30	10	86400	1.5	3600	86400	59.96	86400	3600	30	0.04	55.441	0	3600	10
+runsheet.starts	-5	0.5	86400	0.5	30	0.04	30	221.323	3599.6	71.728	5255.241739112949	0
+runsheet.starts	-1	30	6299.643361619599	4562.433034529214	5859.772286193946	59.96	1.5	0	0.04	2589.212886919725	59.96	30	59.96	59.96	0.5	200000
+runsheet.starts	86400	195.129	0.5	10	30	0.04	0.5	30	0	0.04
+runsheet.starts	86400	3599.6	0	0.04	3599.6	0.5	0	584.094	10	-1	59.96	86400	10	0	3600	86400	30	104.106	3600	200000	3599.6	20.658	86400	0	200000	3599.6
+runsheet.starts	-5	0.04	3599.6	0.04	0.04	1.5	3599.6	0	0.04	0	5785.855564452286	10	7018.1063877400575	0.04	-1	3600	0.5	10	260.793	-1	-1	0.04	0.5	59.5	0.04	1.5
+runsheet.starts	0	0.5	1.5	0.5
+runsheet.starts	1	30	3599.6	59.96	832.3955347022844	59.5	59.5	-1	1971.0791184253171
+runsheet.starts	0	200000	30	-1	59.96	0
+runsheet.starts	1	59.96	-1	145.535	1.5	3600	1511.4824406001592	10
+runsheet.starts	86400	197.362	0.5	59.5	59.5	1.5	0.04	10	1.5	10	86400	200000	59.5	1.5	-1	200000	0.5	30	200000
+runsheet.starts	-5	10	0.5	1165.2286386561916	59.5	86400	1.5	1.5	30	0.04	0.5	59.5	52.784	200000	59.5	3600	59.96
+runsheet.starts	30154	104.398	485.603	0.04
+runsheet.starts	90000	0	3599.6	59.5	10	59.96	200000	1082.0260578940981	370.619
+runsheet.starts	90000	-1	3600	3599.6	1.5	59.5
+runsheet.starts	86400	3600	0.04	0.04	59.5	0	30	1.5	0	200000	0	10	59.5
+runsheet.starts	-1	0.04	0	10	0.04	59.5	200000	59.96
+runsheet.starts	86400	86400	1053.8426117445524	30	59.5	3600	1.5	0.04	-1
+runsheet.starts	-1	0.04
+runsheet.starts	86400	0.04	0.04	30	200000	6264.127199511376	0	64.0	0	59.96	0	10	1.5
+runsheet.starts	22487	-1	30	354.113	3600	0.5	0.04	0.04	0	3599.6	200000	86400	0	195.376	6756.648219911588	59.96	59.5	3599.6	0.04	30	362.609	10	3599.6	0.5
+runsheet.starts	1	0	59.5	-1	3490.917177741164
+runsheet.starts	90000	1.5	0	10
+runsheet.starts	86399	59.96	2231.056329895993	59.96	200000	3600	0.04
+runsheet.starts	-5	3600	200000	3600	59.96	49.71	10	0.5	3599.6	30
+runsheet.starts	-1	-1	3600	59.5
+runsheet.starts	49310	59.5	0.04	3599.6	59.5	86400	0.04	0.5	425.509	0.04	3600	469.966	3600	10	37.443
+runsheet.starts	86399
+runsheet.starts	86400	-1	0.5	-1	1.5	0	320.32	3600	-1	0	5130.772352692944	0.5	0.5	10	0	3599.6	0	59.96	1.5	-1	0
+runsheet.starts	90000	0	0	1.5	59.96	200000	59.96	3599.6	3599.6	3600	3600	1.5	59.96	3599.6	59.96	10	30	3600	-1	10	2753.625235721539	59.5	1.5	59.5	30	10
+runsheet.starts	-1	200000	3600	0.5	200000	101.101	-1	59.96	3600
+runsheet.starts	86400	86400	-1	0.5	86400	30	0.5	3600	200000	0.5	73.279	10	59.96	3599.6	3600	0.04
+runsheet.starts	90000	10	0	0.5	59.96	10	1.5	10	86400	10	86400
+runsheet.starts	36823	86400	3599.6	59.96	200000
+runsheet.starts	-5	3600	0.5	86400
+runsheet.starts	-1	0.04	0.04	-1	10	10	59.96	5971.149579731469	0.5
+runsheet.starts	-5	0	3600	30	30	-1	3599.6	200000	59.96	10	0.5	86400	200000	0	0	0.5	30	59.5
+runsheet.starts	90000	0.5	0.5	-1	59.5	59.5	0	0.5	59.96	3600	447.774	59.5	1.5	0	59.96	0.5	59.5	30	3599.6	3599.6
+runsheet.starts	90000	1.5	3599.6	0.04	59.96	0	0.5	3600	0.5	0	59.96	59.5	30	0	1.5	59.96	0.5	-1	10	0.5	3442.555869668595
+runsheet.starts	44167	59.5	3600	200000	200000	0.5	3600	6341.095448642288	0.04	178.139	59.5	343.963	-1	-1	200000	59.5	10	3065.765505616775
+runsheet.starts	1	59.96	3600	59.5	1574.8408082182098	59.96	539.762	1511.0350458639089	59.5	0.5	59.96	59.96
+runsheet.starts	72379	-1	0	3599.6	3599.6	4422.2708640407545	0.5	3599.6	86400	0.5	10	1.5	0	-1	-1	59.96	10	59.5	0.5	0.04	3600	59.5	30
+runsheet.starts	86400	30	86400	-1	200000	1.5	-1	10	0.5	3600	0	0.5	-1	5950.913378059174	1.5	1.5	0.5	10	6737.4145801697805	1308.7174718201143	10
+runsheet.starts	86399	0.5	200000	-1	0	200000	0.04	-1	0	200000	30	3599.6	2411.3584996451495	59.5	1.5	10	0.5	-1	30	3599.6	0	30
+runsheet.starts	8854	200000	30	-1	3600	59.5	4139.585665297258	30	10	10	86400	30	59.96	0.5	0
+runsheet.starts	90000	59.96	59.96	0	10	3599.6	30	3600	30	59.5	30	10	0.04	0	1085.3345439274005	200000	59.96
+runsheet.starts	90000	86400	3.764	0.5	3600
+runsheet.starts	-5	86400	291.966	200000	86400	3599.6	0.04
+runsheet.starts	-1	10	0.5	59.5	86400	3599.6	4377.077110309012	353.459	10	59.5	86400	0.5	10
+runsheet.starts	-5	0.5	30	0	0.5	10	0
+runsheet.starts	-1	59.5	0.5	3600	200000	1.5	30	10	3600	30	0	30	86400
+runsheet.starts	-1	86400	139.19	0.04	200000	3600	59.5	0.04	59.96	200000	59.5	113.718	0.5	3599.6	10	59.5	59.5	200000	86400	1.5	0.5	3600	0	0.04	-1	59.96
+runsheet.starts	90000	10	0.5	97.472
+runsheet.starts	90000	1216.6796126745685	86400	30	337.254	-1	30	3599.6	1026.695877245616	0.04	10	10	0	4828.27279360688
+runsheet.starts	-1	59.5	200000	1.5	200000	-1	3599.6	2146.60611039067	0	10	5913.0597836245315	59.96	86400	3600	-1	0.5	0
+runsheet.starts	1	200000	30	0.5	200000	0.5	10	59.5	59.96	30	0	86400	0.5	2023.2211950147994	86400
+runsheet.starts	28305	0	3599.6	474.761	122.21317766197961	0.04	3370.0835035871187	200000	59.5	200000	0.04	3600	1.5	86400	3600	3599.6	10	2390.3668735910164	-1	3600
+runsheet.starts	-1	377.683	59.5	1.5	86400	3600	0.5	10	0	415.4733168689227	0.04	5808.740254876218	578.706
+runsheet.starts	-5	1.5	1.5	59.96	3221.7580031421426	86400	0.5	0.5	2544.639837370152	257.99	-1	1.5	3599.6	10
+runsheet.starts	86399	-1	1.5	341.108	59.96	3600	1.5	0	200000	0.5	3599.6	3599.6	0.077	10
+runsheet.starts	1885	3599.6	10	-1	86400	10	59.96	0	0.5	0.04	1.5	1.5	1.5	5600.859119522428	59.96	5941.713317897212	429.586	1.5	-1
+runsheet.starts	-1	1.5	86400
+runsheet.starts	-1	200000	59.96	0.5	1.5	59.5	3600	-1	59.96	30	30	3600	30	59.5	35.903	86400	225.172	3600	86400
+runsheet.starts	-1	3600	200000	10	1.5	59.96	3599.6	30	2203.056071991413	3110.250220875374	-1	10	86400	266.089	59.96	200000	0	1.5	200000	200000	3600	86400	-1	59.96	59.96	3599.6
+runsheet.starts	49175	200000	0	228.097	0.04	0	59.5	3599.6	10	0.04	0.04	3599.6	59.96	30	3599.6	-1
+runsheet.starts	90000	10	1.5	86400	149.868	1.5	0.04	10	-1	0.5	0
+runsheet.starts	90000	431.433	0.04	0	3600	59.96	1.5	10	10	59.5	0	59.96	10	59.96	3600	3600	0	-1	1.5	59.5	4748.249530945729	0.04	0.5
+runsheet.starts	84224	3600	1.5	0.5	3599.6	10	0	0	10	-1	0.5	0	0.04	3599.6	0	517.213	153.781	0
+runsheet.starts	1	335.173	0.04	30	30	10	59.96	-1	0	-1
+runsheet.starts	86400	6679.816030235071	-1	1.5	1.5	3599.6	30	86400	59.96	878.0489778526845	238.814	0.5	0.04	59.96	10	59.5
+runsheet.starts	1	200000	59.5	1.5	0	3599.6	1.5	0	30	30	26.421	2.239	200000	0.5	3600	1.5	0.04	-1	0.04
+runsheet.starts	1	86400	0.04	200000	0.5	3599.6	59.96	59.5	-1	1.5	0.5	30	3600	0.04	0	10	1.5	86400	200000	10	1.5	0.5	214.796	-1	1.5
+runsheet.starts	50477	59.96	-1	-1	-1	30	0.04
+runsheet.starts	-5	10.565	-1	1.5	86400	1.5	0	806.3963849386864	3600
+runsheet.starts	-5	3599.6	3600	0	1.5	0.04	200000	59.96	3599.6	534.002	86400	332.914	3600	0	3600	0.5	0.04	1.5	322.586	86400	86400	86400	0	111.562	3599.6	0
+runsheet.starts	9641	59.96	1.5	86400	2210.1935965513567	0.04	86400	0	10
+runsheet.starts	90000	0
+runsheet.starts	0	200000	3599.6	59.96	30
+runsheet.starts	1	0	1.5	0.5	3600	200000	0.04	2068.2989904077563	30	4854.6437504287915	59.96	30	589.346	10	0.5	-1	-1	30	59.96	-1	200000	3599.6	7033.852906998622	59.96
+runsheet.starts	79073	3600	0.5	59.96	460.771	10	-1	30	3600	0.04	30	3946.6615482107163	960.6922250595377	0.5	336.783	64.019	30	200000	30	0.04	59.5	59.96	200000	3600
+runsheet.starts	10941	1.5	0	200000	0	200000	59.96	0.5	59.96	125.126	520.731	0.04	0	200000	200000	0	0	3780.9676970798255	59.96	2897.70758429211	0.04	0	0.5	10
+runsheet.starts	1	59.96	0.04	193.135	59.96	86400	6662.03777690685	59.96	0	59.96	86400	665.3816501851303	10	442.467	0	0.5	3600	59.96	0	547.061	59.96	58.514	59.5	86400
+runsheet.starts	86400	3599.6	410.667	1530.9124047378605	1248.7177539188622	3600	544.643	59.5
+runsheet.starts	-1
+runsheet.starts	86400	5193.366762489818	86400	783.7533791245795	200000	0.5	497.76	1.5	59.5	0.5	1.5	208.525	7063.8849264247765	1.5	0.5
+runsheet.starts	-1	86400	-1	200000	3599.6	-1	200000	10	59.5
+runsheet.starts	-1	3599.6	59.5	0	231.516
+runsheet.starts	-5	0.5	3599.6	3600	59.96	59.5	1.5	59.5	30	59.5
+runsheet.starts	86400
+runsheet.starts	21462
+runsheet.starts	86399	458.625	3599.6	59.5	-1
+runsheet.starts	86399	3599.6	59.96	86400	3600	30	0.5	4693.052981463138	1.5	0	0.04	3599.6	1.5	86400	10	393.932	-1	59.96	3599.6	0	3600	0.04
+runsheet.starts	86400	59.96	59.5	0.5	59.5	0.04	285.648	59.96	200000	3600	-1	1.5	86400	86400	3599.6	919.7707320076073
+runsheet.starts	-5	59.5	1.5	4822.080181445828	573.98	59.96	30	3599.6	59.5	0.04	59.5	-1	30	3600	2712.364070317297	1.5	59.96	6676.220931410095	1658.8671950021135
+runsheet.starts	0	3600	0.5	0.04	59.5	3977.833569580318	10	3599.6
+runsheet.starts	-1	3600	59.5
+runsheet.starts	1	-1	86400	200000	0.5	59.96	513.902	1266.6519033392046	86400	3600	1.5	59.5	1.5	398.384
+runsheet.starts	1	59.96	59.96	441.86	10	-1	188.934	30	0	59.5	59.5	0.5	505.664	200000	1.5	86400	59.5	4948.699590072401	10	10	86400	200000	380.097	5912.772321096594	1889.9987636309877	0.04
+runsheet.starts	90000	6671.358121496598	59.5	0.04	3599.6	59.5	59.5	0.04	1.5	86400	3599.6	59.5	1.5	59.5
+runsheet.starts	0	0.5	200000	59.96	86400	10	146.124	116.995	0	200000	59.5	30	1.5	86400	59.5	3599.6	3599.6	-1	59.5	3600	392.849
+runsheet.starts	86399	3217.6208300879066	59.96	249.679	0.5	0.5	86400	10	59.5	0.04	200000	10	1.5	10	-1	59.96	0	1.5	0	200000	1.5	3599.6
+runsheet.starts	-1	59.96	0.5	0.5	86400	3600	1.5	10	200000	30	-1	0.04	3599.6
+runsheet.starts	0	10	0	10	122.241	3600	200000	0.04	59.5	-1	30	-1	4.942	87.974	0.04
+live.liveState	false	15	60	false	1005000	10	1000000
+live.liveState	true	59.9	47.85	false	0	0	1000000
+live.liveState	false	70	65.19	true	996000	60	1000000
+live.liveState	false	50.44	87.46	true	0	30	1000000
+live.liveState	true	60	0	false	989000	10	1000000
+live.liveState	false	59.9	60	false	990000	60	1000000
+live.liveState	true	59.9	60	false	0	10	1000000
+live.liveState	true	0	60	true	996000	60	1000000
+live.liveState	true	59.9	60	false	996000	30	1000000
+live.liveState	true	-1	82.46	false	906940	0	1000000
+live.liveState	true	59.9	-1	false	989000	0	1000000
+live.liveState	false	0	63.49	false	1005000	60	1000000
+live.liveState	false	59.9	0	true	1005000	-1	1000000
+live.liveState	true	5	-1	false	960845	0	1000000
+live.liveState	false	15	0	false	922244	30	1000000
+live.liveState	false	-1	30	false	990000	39.95	1000000
+live.liveState	true	-1	60	false	990000	10	1000000
+live.liveState	false	15	0	false	989000	30	1000000
+live.liveState	false	59.9	60	false	990000	78.72	1000000
+live.liveState	false	0	11.9	false	1005000	60	1000000
+live.liveState	true	60	30	false	989000	10	1000000
+live.liveState	false	59.9	0	false	990000	60	1000000
+live.liveState	false	0	71.31	false	0	0	1000000
+live.liveState	true	59.9	-1	false	990000	10	1000000
+live.liveState	false	5	30	true	990000	10	1000000
+live.liveState	false	15	30	false	996000	-1	1000000
+live.liveState	false	59.9	-1	true	-1	30	1000000
+live.liveState	true	60	96.7	false	1005000	0	1000000
+live.liveState	false	-1	60	false	996000	10	1000000
+live.liveState	true	0	0	true	0	-1	1000000
+live.liveState	false	5	60	true	0	30	1000000
+live.liveState	true	49.53	30	false	929745	60	1000000
+live.liveState	true	15	60	false	989000	60	1000000
+live.liveState	true	70	0	false	0	10	1000000
+live.liveState	false	43.81	23.1	true	990000	0	1000000
+live.liveState	true	115.09	60	false	1005000	15.32	1000000
+live.liveState	true	15	30	false	983309	10	1000000
+live.liveState	false	23.23	60	true	989000	60	1000000
+live.liveState	true	1.49	-1	false	989000	30	1000000
+live.liveState	false	-1	0	true	989000	-1	1000000
+live.liveState	true	54.4	0	false	989000	49.87	1000000
+live.liveState	false	15	60	false	989000	-1	1000000
+live.liveState	false	5	0	true	996000	30	1000000
+live.liveState	true	5	60	false	0	-1	1000000
+live.liveState	false	-1	60	true	956077	0	1000000
+live.liveState	false	70	0	true	996000	17.29	1000000
+live.liveState	true	15	60	true	922451	0	1000000
+live.liveState	false	59.9	60	false	996000	10	1000000
+live.liveState	true	5	30	false	-1	0	1000000
+live.liveState	false	5	30	false	1005000	30	1000000
+live.liveState	true	60	60	true	989000	10	1000000
+live.liveState	false	59.9	-1	false	1005000	30	1000000
+live.liveState	true	60	30	false	1005000	10	1000000
+live.liveState	false	59.9	98.16	true	1005000	-1	1000000
+live.liveState	false	60	60	false	-1	-1	1000000
+live.liveState	true	5	0	false	996000	10	1000000
+live.liveState	true	15	60	false	0	0	1000000
+live.liveState	false	0	0	false	0	-1	1000000
+live.liveState	true	60	0	false	1005000	60	1000000
+live.liveState	false	-1	119.4	false	989000	0	1000000
+live.liveState	true	60	30	false	-1	0	1000000
+live.liveState	true	25.22	30	false	0	0	1000000
+live.liveState	false	15	30	false	996000	38.84	1000000
+live.liveState	false	53.22	98.45	false	-1	60	1000000
+live.liveState	false	70	119.14	true	996000	30	1000000
+live.liveState	true	-1	73.37	false	-1	60	1000000
+live.liveState	false	70	60	true	-1	10	1000000
+live.liveState	false	85.43	0	false	983114	10	1000000
+live.liveState	true	60	52.91	false	996000	0	1000000
+live.liveState	true	59.9	-1	false	-1	78.79	1000000
+live.liveState	true	37.32	60	false	989000	-1	1000000
+live.liveState	false	15	-1	false	0	0	1000000
+live.liveState	true	70	0	false	990000	30	1000000
+live.liveState	true	15	30	true	965441	42.66	1000000
+live.liveState	false	15	0	true	996000	10	1000000
+live.liveState	true	44.38	113.63	false	1005000	64.23	1000000
+live.liveState	false	60	-1	false	971571	60	1000000
+live.liveState	false	0	30	false	990000	-1	1000000
+live.liveState	false	59.9	-1	false	0	60	1000000
+live.liveState	true	60	30	false	1005000	30	1000000
+live.pick	0
+live.pick	-2	true,true,-1,-1	false,true,83,-1	false,false,-1,-1
+live.pick	1	false,false,-1,-1	true,false,5,100	true,false,0,1301	false,true,5,-1	true,true,-1,500	false,false,23.3,-1	true,false,-1,900	true,false,-1,1585	true,false,83,500	true,false,5,500
+live.pick	4	false,false,83,1425	true,false,93.2,100	false,true,-1,-1
+live.pick	4	false,false,0,500	false,false,27.6,900	true,false,83,-1	false,true,46.5,-1	false,false,5,900	false,false,5,100	false,false,0,900	true,false,5,500	false,true,56.2,-1	false,false,83,-1
+live.pick	6	false,false,0,1164	false,true,0,-1	false,false,0,1045	false,false,0,-1	false,false,94.8,100	false,false,-1,1454	false,false,83,100
+live.pick	-1	false,false,83,100	true,false,66.6,-1	false,false,83,500	false,false,5,100	false,false,83,900	true,true,5,500
+live.pick	-1	false,false,40.0,500
+live.pick	0
+live.pick	10	false,true,-1,-1	true,false,19.2,-1	true,false,0,900	true,true,0,900	true,false,-1,100	true,false,-1,1622	true,false,0,517	false,false,83,900	false,true,0,900
+live.pick	-2	true,true,83,500	false,true,83,500
+live.pick	-1	false,false,0,100
+live.pick	6	false,true,83,100	true,true,0,-1	false,false,0,1017	false,false,-1,-1	true,false,5,100
+live.pick	2	true,false,-1,500	false,false,74.2,-1
+live.pick	4	true,false,65.9,100	false,false,9.5,941	false,false,83,100	true,false,5,500	false,false,56.6,-1
+live.pick	-1	false,false,-1,-1	false,false,-1,566
+live.pick	7	true,false,83,-1	false,true,83,257	false,false,83,-1	false,true,83,500	true,false,5,100	true,false,-1,500	true,false,5,500
+live.pick	0
+live.pick	6	true,false,28.8,-1	false,false,5,830	false,false,0,-1	true,false,-1,-1	false,false,83,900	false,false,83,1164	true,false,0,500	false,false,-1,-1
+live.pick	8	false,false,83,-1	true,false,92.6,500	false,false,5,594	true,false,83,900	true,false,5,500	false,false,5,-1	false,false,-1,-1	false,false,-1,900	true,false,5,900	true,false,-1,-1
+live.pick	4	true,true,-1,-1	true,true,0,1445	false,false,83,997
+live.pick	4	true,true,83,900	false,false,5,368	true,false,-1,1987	true,true,-1,500	true,false,83,100	false,false,-1,500	true,false,5,-1
+live.pick	3	true,false,34.9,-1	false,false,83,-1	true,false,0,-1	false,false,0,500	false,false,-1,900
+live.pick	4	false,false,87.9,-1	false,false,83,500	true,false,-1,-1	true,false,83,-1
+live.pick	0
+live.pick	2	false,false,5,-1	true,true,17.4,900	false,true,24.0,969	false,false,96.8,-1	false,true,-1,500	false,false,-1,500	false,false,5,995	false,false,0,900
+live.pick	-1
+live.pick	2	true,true,79.4,-1	false,false,5,100	true,true,5,757	true,false,82.7,-1	true,false,5,1169	true,false,0,-1
+live.pick	1	false,true,83,900	true,false,0,500	true,false,0,100	true,true,89.8,900	false,true,20.3,900	false,false,15.6,100	false,false,5,-1
+live.pick	0	false,false,5,-1	false,false,83,900	true,false,-1,1123	false,false,0,100	false,false,0,-1
+live.pick	0	true,false,83,-1	false,false,0,500	false,true,0,900	false,false,-1,-1
+live.pick	1	true,false,-1,500	false,false,83,1991
+live.pick	1	false,false,83,500	false,false,38.5,646	false,false,-1,900
+live.pick	-1	false,true,83,900	true,true,84.2,900
+live.pick	0	true,false,0,-1	false,false,83,352	true,false,87.5,-1	false,false,83,430	false,false,3.0,1296
+live.pick	1	false,false,-1,100	true,false,5,500	false,false,5,-1	true,false,-1,900	false,false,0,900
+live.pick	1	true,true,83,-1
+live.pick	1	false,true,5,-1	false,false,0,1092	false,false,83,900	false,true,-1,-1	false,false,90.6,100	false,false,0,-1	false,false,5,900	true,false,-1,100	false,false,86.6,100
+live.pick	5	false,false,83,900	false,false,21.9,500	true,false,93.6,100	false,false,-1,-1	true,true,48.0,-1	true,false,5,1129
+live.pick	2	true,false,83,100	false,false,83,-1	false,false,-1,100	true,false,5,-1	false,true,83,-1
+live.pick	2	false,false,5.1,900	true,false,-1,100	true,false,-1,-1	false,false,5,500	false,false,5,900	true,false,-1,-1	false,false,5,-1	true,false,93.3,-1	false,false,29.9,500
+live.pick	7	true,false,83,217	true,true,0,1602	false,false,-1,1286	false,true,83,-1	true,false,83,-1	false,false,-1,100	false,false,83,500
+live.pick	-2	false,true,60.2,100	false,false,-1,500	false,false,5,900	true,false,-1,-1	true,false,63.8,-1	true,true,5,500	false,true,83,100	true,false,0,-1
+live.pick	3	true,false,5,900	true,false,83,100	false,false,5,-1	false,false,38.0,100
+live.pick	0	false,false,83,100
+live.pick	1	false,false,-1,100
+live.pick	2	false,false,0,1633	true,true,83,662	true,false,0,900	false,true,5,500	true,true,5,500	true,false,5,-1
+live.pick	0	false,false,5,-1	false,false,0,900
+live.pick	-1	false,true,5,900	false,false,-1,900	true,false,18.7,900	false,false,5,100	true,false,83,500	true,false,90.2,-1	true,false,93.4,100	false,true,5,100
+live.pick	-1	false,false,-1,1916
+live.pick	-2	true,true,5,900
+live.pick	0	false,false,5,500	true,false,83,500	false,false,5,-1	false,false,0,-1
+live.pick	4	false,false,0,-1	false,false,0,900	false,false,84.7,500
+live.pick	3	false,false,79.7,-1	false,true,0,1774
+live.pick	-2
+live.pick	2	true,false,20.6,-1	false,false,0,-1	false,false,83,900
+live.pick	0
+live.pick	9	false,false,0,100	true,false,5,900	false,true,0,-1	true,false,4.2,100	false,false,0,900	true,false,-1,500	false,false,-1,1972	true,false,83,1978
+live.pick	1	true,false,-1,500	true,false,-1,-1	false,false,-1,100	false,false,0,900	false,false,92.8,684	false,true,5,100	true,false,83,-1	false,false,83,100
+live.pick	6	true,false,0,900	true,true,-1,425	false,true,-1,500	false,false,5,-1	true,false,5,-1
+checkin.decide	false	https://host/relay.php	 		tøkén
+checkin.decide	true	 	tøkén	https://host/relay.php	 
+checkin.decide	false	https://ünï.example/relay.php	tøkén	http://[::1]/relay.php	tøkén
+checkin.decide	true	 	 	https://ünï.example/relay.php	ghp_secret
+checkin.decide	false	https://api.github.com/repos/me/templates		 	 padded 
+checkin.decide	false	http://[::1]/relay.php	ghp_secret	 	relay-token
+checkin.decide	true	  https://host/relay.php  	tøkén	https://logbook.example/logbook.php	tøkén
+checkin.decide	true	https://logbook.example/logbook.php	 padded 	https://api.github.com/repos/me/templates	tøkén
+checkin.decide	true	gh	dl-token	https://host/relay.php	ghp_secret
+checkin.decide	true	http://[::1]/relay.php	 padded 	 	tøkén
+checkin.decide	true	https://host/relay.php	tøkén	https://ünï.example/relay.php	 
+checkin.decide	false	https://host/relay.php		https://ünï.example/relay.php	
+checkin.decide	true	https://host/relay.php	relay-token	  https://host/relay.php  	 padded 
+checkin.decide	true	https://logbook.example/logbook.php	ghp_secret	gh	
+checkin.decide	false	https://api.github.com/repos/me/templates	 		dl-token
+checkin.decide	false	https://ünï.example/relay.php	 padded 	  https://host/relay.php  	 padded 
+checkin.decide	false	gh	tøkén	https://ünï.example/relay.php	relay-token
+checkin.decide	false	https://api.github.com/repos/me/templates		http://[::1]/relay.php	relay-token
+checkin.decide	true			https://logbook.example/logbook.php	tøkén
+checkin.decide	false	https://host/relay.php	 padded 	  https://host/relay.php  	
+checkin.decide	true	https://host/relay.php		https://api.github.com/repos/me/templates	dl-token
+checkin.decide	true		 padded 	https://host/relay.php	relay-token
+checkin.decide	false	gh	 padded 	gh	
+checkin.decide	false	http://[::1]/relay.php		https://logbook.example/logbook.php	 padded 
+checkin.decide	true	gh	relay-token	  https://host/relay.php  	relay-token
+checkin.decide	true	  https://host/relay.php  	 padded 	 	 padded 
+checkin.decide	true	gh	ghp_secret	https://api.github.com/repos/me/templates	 
+checkin.decide	false		 padded 	https://ünï.example/relay.php	tøkén
+checkin.decide	true			  https://host/relay.php  	dl-token
+checkin.decide	false	http://[::1]/relay.php		  https://host/relay.php  	
+checkin.decide	true	gh	 	gh	 padded 
+checkin.decide	false	https://ünï.example/relay.php		http://[::1]/relay.php	 padded 
+checkin.decide	false	  https://host/relay.php  	dl-token	http://[::1]/relay.php	tøkén
+checkin.decide	true	https://logbook.example/logbook.php	relay-token	https://logbook.example/logbook.php	relay-token
+checkin.decide	true	https://ünï.example/relay.php	dl-token	gh	 padded 
+checkin.decide	false	  https://host/relay.php  	 	https://ünï.example/relay.php	ghp_secret
+checkin.decide	true	 	ghp_secret	https://ünï.example/relay.php	 
+checkin.decide	false	gh	ghp_secret	https://host/relay.php	 
+checkin.decide	false	https://api.github.com/repos/me/templates	 padded 	https://host/relay.php	ghp_secret
+checkin.decide	false	https://api.github.com/repos/me/templates	tøkén	https://ünï.example/relay.php	relay-token
+checkin.decide	false	http://[::1]/relay.php	 	https://api.github.com/repos/me/templates	 
+checkin.decide	false		ghp_secret	 	relay-token
+checkin.decide	true	https://logbook.example/logbook.php	dl-token	https://ünï.example/relay.php	tøkén
+checkin.decide	false			gh	ghp_secret
+checkin.decide	false	https://host/relay.php	tøkén	https://logbook.example/logbook.php	
+checkin.decide	false	https://host/relay.php	tøkén	gh	relay-token
+checkin.decide	true	gh	relay-token		 padded 
+checkin.decide	true		tøkén	https://host/relay.php	tøkén
+checkin.decide	true	https://logbook.example/logbook.php	ghp_secret	https://ünï.example/relay.php	 
+checkin.decide	true	  https://host/relay.php  	 padded 	https://api.github.com/repos/me/templates	ghp_secret
+checkin.decide	true	https://logbook.example/logbook.php	tøkén	 	relay-token
+checkin.decide	true	http://[::1]/relay.php	 padded 		ghp_secret
+checkin.decide	false		relay-token	https://api.github.com/repos/me/templates	 padded 
+checkin.decide	true	https://host/relay.php	 		 padded 
+checkin.decide	false	http://[::1]/relay.php	relay-token	 	
+checkin.decide	false	https://ünï.example/relay.php	relay-token		tøkén
+checkin.decide	true	https://logbook.example/logbook.php	 padded 	https://logbook.example/logbook.php	 padded 
+checkin.decide	true	gh	dl-token	 	 
+checkin.decide	false	http://[::1]/relay.php	tøkén	gh	 
+checkin.decide	true	gh	relay-token	http://[::1]/relay.php	dl-token
+checkin.decide	false	http://[::1]/relay.php	 		 
+checkin.decide	true	 		  https://host/relay.php  	 
+checkin.decide	true	  https://host/relay.php  	 	https://ünï.example/relay.php	dl-token
+checkin.decide	false	 	dl-token	https://logbook.example/logbook.php	dl-token
+checkin.decide	true	https://api.github.com/repos/me/templates	dl-token	http://[::1]/relay.php	ghp_secret
+checkin.decide	true	  https://host/relay.php  	relay-token		dl-token
+checkin.decide	false	http://[::1]/relay.php	 padded 	https://ünï.example/relay.php	ghp_secret
+checkin.decide	false	 	 padded 	gh	dl-token
+checkin.decide	true	https://host/relay.php	relay-token	https://host/relay.php	 padded 
+checkin.decide	false	https://logbook.example/logbook.php	tøkén	gh	dl-token
+checkin.decide	false		dl-token	gh	relay-token
+checkin.decide	false	  https://host/relay.php  	 padded 	https://api.github.com/repos/me/templates	relay-token
+checkin.decide	true	https://host/relay.php	tøkén	http://[::1]/relay.php	 
+checkin.decide	true	http://[::1]/relay.php	dl-token	gh	
+checkin.decide	true	gh	dl-token	https://api.github.com/repos/me/templates	
+checkin.decide	false	http://[::1]/relay.php	tøkén	http://[::1]/relay.php	relay-token
+checkin.decide	true	https://ünï.example/relay.php	dl-token	https://api.github.com/repos/me/templates	tøkén
+checkin.decide	true	  https://host/relay.php  	ghp_secret	https://ünï.example/relay.php	dl-token
+checkin.decide	true	https://api.github.com/repos/me/templates	tøkén	https://ünï.example/relay.php	ghp_secret
+checkin.decide	false	https://host/relay.php		https://ünï.example/relay.php	relay-token
+checkin.reportFor			299	1
+checkin.reportFor	abc	abd	51521	1440
+checkin.reportFor	abc	ABC	59	1440
+checkin.reportFor	 abc	abc	301	1440
+checkin.reportFor	ABC	 abc	301	-5
+checkin.reportFor	abc	abd	60	-5
+checkin.reportFor	abd	abd	92595	5
+checkin.reportFor			301	60
+checkin.reportFor		abc	299	1
+checkin.reportFor	abc	 abc	300	1
+checkin.reportFor	abd	abd	0	5
+checkin.reportFor	 abc	ABC	60	5
+checkin.reportFor		 abc	-1	0
+checkin.reportFor	ABC	 abc	60	1440
+checkin.reportFor	ABC		301	1440
+checkin.reportFor		abc	301	1
+checkin.reportFor	abc	 abc	-1	1440
+checkin.reportFor	ABC	 abc	59	5
+checkin.reportFor	abc	abc	300	1440
+checkin.reportFor		ABC	-1	60
+checkin.reportFor	abd	abc	299	1
+checkin.reportFor	ABC	ABC	301	1
+checkin.reportFor	abd		300	60
+checkin.reportFor			10939	60
+checkin.reportFor	ABC	ABC	59	-5
+checkin.reportFor	abc	abd	301	60
+checkin.reportFor	abc		59	60
+checkin.reportFor	ABC	abc	44724	-5
+checkin.reportFor	abc		0	-5
+checkin.reportFor			59	5
+checkin.reportFor	abd	abd	60	1440
+checkin.reportFor	ABC	 abc	-1	5
+checkin.reportFor	abc		59	60
+checkin.reportFor	abc	abc	60	0
+checkin.reportFor	abd	abd	11935	1440
+checkin.reportFor	abd		0	5
+checkin.reportFor		 abc	66091	5
+checkin.reportFor	abd	abc	299	-5
+checkin.reportFor		abd	299	60
+checkin.reportFor	ABC	abc	60	1
+checkin.reportFor	ABC	 abc	299	5
+checkin.reportFor	abd	abc	59	1440
+checkin.reportFor	abd	ABC	3600	0
+checkin.reportFor			3600	-5
+checkin.reportFor	abc	 abc	60	0
+checkin.reportFor	 abc		-1	60
+checkin.reportFor		abc	301	5
+checkin.reportFor	 abc	 abc	301	0
+checkin.reportFor	ABC	 abc	3600	5
+checkin.reportFor	abd	ABC	59	1440
+checkin.reportFor		 abc	3600	1440
+checkin.reportFor	abc	 abc	0	1
+checkin.reportFor	abd	abc	299	5
+checkin.reportFor	 abc	abd	3600	1
+checkin.reportFor	abd	abc	60	5
+checkin.reportFor		abc	95396	1440
+checkin.reportFor	 abc	ABC	-1	1440
+checkin.reportFor	ABC	abd	0	5
+checkin.reportFor	ABC	abc	0	0
+checkin.reportFor	abc	 abc	-1	1440
+checkin.endpointFor	https://host/logbook.php?x=1
+checkin.endpointFor	https://host/relay.php
+checkin.endpointFor	https://api.github.com/repos/me/templates
+checkin.endpointFor	HTTPS://HOST/RELAY.PHP
+checkin.endpointFor	https://host/logbook.php?x=1
+checkin.endpointFor	  https://host/relay.php  
+checkin.endpointFor	https://logbook.example/logbook.php
+checkin.endpointFor	  https://host/relay.php  
+checkin.endpointFor	https://api.github.com/repos/me/templates
+checkin.endpointFor	https://ünï.example/relay.php
+checkin.endpointFor	HTTPS://HOST/RELAY.PHP
+checkin.endpointFor	gh
+checkin.endpointFor	http://[::1]/relay.php
+checkin.endpointFor	https://ünï.example/relay.php
+checkin.endpointFor	https://host/relay.php
+checkin.endpointFor	http://[::1]/relay.php
+checkin.endpointFor	relay.php
+checkin.endpointFor	https://host/relay.php/
+checkin.endpointFor	https://logbook.example/logbook.php
+checkin.endpointFor	https://host/relay.php/
+checkin.endpointFor	https://host/logbook.php?x=1
+checkin.endpointFor	https://api.github.com/repos/me/templates
+checkin.endpointFor	https://ünï.example/relay.php
+checkin.endpointFor	https://host/relay.php?site=2
+checkin.endpointFor	https://ünï.example/relay.php
+checkin.endpointFor	https://host/
+checkin.endpointFor	https://host/logbook.php?x=1
+checkin.endpointFor	https://ünï.example/relay.php
+checkin.endpointFor	https://logbook.example/logbook.php
+checkin.endpointFor	https://host/relay.php
+checkin.endpointFor	https://host/
+checkin.endpointFor	relay.php
+checkin.endpointFor	relay.php
+checkin.endpointFor	
+checkin.endpointFor	HTTPS://HOST/RELAY.PHP
+checkin.endpointFor	https://logbook.example/logbook.php
+checkin.endpointFor	https://host/logbook.php?x=1
+checkin.endpointFor	https://api.github.com/repos/me/templates
+checkin.endpointFor	https://logbook.example/logbook.php
+checkin.endpointFor	https://logbook.example/logbook.php

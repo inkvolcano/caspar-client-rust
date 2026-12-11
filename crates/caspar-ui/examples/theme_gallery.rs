@@ -99,7 +99,10 @@ impl eframe::App for Gallery {
                         }
                     });
                 ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.filter).desired_width(250.0));
+                    ui.add(
+                        caspar_common::text_field::TextField::singleline(&mut self.filter)
+                            .desired_width(250.0),
+                    );
                     let _ = ui.button("Refresh");
                 });
                 ui.label("Open Sans 12px: The quick brown fox 0123456789");
@@ -131,6 +134,9 @@ fn main() -> eframe::Result {
     let out = args.next().unwrap_or_else(|| "theme-gallery.ppm".into());
     let native = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([360.0, 240.0]),
+        // glow, as the visual parity pictures expect: with wgpu also
+        // enabled, eframe would default to wgpu (docs/software-rendering.md).
+        renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
     eframe::run_native(

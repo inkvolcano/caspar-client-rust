@@ -14,13 +14,13 @@
 //! field_order and a format with its duration. There is no frame rate as such,
 //! so it is frames over duration.
 
-use crate::qt_extra::trimmed;
 use crate::qt_json::{self, Json, JsonObject as Object, JsonValue};
+use qtcompat::string::trimmed;
 
 /// ffprobe writes numbers as strings in some fields and as numbers in others.
 fn number(value: Option<&Json>) -> f64 {
     match value {
-        Some(Json::String(text)) => qtcompat::to_double(text).unwrap_or(0.0),
+        Some(Json::String(text)) => qtcompat::to_double_or_zero(text),
         other => other.double(),
     }
 }
@@ -86,17 +86,18 @@ fn first_bits(text: &str) -> Option<&str> {
     None
 }
 
+/// A frame rate as shown: a common rate exactly, others to two decimals.
 pub fn rate_text(fps: f64) -> String {
     const COMMON: [f64; 12] = [
         23.976, 24.0, 25.0, 29.97, 30.0, 48.0, 50.0, 59.94, 60.0, 100.0, 119.88, 120.0,
     ];
     for rate in COMMON {
         if (fps - rate).abs() < 0.02 {
-            return crate::qt_extra::fmt_g(rate);
+            return qtcompat::fmt_g(rate);
         }
     }
     // QString::number(fps, 'f', 2).remove(QRegularExpression("\\.?0+$"))
-    let text = crate::qt_extra::fmt_f(fps, 2);
+    let text = qtcompat::fmt_f(fps, 2);
     if text.ends_with('0') {
         let stripped = text.trim_end_matches('0');
         return stripped.strip_suffix('.').unwrap_or(stripped).to_string();
@@ -115,6 +116,7 @@ pub fn has_alpha(pixel_format: &str) -> bool {
             .is_some_and(|c| c.is_ascii_digit())
 }
 
+/// A length in seconds as `h:mm:ss`, or `m:ss` under an hour.
 pub fn length_text(seconds: f64) -> String {
     // qRound64, then never below zero.
     let total = (seconds.round() as i64).max(0);

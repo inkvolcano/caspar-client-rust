@@ -277,131 +277,8 @@ impl LineDecoder {
 }
 
 /// The stateful UTF-8 `QTextDecoder` the original reads through, quirks
-/// included, as measured against Qt 6.4:
-///
-/// * a byte that does not start or continue a valid character becomes one
-///   U+FFFD, and decoding restarts at the next byte - so `E2 82 41` is two
-///   replacements and an `A`, not one;
-/// * a sequence cut off by the end of a read is held for the next, provided
-///   every byte so far is a continuation byte (its validity is only judged
-///   once it is complete);
-/// * a held sequence that the next read does not complete validly becomes one
-///   U+FFFD, and the first byte of that read is lost - decoding resumes at its
-///   second byte, whatever went wrong;
-/// * a byte order mark is dropped only as the very first character.
-#[derive(Debug, Default, Clone)]
-pub struct QtUtf8Decoder {
-    held: Vec<u8>,
-    header_done: bool,
-}
-
-fn sequence_length(lead: u8) -> Option<usize> {
-    match lead {
-        0xC2..=0xDF => Some(2),
-        0xE0..=0xEF => Some(3),
-        0xF0..=0xF4 => Some(4),
-        _ => None,
-    }
-}
-
-fn is_continuation(byte: u8) -> bool {
-    (0x80..=0xBF).contains(&byte)
-}
-
-impl QtUtf8Decoder {
-    /// A decoder at the start of a stream.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Decodes what arrived, holding back an incomplete final sequence.
-    pub fn decode(&mut self, bytes: &[u8]) -> String {
-        let mut out = String::new();
-        self.decode_into(bytes, &mut out);
-        out
-    }
-
-    fn emit(&mut self, c: char, out: &mut String) {
-        if !self.header_done {
-            self.header_done = true;
-            if c == '\u{FEFF}' {
-                return;
-            }
-        }
-        out.push(c);
-    }
-
-    /// [`QtUtf8Decoder::decode`], appending to `out`.
-    pub fn decode_into(&mut self, bytes: &[u8], out: &mut String) {
-        let mut i = 0;
-
-        if !self.held.is_empty() {
-            let needed = sequence_length(self.held[0]).expect("only a valid lead is held");
-            let mut sequence = std::mem::take(&mut self.held);
-            let mut failed = false;
-            while sequence.len() < needed && i < bytes.len() {
-                if !is_continuation(bytes[i]) {
-                    failed = true;
-                    break;
-                }
-                sequence.push(bytes[i]);
-                i += 1;
-            }
-            if !failed && sequence.len() < needed {
-                self.held = sequence;
-                return;
-            }
-            match (!failed)
-                .then(|| std::str::from_utf8(&sequence).ok())
-                .flatten()
-            {
-                Some(text) => {
-                    let c = text.chars().next().expect("one character");
-                    self.emit(c, out);
-                }
-                None => {
-                    self.emit('\u{FFFD}', out);
-                    i = 1.min(bytes.len());
-                }
-            }
-        }
-
-        while i < bytes.len() {
-            let byte = bytes[i];
-            if byte < 0x80 {
-                self.emit(byte as char, out);
-                i += 1;
-                continue;
-            }
-            let Some(needed) = sequence_length(byte) else {
-                self.emit('\u{FFFD}', out);
-                i += 1;
-                continue;
-            };
-            let available = bytes.len() - i;
-            if available < needed {
-                if bytes[i + 1..].iter().all(|b| is_continuation(*b)) {
-                    self.held = bytes[i..].to_vec();
-                    return;
-                }
-                self.emit('\u{FFFD}', out);
-                i += 1;
-                continue;
-            }
-            match std::str::from_utf8(&bytes[i..i + needed]) {
-                Ok(text) => {
-                    let c = text.chars().next().expect("one character");
-                    self.emit(c, out);
-                    i += needed;
-                }
-                Err(_) => {
-                    self.emit('\u{FFFD}', out);
-                    i += 1;
-                }
-            }
-        }
-    }
-}
+/// included (see [`qtcompat::Utf8Decoder`]).
+pub use qtcompat::Utf8Decoder as QtUtf8Decoder;
 
 #[cfg(test)]
 mod tests {
@@ -409,6 +286,72 @@ mod tests {
 
     fn feed(parser: &mut ReplyParser, lines: &[&str]) -> Vec<Reply> {
         lines.iter().filter_map(|l| parser.feed_line(l)).collect()
+    }
+
+    #[test]
+    fn every_command_name_is_recognised_exactly() {
+        use AmcpCommand::*;
+        let table = [
+            ("LOAD", Load),
+            ("LOADBG", LoadBg),
+            ("PLAY", Play),
+            ("STOP", Stop),
+            ("CG", Cg),
+            ("CLS", Cls),
+            ("CINF", Cinf),
+            ("VERSION", Version),
+            ("TLS", Tls),
+            ("INFO", Info),
+            ("INFO SYSTEM", InfoSystem),
+            ("DATA LIST", DataList),
+            ("DATA RETRIEVE", DataRetrieve),
+            ("CLEAR", Clear),
+            ("SET", Set),
+            ("MIXER", Mixer),
+            ("CALL", Call),
+            ("REMOVE", Remove),
+            ("ADD", Add),
+            ("SWAP", Swap),
+            ("STATUS", Status),
+            ("ERROR", Error),
+            ("THUMBNAIL LIST", ThumbnailList),
+            ("THUMBNAIL RETRIEVE", ThumbnailRetrieve),
+        ];
+        for (name, command) in table {
+            assert_eq!(AmcpCommand::translate(name), command, "{name}");
+            // Exact and case-sensitive, as translateCommand compares.
+            assert_eq!(AmcpCommand::translate(&name.to_lowercase()), None, "{name}");
+        }
+        assert_eq!(AmcpCommand::translate(""), None);
+    }
+
+    #[test]
+    fn mid_reply_is_true_only_between_header_and_end() {
+        let mut p = ReplyParser::new();
+        assert!(!p.is_mid_reply());
+        assert!(p.feed_line("200 CLS OK").is_none());
+        assert!(p.is_mid_reply());
+        assert!(p
+            .feed_line("\"AMB\" MOVIE 1 20170413141413 1 1/25")
+            .is_none());
+        assert!(p.is_mid_reply());
+        assert!(p.feed_line("").is_some());
+        assert!(!p.is_mid_reply());
+        assert!(p.feed_line("202 PLAY OK").is_some());
+        assert!(!p.is_mid_reply());
+        assert!(p.feed_line("201 VERSION OK").is_none());
+        assert!(p.is_mid_reply());
+        p.reset();
+        assert!(!p.is_mid_reply());
+    }
+
+    #[test]
+    fn a_bare_failure_code_answers_no_command() {
+        let mut p = ReplyParser::new();
+        let replies = feed(&mut p, &["500"]);
+        assert_eq!(replies.len(), 1);
+        assert_eq!(replies[0].code, 500);
+        assert_eq!(replies[0].command, AmcpCommand::None);
     }
 
     #[test]

@@ -13,9 +13,9 @@ use std::time::Duration;
 
 use chrono::{Local, NaiveDateTime};
 
-use crate::deps::bug_report_rules as rules;
-use crate::deps::{ClientFacts, Devices};
+use crate::host::{ClientFacts, Devices};
 use crate::platform;
+use caspar_common::bug_report_rules as rules;
 
 /// wevtutil and Compress-Archive are quick; longer than this is a bigger
 /// problem than the report.
@@ -34,10 +34,12 @@ pub struct BugReportEnv {
     pub desktop: String,
     /// The live database, for `VACUUM INTO`.
     pub database: String,
+    /// The time the report is stamped with.
     pub now: NaiveDateTime,
 }
 
 impl BugReportEnv {
+    /// The real places, and the time now.
     pub fn current() -> Self {
         let data_folder = format!("{}/.CasparCG/Client", platform::home_path());
         let desktop = platform::desktop_location();
@@ -60,10 +62,13 @@ pub struct Collected {
     /// The zip, or the folder when zipping was not possible; empty with
     /// `error` when nothing could be written at all.
     pub result: String,
+    /// Why nothing could be written, when nothing could.
     pub error: String,
+    /// One line per thing collected or skipped.
     pub notes: Vec<String>,
 }
 
+/// Collects logs, settings (secrets left out), a database copy, crash dumps and system facts into a report folder, then zips it (`BugReport::collect`).
 pub fn collect(
     env: &BugReportEnv,
     version_line: &str,
@@ -258,7 +263,7 @@ pub fn about_text(
         let _ = writeln!(
             out,
             "  {} MB  {}",
-            crate::qt::fmt_f(*size as f64 / (1024.0 * 1024.0), 1),
+            qtcompat::fmt_f(*size as f64 / (1024.0 * 1024.0), 1),
             path
         );
     }
@@ -307,6 +312,7 @@ fn product_name() -> String {
 /// the registry's ProductName says 10 on both), then " Version " and the
 /// DisplayVersion (or the older ReleaseId) when there is one.
 #[cfg(windows)]
+#[allow(unsafe_code)] // RegGetValueW: see docs/unsafe.md
 fn windows_product_name() -> String {
     use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
     let key = crate::platform::windows::wide(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
@@ -314,8 +320,10 @@ fn windows_product_name() -> String {
         let name = crate::platform::windows::wide(name);
         let mut buffer = [0u16; 256];
         let mut size = (buffer.len() * 2) as u32;
-        // SAFETY: the key and value names are NUL-terminated UTF-16, and the
-        // buffer is as large as `size` says.
+        // SAFETY: the key and value names are NUL-terminated UTF-16 that
+        // outlive the call; `size` is the buffer's size in bytes, as
+        // RegGetValueW takes it, and it writes no more than that (failing
+        // with ERROR_MORE_DATA instead). The type out-pointer may be null.
         let status = unsafe {
             RegGetValueW(
                 HKEY_LOCAL_MACHINE,
@@ -330,7 +338,8 @@ fn windows_product_name() -> String {
         if status != 0 {
             return None;
         }
-        let units = (size as usize / 2).saturating_sub(1);
+        // `size` comes back in bytes, the NUL included.
+        let units = (size as usize / 2).saturating_sub(1).min(buffer.len());
         Some(String::from_utf16_lossy(&buffer[..units]))
     };
     let build: u32 = read("CurrentBuildNumber")
@@ -663,13 +672,17 @@ fn zip_folder(folder: &str, notes: &mut Vec<String>) -> String {
 /// The message the dialog shows once collect() is done.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shown {
+    /// Whether it is a warning rather than information.
     pub warning: bool,
+    /// The message's main text.
     pub text: String,
+    /// The message's detail text.
     pub informative: String,
     /// Open Folder opens this.
     pub folder: String,
 }
 
+/// The message for what [`collect`] made.
 pub fn shown(collected: &Collected) -> Shown {
     if collected.result.is_empty() {
         return Shown {
@@ -690,5 +703,57 @@ pub fn shown(collected: &Collected) -> Shown {
             collected.notes.join("\n")
         ),
         folder: platform::absolute_dir(&collected.result),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // difference: updater/qfile-copy-semantics-copy-never-overwrites
+    #[test]
+    fn a_copy_never_overwrites() {
+        let dir = tempfile::tempdir().unwrap();
+        let from = dir.path().join("from.txt");
+        let to = dir.path().join("to.txt");
+        std::fs::write(&from, "new").unwrap();
+        std::fs::write(&to, "old").unwrap();
+        let (from, to) = (from.to_str().unwrap(), to.to_str().unwrap());
+        assert!(!copy_file(from, to), "the step fails");
+        assert_eq!(std::fs::read_to_string(to).unwrap(), "old");
+        std::fs::remove_file(to).unwrap();
+        assert!(copy_file(from, to));
+        assert_eq!(std::fs::read_to_string(to).unwrap(), "new");
+    }
+
+    // difference: updater/operating-system-line-about-txt-approximated
+    #[cfg(not(windows))]
+    #[test]
+    fn the_os_line_is_os_releases_pretty_name() {
+        let name = product_name();
+        assert!(!name.is_empty());
+        match std::fs::read_to_string("/etc/os-release") {
+            Ok(release) => {
+                if let Some(pretty) = release.lines().find_map(|l| l.strip_prefix("PRETTY_NAME=")) {
+                    assert_eq!(name, pretty.trim_matches('"'));
+                }
+            }
+            Err(_) => assert_eq!(name, std::env::consts::OS),
+        }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    /// Exercises RegGetValueW: the values are read in full, with no NUL.
+    // difference: updater/operating-system-line-about-txt-approximated
+    #[test]
+    fn windows_product_name_is_read_from_the_registry() {
+        let name = windows_product_name();
+        assert!(name.starts_with("Windows 1"), "{name:?}");
+        assert!(name.contains(" Version "), "{name:?}");
+        assert!(!name.contains('\0'), "{name:?}");
     }
 }

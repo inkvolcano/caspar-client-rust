@@ -15,26 +15,29 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use crate::bus::Subscription;
-use crate::deps::{
-    CasparData, CasparDevice, CasparMedia, CasparTemplate, CasparThumbnail, DeviceEvent,
-    DeviceModel, LibraryModel, SharedDevice, Store, ThumbnailModel,
-};
 use crate::device_manager::{DeviceManager, DeviceManagerEvent};
 use crate::event_manager::EventManager;
 use crate::events::{
     AutoRefreshLibraryEvent, DataChangedEvent, Event, MediaChangedEvent, RefreshLibraryEvent,
     StatusbarEvent, TemplateChangedEvent,
 };
-use crate::qt::to_int;
+use crate::interfaces::{
+    CasparData, CasparDevice, CasparMedia, CasparTemplate, CasparThumbnail, DeviceEvent,
+    DeviceModel, LibraryModel, SharedDevice, Store, ThumbnailModel,
+};
 use crate::thumbnail_worker::ThumbnailWorker;
+use qtcompat::to_int_or_zero as to_int;
 
 /// The other managers the library works with: the original's
 /// `EventManager::getInstance()`, `DeviceManager::getInstance()` and
 /// `DatabaseManager::getInstance()`.
 #[derive(Clone)]
 pub struct Services {
+    /// Events.
     pub events: Arc<EventManager>,
+    /// Devices.
     pub devices: DeviceManager,
+    /// Database.
     pub database: Arc<dyn Store>,
 }
 
@@ -42,6 +45,17 @@ pub struct Services {
 struct Watched {
     device: Weak<dyn CasparDevice>,
     signals: Subscription<DeviceEvent>,
+    /// Whether the last connection signal dealt with said the server is up.
+    ///
+    /// The original's slots and its socket share the GUI thread, so
+    /// `isConnected()` never says "up" before `connectionStateChanged` has
+    /// been dealt with. Here the connection runs on its own task and the
+    /// state changes as soon as the socket is up, while the signal waits in
+    /// the queue. A refresh that looked only at the state then asked for
+    /// everything, and the signal asked again: the handshake went out twice
+    /// (venue acceptance run, item 108). A refresh asks only servers whose
+    /// "up" signal has been dealt with, as in the original.
+    signalled_up: bool,
 }
 
 /// The original's repeating `QTimer refreshTimer`.
@@ -82,15 +96,63 @@ impl RefreshTimer {
     }
 }
 
+/// When each of the manager's timers was last started.
+///
+/// Qt fires the timers that are due in the order of its timer list: by
+/// deadline, and of two with the same deadline, the one started first (a
+/// timer that is started again goes behind the others). A refresh due at the
+/// moment a thumbnail worker is due runs after the worker when the worker
+/// was started first, and the other way round. Starts are numbered as the
+/// manager sees the deadlines change: after each input, timer and slot.
+#[derive(Default)]
+struct TimerOrder {
+    next: u64,
+    refresh: (Option<Instant>, u64),
+    workers: Vec<(Option<Instant>, u64)>,
+}
+
+impl TimerOrder {
+    fn number(&mut self) -> u64 {
+        self.next += 1;
+        self.next
+    }
+
+    /// Number every deadline that changed since the last look.
+    fn observe(&mut self, refresh: Option<Instant>, workers: &[ThumbnailWorker]) {
+        if self.refresh.0 != refresh {
+            self.refresh = (refresh, self.number());
+        }
+        self.workers.truncate(workers.len());
+        for (i, worker) in workers.iter().enumerate() {
+            let deadline = worker.deadline();
+            if i == self.workers.len() {
+                let number = self.number();
+                self.workers.push((deadline, number));
+            } else if self.workers[i].0 != deadline {
+                self.workers[i] = (deadline, self.number());
+            }
+        }
+    }
+}
+
+/// A timer of the manager's.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Timer {
+    SingleShot(u64),
+    Refresh,
+    Worker(u64),
+}
+
 /// One thing for the manager to deal with.
 enum Input {
     Added(Watched),
-    Device(usize, DeviceEvent),
-    DeviceGone(usize),
+    Device(Weak<dyn CasparDevice>, DeviceEvent),
+    DeviceGone(Weak<dyn CasparDevice>),
     Event(Event),
     Manager(DeviceManagerEvent),
 }
 
+/// `LibraryManager`: keeps the Library in step with what each server says it has.
 pub struct LibraryManager {
     services: Services,
 
@@ -101,9 +163,21 @@ pub struct LibraryManager {
 
     refresh_timer: RefreshTimer,
     /// `QTimer::singleShot(delay, refresh)`: refreshes asked for and not yet
-    /// done.
-    single_shots: Vec<Instant>,
+    /// done, each with when it was started (see [`TimerOrder`]).
+    single_shots: Vec<(Instant, u64)>,
     thumbnail_workers: Vec<ThumbnailWorker>,
+    /// When each timer was last started, for firing timers due at once in
+    /// the order Qt's timer list holds them.
+    order: TimerOrder,
+    /// What [`run`](Self::run) woke up for, dealt with by the next pump in
+    /// its turn.
+    woken_by: Option<Input>,
+}
+
+impl Input {
+    fn is_from_server(&self) -> bool {
+        matches!(self, Input::Device(..) | Input::DeviceGone(_))
+    }
 }
 
 impl LibraryManager {
@@ -125,6 +199,8 @@ impl LibraryManager {
             let _ = sender.send(Watched {
                 device: Arc::downgrade(device),
                 signals: device.subscribe(),
+                // Told to connect only after this hook, so not up yet.
+                signalled_up: false,
             });
         });
 
@@ -137,6 +213,8 @@ impl LibraryManager {
             refresh_timer: RefreshTimer::default(),
             single_shots: Vec::new(),
             thumbnail_workers: Vec::new(),
+            order: TimerOrder::default(),
+            woken_by: None,
         }
     }
 
@@ -164,6 +242,17 @@ impl LibraryManager {
         self.refresh_timer.is_active()
     }
 
+    /// The automatic refresh timer's interval in milliseconds, whether or
+    /// not it runs (the original's `refreshTimer.interval()`).
+    pub fn auto_refresh_interval(&self) -> i32 {
+        self.refresh_timer.interval
+    }
+
+    /// When the automatic refresh next runs, if it is on.
+    pub fn auto_refresh_deadline(&self) -> Option<Instant> {
+        self.refresh_timer.deadline
+    }
+
     // -- Driving ------------------------------------------------------------
 
     /// Run until the task is dropped or aborted.
@@ -172,12 +261,12 @@ impl LibraryManager {
             self.pump();
 
             let deadline = self.next_deadline();
-            let input = std::future::poll_fn(|cx| self.poll_input(cx));
+            let input = std::future::poll_fn(|cx| self.poll_input(cx, true));
             match deadline {
                 Some(deadline) => {
                     tokio::select! {
                         biased;
-                        input = input => self.handle(input),
+                        input = input => self.woken_by = Some(input),
                         _ = tokio::time::sleep_until(deadline) => {
                             // An interval of 0 is always due. Let everything
                             // else on this thread have its turn.
@@ -185,22 +274,25 @@ impl LibraryManager {
                         }
                     }
                 }
-                None => {
-                    let input = input.await;
-                    self.handle(input);
-                }
+                None => self.woken_by = Some(input.await),
             }
         }
     }
 
-    /// Deal with everything that is waiting, then with every timer that is
-    /// due, then with whatever that brought in. Returns whether there was
-    /// anything to do. Call it again by [`next_deadline`](Self::next_deadline)
-    /// at the latest.
+    /// Deal with the client's own events, then with every timer that is
+    /// due, then with what servers said and whatever else came in. Returns
+    /// whether there was anything to do. Call it again by
+    /// [`next_deadline`](Self::next_deadline) at the latest.
+    ///
+    /// Servers come last because their sockets run on their own tasks: what a
+    /// server said may have arrived before the refresh the client asked for
+    /// earlier. In the original the socket is read on the GUI thread, behind
+    /// the refresh already queued there (`LibraryManager::initialize`'s
+    /// `singleShot(0)` runs before any server can be up).
     pub fn pump(&mut self) -> bool {
-        let mut worked = self.drain_inputs();
+        let mut worked = self.drain_inputs(false);
         worked |= self.fire_due_timers();
-        worked |= self.drain_inputs();
+        worked |= self.drain_inputs(true);
         worked
     }
 
@@ -209,7 +301,7 @@ impl LibraryManager {
         self.refresh_timer
             .deadline
             .into_iter()
-            .chain(self.single_shots.iter().copied())
+            .chain(self.single_shots.iter().map(|(at, _)| *at))
             .chain(
                 self.thumbnail_workers
                     .iter()
@@ -218,28 +310,34 @@ impl LibraryManager {
             .min()
     }
 
-    fn drain_inputs(&mut self) -> bool {
+    fn drain_inputs(&mut self, from_servers: bool) -> bool {
         let mut cx = Context::from_waker(Waker::noop());
         let mut worked = false;
-        while let Poll::Ready(input) = self.poll_input(&mut cx) {
+        while let Poll::Ready(input) = self.poll_input(&mut cx, from_servers) {
             self.handle(input);
+            self.observe_timers();
             worked = true;
         }
         worked
     }
 
+    fn observe_timers(&mut self) {
+        self.order
+            .observe(self.refresh_timer.deadline, &self.thumbnail_workers);
+    }
+
     /// New servers first, so they are listened to before anything else is
-    /// looked at; then what servers said; then the client's own events.
-    fn poll_input(&mut self, cx: &mut Context<'_>) -> Poll<Input> {
+    /// looked at; then the client's own events; then, if `from_servers`,
+    /// what servers said.
+    fn poll_input(&mut self, cx: &mut Context<'_>, from_servers: bool) -> Poll<Input> {
+        if let Some(input) = self.woken_by.take() {
+            if from_servers || !input.is_from_server() {
+                return Poll::Ready(input);
+            }
+            self.woken_by = Some(input);
+        }
         if let Poll::Ready(Some(watched)) = self.added.poll_recv(cx) {
             return Poll::Ready(Input::Added(watched));
-        }
-        for (index, watched) in self.watched.iter_mut().enumerate() {
-            match watched.signals.poll_recv(cx) {
-                Poll::Ready(Some(event)) => return Poll::Ready(Input::Device(index, event)),
-                Poll::Ready(None) => return Poll::Ready(Input::DeviceGone(index)),
-                Poll::Pending => {}
-            }
         }
         if let Poll::Ready(Some(event)) = self.events.poll_recv(cx) {
             return Poll::Ready(Input::Event(event));
@@ -247,18 +345,52 @@ impl LibraryManager {
         if let Poll::Ready(Some(event)) = self.manager_events.poll_recv(cx) {
             return Poll::Ready(Input::Manager(event));
         }
+        if !from_servers {
+            return Poll::Pending;
+        }
+        for watched in self.watched.iter_mut() {
+            match watched.signals.poll_recv(cx) {
+                Poll::Ready(Some(event)) => {
+                    return Poll::Ready(Input::Device(watched.device.clone(), event))
+                }
+                Poll::Ready(None) => return Poll::Ready(Input::DeviceGone(watched.device.clone())),
+                Poll::Pending => {}
+            }
+        }
         Poll::Pending
+    }
+
+    /// Where a server is in the list of those listened to, if it still is.
+    fn watched_index(&self, device: &Weak<dyn CasparDevice>) -> Option<usize> {
+        self.watched
+            .iter()
+            .position(|watched| Weak::ptr_eq(&watched.device, device))
     }
 
     fn handle(&mut self, input: Input) {
         match input {
             Input::Added(watched) => self.watched.push(watched),
-            Input::Device(index, event) => match self.watched[index].device.upgrade() {
-                Some(device) => self.device_event(&device, &event),
-                // The server was removed: its connections went with it.
-                None => drop(self.watched.remove(index)),
-            },
-            Input::DeviceGone(index) => drop(self.watched.remove(index)),
+            Input::Device(server, event) => {
+                // No longer listened to: the server was removed.
+                let Some(index) = self.watched_index(&server) else {
+                    return;
+                };
+                match server.upgrade() {
+                    Some(device) => {
+                        if let DeviceEvent::ConnectionStateChanged { connected } = event {
+                            self.watched[index].signalled_up = connected;
+                        }
+                        self.device_event(&device, &event);
+                    }
+                    // The server was removed: its connections went with it.
+                    None => drop(self.watched.remove(index)),
+                }
+            }
+            Input::DeviceGone(server) => {
+                if let Some(index) = self.watched_index(&server) {
+                    drop(self.watched.remove(index));
+                }
+            }
             Input::Event(Event::RefreshLibrary(event)) => self.refresh_library(&event),
             Input::Event(Event::AutoRefreshLibrary(event)) => self.auto_refresh_library(&event),
             Input::Event(_) => {}
@@ -279,32 +411,58 @@ impl LibraryManager {
         }
     }
 
-    /// Fire each timer that is due, once.
+    /// Fire each timer that is due, once, in the order Qt's timer list holds
+    /// them (by deadline, then by when each was started; see
+    /// [`TimerOrder`]). A timer that a fired one stops (a refresh clears the
+    /// thumbnail workers) does not fire.
     fn fire_due_timers(&mut self) -> bool {
         let now = Instant::now();
-        let mut worked = false;
+        self.observe_timers();
+        let mut fired: Vec<Timer> = Vec::new();
 
-        let due = self.single_shots.iter().filter(|at| **at <= now).count();
-        self.single_shots.retain(|at| *at > now);
-        for _ in 0..due {
-            self.refresh();
-            worked = true;
-        }
-
-        if self.refresh_timer.deadline.is_some_and(|at| at <= now) {
-            self.refresh_timer.start();
-            self.refresh();
-            worked = true;
-        }
-
-        for worker in self.thumbnail_workers.iter_mut() {
-            if worker.deadline().is_some_and(|at| at <= now) {
-                worker.process(&self.services);
-                worked = true;
+        loop {
+            let mut due: Vec<(Instant, u64, Timer)> = Vec::new();
+            for (at, number) in &self.single_shots {
+                due.push((*at, *number, Timer::SingleShot(*number)));
             }
+            if let Some(at) = self.refresh_timer.deadline {
+                due.push((at, self.order.refresh.1, Timer::Refresh));
+            }
+            for (worker, (_, number)) in self.thumbnail_workers.iter().zip(&self.order.workers) {
+                if let Some(at) = worker.deadline() {
+                    due.push((at, *number, Timer::Worker(*number)));
+                }
+            }
+            let Some(&(_, _, timer)) = due
+                .iter()
+                .filter(|(at, _, timer)| *at <= now && !fired.contains(timer))
+                .min_by_key(|(at, number, _)| (*at, *number))
+            else {
+                break;
+            };
+            fired.push(timer);
+
+            match timer {
+                Timer::SingleShot(number) => {
+                    self.single_shots.retain(|(_, n)| *n != number);
+                    self.refresh();
+                }
+                Timer::Refresh => {
+                    self.refresh_timer.start();
+                    // Started again: behind every timer started before now.
+                    self.order.refresh = (self.refresh_timer.deadline, self.order.number());
+                    self.refresh();
+                }
+                Timer::Worker(number) => {
+                    if let Some(i) = self.order.workers.iter().position(|(_, n)| *n == number) {
+                        self.thumbnail_workers[i].process(&self.services);
+                    }
+                }
+            }
+            self.observe_timers();
         }
 
-        worked
+        !fired.is_empty()
     }
 
     // -- The original's slots -------------------------------------------------
@@ -312,8 +470,11 @@ impl LibraryManager {
     /// Refresh after the event's delay.
     pub fn refresh_library(&mut self, event: &RefreshLibraryEvent) {
         let delay = u64::try_from(event.delay).unwrap_or(0);
-        self.single_shots
-            .push(Instant::now() + std::time::Duration::from_millis(delay));
+        let number = self.order.number();
+        self.single_shots.push((
+            Instant::now() + std::time::Duration::from_millis(delay),
+            number,
+        ));
     }
 
     /// Turn automatic refreshing on or off, or change how often it runs.
@@ -338,6 +499,10 @@ impl LibraryManager {
         self.thumbnail_workers.clear();
 
         self.services.devices.refresh();
+        // Servers that refresh just added: listened to from here on.
+        while let Ok(watched) = self.added.try_recv() {
+            self.watched.push(watched);
+        }
 
         if self.services.devices.device_count() == 0 {
             return;
@@ -354,7 +519,7 @@ impl LibraryManager {
             }
 
             if let Some(device) = self.services.devices.device_by_name(&model.name) {
-                if device.is_connected() {
+                if device.is_connected() && self.signalled_up(&device) {
                     refresh_everything(device.as_ref());
                 }
             }
@@ -371,6 +536,16 @@ impl LibraryManager {
         );
     }
 
+    /// Whether the library has dealt with the server's "up" signal. A server
+    /// the library does not listen to has no signal waiting, so its state is
+    /// taken as it is.
+    fn signalled_up(&self, device: &SharedDevice) -> bool {
+        self.watched
+            .iter()
+            .find(|watched| std::ptr::addr_eq(watched.device.as_ptr(), Arc::as_ptr(device)))
+            .is_none_or(|watched| watched.signalled_up)
+    }
+
     /// A server was removed: every tree of the Library is rebuilt.
     pub fn device_removed(&mut self) {
         self.services.events.fire(MediaChangedEvent::default());
@@ -383,7 +558,12 @@ impl LibraryManager {
         match event {
             DeviceEvent::VersionChanged(version) => self.version_changed(version, device),
             DeviceEvent::InfoChanged(info) => self.info_changed(info, device),
-            DeviceEvent::ConnectionStateChanged { .. } => self.connection_state_changed(device),
+            // A "down" signal for a server that is already up again leaves it
+            // to the "up" signal behind it, so that is asked once.
+            DeviceEvent::ConnectionStateChanged { connected: true } => {
+                self.connection_state_changed(device)
+            }
+            DeviceEvent::ConnectionStateChanged { connected: false } => {}
             DeviceEvent::MediaChanged(items) => self.media_changed(items, device),
             DeviceEvent::TemplateChanged(items) => self.template_changed(items, device),
             DeviceEvent::DataChanged(items) => self.data_changed(items, device),
@@ -395,6 +575,14 @@ impl LibraryManager {
                     }
                 }
             }
+            // `CasparDevice::readMessage`'s log line. The original writes it
+            // on the GUI thread just before the slots above run for the same
+            // reply; written here, in the same order as those slots, the log
+            // shows each reply followed by what the Library made of it, as
+            // the original's does. Every server is watched here.
+            DeviceEvent::Received(line) => {
+                caspar_amcp::notify::log_received(&device.address(), device.port(), line)
+            }
             // Signals the library has no slot for.
             DeviceEvent::InfoSystemChanged(_)
             | DeviceEvent::ResponseChanged(_)
@@ -402,6 +590,7 @@ impl LibraryManager {
         }
     }
 
+    /// `versionChanged`: stores the version `device` reported.
     pub fn version_changed(&mut self, version: &str, device: &SharedDevice) {
         self.services
             .database
@@ -466,6 +655,7 @@ impl LibraryManager {
         ));
     }
 
+    /// `connectionStateChanged`: refreshes the Library when `device` connects.
     pub fn connection_state_changed(&mut self, device: &SharedDevice) {
         // Only refresh library for current device.
         if device.is_connected() {
@@ -519,7 +709,10 @@ impl LibraryManager {
             .iter()
             .filter(|item| !first_library_row.contains_key(item.name.as_str()))
             .map(|item| {
-                LibraryModel::new(0, &item.name, &item.name, "", &item.kind, 0, &item.timecode)
+                LibraryModel::new(0, &item.name, &item.name, "", &item.kind, 0, "")
+                    // No length in the listing: the C++ held a null QString,
+                    // which is stored as NULL.
+                    .with_timecode((!item.timecode.is_empty()).then(|| item.timecode.clone()))
                     .with_details(item.size, timestamp_of(item))
             })
             .collect();
@@ -635,7 +828,11 @@ impl LibraryManager {
     ) {
         let address = device.address();
         let database = &self.services.database;
-        let thumbnail_models = database.get_thumbnail_by_device_address(&address);
+        // difference: core/thumbnail-list-compared-without-pictures
+        // Only name, timestamp and size are compared. The original reads every
+        // stored picture of the server for that, on every THUMBNAIL LIST
+        // answer: with 50,000 clips, gigabytes each refresh.
+        let thumbnail_models = database.get_thumbnail_keys_by_device_address(&address);
 
         // Find thumbnail items to process: one whose name, timestamp and size
         // are not all stored already. A set of the three joined by a
@@ -670,6 +867,20 @@ impl LibraryManager {
         let store_thumbnails_in_database =
             database.get_configuration_by_name("StoreThumbnailsInDatabase") == "true";
         if store_thumbnails_in_database {
+            // difference: core/one-thumbnail-worker-per-server
+            // A second list from a server whose worker is still fetching (its
+            // connection came back up between refreshes) goes into that
+            // worker rather than a second one. Two workers on one server ask
+            // for the same thumbnails twice, and both take each answer as
+            // theirs, storing one picture under two names.
+            if let Some(worker) = self
+                .thumbnail_workers
+                .iter_mut()
+                .find(|worker| worker.address() == address)
+            {
+                worker.merge(process_models);
+                return;
+            }
             let mut thumbnail_worker = ThumbnailWorker::new(process_models);
             thumbnail_worker.start();
 

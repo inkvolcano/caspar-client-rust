@@ -12,6 +12,17 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 caspar-amcp = { path = "../crates/caspar-amcp" }
 caspar-common = { path = "../crates/caspar-common" }
+caspar-commands = { path = "../crates/caspar-commands" }
+caspar-osc = { path = "../crates/caspar-osc" }
+caspar-repository = { path = "../crates/caspar-repository" }
+caspar-sheets = { path = "../crates/caspar-sheets" }
+caspar-web = { path = "../crates/caspar-web" }
+qtcompat = { path = "../crates/qtcompat" }
+tokio = { version = "1", default-features = false, features = ["rt", "io-util", "time", "sync", "macros"] }
+caspar-gpi = { path = "../crates/caspar-gpi" }
+caspar-panel-settings = { path = "../crates/caspar-panel-settings" }
+caspar-settings = { path = "../crates/caspar-settings" }
+plist = "1"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 
 # Its own workspace: the fuzz targets need nightly and libFuzzer, so they stay
@@ -39,6 +50,146 @@ bench = false
 [[bin]]
 name = "rundown_xml"
 path = "fuzz_targets/rundown_xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rundown_reader"
+path = "fuzz_targets/rundown_reader.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "osc_packet"
+path = "fuzz_targets/osc_packet.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "osc_websocket"
+path = "fuzz_targets/osc_websocket.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "server_config_xml"
+path = "fuzz_targets/server_config_xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rrup"
+path = "fuzz_targets/rrup.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "http_response"
+path = "fuzz_targets/http_response.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "qurl"
+path = "fuzz_targets/qurl.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "qt_json"
+path = "fuzz_targets/qt_json.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "xml_stream"
+path = "fuzz_targets/xml_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ptree_xml"
+path = "fuzz_targets/ptree_xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "settings_ini"
+path = "fuzz_targets/settings_ini.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "settings_plist"
+path = "fuzz_targets/settings_plist.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sheets"
+path = "fuzz_targets/sheets.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "gpi_box"
+path = "fuzz_targets/gpi_box.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "preset_import"
+path = "fuzz_targets/preset_import.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "command_line"
+path = "fuzz_targets/command_line.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "qt_numbers"
+path = "fuzz_targets/qt_numbers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sheet_cache_request"
+path = "fuzz_targets/sheet_cache_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "osc_listeners"
+path = "fuzz_targets/osc_listeners.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "osc_websocket_stream"
+path = "fuzz_targets/osc_websocket_stream.rs"
 test = false
 doc = false
 bench = false

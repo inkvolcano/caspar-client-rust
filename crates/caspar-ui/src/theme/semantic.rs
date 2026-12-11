@@ -8,7 +8,8 @@
 //! When caspar-common's port of `Global.h` (work item 3) lands, these strings
 //! should become re-exports of its constants; the table and lookup stay here.
 
-use crate::color::{self, Rgba};
+use crate::color::Rgba;
+use qtcompat::color::from_style_sheet;
 
 /// One entry of `namespace Color`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,13 +24,14 @@ impl SemanticColor {
     /// The colour. Every constant in Global.h parses; `Transparent` is
     /// transparent black.
     pub fn rgba(self) -> Rgba {
-        color::parse(self.value).unwrap_or(Rgba::new(0, 0, 0, 0))
+        from_style_sheet(self.value).unwrap_or(Rgba::new(0, 0, 0, 0))
     }
 }
 
 macro_rules! colors {
     ($($name:ident = $value:literal;)*) => {
-        $(pub const $name: SemanticColor = SemanticColor { constant: stringify!($name), value: $value };)*
+        $(#[doc = concat!("`Color::", stringify!($name), "`: ", $value, ".")]
+        pub const $name: SemanticColor = SemanticColor { constant: stringify!($name), value: $value };)*
         /// Every `Color::` constant, in Global.h order.
         pub const ALL: &[SemanticColor] = &[$($name),*];
     };
@@ -195,7 +197,7 @@ mod tests {
         assert_eq!(ALL.len(), 51);
         for c in ALL {
             assert!(
-                color::parse(c.value).is_some(),
+                from_style_sheet(c.value).is_some(),
                 "{} = {}",
                 c.constant,
                 c.value

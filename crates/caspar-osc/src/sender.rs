@@ -58,6 +58,7 @@ pub enum SendError {
     Encode(StreamError),
     /// The host name has no IPv4 address.
     Resolve(String),
+    /// The socket failed.
     Io(io::Error),
 }
 
@@ -91,6 +92,7 @@ fn resolve(address: &str, port: u16) -> Result<SocketAddr, SendError> {
 pub struct OscSender;
 
 impl OscSender {
+    /// Creates an `OscSender` with the original's defaults.
     pub fn new() -> Self {
         Self
     }

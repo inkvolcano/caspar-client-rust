@@ -1,8 +1,10 @@
 [package]
 name = "caspar-push"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 description = "CasparCG Template Push: send template packs to clients, relays and repositories"
 
 [lib]
@@ -13,14 +15,15 @@ name = "caspar-push"
 path = "src/main.rs"
 
 [dependencies]
-base64 = "0.23"
-chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
-eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
-qtcompat = { path = "../qtcompat" }
-rfd = "0.18"
-serde_json = "1"
-sha1_smol = "1"
+base64 = { workspace = true }
+chrono = { workspace = true }
+eframe = { workspace = true }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
+caspar-renderer = { path = "../caspar-renderer" }
+caspar-settings = { path = "../caspar-settings" }
+qtcompat = { path = "../qtcompat", features = ["tls", "url"] }
+rfd = { workspace = true }
 ureq = "2"
 
-[target.'cfg(windows)'.dependencies]
-winreg = "0.56"
+[dev-dependencies]
+qtcompat = { path = "../qtcompat", features = ["tls-testing"] }

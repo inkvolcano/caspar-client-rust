@@ -16,8 +16,11 @@ use chrono::{NaiveDate, NaiveDateTime};
 use regex::Regex;
 use std::sync::OnceLock;
 
+/// Github API.
 pub const GITHUB_API: &str = "https://api.github.com/repos/CasparCG/server/releases?per_page=40";
+/// Nightly root.
 pub const NIGHTLY_ROOT: &str = "https://casparcg.com/builds/CasparCG%20Server/";
+/// Nightlies per branch.
 pub const NIGHTLIES_PER_BRANCH: usize = 5;
 
 fn regex(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
@@ -27,15 +30,19 @@ fn regex(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
 /// `ServerReleases::Kind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Kind {
+    /// A stable release.
     #[default]
     Stable,
+    /// A beta or release candidate.
     PreRelease,
+    /// A nightly build.
     Nightly,
 }
 
 /// `ServerReleases::Build`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Build {
+    /// Kind.
     pub kind: Kind,
     /// "2.5.1" for a release; the branch for a nightly.
     pub version: String,
@@ -50,6 +57,7 @@ pub struct Build {
     pub date: Option<NaiveDateTime>,
     /// Bytes; approximate for a nightly (the index rounds).
     pub size: i64,
+    /// URL.
     pub url: String,
     /// Releases only; empty when GitHub gave none.
     pub sha256: String,
@@ -131,46 +139,47 @@ fn sort_newest_first(builds: &mut [Build]) {
 /// `ServerReleases::parseGitHubReleases`: the Windows zip of every non-draft
 /// release, newest first.
 pub fn parse_github_releases(json: &[u8]) -> Vec<Build> {
-    use serde_json::Value;
+    use crate::qt_json::{self, Json, JsonValue};
 
     let mut builds = Vec::new();
-    let Ok(Value::Array(releases)) = serde_json::from_slice::<Value>(json) else {
+    // QJsonDocument::fromJson(json).array(): Qt's reader, so a reply Qt
+    // refuses gives no builds here either.
+    let Some(Json::Array(releases)) = qt_json::document(json) else {
         return builds;
     };
-    let string =
-        |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_string();
-    let boolean = |v: &Value, key: &str| v.get(key).and_then(Value::as_bool).unwrap_or(false);
 
-    for release in releases.iter().filter(|r| r.is_object()) {
-        if boolean(release, "draft") {
+    for release in &releases {
+        // value.toObject(): anything else is an empty object.
+        let release = release.object_or_empty();
+        if release.get("draft").bool_or(false) {
             continue;
         }
-        let assets = release.get("assets").and_then(Value::as_array);
-        for asset in assets.into_iter().flatten() {
-            let name = string(asset, "name").to_lowercase();
+        for asset in release.get("assets").items() {
+            let asset = asset.object_or_empty();
+            let name = asset.get("name").str().to_lowercase();
             if !name.ends_with(".zip") || !name.contains("windows") {
                 continue;
             }
 
-            let version = version_from_tag(&string(release, "tag_name"));
-            let mut title = string(release, "name").trim().to_string();
+            let version = version_from_tag(release.get("tag_name").str());
+            let mut title = release.get("name").str().trim().to_string();
             if title.is_empty() {
                 title = version.clone();
             }
-            let digest = string(asset, "digest");
+            let digest = asset.get("digest").str();
             builds.push(Build {
-                kind: if boolean(release, "prerelease") {
+                kind: if release.get("prerelease").bool_or(false) {
                     Kind::PreRelease
                 } else {
                     Kind::Stable
                 },
                 version,
                 title,
-                date: parse_github_time(&string(release, "published_at")),
+                date: parse_github_time(release.get("published_at").str()),
                 // QJsonValue::toDouble then a cast to qint64.
-                size: asset.get("size").and_then(Value::as_f64).unwrap_or(0.0) as i64,
-                url: string(asset, "browser_download_url"),
-                notes: string(release, "body"),
+                size: asset.get("size").double() as i64,
+                url: asset.get("browser_download_url").str().to_string(),
+                notes: release.get("body").str().to_string(),
                 sha256: digest
                     .strip_prefix("sha256:")
                     .map(str::to_lowercase)
@@ -205,7 +214,7 @@ pub fn listing_size(text: &str) -> i64 {
     let Some(m) = regex(&SIZE, r"^([0-9.]+)([KMG]?)$").captures(text.trim()) else {
         return 0;
     };
-    let mut value = qtcompat::to_double(&m[1]).unwrap_or(0.0);
+    let mut value = qtcompat::to_double_or_zero(&m[1]);
     match &m[2] {
         "K" => value *= 1024.0,
         "M" => value *= 1024.0 * 1024.0,
@@ -346,6 +355,7 @@ pub fn is_relative_config_path(path: &str) -> bool {
 /// `ServerReleases::CarriedConfig`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CarriedConfig {
+    /// The config text for the new folder.
     pub xml: String,
     /// `media-path: media/ -> C:/CasparCG/CasparCG Server/media/`
     pub changed: Vec<String>,
@@ -711,5 +721,104 @@ mod tests {
             "<media-path>media/</data-path><data-path>C:/old/data/</data-path>"
         );
         assert_eq!(carried.changed, ["data-path: data/ -> C:/old/data/"]);
+    }
+}
+
+#[cfg(test)]
+mod mutants_tests {
+    //! Added by mutation testing (item 364).
+    use super::*;
+
+    #[test]
+    fn names_the_c_plus_plus_dialog_shows() {
+        assert_eq!(kind_text(Kind::Stable), "Stable");
+        assert_eq!(kind_text(Kind::PreRelease), "Pre-release");
+        assert_eq!(kind_text(Kind::Nightly), "Nightly");
+        assert_eq!(shipped_config_name(), "casparcg.config.shipped");
+    }
+
+    #[test]
+    fn a_github_release_carries_every_field() {
+        let json = br#"[
+            {"tag_name":"v2.5.0-stable","name":"  ","draft":false,"prerelease":true,
+             "published_at":"2026-01-02T03:04:05Z","body":"Notes",
+             "assets":[{"name":"casparcg-server-v2.5.0-linux.zip","size":1},
+                       {"name":"casparcg-server-v2.5.0-WINDOWS.tar.gz","size":2},
+                       {"name":"casparcg-server-v2.5.0-Windows.zip","size":3000,
+                        "browser_download_url":"https://x/w.zip","digest":"sha256:ABCD"}]},
+            {"tag_name":"v2.4.0","name":"Old","published_at":"2025-01-02T03:04:05",
+             "assets":[{"name":"server-windows.zip","size":5}]}]"#;
+        let builds = parse_github_releases(json);
+        assert_eq!(builds.len(), 2);
+        let b = &builds[0];
+        assert_eq!(b.kind, Kind::PreRelease);
+        assert_eq!(b.title, b.version, "a blank name falls back to the version");
+        assert!(!b.version.is_empty());
+        assert_eq!(
+            b.date,
+            NaiveDate::from_ymd_opt(2026, 1, 2)
+                .unwrap()
+                .and_hms_opt(3, 4, 5)
+        );
+        assert_eq!(b.size, 3000);
+        assert_eq!(b.url, "https://x/w.zip");
+        assert_eq!(b.notes, "Notes");
+        assert_eq!(b.sha256, "abcd");
+        assert_eq!(builds[1].title, "Old");
+        assert_eq!(builds[1].kind, Kind::Stable);
+        assert_eq!(
+            builds[1].date,
+            NaiveDate::from_ymd_opt(2025, 1, 2)
+                .unwrap()
+                .and_hms_opt(3, 4, 5),
+            "a time without a zone is read too"
+        );
+        assert_eq!(parse_github_time("yesterday"), None);
+    }
+
+    #[test]
+    fn a_nightly_row_carries_its_version_and_size() {
+        let html = r#"<a href="casparcg-server-0123456789abcdef-windows.zip">x</a>   2026-03-04 05:06   296M"#;
+        let builds = parse_nightly_index(html, "master", "https://n/master/", 5);
+        assert_eq!(builds.len(), 1);
+        assert_eq!(builds[0].version, "master");
+        assert_eq!(builds[0].size, 296 * 1024 * 1024);
+        assert_eq!(builds[0].commit, "0123456");
+        assert_eq!(parse_listing_time("2026-03-04 5:06"), None);
+        assert_eq!(parse_listing_time("2026-03-04 05:6x"), None);
+    }
+
+    #[test]
+    fn paths_in_any_comment_are_left_alone() {
+        let xml = "<configuration><!-- a --><!-- <media-path>c/</media-path> --><paths><media-path>media/</media-path></paths></configuration>";
+        let carried = carry_config(xml, "C:/Old");
+        assert!(
+            carried.xml.contains("<!-- <media-path>c/</media-path> -->"),
+            "{}",
+            carried.xml
+        );
+        assert!(
+            carried
+                .xml
+                .contains("<media-path>C:/Old/media/</media-path>"),
+            "{}",
+            carried.xml
+        );
+        assert_eq!(carried.changed.len(), 1);
+    }
+
+    #[test]
+    fn a_second_comment_far_from_the_first_is_still_a_comment() {
+        let xml = "<!--a--><paths><media-path>media/</media-path></paths>\n\
+                   <!--<data-path>data/</data-path>--><font-path>fonts/</font-path>";
+        let carried = carry_config(xml, "C:/old");
+        assert_eq!(
+            carried.changed,
+            [
+                "media-path: media/ -> C:/old/media/",
+                "font-path: fonts/ -> C:/old/fonts/"
+            ]
+        );
+        assert!(carried.xml.contains("<!--<data-path>data/</data-path>-->"));
     }
 }

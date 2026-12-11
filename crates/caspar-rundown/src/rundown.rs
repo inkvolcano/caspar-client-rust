@@ -10,10 +10,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::banks::{RundownId, TriggerBanks};
-use crate::effect::Effect;
+use crate::effect::{Effect, ScrollHint};
 use crate::item::{ItemData, RundownCommand};
 use crate::playout_engine::AutoPlayQueue;
 use crate::repository::RepositoryChange;
+use crate::selection::{Command as SelectCommand, Held, QtSelection};
 use crate::tree::{ItemId, Tree};
 use crate::undo::{UndoStack, UndoStep};
 
@@ -22,11 +23,27 @@ pub type Snapshot<C> = Vec<ItemData<C>>;
 
 static NEXT_RUNDOWN: AtomicU64 = AtomicU64::new(1);
 
+/// One rundown: the tree, the selection, the lock, the undo history and the
+/// playout state.
 pub struct Rundown<C> {
     pub(crate) id: RundownId,
     pub(crate) tree: Tree<C>,
     pub(crate) current: Option<ItemId>,
+    /// The selected rows in document order, as [`Self::qt`] has them.
     pub(crate) selected: Vec<ItemId>,
+    /// The selected rows in `selectedItems()` order (the order the operator
+    /// picked them in, as Qt's selection model keeps it). Only Copy reads it.
+    pub(crate) selection_order: Vec<ItemId>,
+    /// The selection as `QItemSelectionModel` keeps it ([`crate::selection`]).
+    qt: QtSelection,
+    /// The tree's [`Tree::structure_changes`] when [`Self::qt`] last
+    /// finalized: rows put in, taken out or moved since then finalize it
+    /// before its next command, as `rowsAboutToBeInserted`/`Removed` would
+    /// have.
+    qt_changes: u64,
+    /// The keyboard modifiers held while the rundown is changed.
+    held: Held,
+    shown: bool,
     pub(crate) locked: bool,
     pub(crate) banks: TriggerBanks,
     pub(crate) effects: Vec<Effect>,
@@ -34,11 +51,18 @@ pub struct Rundown<C> {
     pub(crate) last_paste_count: usize,
 
     undo: UndoStack<Snapshot<C>>,
-    pending_before: Option<Snapshot<C>>,
+    pending_before: Option<(Snapshot<C>, Vec<u64>)>,
     pending_description: String,
     undo_depth: u32,
     restoring: bool,
-    edit_capture: Option<(String, Snapshot<C>)>,
+    edit_capture: Option<(String, Snapshot<C>, Vec<u64>)>,
+    /// Each row's identity across Undo/Redo (see [`UndoStep::before_keys`]),
+    /// given out when a snapshot is taken.
+    row_keys: std::collections::HashMap<ItemId, u64>,
+    /// The last row each key was given to, removed rows included, so an
+    /// undo that brings a removed row back names the row it was.
+    key_rows: std::collections::HashMap<u64, ItemId>,
+    next_row_key: u64,
 
     // Playout state: `RundownTreeWidget`'s members.
     pub(crate) queues: Vec<AutoPlayQueue>,
@@ -50,6 +74,17 @@ pub struct Rundown<C> {
     pub(crate) allow_remote_triggering: bool,
 
     pub(crate) repository_changes: Vec<RepositoryChange<C>>,
+
+    /// Rows read from XML since [`Rundown::take_read_rows`]: the order they
+    /// were read in (a number from `caspar_commands::signals::next_sequence`),
+    /// and the clone group id they were read with.
+    pub(crate) read_rows: Vec<(u64, ItemId, String)>,
+
+    /// Command gateway entrances being followed by the `execute_command` on
+    /// the stack, outermost first. An entrance that leads back to itself,
+    /// directly or through other gateways, stops there instead of recursing
+    /// until the stack overflows.
+    pub(crate) following_gateways: Vec<ItemId>,
 }
 
 impl<C: RundownCommand> Default for Rundown<C> {
@@ -67,6 +102,11 @@ impl<C: RundownCommand> Rundown<C> {
             tree: Tree::new(),
             current: None,
             selected: Vec::new(),
+            selection_order: Vec::new(),
+            qt: QtSelection::default(),
+            qt_changes: 0,
+            held: Held::NONE,
+            shown: false,
             locked: false,
             banks,
             effects: Vec::new(),
@@ -79,6 +119,9 @@ impl<C: RundownCommand> Rundown<C> {
             undo_depth: 0,
             restoring: false,
             edit_capture: None,
+            row_keys: std::collections::HashMap::new(),
+            key_rows: std::collections::HashMap::new(),
+            next_row_key: 1,
             queues: Vec::new(),
             current_auto_play: None,
             auto_play_highlight: None,
@@ -87,6 +130,8 @@ impl<C: RundownCommand> Rundown<C> {
             autostep_highlight: None,
             allow_remote_triggering: false,
             repository_changes: Vec::new(),
+            read_rows: Vec::new(),
+            following_gateways: Vec::new(),
         }
     }
 
@@ -95,10 +140,30 @@ impl<C: RundownCommand> Rundown<C> {
         self.new_uuid = Box::new(source);
     }
 
+    /// The id.
     pub fn id(&self) -> RundownId {
         self.id
     }
 
+    /// The rows read from rundown XML (open, paste, undo and redo, repository
+    /// stories) since the last call, in the order they were read, each with
+    /// the clone group id it was read with. In the original reading a row
+    /// with a clone group id queues a sync of its group; see
+    /// [`crate::clone_sync`], which is what calls this.
+    pub fn take_read_rows(&mut self) -> Vec<(u64, ItemId, String)> {
+        std::mem::take(&mut self.read_rows)
+    }
+
+    /// `id` and the rows under it have just been read from XML.
+    pub(crate) fn note_read(&mut self, id: ItemId) {
+        for row in self.tree.subtree(id) {
+            let group_id = self.tree.command(row).clone_group_id().to_string();
+            self.read_rows
+                .push((caspar_commands::signals::next_sequence(), row, group_id));
+        }
+    }
+
+    /// The tree.
     pub fn tree(&self) -> &Tree<C> {
         &self.tree
     }
@@ -110,6 +175,7 @@ impl<C: RundownCommand> Rundown<C> {
         &mut self.tree
     }
 
+    /// The banks.
     pub fn banks(&self) -> &TriggerBanks {
         &self.banks
     }
@@ -119,8 +185,14 @@ impl<C: RundownCommand> Rundown<C> {
         std::mem::take(&mut self.effects)
     }
 
+    /// What [`Rundown::take_effects`] would hand out, left in place.
+    pub fn pending_effects(&self) -> &[Effect] {
+        &self.effects
+    }
+
     // ----- lock -----
 
+    /// Whether it is locked.
     pub fn is_locked(&self) -> bool {
         self.locked
     }
@@ -133,6 +205,7 @@ impl<C: RundownCommand> Rundown<C> {
 
     // ----- selection -----
 
+    /// The current value.
     pub fn current(&self) -> Option<ItemId> {
         self.current
     }
@@ -142,33 +215,195 @@ impl<C: RundownCommand> Rundown<C> {
         &self.selected
     }
 
-    /// `QTreeWidget::setCurrentItem`: the row becomes current and the only
-    /// selected one. `None` leaves nothing current and nothing selected.
+    /// The keyboard modifiers held while the rundown is changed: what
+    /// `QGuiApplication::keyboardModifiers()` reads in the original. The
+    /// window sets them every frame from the keyboard; a test sets the keys
+    /// it presses.
+    pub fn set_held(&mut self, held: Held) {
+        self.held = held;
+    }
+
+    /// The keyboard modifiers [`Self::set_held`] last set.
+    pub fn held(&self) -> Held {
+        self.held
+    }
+
+    /// Whether the rundown's tree is on screen (the current tab of a pane).
+    /// While it is, a new current row expands the collapsed groups above it,
+    /// as `QAbstractItemView::currentChanged` calls `scrollTo` only for a
+    /// visible view and `QTreeView::scrollTo` expands the parents.
+    pub fn set_shown(&mut self, shown: bool) {
+        self.shown = shown;
+    }
+
+    /// What [`Self::set_shown`] last set.
+    pub fn shown(&self) -> bool {
+        self.shown
+    }
+
+    /// `currentChanged` on a visible view: `scrollTo(current)` expands every
+    /// collapsed group above the new current row.
+    fn current_changed(&mut self, before: Option<ItemId>) {
+        if self.shown && self.current != before {
+            if let Some(current) = self.current {
+                self.expand_parents(current);
+            }
+        }
+    }
+
+    /// `QTreeWidget::setCurrentItem`: the row becomes current and is selected
+    /// as Qt's `selectionCommand` selects it for the modifiers held
+    /// ([`crate::selection`]): with nothing held the row alone; with Ctrl
+    /// held it is toggled in or out of the selection; with Shift it replaces
+    /// the current selection. `None` leaves nothing current, and with
+    /// nothing held nothing selected.
     pub fn set_current(&mut self, item: Option<ItemId>) {
         let item = item.filter(|&id| self.tree.contains(id));
+        self.finalize_after_structure_change();
+        self.qt.select_current(item, self.held);
+        let before = self.current;
         self.current = item;
-        self.selected = item.into_iter().collect();
+        self.sync_selection();
+        self.current_changed(before);
+    }
+
+    /// `QTreeWidget::scrollToItem`: the row is scrolled into view, and every
+    /// collapsed group above it is expanded first (`QTreeView::scrollTo`
+    /// expands the parents of the row it shows). A gateway's focus jump into
+    /// a collapsed group therefore opens it, and an open inner group plays as
+    /// part of its parent's autoplay chain from then on.
+    pub fn scroll_to(&mut self, item: ItemId) {
+        if !self.tree.contains(item) {
+            return;
+        }
+        self.scroll_to_with(item, ScrollHint::EnsureVisible);
+    }
+
+    /// `QTreeWidget::scrollToItem(item, hint)`: as [`Self::scroll_to`], with
+    /// the hint the tree places the row by.
+    pub fn scroll_to_with(&mut self, item: ItemId, hint: ScrollHint) {
+        if !self.tree.contains(item) {
+            return;
+        }
+        self.expand_parents(item);
+        self.effects.push(Effect::ScrollTo { item, hint });
+    }
+
+    /// The part of `QTreeView::scrollTo` that changes the rundown: every
+    /// collapsed group above `item` is expanded. For hosts that send their
+    /// own [`Effect::ScrollTo`].
+    pub fn expand_parents(&mut self, item: ItemId) {
+        if !self.tree.contains(item) {
+            return;
+        }
+        let mut parent = self.tree.parent(item);
+        while let Some(group) = parent {
+            self.tree.node_mut(group).expanded = true;
+            parent = self.tree.parent(group);
+        }
     }
 
     /// The operator's selection: `current` with any number of rows selected.
-    /// Rows that are not in the rundown are dropped.
+    /// Rows that are not in the rundown are dropped. `selected` is in the
+    /// order the operator picked them (Ctrl+click order; a Shift range
+    /// top down), which is the order Copy writes them in: each is selected in
+    /// turn as `QTreeWidgetItem::setSelected` selects it, then `current` is
+    /// made current without changing the selection.
     pub fn select(&mut self, current: Option<ItemId>, selected: &[ItemId]) {
+        let before = self.current;
         self.current = current.filter(|&id| self.tree.contains(id));
+        self.clear_qt();
+        for &id in selected {
+            if self.tree.contains(id) {
+                self.qt
+                    .select(&[id], false, false, Some(SelectCommand::Select));
+            }
+        }
+        self.sync_selection();
+        self.current_changed(before);
+    }
+
+    /// [`Self::sync_selection`] while `gone` is still in the tree.
+    fn sync_selection_without(&mut self, gone: &[ItemId]) {
+        self.selected.retain(|row| !gone.contains(row));
+        self.selection_order.retain(|row| !gone.contains(row));
+    }
+
+    /// Qt's selection model finalizes its current selection when rows are
+    /// put in or taken out (`rowsAboutToBeInserted`/`rowsAboutToBeRemoved`).
+    /// Done here, before the model's next command, when the tree changed
+    /// since: the same as at the change, as nothing reads the model between.
+    fn finalize_after_structure_change(&mut self) {
+        let changes = self.tree.structure_changes();
+        if changes != self.qt_changes {
+            self.qt.finalize();
+            self.qt_changes = changes;
+        }
+    }
+
+    /// `clearSelection()`: nothing is left for a pending finalize to merge,
+    /// so the model is level with the tree again.
+    fn clear_qt(&mut self) {
+        self.qt.clear();
+        self.qt_changes = self.tree.structure_changes();
+    }
+
+    /// The document-order and pick-order lists from the selection model.
+    fn sync_selection(&mut self) {
+        let picked = self.qt.selected();
         let order = self.tree.all();
         self.selected = order
             .into_iter()
-            .filter(|id| selected.contains(id))
+            .filter(|id| picked.contains(id))
             .collect::<Vec<ItemId>>();
+        self.selection_order = picked;
+    }
+
+    /// The selected rows in the order the operator picked them:
+    /// `QTreeWidget::selectedItems()`, which lists them in the order they
+    /// were selected, not in document order (checked against the original
+    /// by caspar-rundown-tabs/tests/clipboard_oracle.rs and
+    /// caspar-ui/tests/selection_differential.rs).
+    pub fn selected_in_pick_order(&self) -> Vec<ItemId> {
+        self.selection_order.clone()
+    }
+
+    /// A row the original rebuilds somewhere else (it takes the row out of
+    /// the tree, or clones it and deletes it): the row and what is in it
+    /// leave the selection, as a row taken out of a `QTreeWidget` does, and
+    /// come back unselected. The caller makes a row current afterwards; a
+    /// current row inside it is forgotten first, as the rebuilt row is a new
+    /// item to Qt and making it current is a change (which expands the
+    /// groups above it, see [`Self::set_shown`]).
+    pub(crate) fn unselect_rebuilt(&mut self, id: ItemId) {
+        let gone = self.tree.subtree(id);
+        self.finalize_after_structure_change();
+        self.qt.remove(&gone);
+        self.sync_selection_without(&gone);
+        if self.current.is_some_and(|current| gone.contains(&current)) {
+            self.current = None;
+        }
     }
 
     /// Takes a row that is about to be destroyed out of the selection. When it
-    /// is the current row, the current row becomes what Qt's item view makes
-    /// it: the next sibling, else the previous sibling, else the parent.
+    /// is the current row, the current row becomes what Qt's selection model
+    /// makes it (`QItemSelectionModel` on `rowsAboutToBeRemoved`, the rundown
+    /// tree being in extended selection mode): the row above, else the row
+    /// below, else none. When the current row is inside the removed one (a
+    /// row of a removed group), nothing is current. (The next sibling first
+    /// is `QAbstractItemView`'s rule for single selection mode only;
+    /// `oracle/clone_factory` showed the original taking the row above.)
     pub(crate) fn deselect_before_removal(&mut self, id: ItemId) {
         let gone = self.tree.subtree(id);
-        self.selected.retain(|row| !gone.contains(row));
+        self.finalize_after_structure_change();
+        self.qt.remove(&gone);
+        self.sync_selection_without(&gone);
         let Some(current) = self.current else { return };
         if !gone.contains(&current) {
+            return;
+        }
+        if current != id {
+            self.current = None;
             return;
         }
         let parent = self.tree.parent(id);
@@ -177,11 +412,11 @@ impl<C: RundownCommand> Rundown<C> {
             .iter()
             .position(|&sibling| sibling == id)
             .unwrap_or(0);
-        self.current = siblings
-            .get(row + 1)
-            .copied()
-            .or_else(|| row.checked_sub(1).map(|above| siblings[above]))
-            .or(parent);
+        self.current = row
+            .checked_sub(1)
+            .map(|above| siblings[above])
+            .or_else(|| siblings.get(row + 1).copied());
+        self.current_changed(Some(current));
     }
 
     /// `RundownTreeBaseWidget::hasItemBelow`.
@@ -259,18 +494,29 @@ impl<C: RundownCommand> Rundown<C> {
                 previous,
             });
         }
-        self.effects.push(Effect::ScrollTo { item: target });
+        self.scroll_to_with(
+            target,
+            if bottom {
+                ScrollHint::PositionAtBottom
+            } else {
+                ScrollHint::PositionAtTop
+            },
+        );
     }
 
     // ----- disabled -----
 
     /// Whether the item is disabled itself or sits in a disabled group, at
     /// any depth: what `refreshDisabledVisual` shows and `executeCommand`
-    /// refuses.
+    /// refuses. False for a row that is gone.
     pub fn effective_disabled(&self, id: ItemId) -> bool {
         let mut at = Some(id);
         while let Some(row) = at {
-            if self.tree.command(row).disabled() {
+            if self
+                .tree
+                .get(row)
+                .is_some_and(|node| node.item.command.disabled())
+            {
                 return true;
             }
             at = self.tree.parent(row);
@@ -330,17 +576,23 @@ impl<C: RundownCommand> Rundown<C> {
         }
     }
 
-    /// `RundownTreeBaseWidget::removeAllItems`.
+    /// `RundownTreeBaseWidget::removeAllItems`. Used by Reload, Versions
+    /// Put Back, tab close and undo restore. `StructureChanged` goes out so
+    /// on-air drops the removed rows' timers and auto-loops.
     pub fn remove_all_items(&mut self) {
         for id in self.tree.top_level().to_vec() {
             self.destroy(id);
         }
         self.current = None;
+        self.clear_qt();
         self.selected.clear();
+        self.selection_order.clear();
+        self.effects.push(Effect::StructureChanged);
     }
 
     // ----- undo -----
 
+    /// The undo stack.
     pub fn undo_stack(&self) -> &UndoStack<Snapshot<C>> {
         &self.undo
     }
@@ -369,7 +621,8 @@ impl<C: RundownCommand> Rundown<C> {
         self.undo_depth += 1;
         if self.undo_depth == 1 {
             self.pending_description = description.to_string();
-            self.pending_before = Some(self.tree.snapshot());
+            let keys = self.keys_now();
+            self.pending_before = Some((self.tree.snapshot(), keys));
         }
     }
 
@@ -381,14 +634,17 @@ impl<C: RundownCommand> Rundown<C> {
         }
         self.undo_depth -= 1;
         if self.undo_depth == 0 {
-            let before = self.pending_before.take().unwrap_or_default();
+            let (before, before_keys) = self.pending_before.take().unwrap_or_default();
             let description = std::mem::take(&mut self.pending_description);
             let after = self.tree.snapshot();
             if before != after {
+                let after_keys = self.keys_now();
                 self.undo.push(UndoStep {
                     description,
                     before,
                     after,
+                    before_keys,
+                    after_keys,
                 });
             }
         }
@@ -396,18 +652,48 @@ impl<C: RundownCommand> Rundown<C> {
 
     /// `pushSnapshotStep`: one step from a capture taken earlier to the
     /// rundown as it is now, if they differ. Ignored inside an open step.
+    /// The rows of `before` are taken to be the rows there are now when
+    /// there are as many (an edit in place); otherwise who they were is not
+    /// known.
     pub fn push_snapshot_step(&mut self, description: &str, before: Snapshot<C>) {
+        let keys = if count_rows(&before) == self.tree.len() {
+            self.keys_now()
+        } else {
+            Vec::new()
+        };
+        self.push_keyed_step(description, before, keys);
+    }
+
+    fn push_keyed_step(&mut self, description: &str, before: Snapshot<C>, before_keys: Vec<u64>) {
         if self.restoring || self.undo_depth > 0 {
             return;
         }
         let after = self.tree.snapshot();
         if before != after {
+            let after_keys = self.keys_now();
             self.undo.push(UndoStep {
                 description: description.to_string(),
                 before,
                 after,
+                before_keys,
+                after_keys,
             });
         }
+    }
+
+    /// The key of every row, in document order; rows without one get one.
+    fn keys_now(&mut self) -> Vec<u64> {
+        let mut keys = Vec::new();
+        for id in self.tree.all() {
+            let next = &mut self.next_row_key;
+            let key = *self.row_keys.entry(id).or_insert_with(|| {
+                *next += 1;
+                *next
+            });
+            self.key_rows.insert(key, id);
+            keys.push(key);
+        }
+        keys
     }
 
     /// Starts capturing an Inspector edit (`InspectorUndo`): the rundown as
@@ -417,26 +703,38 @@ impl<C: RundownCommand> Rundown<C> {
         if self.restoring || self.edit_capture.is_some() {
             return;
         }
-        self.edit_capture = Some((description.to_string(), self.tree.snapshot()));
+        let keys = self.keys_now();
+        self.edit_capture = Some((description.to_string(), self.tree.snapshot(), keys));
     }
 
     /// Ends an Inspector edit and records it as an undo step if it changed
     /// anything. Also runs before any rundown operation opens its own step.
     pub fn commit_edit_capture(&mut self) {
-        if let Some((description, before)) = self.edit_capture.take() {
-            self.push_snapshot_step(&description, before);
+        if let Some((description, before, keys)) = self.edit_capture.take() {
+            self.push_keyed_step(&description, before, keys);
         }
     }
 
+    /// [`Self::commit_edit_capture`] under the description known when the
+    /// edit ends: `InspectorUndo::commit` names the step after the item as it
+    /// is then, so a label typed during the edit is the one in the step.
+    pub fn commit_edit_capture_as(&mut self, description: &str) {
+        if let Some((_, before, keys)) = self.edit_capture.take() {
+            self.push_keyed_step(description, before, keys);
+        }
+    }
+
+    /// Whether it has edit capture.
     pub fn has_edit_capture(&self) -> bool {
         self.edit_capture.is_some()
     }
 
     /// Edit > Undo. Returns whether there was a step to take back.
     pub fn undo(&mut self) -> bool {
-        match self.undo.undo().cloned() {
-            Some(snapshot) => {
-                self.restore_from_snapshot(&snapshot);
+        match self.undo.undo_keyed() {
+            Some((snapshot, keys)) => {
+                let (snapshot, keys) = (snapshot.clone(), keys.to_vec());
+                self.restore_keyed(&snapshot, &keys);
                 true
             }
             None => false,
@@ -445,9 +743,10 @@ impl<C: RundownCommand> Rundown<C> {
 
     /// Edit > Redo.
     pub fn redo(&mut self) -> bool {
-        match self.undo.redo().cloned() {
-            Some(snapshot) => {
-                self.restore_from_snapshot(&snapshot);
+        match self.undo.redo_keyed() {
+            Some((snapshot, keys)) => {
+                let (snapshot, keys) = (snapshot.clone(), keys.to_vec());
+                self.restore_keyed(&snapshot, &keys);
                 true
             }
             None => false,
@@ -458,20 +757,70 @@ impl<C: RundownCommand> Rundown<C> {
     /// snapshot. Every row is new afterwards, so every id held elsewhere is
     /// stale; `StructureChanged` says so.
     pub fn restore_from_snapshot(&mut self, snapshot: &Snapshot<C>) {
+        self.restore_keyed(snapshot, &[]);
+    }
+
+    /// [`Self::restore_from_snapshot`] with who each snapshot row was
+    /// (`keys`, in document order; empty when not known). A rebuilt row
+    /// whose key a row had before the restore is that row again, and
+    /// `Effect::Rebuilt` names the pair; a row the restore brings back, or
+    /// one whose key is not known, pairs with nothing.
+    fn restore_keyed(&mut self, snapshot: &Snapshot<C>, keys: &[u64]) {
         // A capture in progress describes a rundown that is about to be
         // replaced (`s_beforeRestore`).
         self.edit_capture = None;
         self.restoring = true;
 
+        // Every row a key was last given to, rows removed since included.
+        let before = self.key_rows.clone();
+        self.row_keys.clear();
+        let mark = self.effects.len();
+
         self.remove_all_items();
+        let mut at = 0;
+        let mut rows = Vec::new();
         for data in snapshot {
             let end = self.tree.child_count(None);
-            self.tree.insert_data(None, end, data, 2);
+            let id = self.tree.insert_data(None, end, data, 2);
+            self.note_read(id);
+            self.key_rebuilt(data, Some(id), keys, &mut at, &before, &mut rows);
         }
         self.register_banks_after_restore();
 
+        // Ahead of the `StructureChanged` that `remove_all_items` pushed, so
+        // on-air still holds the old rows' state when it hears it.
+        self.effects.insert(mark, Effect::Rebuilt { rows });
         self.restoring = false;
-        self.effects.push(Effect::StructureChanged);
+    }
+
+    /// Gives the rebuilt row `id` (made from `data`) and its children the
+    /// keys their data had, walking `keys` in document order as the data
+    /// does (rows deeper than the rebuild keeps still use up their keys).
+    fn key_rebuilt(
+        &mut self,
+        data: &ItemData<C>,
+        id: Option<ItemId>,
+        keys: &[u64],
+        at: &mut usize,
+        before: &std::collections::HashMap<u64, ItemId>,
+        rows: &mut Vec<(ItemId, ItemId)>,
+    ) {
+        let key = keys.get(*at).copied();
+        *at += 1;
+        if let (Some(id), Some(key)) = (id, key) {
+            self.row_keys.insert(id, key);
+            self.key_rows.insert(key, id);
+            self.next_row_key = self.next_row_key.max(key);
+            if let Some(&old) = before.get(&key) {
+                rows.push((old, id));
+            }
+        }
+        let children = id
+            .map(|id| self.tree.children(Some(id)).to_vec())
+            .unwrap_or_default();
+        for (n, child) in data.children.iter().enumerate() {
+            self.key_rebuilt(child, children.get(n).copied(), keys, at, before, rows);
+        }
     }
 
     /// Bank assignments come back from the commands of the rebuilt rows. The
@@ -491,4 +840,9 @@ impl<C: RundownCommand> Rundown<C> {
             }
         }
     }
+}
+
+/// Rows in detached data, children included.
+fn count_rows<C>(data: &[ItemData<C>]) -> usize {
+    data.iter().map(|d| 1 + count_rows(&d.children)).sum()
 }

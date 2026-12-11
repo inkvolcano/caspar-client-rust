@@ -45,19 +45,27 @@ fn starts_with_ignore_case(text: &str, prefix: &str) -> bool {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Where a push goes: a client, a relay or a GitHub repository, parsed from what the operator typed.
 pub struct PushTarget {
+    /// The operator's name for it.
     pub name: String,
     /// Host for a client; the whole URL for a relay; the raw address for GitHub.
     pub host: String,
+    /// The client's port (relay and GitHub ignore it).
     pub port: i32,
+    /// The push token sent with every request.
     pub token: String,
+    /// A relay that clients pull from.
     pub relay: bool,
+    /// A GitHub repository that clients pull from.
     pub github: bool,
 
     /// Only for GitHub. An empty branch means the repository's own default, and
     /// an empty api means github.com rather than a GitHub Enterprise Server.
     pub owner_repo: String,
+    /// Only for GitHub: the branch to write to.
     pub branch: String,
+    /// Only for GitHub: the API root.
     pub api: String,
 }
 
@@ -145,6 +153,7 @@ impl PushTarget {
         }
     }
 
+    /// The URL every request starts from.
     pub fn base(&self) -> String {
         if self.github {
             let host = if self.api.is_empty() {
@@ -162,6 +171,7 @@ impl PushTarget {
         }
     }
 
+    /// How the log and the dialogs name the target: its name, else its address.
     pub fn label(&self) -> String {
         if !self.name.is_empty() {
             return self.name.clone();

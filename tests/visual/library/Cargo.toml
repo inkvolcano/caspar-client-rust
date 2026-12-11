@@ -1,0 +1,16 @@
+[package]
+name = "caspar-visual-library"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Visual parity: renders the Rust Library and Action panels from the fixture, for comparison with the C++ client's"
+
+[dependencies]
+caspar-db = { path = "../../../crates/caspar-db" }
+caspar-panel-action = { path = "../../../crates/caspar-panel-action" }
+caspar-panel-library = { path = "../../../crates/caspar-panel-library" }
+caspar-ui = { path = "../../../crates/caspar-ui" }
+eframe = { workspace = true }
+image = { workspace = true }

@@ -91,8 +91,11 @@ pub fn js_string(value: &str) -> String {
 /// scaled to fit whole, keeping its shape, centred.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Fit {
+    /// Scale factor.
     pub scale: f64,
+    /// Horizontal position.
     pub x: f64,
+    /// Vertical position.
     pub y: f64,
 }
 
@@ -106,6 +109,7 @@ impl Default for Fit {
     }
 }
 
+/// How a page designed at `design_width` x `design_height` fits a `panel_width` x `panel_height` panel.
 pub fn fit(panel_width: i32, panel_height: i32, design_width: i32, design_height: i32) -> Fit {
     if panel_width <= 0 || panel_height <= 0 || design_width <= 0 || design_height <= 0 {
         return Fit::default();
@@ -138,9 +142,9 @@ pub fn fit_script(f: &Fit, design_width: i32, design_height: i32) -> String {
         ),
         design_width,
         design_height,
-        crate::qt_extra::fmt_f(f.x, 2),
-        crate::qt_extra::fmt_f(f.y, 2),
-        crate::qt_extra::fmt_f(f.scale, 5)
+        qtcompat::fmt_f(f.x, 2),
+        qtcompat::fmt_f(f.y, 2),
+        qtcompat::fmt_f(f.scale, 5)
     )
 }
 

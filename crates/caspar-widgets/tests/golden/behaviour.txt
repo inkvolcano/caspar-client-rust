@@ -1,0 +1,332 @@
+case keys-closed (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  down -> idx=3 text=Cherry open=0 focus=1 sig=[currentIndexChanged(3), activated(3)]
+  down -> idx=4 text=cherry pie open=0 focus=1 sig=[currentIndexChanged(4), activated(4)]
+  up -> idx=3 text=Cherry open=0 focus=1 sig=[currentIndexChanged(3), activated(3)]
+  pgdn -> idx=4 text=cherry pie open=0 focus=1 sig=[currentIndexChanged(4), activated(4)]
+  pgup -> idx=3 text=Cherry open=0 focus=1 sig=[currentIndexChanged(3), activated(3)]
+  end -> idx=13 text=Melon open=0 focus=1 sig=[currentIndexChanged(13), activated(13)]
+  home -> idx=0 text=Apple open=0 focus=1 sig=[currentIndexChanged(0), activated(0)]
+  ctrldown -> idx=0 text=Apple open=0 focus=1 parent-got:Control
+  ctrlup -> idx=0 text=Apple open=0 focus=1 parent-got:Control
+  left -> idx=0 text=Apple open=0 focus=1 parent-got:Left
+  right -> idx=0 text=Apple open=0 focus=1 parent-got:Right
+case keys-closed-fus (combo, Fusion) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  down -> idx=3 text=Cherry open=0 focus=1 sig=[currentIndexChanged(3), activated(3)]
+  pgdn -> idx=4 text=cherry pie open=0 focus=1 sig=[currentIndexChanged(4), activated(4)]
+  end -> idx=13 text=Melon open=0 focus=1 sig=[currentIndexChanged(13), activated(13)]
+  home -> idx=0 text=Apple open=0 focus=1 sig=[currentIndexChanged(0), activated(0)]
+case enter-esc-closed (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  enter -> idx=2 text=Blueberry open=0 focus=1 parent-got:Return
+  esc -> idx=2 text=Blueberry open=0 focus=1 parent-got:Esc
+  tab -> idx=2 text=Blueberry open=0 focus=0
+case open-keys (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  f4 -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(2)]
+  esc -> idx=2 text=Blueberry open=0 focus=1
+  altdown -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 parent-got:Alt
+  esc -> idx=2 text=Blueberry open=0 focus=1
+  altup -> idx=1 text=Banana open=0 focus=1 sig=[currentIndexChanged(1), activated(1)] parent-got:Alt
+  esc -> idx=1 text=Banana open=0 focus=1 parent-got:Esc
+  space -> idx=1 text=Banana open=1 hl=1 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(1)]
+  esc -> idx=1 text=Banana open=0 focus=1
+case open-keys-fus (combo, Fusion) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  f4 -> idx=2 text=Blueberry open=1 hl=2 popup=0,-39,378x324 rows=0-13 rowh=23 focus=1 sig=[highlighted(2)]
+  esc -> idx=2 text=Blueberry open=0 focus=1
+  space -> idx=2 text=Blueberry open=1 hl=2 popup=0,-39,378x324 rows=0-13 rowh=23 focus=1
+  esc -> idx=2 text=Blueberry open=0 focus=1
+case open-move-pick (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  space -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(2)]
+  down -> idx=2 text=Blueberry open=1 hl=3 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(3)]
+  down -> idx=2 text=Blueberry open=1 hl=4 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(4)]
+  enter -> idx=4 text=cherry pie open=0 focus=1 sig=[currentIndexChanged(4), activated(4)]
+case open-move-esc (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  space -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(2)]
+  down -> idx=2 text=Blueberry open=1 hl=3 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(3)]
+  down -> idx=2 text=Blueberry open=1 hl=4 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(4)]
+  esc -> idx=2 text=Blueberry open=0 focus=1
+case open-pgdn-end (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  space -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(2)]
+  pgdn -> idx=2 text=Blueberry open=1 hl=11 popup=0,21,378x152 rows=2-11 rowh=15 focus=1 sig=[highlighted(11)]
+  end -> idx=2 text=Blueberry open=1 hl=13 popup=0,21,378x152 rows=4-13 rowh=15 focus=1 sig=[highlighted(13)]
+  home -> idx=2 text=Blueberry open=1 hl=0 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(0)]
+  enter -> idx=0 text=Apple open=0 focus=1 sig=[currentIndexChanged(0), activated(0)]
+case open-space-picks (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  space -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(2)]
+  down -> idx=2 text=Blueberry open=1 hl=3 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(3)]
+  space -> idx=2 text=Blueberry open=1 hl=3 popup=0,21,378x152 rows=0-9 rowh=15 focus=1
+case open-same (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  space -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(2)]
+  enter -> idx=2 text=Blueberry open=0 focus=1 sig=[activated(2)]
+case open-alt-closes (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  altdown -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(2)] parent-got:Alt
+  down -> idx=2 text=Blueberry open=1 hl=3 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(3)]
+  altup -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(2)]
+case open-f4-closes (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  f4 -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(2)]
+  down -> idx=2 text=Blueberry open=1 hl=3 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(3)]
+  f4 -> idx=2 text=Blueberry open=0 focus=1
+case click-open (combo, Windows) focus-policy=15
+  click -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(2)]
+  wait:500 -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1
+  row:5 -> idx=5 text=Date open=0 focus=1 sig=[highlighted(5), currentIndexChanged(5), activated(5)]
+case click-open-fus (combo, Fusion) focus-policy=15
+  click -> idx=2 text=Blueberry open=1 hl=2 popup=0,-39,378x324 rows=0-13 rowh=23 focus=1 sig=[highlighted(2)]
+  wait:500 -> idx=2 text=Blueberry open=1 hl=2 popup=0,-39,378x324 rows=0-13 rowh=23 focus=1
+  row:9 -> idx=9 text=Kiwi open=0 focus=1 sig=[highlighted(9), currentIndexChanged(9), activated(9)]
+case click-same (combo, Windows) focus-policy=15
+  click -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(2)]
+  wait:500 -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1
+  row:2 -> idx=2 text=Blueberry open=0 focus=1 sig=[activated(2)]
+case click-hover (combo, Windows) focus-policy=15
+  click -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(2)]
+  hover:6 -> idx=2 text=Blueberry open=1 hl=6 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(6)]
+  hover:7 -> idx=2 text=Blueberry open=1 hl=7 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(7)]
+  enter -> idx=7 text=Fig open=0 focus=1 sig=[currentIndexChanged(7), activated(7)]
+case click-fast (combo, Windows) focus-policy=15
+  click -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(2)]
+  row:5 -> idx=2 text=Blueberry open=1 hl=5 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(5)]
+case few-items (combo3, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  space -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x47 rows=0-2 rowh=15 focus=1 sig=[highlighted(2)]
+  esc -> idx=2 text=Blueberry open=0 focus=1
+  end -> idx=2 text=Blueberry open=0 focus=1
+  space -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x47 rows=0-2 rowh=15 focus=1
+  esc -> idx=2 text=Blueberry open=0 focus=1
+case few-items-fus (combo3, Fusion) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  space -> idx=2 text=Blueberry open=1 hl=2 popup=0,-39,378x71 rows=0-2 rowh=23 focus=1 sig=[highlighted(2)]
+  esc -> idx=2 text=Blueberry open=0 focus=1
+  end -> idx=2 text=Blueberry open=0 focus=1
+  space -> idx=2 text=Blueberry open=1 hl=2 popup=0,-39,378x71 rows=0-2 rowh=23 focus=1
+  esc -> idx=2 text=Blueberry open=0 focus=1
+case popup-geom-last (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  end -> idx=13 text=Melon open=0 focus=1 sig=[currentIndexChanged(13), activated(13)]
+  space -> idx=13 text=Melon open=1 hl=13 popup=0,21,378x152 rows=4-13 rowh=15 focus=1 sig=[highlighted(13)]
+  esc -> idx=13 text=Melon open=0 focus=1
+case popup-geom-last-f (combo, Fusion) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  end -> idx=13 text=Melon open=0 focus=1 sig=[currentIndexChanged(13), activated(13)]
+  space -> idx=13 text=Melon open=1 hl=13 popup=0,-39,378x324 rows=0-13 rowh=23 focus=1 sig=[highlighted(13)]
+  esc -> idx=13 text=Melon open=0 focus=1
+case popup-geom-first-f (combo, Fusion) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  home -> idx=0 text=Apple open=0 focus=1 sig=[currentIndexChanged(0), activated(0)]
+  space -> idx=0 text=Apple open=1 hl=0 popup=0,0,378x324 rows=0-13 rowh=23 focus=1 sig=[highlighted(0)]
+  esc -> idx=0 text=Apple open=0 focus=1
+case typeahead-closed (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  t:c -> idx=3 text=Cherry open=0 focus=1 sig=[highlighted(2), highlighted(3), currentIndexChanged(3), activated(3)]
+  t:h -> idx=3 text=Cherry open=0 focus=1
+  wait:500 -> idx=3 text=Cherry open=0 focus=1
+  t:b -> idx=1 text=Banana open=0 focus=1 sig=[highlighted(1), currentIndexChanged(1), activated(1)]
+  t:b -> idx=1 text=Banana open=0 focus=1
+  t:b -> idx=1 text=Banana open=0 focus=1
+  wait:500 -> idx=1 text=Banana open=0 focus=1
+  t:m -> idx=12 text=Mango open=0 focus=1 sig=[highlighted(12), currentIndexChanged(12), activated(12)]
+  t:e -> idx=13 text=Melon open=0 focus=1 sig=[highlighted(13), currentIndexChanged(13), activated(13)]
+case typeahead-repeat (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  wait:500 -> idx=2 text=Blueberry open=0 focus=1
+  t:l -> idx=10 text=Lemon open=0 focus=1 sig=[highlighted(2), highlighted(10), currentIndexChanged(10), activated(10)]
+  wait:500 -> idx=10 text=Lemon open=0 focus=1
+  t:l -> idx=11 text=Lime open=0 focus=1 sig=[highlighted(11), currentIndexChanged(11), activated(11)]
+  wait:500 -> idx=11 text=Lime open=0 focus=1
+  t:l -> idx=10 text=Lemon open=0 focus=1 sig=[highlighted(10), currentIndexChanged(10), activated(10)]
+case typeahead-same (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  t:b -> idx=1 text=Banana open=0 focus=1 sig=[highlighted(2), highlighted(1), currentIndexChanged(1), activated(1)]
+  t:b -> idx=1 text=Banana open=0 focus=1
+  t:b -> idx=1 text=Banana open=0 focus=1
+  t:b -> idx=1 text=Banana open=0 focus=1
+case typeahead-case (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  t:C -> idx=3 text=Cherry open=0 focus=1 sig=[highlighted(2), highlighted(3), currentIndexChanged(3), activated(3)]
+  t:H -> idx=3 text=Cherry open=0 focus=1
+  t:E -> idx=3 text=Cherry open=0 focus=1
+  t:R -> idx=3 text=Cherry open=0 focus=1
+  t:R -> idx=3 text=Cherry open=0 focus=1
+  t:Y -> idx=3 text=Cherry open=0 focus=1
+  t:space -> idx=3 text=Cherry open=0 focus=1
+case typeahead-miss (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  t:x -> idx=2 text=Blueberry open=0 focus=1 sig=[highlighted(2)]
+  wait:500 -> idx=2 text=Blueberry open=0 focus=1
+  t:z -> idx=2 text=Blueberry open=0 focus=1
+  t:a -> idx=2 text=Blueberry open=0 focus=1
+case typeahead-pause (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  t:m -> idx=12 text=Mango open=0 focus=1 sig=[highlighted(2), highlighted(12), currentIndexChanged(12), activated(12)]
+  wait:300 -> idx=12 text=Mango open=0 focus=1
+  t:e -> idx=13 text=Melon open=0 focus=1 sig=[highlighted(13), currentIndexChanged(13), activated(13)]
+  wait:300 -> idx=13 text=Melon open=0 focus=1
+  t:l -> idx=13 text=Melon open=0 focus=1
+case typeahead-open (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  space -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(2)]
+  t:k -> idx=2 text=Blueberry open=1 hl=9 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(9)]
+  wait:500 -> idx=2 text=Blueberry open=1 hl=9 popup=0,21,378x152 rows=0-9 rowh=15 focus=1
+  t:l -> idx=2 text=Blueberry open=1 hl=10 popup=0,21,378x152 rows=1-10 rowh=15 focus=1 sig=[highlighted(10)]
+  t:i -> idx=2 text=Blueberry open=1 hl=11 popup=0,21,378x152 rows=2-11 rowh=15 focus=1 sig=[highlighted(11)]
+  enter -> idx=11 text=Lime open=0 focus=1 sig=[currentIndexChanged(11), activated(11)]
+case typeahead-open-b (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  space -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(2)]
+  t:b -> idx=2 text=Blueberry open=1 hl=1 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(1)]
+  t:b -> idx=2 text=Blueberry open=1 hl=1 popup=0,21,378x152 rows=0-9 rowh=15 focus=1
+  t:b -> idx=2 text=Blueberry open=1 hl=1 popup=0,21,378x152 rows=0-9 rowh=15 focus=1
+  wait:500 -> idx=2 text=Blueberry open=1 hl=1 popup=0,21,378x152 rows=0-9 rowh=15 focus=1
+  t:b -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(2)]
+  esc -> idx=2 text=Blueberry open=0 focus=1
+case wheel-unfocused (combo, Windows) focus-policy=15
+  w:-120 -> idx=3 text=Cherry open=0 focus=1 sig=[currentIndexChanged(3), activated(3)]
+  w:-120 -> idx=4 text=cherry pie open=0 focus=1 sig=[currentIndexChanged(4), activated(4)]
+  w:120 -> idx=3 text=Cherry open=0 focus=1 sig=[currentIndexChanged(3), activated(3)]
+  w:-60 -> idx=4 text=cherry pie open=0 focus=1 sig=[currentIndexChanged(4), activated(4)]
+  w:-60 -> idx=5 text=Date open=0 focus=1 sig=[currentIndexChanged(5), activated(5)]
+case wheel-ends (combo, Windows) focus-policy=15
+  home -> idx=2 text=Blueberry open=0 focus=0
+  w:120 -> idx=1 text=Banana open=0 focus=1 sig=[currentIndexChanged(1), activated(1)]
+  end -> idx=13 text=Melon open=0 focus=1 sig=[currentIndexChanged(13), activated(13)]
+  w:-120 -> idx=13 text=Melon open=0 focus=1
+case wheel-focused (combo, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 focus=1
+  w:-120 -> idx=3 text=Cherry open=0 focus=1 sig=[currentIndexChanged(3), activated(3)]
+  w:240 -> idx=2 text=Blueberry open=0 focus=1 sig=[currentIndexChanged(2), activated(2)]
+case wheel-open (combo, Windows) focus-policy=15
+  click -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(2)]
+  w:-120 -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1
+  esc -> idx=2 text=Blueberry open=0 focus=1
+case wheel-guarded (guarded-combo, Windows) focus-policy=11
+  w:-120 -> idx=2 text=Blueberry open=0 focus=0
+  click -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 focus=1 sig=[highlighted(2)]
+  esc -> idx=2 text=Blueberry open=0 focus=1
+  w:-120 -> idx=3 text=Cherry open=0 focus=1 sig=[currentIndexChanged(3), activated(3)]
+  w:-120 -> idx=4 text=cherry pie open=0 focus=1 sig=[currentIndexChanged(4), activated(4)]
+case wheel-unfocused-f (combo, Fusion) focus-policy=15
+  w:-120 -> idx=3 text=Cherry open=0 focus=1 sig=[currentIndexChanged(3), activated(3)]
+  w:120 -> idx=2 text=Blueberry open=0 focus=1 sig=[currentIndexChanged(2), activated(2)]
+case code-change (combo, Windows) focus-policy=15
+  cur:4 -> idx=4 text=cherry pie open=0 focus=0 sig=[currentIndexChanged(4)]
+  cur:4 -> idx=4 text=cherry pie open=0 focus=0
+  cur:0 -> idx=0 text=Apple open=0 focus=0 sig=[currentIndexChanged(0)]
+case edit-keys (editable, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 edit="Blueberry" sel=-1+0 completer=hidden focus=1
+  down -> idx=3 text=Cherry open=0 edit="Cherry" sel=-1+0 completer=hidden focus=1 sig=[editTextChanged(Cherry), currentIndexChanged(3), activated(3)]
+  down -> idx=4 text=cherry pie open=0 edit="cherry pie" sel=-1+0 completer=hidden focus=1 sig=[editTextChanged(cherry pie), currentIndexChanged(4), activated(4)]
+  up -> idx=3 text=Cherry open=0 edit="Cherry" sel=-1+0 completer=hidden focus=1 sig=[editTextChanged(Cherry), currentIndexChanged(3), activated(3)]
+  end -> idx=3 text=Cherry open=0 edit="Cherry" sel=-1+0 completer=hidden focus=1
+  home -> idx=3 text=Cherry open=0 edit="Cherry" sel=-1+0 completer=hidden focus=1
+case edit-type (editable, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 edit="Blueberry" sel=-1+0 completer=hidden focus=1
+  t:x -> idx=2 text=Blueberryx open=0 edit="Blueberryx" sel=-1+0 completer=hidden focus=1 sig=[editTextChanged(Blueberryx)]
+  t:y -> idx=2 text=Blueberryxy open=0 edit="Blueberryxy" sel=-1+0 completer=hidden focus=1 sig=[editTextChanged(Blueberryxy)]
+case edit-complete (editable, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 edit="Blueberry" sel=-1+0 completer=hidden focus=1
+  t:x -> idx=2 text=Blueberryx open=0 edit="Blueberryx" sel=-1+0 completer=hidden focus=1 sig=[editTextChanged(Blueberryx)]
+  wait:20 -> idx=2 text=Blueberryx open=0 edit="Blueberryx" sel=-1+0 completer=hidden focus=1
+  home -> idx=2 text=Blueberryx open=0 edit="Blueberryx" sel=-1+0 completer=hidden focus=1
+  end -> idx=2 text=Blueberryx open=0 edit="Blueberryx" sel=-1+0 completer=hidden focus=1
+case edit-complete2 (editable, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 edit="Blueberry" sel=-1+0 completer=hidden focus=1
+  esc -> idx=2 text=Blueberry open=0 edit="Blueberry" sel=-1+0 completer=hidden focus=1 parent-got:Esc
+case edit-inline (editable, Windows) focus-policy=15
+  click -> idx=2 text=Blueberry open=0 edit="Blueberry" sel=-1+0 completer=hidden focus=1
+case edit-wheel (editable, Windows) focus-policy=15
+  w:-120 -> idx=3 text=Cherry open=0 edit="Cherry" sel=-1+0 completer=hidden focus=1 sig=[editTextChanged(Cherry), currentIndexChanged(3), activated(3)]
+  w:-120 -> idx=4 text=cherry pie open=0 edit="cherry pie" sel=-1+0 completer=hidden focus=1 sig=[editTextChanged(cherry pie), currentIndexChanged(4), activated(4)]
+case edit-enter (editable, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 edit="Blueberry" sel=-1+0 completer=hidden focus=1
+  enter -> idx=2 text=Blueberry open=0 edit="Blueberry" sel=-1+0 completer=hidden focus=1 sig=[editingFinished] parent-got:Return
+  esc -> idx=2 text=Blueberry open=0 edit="Blueberry" sel=-1+0 completer=hidden focus=1 parent-got:Esc
+  tab -> idx=2 text=Blueberry open=0 edit="Blueberry" sel=-1+0 completer=hidden focus=0
+case edit-open (editable, Windows) focus-policy=15
+  focus -> idx=2 text=Blueberry open=0 edit="Blueberry" sel=-1+0 completer=hidden focus=1
+  f4 -> idx=2 text=Blueberry open=1 hl=2 popup=0,21,378x152 rows=0-9 rowh=15 edit="Blueberry" sel=-1+0 completer=hidden focus=1 sig=[highlighted(2), editingFinished]
+  down -> idx=2 text=Blueberry open=1 hl=3 popup=0,21,378x152 rows=0-9 rowh=15 edit="Blueberry" sel=-1+0 completer=hidden focus=1 sig=[highlighted(3)]
+  enter -> idx=3 text=Cherry open=0 edit="Cherry" sel=-1+0 completer=hidden focus=1 sig=[editTextChanged(Cherry), currentIndexChanged(3), activated(3)]
+  altdown -> idx=3 text=Cherry open=1 hl=3 popup=0,21,378x152 rows=0-9 rowh=15 edit="Cherry" sel=-1+0 completer=hidden focus=1 sig=[editingFinished] parent-got:Alt
+  esc -> idx=3 text=Cherry open=0 edit="Cherry" sel=-1+0 completer=hidden focus=1
+  space -> idx=3 text=Cherry pie open=0 edit="Cherry pie" sel=7+3 completer=hidden focus=1 sig=[editTextChanged(Cherry ), editTextChanged(Cherry pie)]
+case check-space (check, Windows) focus-policy=11
+  focus -> state=0 down=0 focus=1
+  space -> state=2 down=0 focus=1 sig=[toggled(1), stateChanged(2), clicked(1)]
+  space -> state=0 down=0 focus=1 sig=[toggled(0), stateChanged(0), clicked(0)]
+case check-space-hold (check, Windows) focus-policy=11
+  focus -> state=0 down=0 focus=1
+  spacedown -> state=0 down=1 focus=1
+  spaceup -> state=2 down=0 focus=1 sig=[toggled(1), stateChanged(2), clicked(1)]
+case check-enter (check, Windows) focus-policy=11
+  focus -> state=0 down=0 focus=1
+  enter -> state=0 down=0 focus=1 parent-got:Return
+case check-click (check, Windows) focus-policy=11
+  click -> state=2 down=0 focus=1 sig=[toggled(1), stateChanged(2), clicked(1)]
+  click -> state=0 down=0 focus=1 sig=[toggled(0), stateChanged(0), clicked(0)]
+  clicktext -> state=2 down=0 focus=1 sig=[toggled(1), stateChanged(2), clicked(1)]
+  clickfar -> state=2 down=0 focus=1
+case check-up (check, Windows) focus-policy=11
+  focus -> state=0 down=0 focus=1
+  up -> state=0 down=0 focus=0
+case check-down (check, Windows) focus-policy=11
+  focus -> state=0 down=0 focus=1
+  down -> state=0 down=0 focus=0
+case check-left (check, Windows) focus-policy=11
+  focus -> state=0 down=0 focus=1
+  left -> state=0 down=0 focus=0
+case check-right (check, Windows) focus-policy=11
+  focus -> state=0 down=0 focus=1
+  right -> state=0 down=0 focus=0
+case check-other (check, Windows) focus-policy=11
+  focus -> state=0 down=0 focus=1
+  t:x -> state=0 down=0 focus=1 parent-got:X
+  esc -> state=0 down=0 focus=1 parent-got:Esc
+  tab -> state=0 down=0 focus=0
+case tristate (tristate, Windows) focus-policy=11
+  focus -> state=0 down=0 focus=1
+  space -> state=1 down=0 focus=1 sig=[toggled(1), stateChanged(1), clicked(1)]
+  space -> state=2 down=0 focus=1 sig=[stateChanged(2), clicked(1)]
+  space -> state=0 down=0 focus=1 sig=[toggled(0), stateChanged(0), clicked(0)]
+  space -> state=1 down=0 focus=1 sig=[toggled(1), stateChanged(1), clicked(1)]
+  click -> state=2 down=0 focus=1 sig=[stateChanged(2), clicked(1)]
+case spin-keys (spin, Windows) focus-policy=15
+  focus -> value=50 text=50 focus=1
+  up -> value=51 text=51 focus=1 sig=[valueChanged(51)]
+  up -> value=52 text=52 focus=1 sig=[valueChanged(52)]
+  down -> value=51 text=51 focus=1 sig=[valueChanged(51)]
+  pgup -> value=61 text=61 focus=1 sig=[valueChanged(61)]
+  pgdn -> value=51 text=51 focus=1 sig=[valueChanged(51)]
+  enter -> value=51 text=51 focus=1 sig=[valueChanged(51), editingFinished] parent-got:Return
+  tab -> value=51 text=51 focus=0 sig=[editingFinished]
+case spin-type (spin, Windows) focus-policy=15
+  focus -> value=50 text=50 focus=1
+  t:1 -> value=50 text=50 focus=1
+  t:2 -> value=50 text=50 focus=1
+  enter -> value=50 text=50 focus=1 sig=[valueChanged(50), editingFinished] parent-got:Return
+  esc -> value=50 text=50 focus=1 parent-got:Esc
+case spin-type-out (spin, Windows) focus-policy=15
+  focus -> value=50 text=50 focus=1
+  end -> value=50 text=50 focus=1
+  t:7 -> value=50 text=50 focus=1
+  tab -> value=50 text=50 focus=0 sig=[editingFinished]
+case spin-wheel (spin, Windows) focus-policy=15
+  w:120 -> value=51 text=51 focus=1 sig=[valueChanged(51)]
+  w:120 -> value=52 text=52 focus=1 sig=[valueChanged(52)]
+  w:-120 -> value=51 text=51 focus=1 sig=[valueChanged(51)]
+case spin-wheel-guard (guarded-spin, Windows) focus-policy=11
+  w:120 -> value=50 text=50 focus=0
+  click -> value=50 text=50 focus=1
+  w:120 -> value=51 text=51 focus=1 sig=[valueChanged(51)]
+case spin-code (spin, Windows) focus-policy=15
+  val:10 -> value=10 text=10 focus=0 sig=[valueChanged(10)]
+  val:10 -> value=10 text=10 focus=0

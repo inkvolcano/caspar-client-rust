@@ -8,9 +8,9 @@
 use std::sync::{Arc, Mutex};
 
 use crate::bus::{Bus, Subscription};
-use crate::deps::{rundown, LibraryModel};
 use crate::events::{AddRundownItemEvent, Event};
-use crate::qt::lock;
+use crate::interfaces::{rundown, LibraryModel};
+use crate::sync::lock;
 
 /// Labels for the exits of a gateway, by gateway id.
 pub type GatewayExitLabelProvider = Arc<dyn Fn(&str) -> Vec<String> + Send + Sync>;
@@ -87,6 +87,7 @@ pub struct EventManager {
 }
 
 impl EventManager {
+    /// Creates an `EventManager` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -124,7 +125,8 @@ impl EventManager {
     ///
     /// The original times the listeners of a rundown selection and logs a slow
     /// one. Listeners here run on their own time, so there is nothing for the
-    /// sender to measure.
+    /// sender to measure; the window times the Inspector's reading of a new
+    /// selection instead (`caspar-ui` `host::inspector`), with the same line.
     pub fn fire(&self, event: impl Into<Event>) {
         let event = event.into();
         if matches!(
@@ -162,6 +164,7 @@ impl EventManager {
         self.fire(AddRundownItemEvent::new(model.clone()));
     }
 
+    /// Whether preview mode is on.
     pub fn preview_mode(&self) -> bool {
         lock(&self.state).preview_mode_active
     }
@@ -185,6 +188,7 @@ impl EventManager {
         }
     }
 
+    /// Whether autostep mode is on.
     pub fn autostep_mode(&self) -> bool {
         lock(&self.state).autostep_mode_active
     }
@@ -198,6 +202,7 @@ impl EventManager {
         }
     }
 
+    /// Whether big bold mode.
     pub fn big_bold_mode(&self) -> bool {
         lock(&self.state).big_bold_mode_active
     }

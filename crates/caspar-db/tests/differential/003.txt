@@ -1,0 +1,231 @@
+# script sha256 ff043ace3ed7c4e045271b9afe3d2f77d81cd2f53af36d5accc982840c130f87
+initialize
+db be1c7e7f56625bcfcb89c3da13b162b2e93dbf842e880fe8a2e356d1dd31836a
+[1] device-insert
+insertDevice -> 
+db 2caf2871d8df90832895575477fe1f4cf50f31db27b8b50bbdbf3adb26a2966a
+[2] device-insert
+insertDevice -> 
+db 9a4f0a889460e155463cd39221f8abe19182b66002612e2f23ed37066d40142a
+[3] device-insert
+insertDevice -> 
+db 34fcd35492c9019f9b701962c3f26caf37a2ca9dd72c6f778ca33d39e3991d00
+[4] lib-template-filter
+getLibraryTemplateByFilter -> 0
+[5] library-details
+db 34fcd35492c9019f9b701962c3f26caf37a2ca9dd72c6f778ca33d39e3991d00
+[6] layout-save
+db 631bd6cbe4f5fc927f789728d90b5a9ba3456c24784cc4139b9fc76fdbef01e9
+[7] layouts
+getLayoutPresets -> 0
+[8] preset-delete
+db 631bd6cbe4f5fc927f789728d90b5a9ba3456c24784cc4139b9fc76fdbef01e9
+[9] gpo-ports
+getGpoPorts -> 8
+  GpoPort{0|1|100}
+  GpoPort{1|1|100}
+  GpoPort{2|1|100}
+  GpoPort{3|1|100}
+  GpoPort{4|1|100}
+  GpoPort{5|1|100}
+  GpoPort{6|1|100}
+  GpoPort{7|1|100}
+[10] recent
+getOpenRecent -> 0
+[11] config
+db 0d0e59ac30d8a94e0190d1339c69d71d52541f33c07a09ee9f25086a5dc02e38
+[12] device-name
+Device{0|||0||||||0||0|0|||}
+[13] library-template
+db 777f540fdd80ece1bac406f0959f74b00d8b0c31173fa53260ca6200f602955d
+[14] preset-insert
+db cb071a9ec66da95fa53258fd0cc009a63b5b4c92037a91b8453c20825cda9ec3
+[15] library-data
+db d86e3a17ca0f07e615b5d3de26e45a27385f0cc3032751d252ccd9b8ef609594
+[16] osc-update
+db d86e3a17ca0f07e615b5d3de26e45a27385f0cc3032751d252ccd9b8ef609594
+[17] library-data
+db 410f2a15eae74885cc41c0d01abf97d57e5f9be9ebe6d1dfc2950e3d61073a79
+[18] library-details
+db 410f2a15eae74885cc41c0d01abf97d57e5f9be9ebe6d1dfc2950e3d61073a79
+[19] get-format
+Format{0||0|0|}
+[20] thumbnail
+db 410f2a15eae74885cc41c0d01abf97d57e5f9be9ebe6d1dfc2950e3d61073a79
+[21] library-delete
+db 410f2a15eae74885cc41c0d01abf97d57e5f9be9ebe6d1dfc2950e3d61073a79
+[22] sql
+sql -> ok
+db 755858ca9002e3589f3b920bc4c44a28c07fbc520f2735d4400aafc2cdda5a46
+[23] library-media
+db 0070fbbc66867a9f1a5c32d03c6d334351cce283fcd46816b7a08b458447a956
+[24] gpo-ports
+getGpoPorts -> 8
+  GpoPort{0|1|100}
+  GpoPort{1|1|100}
+  GpoPort{2|1|100}
+  GpoPort{3|1|100}
+  GpoPort{4|1|100}
+  GpoPort{5|1|100}
+  GpoPort{6|1|100}
+  GpoPort{7|1|100}
+[25] preset
+Preset{0||}
+[26] lib-data-filter
+getLibraryDataByFilter -> 0
+[27] thumbnail
+db 0070fbbc66867a9f1a5c32d03c6d334351cce283fcd46816b7a08b458447a956
+[28] library-media
+db 13cd553c4e9bc335cb4f3e893fea77c33e5498983fc2109596627544f7ff1050
+[29] device-insert
+insertDevice -> 
+db e670aa9d5da9db2ada86d252cd6626677e575a2691d473ce286db8cd4fc58195
+[30] recent-clear
+db e670aa9d5da9db2ada86d252cd6626677e575a2691d473ce286db8cd4fc58195
+[31] presets
+getPreset -> 1
+  Preset{1|~|<items/>}
+[32] layout-save
+db fc7bab84734c33c2951121af3d170b49f38f5e91b1f8cb7ab78324185670c2f9
+[33] preset-insert
+db 4d4a1d4219aab29e0e974337510f66395ede5f0d52395e1cb6d07f4dc31aafd5
+[34] gpi
+db cac4534e12368a7373b160832d72fea2f4c7dec2e8d0b0abeb94fb8a974ad700
+[35] recent
+getOpenRecent -> 0
+[36] sql
+sql -> ok
+db d9adcbeca4e7067afaf22e53d465034aa45b0c1f72ea1b88215046d709fdb78d
+[37] thumbnails-delete
+db d9adcbeca4e7067afaf22e53d465034aa45b0c1f72ea1b88215046d709fdb78d
+[38] preset-insert
+db c4e8e3b2f74cc95748c594fa6ede7b31e5360aad3ac57e7838c23ea3ecc03bd1
+[39] device-channels
+db a0dfa499ecc65b49f9a26cac112f88e06b8602a8723e00336f969ed82d7632de
+[40] layout-save
+db 9771d7d5dfd2daac1131ddfa2f4fc96029c17a3f0479e7ea5b5c3716c8b3527e
+[41] library-media
+db 8db752df4234b82525d8358c306c05849c08def4e8f8cb47545f0776c57958c7
+[42] library-template
+db 8db752df4234b82525d8358c306c05849c08def4e8f8cb47545f0776c57958c7
+[43] lib-data-filter
+getLibraryDataByFilter -> 0
+[44] get-config
+Configuration{0||}
+[45] osc-delete
+db 8db752df4234b82525d8358c306c05849c08def4e8f8cb47545f0776c57958c7
+[46] recent
+getOpenRecent -> 0
+[47] thumbnails-delete
+db 8db752df4234b82525d8358c306c05849c08def4e8f8cb47545f0776c57958c7
+[48] preset-filter
+getPresetByFilter -> 0
+[49] library-template
+db 5892ec28791ccfbfab254db6f28132c1107abf4c8e3ec0f8b306d0f3222c49ef
+[50] get-config
+Configuration{1|FontSize|12}
+[51] thumbs-address
+getThumbnailByDeviceAddress -> 0
+[52] library-media
+db 6724943fd45abfeb08fc0f53aab8fdb5b06af6f7088506884f22e5fccd04b0b7
+[53] config
+db e6f9f91ff9998de0cdb38de642a75c4f39a8ebd2ba71a667265b5f94cf456bd0
+[54] preset-delete
+db e6f9f91ff9998de0cdb38de642a75c4f39a8ebd2ba71a667265b5f94cf456bd0
+[55] preset-insert
+db 8cc08e84c2ed5655806878686cee685ffa6fb6929335a32be3cf5b555d37b2a1
+[56] device-id
+Device{0|||0||||||0||0|0|||}
+[57] config
+db 9c5935043a28b551b87c2f962b89a3262da21589529520302b75dfe8305e2639
+[58] recent-insert
+db 73db29b2c357ad6ada577c112dcb40dcd3458240f8ba062473d894ab7111e06f
+[59] lib-media
+getLibraryMedia -> 0
+[60] recent-insert
+db 9d3ca03d20132c4e8898e07c42505570e821406c77fcd7b10b77e00d0a2141ab
+[61] thumbnail
+db 9d3ca03d20132c4e8898e07c42505570e821406c77fcd7b10b77e00d0a2141ab
+[62] device-delete
+db d7eee993d27545b0f3eb2dce2289b1199a79fae9222e08c8e306d3981bd2a107
+[63] preset-insert
+db 7ddf953ad365f113415bb4833ca4cbd6da8f11043070e0d0f82e26e07410d35f
+[64] preset-insert
+db 96aa133a390896870ca786b276c3ff66d051be1fd61aa480a9c8ef638c16be54
+[65] preset-insert
+db c93ed2bec8385e8cb25aa8f5246847ec526c4ab2df9ccb8292d5ada0eea07763
+[66] recent
+getOpenRecent -> 2
+  
+  /shows/rundown-6.xml
+[67] lib-device-filter
+getLibraryByDeviceIdAndFilter -> 0
+[68] device-update
+db c93ed2bec8385e8cb25aa8f5246847ec526c4ab2df9ccb8292d5ada0eea07763
+[69] device-delete
+db 9d58c90189457820a08fcff5d41728856458edf171d8372c6c3b59c0f710e688
+[70] sql
+sql -> ok
+db 89ffa2594a9b2cd500a443eff57a45e3d6abc62e024e6accc39c552112a4da25
+[71] lib-template-filter
+getLibraryTemplateByFilter -> 0
+[72] recent-clear
+db b388def32b477ff42752563a3dca74c445bcf82b1f6c1a35b249761e527c41e7
+[73] device-name
+Device{0|||0||||||0||0|0|||}
+[74] recent-insert
+db 9411e708f00dab962029b43c0ef4556bbb88edc74f55cea266b0b85de4dae087
+[75] get-format
+Format{14|1080i5000|1920|1080|25}
+[76] gpo
+db 9411e708f00dab962029b43c0ef4556bbb88edc74f55cea266b0b85de4dae087
+[77] config
+db 3cb7dfa7fd72190e05c2d9108ede4ec88bd93ac0dcfee0b56402ec5d4046b1a9
+[78] recent
+getOpenRecent -> 1
+  /SHOWS/A.XML
+[79] device-name
+Device{0|||0||||||0||0|0|||}
+[80] get-config
+Configuration{0||}
+[81] recent-insert
+db 620942801f61782578b005569a8ab5334ce10cae1f37a821fee73f936d6dddb3
+[82] lib-data-address
+getLibraryDataByDeviceAddress -> 0
+[83] device-delete
+db 620942801f61782578b005569a8ab5334ce10cae1f37a821fee73f936d6dddb3
+[84] presets
+getPreset -> 7
+  Preset{1|~|<items/>}
+  Preset{2|line\nbreak|<?xml version="1.0"?>\n<items>\n  <item/>\n</items>\n}
+  Preset{3|back\\slash|<?xml version="1.0"?>\n<items>\n  <item/>\n</items>\n}
+  Preset{4|AMB|}
+  Preset{5|演播室|<?xml version="1.0"?>\n<items>\n  <item/>\n</items>\n}
+  Preset{6|a%b|<items/>}
+  Preset{7|Amb|x}
+[85] layouts
+getLayoutPresets -> 0
+[86] osc-insert
+db cc287b81ec85fc87826aa23591e4274a2b65f21d60b363de589e5bd143e3593d
+[87] get-config
+Configuration{0||}
+[88] device-channels
+db cc287b81ec85fc87826aa23591e4274a2b65f21d60b363de589e5bd143e3593d
+[89] layouts
+getLayoutPresets -> 0
+[90] gpi
+db 4b7f55e12f830c06d6796e7e26e3efd3b4b96ceba7b30a68d9daa424bd9ff5c8
+[91] preset-filter
+getPresetByFilter -> 0
+[92] gpo-ports
+getGpoPorts -> 8
+  GpoPort{0|1|100}
+  GpoPort{1|1|100}
+  GpoPort{2|1|100}
+  GpoPort{3|1|100}
+  GpoPort{4|1|100}
+  GpoPort{5|1|100}
+  GpoPort{6|1|100}
+  GpoPort{7|1|100}
+[93] thumbnail
+db 4b7f55e12f830c06d6796e7e26e3efd3b4b96ceba7b30a68d9daa424bd9ff5c8

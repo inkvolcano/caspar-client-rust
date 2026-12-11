@@ -1,15 +1,52 @@
 [package]
 name = "qtcompat"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
+
+[features]
+# QUrl, QUrlQuery and IDNA (Qt's qt_ACE_do), which pull in the `idna` crate.
+url = ["dep:idna", "dep:idna_adapter"]
+# QTcpServer::listen (dual-stack QHostAddress::Any, scoped addresses) on tokio.
+net = ["dep:socket2", "dep:tokio", "dep:libc"]
+# rustls set up as Qt verifies certificates, with Qt's wording for refusals.
+tls = ["dep:rustls", "dep:rustls-platform-verifier"]
+# Servers for the cases of oracle/network/cases.txt (tests only).
+tls-testing = ["tls", "dep:socket2"]
 
 [dependencies]
+# QCryptographicHash::Md5 (imported as md5).
+md-5 = { workspace = true }
+idna = { version = "1.1", optional = true }
+# The UTS #46 mapping alone, for QUrl::toAce (which skips the validity checks).
+idna_adapter = { version = "1.2", features = ["compiled_data"], optional = true }
+rustls = { workspace = true, optional = true }
+rustls-platform-verifier = { workspace = true, optional = true }
+socket2 = { workspace = true, optional = true }
+unicode-segmentation = { workspace = true }
+tokio = { workspace = true, features = ["net"], optional = true }
+
+[target.'cfg(windows)'.dependencies]
+# The Internet Options proxy (proxy.rs), as caspar-settings reads the registry.
+winreg = "0.55"
+# Interface addresses for the `<local>` proxy bypass (QNetworkInterface).
+if-addrs = "0.16"
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true, optional = true }
 
 [dev-dependencies]
-criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+tokio = { workspace = true, features = ["net", "rt", "macros"] }
+flate2 = { workspace = true }
+criterion = { workspace = true }
 caspar-perf = { path = "../caspar-perf" }
+regex = { workspace = true }
 
 [[bench]]
 name = "qtcompat"
 harness = false
+
+[package.metadata.cargo-machete]
+ignored = ["md-5"]

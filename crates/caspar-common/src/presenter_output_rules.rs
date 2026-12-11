@@ -7,7 +7,8 @@
 //! the one the server reaches the client on - the local end of the client's
 //! own AMCP connection to that server.
 
-use crate::qt_extra::{to_percent_encoding, trimmed};
+use qtcompat::percent::to_percent_encoding_str as to_percent_encoding;
+use qtcompat::string::trimmed;
 
 /// The address as it goes in a URL: an IPv4 address seen through an IPv6
 /// socket loses its `::ffff:` prefix, a scope id is dropped, IPv6 is
@@ -50,14 +51,17 @@ pub fn page_url(client_address: &str, port: i32, token: &str) -> String {
     url
 }
 
+/// Whether `channel` and `layer` are a place the presenter output can play on.
 pub fn valid_place(channel: i32, layer: i32, channel_count: i32) -> bool {
     channel >= 1 && (channel_count <= 0 || channel <= channel_count) && (0..=9999).contains(&layer)
 }
 
+/// The AMCP play command line.
 pub fn play_command(channel: i32, layer: i32, url: &str) -> String {
     format!("PLAY {channel}-{layer} [HTML] \"{url}\"")
 }
 
+/// The AMCP clear command line.
 pub fn clear_command(channel: i32, layer: i32) -> String {
     format!("CLEAR {channel}-{layer}")
 }

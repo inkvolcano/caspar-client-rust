@@ -6,12 +6,10 @@
 //! a rundown item to play cannot be lost because a meter was slow to read.
 
 use std::fmt;
-use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 
-use tokio::sync::mpsc;
-
-use crate::qt::lock;
+// std and tokio, or loom's under `--cfg caspar_loom` (tests/loom.rs).
+use crate::sync::shim::{lock, mpsc, Arc, Mutex};
 
 type Filter<T> = Box<dyn Fn(&T) -> bool + Send + Sync>;
 
@@ -50,6 +48,7 @@ impl<T> fmt::Debug for Bus<T> {
 }
 
 impl<T: Clone> Bus<T> {
+    /// Creates a `Bus` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -94,6 +93,11 @@ impl<T: Clone> Bus<T> {
                 Err(_) => false,
             }
         });
+        drop(slots);
+        if delivered > 0 {
+            // A queued Qt signal wakes the event loop; this wakes the window.
+            crate::wake::wake();
+        }
         delivered
     }
 
@@ -154,6 +158,7 @@ impl<T> Subscription<T> {
         self.receiver.len()
     }
 
+    /// Whether it is empty.
     pub fn is_empty(&self) -> bool {
         self.receiver.is_empty()
     }
@@ -163,6 +168,7 @@ impl<T> Subscription<T> {
 mod tests {
     use super::*;
 
+    // difference: core/signals-queued-not-called
     #[test]
     fn every_subscriber_gets_every_event_in_order() {
         let bus = Bus::new();

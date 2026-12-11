@@ -10,10 +10,12 @@ on:
     branches: [main]
     paths:
       - "oracle/suites/**"
+      - "packaging/**"
       - ".github/workflows/oracle.yml"
   pull_request:
     paths:
       - "oracle/suites/**"
+      - "packaging/**"
       - ".github/workflows/oracle.yml"
   schedule:
     # Weekly, so a change in the original shows up even when nothing here changes.
@@ -29,6 +31,14 @@ permissions:
 
 env:
   ORIGINAL_REF: ${{ inputs.original_ref || 'main' }}
+
+# A newer push to the same pull request cancels the run it replaces, so the
+# runner queue only holds runs of current code. Runs on main, schedules and
+# dispatches are never cancelled: every merge commit gets a result
+# (docs/testing/flakes.md).
+concurrency:
+  group: oracle-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   linux:
@@ -49,12 +59,23 @@ jobs:
           # when it is public.
           token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
 
+      - name: Method-level parity (protocols, core, common)
+        run: python3 -I tools/method-parity-audit.py --check original
+
+      # Fails when a Rust name that shell.map points at is renamed or removed
+      # (three such renames went unnoticed until item 343 re-ran it).
+      - name: Method-level parity (shell, other widgets, Push)
+        run: python3 -I tools/method-parity-shell.py original > /dev/null
+
+      - name: Packaging parity (icons, desktop entry, Info.plist, no file types)
+        run: python3 -I packaging/check-parity.py original
+
       - name: Install Qt 6 and the client's build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             g++ cmake pkg-config php-cli \
-            qt6-base-dev qt6-base-dev-tools qt6-5compat-dev libqt6sql6-sqlite \
+            qt6-base-dev qt6-base-dev-tools qt6-base-private-dev qt6-5compat-dev libqt6sql6-sqlite \
             qt6-multimedia-dev qt6-websockets-dev libgl1-mesa-dev \
             libboost-thread-dev libboost-chrono-dev libasio-dev libvlc-dev libvlccore-dev
 

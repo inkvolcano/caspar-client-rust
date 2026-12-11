@@ -1,32 +1,47 @@
 //! `PushJob` and the small rules around it from `src/Push/PushWindow.cpp`.
 
-use crate::deps::{git_blob_sha, sha1_hex, template_root};
 use crate::target::PushTarget;
+use caspar_common::git_blob_sha::git_blob_sha_of as git_blob_sha;
+use caspar_common::template_root;
 use std::cmp::Ordering;
 use std::path::Path;
 
 /// What comparing one file found, and later what happened to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
+    /// The file is not at the far end yet.
     New,
+    /// The far end has a different copy.
     Changed,
+    /// The far end has the same copy.
     Unchanged,
     /// The far end holds a file this pack no longer has: a rename or a deletion
     /// that never travelled, because neither a push nor a pull deletes.
     Extra,
+    /// Pushed successfully.
     Sent,
+    /// The push failed after every attempt.
     Failed,
+    /// Deleted at the far end by Clear.
     Removed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// One file to compare and maybe push to one target.
 pub struct PushJob {
+    /// Where the file goes.
     pub target: PushTarget,
+    /// The pack (top-level template folder) it belongs to.
     pub pack: String,
+    /// Its path inside the templates folder, with `/` separators.
     pub relative_path: String,
+    /// Its path on this machine; empty for a file only the far end has.
     pub absolute_path: String,
+    /// Its size in bytes.
     pub bytes: u64,
+    /// What comparing found, then what pushing did.
     pub state: State,
+    /// How many times it has been sent.
     pub attempts: u32,
     /// What the far end calls the copy it already has. GitHub needs this to
     /// replace or delete a file.
@@ -34,6 +49,7 @@ pub struct PushJob {
 }
 
 impl PushJob {
+    /// A new job for `relative_path` in `pack`, going to `target`.
     pub fn new(target: PushTarget, pack: &str, relative_path: &str) -> Self {
         Self {
             target,
@@ -47,6 +63,7 @@ impl PushJob {
         }
     }
 
+    /// The state as the file list's state column words it.
     pub fn state_text(&self) -> &'static str {
         match self.state {
             State::New => "new",
@@ -84,11 +101,17 @@ pub fn human_bytes(bytes: u64) -> String {
     format!("{bytes} B")
 }
 
+/// Plain sha1 as lowercase hex, `QCryptographicHash::hash(..., Sha1).toHex()`.
+pub fn sha1_hex(content: &[u8]) -> String {
+    caspar_common::git_blob_sha::sha1_hex(content)
+}
+
 /// Ordered as a `QMap<QString, ...>` orders its keys.
 pub fn sort_qt(items: &mut [String]) {
     items.sort_by(|a, b| qtcompat::compare_utf16(a, b));
 }
 
+/// Qt's string order (`QString::compare`, UTF-16 code units).
 pub fn qt_cmp(a: &str, b: &str) -> Ordering {
     qtcompat::compare_utf16(a, b)
 }
@@ -183,6 +206,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn local_files_skip_hidden_and_protected_files() {
+        let root =
+            std::env::temp_dir().join(format!("caspar-push-local-files-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let pack = root.join("PACK");
+        std::fs::create_dir_all(pack.join("js")).unwrap();
+        std::fs::create_dir_all(pack.join(".git")).unwrap();
+        std::fs::write(pack.join("a.html"), b"a").unwrap();
+        std::fs::write(pack.join(".hidden"), b"h").unwrap();
+        std::fs::write(pack.join(".git/config"), b"g").unwrap();
+        std::fs::write(pack.join("project.js"), b"p").unwrap();
+        std::fs::write(pack.join("js/project.js"), b"j").unwrap();
+        let source = root.to_string_lossy().into_owned();
+        let files = local_files(&source, "PACK", false);
+        let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, vec!["a.html", "js/project.js"]);
+        assert_eq!(files[0].1, sha1_hex(b"a"));
+        assert_eq!(local_files(&source, "PACK", true)[0].1, git_blob_sha(b"a"));
+        assert!(local_files(&source, "MISSING", false).is_empty());
+        std::fs::write(root.join("FILE"), b"x").unwrap();
+        assert!(
+            local_files(&source, "FILE", false).is_empty(),
+            "a file is not a pack"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn protected_files_are_only_at_the_top() {
         assert!(is_protected("project.js"));
         assert!(is_protected("Project.JS"));
@@ -199,6 +250,9 @@ mod tests {
         assert_eq!(human_bytes(1024 * 1024 - 1), "1023 KB");
         assert_eq!(human_bytes(1024 * 1024), "1.0 MB");
         assert_eq!(human_bytes(1_572_864), "1.5 MB");
+        // An exact tie: Qt rounds it away from zero, Rust's `{:.1}` to even.
+        assert_eq!(human_bytes(1_310_720), "1.3 MB");
+        assert_eq!(human_bytes(3_407_872), "3.3 MB");
     }
 
     #[test]

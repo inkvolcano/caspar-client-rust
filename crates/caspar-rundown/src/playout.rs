@@ -1,32 +1,28 @@
 //! `Common/Playout.h` and `Action::ActionType` from `Common/Global.h`.
 //!
-//! A local copy of two small enums. `caspar-common` gets `Playout` from the
-//! thread that ports `Common/Playout`; this one is replaced by it at merge.
+//! `PlayoutType` itself is `caspar-common`'s; what the rundown adds to it is
+//! the [`PlayoutTypeExt`] trait.
 
-/// `Playout::PlayoutType`. The discriminants are the original's
-/// (`QEvent::User + n`, and `QEvent::User` is 1000), since they are stored in
-/// GPI bindings.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum PlayoutType {
-    Stop = 1110,
-    Play = 1120,
-    PlayNow = 1130,
-    PauseResume = 1140,
-    Load = 1150,
-    Next = 1160,
-    Update = 1170,
-    Invoke = 1180,
-    Preview = 1190,
-    Clear = 1200,
-    ClearVideoLayer = 1210,
-    ClearChannel = 1220,
-}
+pub use caspar_common::playout::PlayoutType;
 
-impl PlayoutType {
+/// What the rundown tree needs from a [`PlayoutType`] beyond `Common/Playout`.
+pub trait PlayoutTypeExt: Sized {
     /// The name the statusbar and the log panel show for an action
     /// (`actionNames` in `RundownTreeWidget::executeCommand`). Play Now reads
     /// "Play" there, and that is kept.
-    pub fn action_name(self) -> &'static str {
+    fn action_name(self) -> &'static str;
+
+    /// A stop or one of the three clears: something coming off air.
+    fn takes_off_air(self) -> bool;
+
+    /// The legacy function key dispatch of
+    /// `RundownTreeWidget::executePlayoutCommand`: F1 to F12, with Shift+F2
+    /// for Play Now. `key` is the number of the function key.
+    fn from_function_key(key: u8, shift: bool) -> Option<Self>;
+}
+
+impl PlayoutTypeExt for PlayoutType {
+    fn action_name(self) -> &'static str {
         match self {
             PlayoutType::Stop => "Stop",
             PlayoutType::Play | PlayoutType::PlayNow => "Play",
@@ -42,8 +38,7 @@ impl PlayoutType {
         }
     }
 
-    /// A stop or one of the three clears: something coming off air.
-    pub fn takes_off_air(self) -> bool {
+    fn takes_off_air(self) -> bool {
         matches!(
             self,
             PlayoutType::Stop
@@ -53,10 +48,7 @@ impl PlayoutType {
         )
     }
 
-    /// The legacy function key dispatch of
-    /// `RundownTreeWidget::executePlayoutCommand`: F1 to F12, with Shift+F2
-    /// for Play Now. `key` is the number of the function key.
-    pub fn from_function_key(key: u8, shift: bool) -> Option<PlayoutType> {
+    fn from_function_key(key: u8, shift: bool) -> Option<Self> {
         Some(match (key, shift) {
             (1, _) => PlayoutType::Stop,
             (2, true) => PlayoutType::PlayNow,
@@ -78,7 +70,9 @@ impl PlayoutType {
 /// `Action::ActionType`: what asked for a command to run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionSource {
+    /// A key press.
     KeyPress,
+    /// A GPI pulse.
     GpiPulse,
 }
 
@@ -107,8 +101,35 @@ mod tests {
             PlayoutType::from_function_key(12, false),
             Some(PlayoutType::ClearChannel)
         );
+        // Every key, with and without Shift, as the main window maps F1-F12.
+        use PlayoutType::*;
+        let keys = [
+            (1, Stop),
+            (3, Load),
+            (4, PauseResume),
+            (5, Next),
+            (6, Update),
+            (7, Invoke),
+            (8, Preview),
+            (10, Clear),
+            (11, ClearVideoLayer),
+            (12, ClearChannel),
+        ];
+        for (key, action) in keys {
+            for shift in [false, true] {
+                assert_eq!(
+                    PlayoutType::from_function_key(key, shift),
+                    Some(action),
+                    "F{key}"
+                );
+            }
+        }
+        for key in [0, 9, 13] {
+            assert_eq!(PlayoutType::from_function_key(key, true), None, "F{key}");
+        }
     }
 
+    // difference: rundown/play-now-logged-play
     #[test]
     fn play_now_is_logged_as_play() {
         assert_eq!(PlayoutType::PlayNow.action_name(), "Play");

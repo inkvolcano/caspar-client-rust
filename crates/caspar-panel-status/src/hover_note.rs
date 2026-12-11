@@ -5,15 +5,17 @@
 //! egui draws every frame from the item's current values, so there is nothing
 //! to keep in step when the note or picture changes.
 
+use caspar_common::tool_tip::QtToolTip;
 use egui::{Color32, RichText};
 
-use crate::deps::reference_image::mark_glyphs;
 use crate::style::rgba;
+use caspar_common::reference_image::mark_glyphs;
 
 /// What an item offers to hover.
 pub trait HoverSource {
     /// The reference picture as a `data:image/...` URI, empty for none.
     fn reference_image(&self) -> &str;
+    /// The item's note, empty for none.
     fn note(&self) -> &str;
 }
 
@@ -67,11 +69,12 @@ pub fn attach(
         return if hint.is_empty() {
             response
         } else {
-            response.on_hover_text(hint)
+            response.qt_tooltip(hint)
         };
     }
 
-    response.on_hover_ui(|ui| {
+    let qt_text = caspar_common::reference_image::hover_with_hint(image, note, hint);
+    response.qt_tooltip_ui(&qt_text, |ui| {
         ui.set_max_width(384.0);
         if let (true, Some(texture)) = (has_picture, picture) {
             ui.add(egui::Image::new((texture, egui::vec2(320.0, 180.0))).max_width(384.0));

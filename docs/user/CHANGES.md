@@ -12,24 +12,92 @@ The client has been rewritten in Rust. It is the same client: the same panels, r
 - Rundowns, presets and exports saved by either client open in the other
 - The database (devices, settings, layouts, library) is used as it is; nothing is converted
 - Every AMCP command, OSC message and HTTP request is the same text
+- Web requests (HTTP items, Check for Updates, bug reports, sheets, the scanner's media details) go through the computer's proxy settings as before: on Linux `http_proxy`, `https_proxy` and `no_proxy`, on Windows the Internet Options proxy, on macOS the network's proxy settings
 - Odd behaviour that a show may depend on is kept, for example a still item never sends AUTO on Load
+- Inspector edits land when they did: numbers, text and notes with each key, Fire at and typed NDI sources and watch folders on Return or when you leave the field. Sliders move as before too: a click beside the handle moves it one step of ten, and the chroma key sliders change the key only while dragged
+- Moving over, running both clients side by side and going back are described step by step in the [migration guide](https://github.com/inkvolcano/caspar-client-rust/blob/main/docs/user/migrating.md)
+- Rundown rows and Library entries drag between the previous client and this one, both ways, on Windows and on Linux (X11), as between two windows of the previous client
+- Build numbers carry on from the previous client: the first Rust build is build 322, so Check for Updates offers it to a machine on build 321 and can put that build back afterwards
+- Check for Updates looks for new builds in both places they are published, so updates keep arriving if releases move; an update source the previous client stored is accepted without a warning
+
+### Going back
+- The previous client opens everything this one saves, and both use the same database without converting it. On Windows, Help > Check for Updates > Put Back Previous Build returns to the build this one replaced; on macOS drag the previous app back into Applications. The steps are in `docs/user/migrating.md`, under *Going back to the C++ client*
+
+### Known gaps on the day
+- Stored data dropped on the Inspector's template table is not taken yet: double click it in the Library, or drop it on the template row in the rundown
+- Install and Put Back are by hand on macOS and Linux
+- Keypad Enter cannot be used as a hotkey, and HTTP items send no cookies and use Basic authentication only
+- On macOS, rows and Library entries cannot yet be dragged from one client window to another. Under Wayland they can, and pictures and files from a file manager can be dropped on the window too
+- The list is kept up to date in `docs/user/migrating.md`, under *Known gaps in the first release*. A few choices about how this build behaves are still open; each is listed, with what the build does today, in `docs/decisions-for-nick.md`
 
 ### Runs on macOS and Linux as well
 - The client builds and runs on Windows, macOS and Linux from the same code
 - The NDI panel and NDI inputs work on macOS and Linux too when the NDI Runtime is installed; the client looks for it in the same places and in `NDI_RUNTIME_DIR_V6`
+- **CasparCG Template Push** now comes with every release, beside the client: `CasparCG Template Push.exe` in the Windows zip, `CasparCG Template Push.app` in the macOS disk image and `casparcg-template-push` in the Linux package
+- On Linux, the editing keys in text fields follow Qt's Linux rules, as the previous client does: Redo is Ctrl+Shift+Z there (Ctrl+Y redoes only on Windows). Earlier Rust test builds used the Windows keys on Linux
+
+### Windows
+- Runs on Windows 10 and Windows 11, and on Windows 11 on ARM (the x64 build runs there under Windows' own emulation)
+- HTML template previews use the Microsoft Edge WebView2 Runtime, which Windows 11 and an up-to-date Windows 10 already have. Without it the Preview panel says what to install, and everything else works as normal
+- Opens over Remote Desktop, in virtual machines and with the basic display driver, as the previous client did: where the graphics card's OpenGL cannot be used, the client draws through Direct3D or Vulkan instead, in software if no graphics card is available, and notes it in the log
+### Works with screen readers
+- Narrator, VoiceOver and Orca can read the window: every button, field and list says what it is, including the icon buttons (the ≡ menus, Find previous/next, the lock buttons) and the rundown's rows (label, type, server, channel, layer, on air)
+- Settings fields are read out with the label beside them
+- **Ctrl+F6** moves the keyboard to the next panel (Ctrl+Shift+F6 to the previous one), bringing its tab to the front. F6 alone stays the Update hotkey
+- The rundown is one Tab stop, as it was in the previous client: Tab passes it in one press and the arrow keys move through the items
+- The Layout and Simple Mode pages of Settings can be arranged without a mouse: Tab to a column or panel, then **Alt+Left/Right** moves a column, **Alt+Up/Down** moves a panel within its list and **Alt+Left/Right** moves it to the list beside it (the last list is Hidden)
+- The dividers between panel columns are read out by the panels either side ("Between Library and Rundown") and move with the arrow keys
+- The B1-B9 indicators in Trigger Banks read out whether each bank is assigned
 
 ### Fixed on the way
 These were faults in the previous client that the rewrite found and does not repeat:
 - **A server stops answering after an error.** After a `400 ERROR` reply the client never processed another reply from that server until it was restarted. Every reply is now handled
 - **Replies after a failed command.** After a one-line failure (such as `404`) the next reply was reported as that failure. Each reply is now reported as itself
 - **Reconnecting.** A half-received reply from before a reconnect is no longer glued to the new connection's first reply, and Disconnect now cancels a reconnect that was about to happen
+- **Servers that vanish or stop reading.** A server that was switched off or unplugged without closing the connection showed as connected for about fifteen minutes; it is now shown as disconnected within about 20 seconds and reconnected as soon as it is back. A server that stopped reading could leave the client unable to disconnect from it or ever connect again; Disconnect now works at once. A server that cannot be reached is tried again every five seconds instead of waiting up to two minutes per attempt, and a server name the network has stopped resolving no longer freezes the window
+- **Server names with more than one address.** A server name that resolves to several addresses (IPv6 and IPv4, or two network cards) whose first address does not answer is now reached on the next one after five seconds; the previous client waited 30 seconds per address
+- **A database the client may not open.** A settings database the user may not read, or a home folder where the client cannot make its folder, is reported in the window; the previous client closed at start without a word
+- **Status messages and the Duration counter after a clock change.** They count real time, as before; a clock set back or forward while the client runs no longer keeps a status message up or ends a countdown early
+- **Servers behind a proxy setting (Linux).** With `http_proxy` set, the previous client sent its connections to CasparCG servers, the rundown repository and NDI LIST through the web proxy, which most proxies refuse, so the servers never connected unless they were listed in `no_proxy`. They now always connect directly
+- **Hotkeys and OSC while the Library refreshes.** A Library refresh from a server with many clips froze the window for up to half a second, so an F2 or an OSC trigger that came in during it reached the server that much later. Plays now go out within a few tens of milliseconds, refresh or not, even with a 2,000-item rundown open
 - **Unusual server replies.** A malformed line in a server's reply (for example a thumbnail row with no size) is skipped instead of crashing the client
 - **Percent signs in names.** A clip, template or file named like `50%2.mov` is sent with its name as typed; it used to be mangled
 - **Check Before Going Live.** An item labelled with a percent sign, such as `100% %1`, is now named correctly in the locked-channel warning
 - **GPI boxes.** Unplugging a GPI box that had already connected no longer closes the client, and a serial error in the first half second after opening no longer stops the box from connecting until a restart
+- **Library thumbnails with many clips.** Each refresh read every stored thumbnail picture of a server just to see which were missing: with tens of thousands of clips that was gigabytes of memory, every refresh. It now reads only their names, dates and sizes. A server whose connection came back during a refresh no longer has its thumbnails fetched twice, with one picture stored under two clip names
+- **Show Log while the client writes.** A clip or item name with accented or non-Latin letters could show as `�` marks in Help > Show Log when the log was read half way through writing it. It is now shown whole
 - **Database.** A GPI port whose action this version does not know is skipped and logged instead of closing the client at startup, and a server address containing a quote no longer empties the Library
 - **Layout.** A spanning panel listed in two columns no longer stops the window from opening, and a span running into the main column is laid out as intended
 - **Open Recent Rundown.** A rundown whose path contains the word "Clear" is listed again
+- **Closing the split view.** After the split was closed from the second pane, the rundown that had been active there kept answering the playout keys together with the one now in front, until the next change of tab. Only the rundown in front answers now
+- **Saving to a place that cannot be written.** When a rundown cannot be saved (the folder is gone, the share is read-only, the disk is full) the client now says so and the rundown keeps its file; it used to say nothing and rename the tab after a file that was never written
+- **Recovery copies of rundowns with the same name.** Two unsaved rundowns, or two rundowns called the same in different folders, each get a recovery copy; they used to overwrite each other's, so only one came back after a crash
+- **Damaged recovery copies.** A recovery copy that cannot be opened is kept and offered again at the next start instead of being deleted with the ones that opened
+- **Updating from a folder with an accented or non-Latin name.** Check for Updates could not install a new build when the client, the download or the user profile was in a folder such as `C:\Users\Jürgen`, or in one with `%` or `'` in its name; the update script could not find it. These folders now work
+- **Recovery copies of rundowns with very long names.** A rundown whose name was close to the longest a file name can be never got a recovery copy; it does now
+- **A full disk during a save.** When the disk filled up during File > Save, the previous client marked the rundown as saved and left an empty or cut-off file in its place. The rundown now stays unsaved and the client says the file could not be written
+- **A full disk during an auto-save.** An auto-save that ran out of disk space replaced the last good recovery copy with an empty file, so nothing could be recovered after a crash. The last good copy is now kept until a new one has been written in full
+- **Two clients open at once.** Both clients keep their recovery copies in one folder, and nothing stops a second client from starting. Quitting one client used to delete the other's recovery copies, two rundowns of the same name in the two clients overwrote each other's copy, and a client started while another was running offered that client's live work for recovery and then deleted it. Each running client now keeps its own copies: another client leaves them alone while it runs, and after a crash only the crashed client's copies are offered
+- **A setting that could not be saved.** When another program (such as the other client) held the database for longer than five seconds, a change was not saved and only the log said so. The status bar now says so too. A save that timed out at its last step also kept the database locked, so the other client could not even read it until the next change; it is now undone at once and the other client carries on
+- **Not Now in Recover Rundowns.** Not Now said the copies would be offered again at the next start, but quitting normally deleted them. They are now kept until Open or Delete is chosen, also when the window is closed while the box is up, in a safe start, and when a recovered rundown had no tab of its own. Auto-saves during the session no longer write over them
+- **Yes to "save before you close/quit" when the save does not happen.** Cancelling the Save dialog, or a save that could not be written, still closed the rundown or quit the client, and the changes were lost. The rundown now stays open and, when quitting, the client stays open
+- **A damaged or locked database.** When the database file was damaged, or another program held it, the client closed at startup with only a line in the log. It now opens with its default settings, says "Unable to open database" and why on the status bar, and leaves the file as it was
+- **Dropping several Library items above a row.** Items dragged together from the Library and let go on the upper half of a row landed in reverse order. They land in the order they were dragged now
+- **Dragging a linked clone.** Moving a linked clone to another place by dragging it quietly unlinked it. It stays linked now
+- **An error in one panel closes the client.** A fault in a panel used to close the whole client, stopping autoplay and every timer with it. Now only that panel stops: it shows the error with a Try Again button, the error goes in the client log, and playout, timers and server connections carry on. A fault in one item's timer stops only that item (it plays again when you press it), and the rest of the rundown keeps its timing
+- **Sheet Cache Bypass from a web page.** A script on any web page open in the client machine's browser could switch the sheet cache to bypass, and the template push token could be guessed through the bypass address without limit. A web page now needs the token like any other machine, and five wrong tokens lock the address out for a while, as for template push. Typing the bypass address into the browser on the client machine still works without a token
+- **AutoPlay late on 59.94 channels.** On a 59.94 or 29.97 channel the client read the server's frame rate as 60000 or 30000 frames a second, so an AutoPlay chain after a clip waited for the clip's very last report instead of going on two frames before its end. The frame rate is now read as the server sends it, 60000/1001
+- **Passwords in HTTP item addresses.** An HTTP GET or POST item whose address holds a password (`http://user:password@host/`) showed the password in the HTTP Log panel and the client log. It is now shown as `***`; the request still sends it
+- **Moving a row while it is on air.** Moving a still or template into or out of a group, or grouping or ungrouping it, while it waited for its Duration to run out left it on air for good, and a delayed item moved before its delay had passed never went out. A moved row now keeps its timing
+- **AutoPlay cutting a clip short.** When a clip was played on a layer where the same clip had just been running, the server's last reports of that earlier run could reach the client after the new PLAY and be taken as the new run's: the chain went on to the next item at once, cutting the clip short. Reports that say the clip has played longer than it has been since its PLAY are now known to be the earlier run's and no longer move the chain
+- **Durations on a new database.** A new database counted a row's Duration in frames on screen while playing it in milliseconds (700 showed as 14s at 50 fps and was taken off after 0.7 s). Durations are now milliseconds unless Frames is chosen. A database where no duration unit was ever chosen now shows its durations in milliseconds, where it showed frames; what plays is unchanged
+- **Shadow servers.** Clip and Crop items sent shadow servers the item's duration as the transition time, a Grid item's Stop and Clear never cleared the grid on the shadows (and cleared the main server once more for each shadow), and a Commit item's Preview sent every shadow the main server's preview channel. Shadows now get the same as the main server
+- **Linked Template and HTTP clones.** Every edit to a linked Template or HTTP clone, and every open of a rundown with linked clones, added another copy of the template fields or key/value pairs to the other clones, so they sent the same fields several times. They no longer pile up; a rundown saved with copies keeps them until the item is edited
+- **A Fire at time in the skipped spring hour.** A time between 02:00 and 03:00 on the night the clocks go forward did not fire at all that night. It now fires at 03:00
+- **A slow network share freezes the window.** With the as-run log folder or a server's media folder on a share that answered slowly, every PLAY (which writes an as-run line) and every rundown opened (which checks the media is there) held the whole window, and with it GPI and OSC triggers, until the share answered. Both now happen in the background: the as-run lines and the missing-media marks are the same, they just no longer make the window wait. Stopping a Live stream or an NDI source, and starting a clip's sound in the Preview, no longer pause the window either
+- **Recover Rundowns with ten rundowns open.** After a crash with all ten tabs in use, Open read the tenth recovered rundown over the ninth and then deleted every recovery copy, so one rundown was lost. All ten come back now
+- **Auto-save no longer freezes the window.** Every auto-save serialised every open rundown in the window's own time (about half a second with nine 2,000-item rundowns, at every auto-save even when nothing had changed); it is now written in the background
+- **The Clock changes on the second.** The clocks used to tick once a second from whenever the panel was opened, so they could show the time up to a second late and now and then skip or repeat a second. The digits now turn over on the second
 
 ---
 

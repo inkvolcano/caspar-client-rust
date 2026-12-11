@@ -3,8 +3,9 @@
 
 use std::sync::{Arc, Mutex};
 
-use crate::deps::{osc_defaults, OscControlListener, OscFactory, OscMonitorListener, Store};
-use crate::qt::{lock, to_int};
+use crate::interfaces::{osc_defaults, OscControlListener, OscFactory, OscMonitorListener, Store};
+use crate::sync::lock;
+use qtcompat::to_int_or_zero as to_int;
 
 struct Parts<F: OscFactory> {
     sender: Arc<F::Sender>,
@@ -12,6 +13,7 @@ struct Parts<F: OscFactory> {
     control_listener: Arc<F::Control>,
 }
 
+/// `OscDeviceManager`: owns the OSC sender and the two UDP listeners.
 pub struct OscDeviceManager<F: OscFactory> {
     database: Arc<dyn Store>,
     factory: F,
@@ -19,6 +21,7 @@ pub struct OscDeviceManager<F: OscFactory> {
 }
 
 impl<F: OscFactory> OscDeviceManager<F> {
+    /// Creates an `OscDeviceManager` from the given parts.
     pub fn new(database: Arc<dyn Store>, factory: F) -> Self {
         Self {
             database,
@@ -27,6 +30,7 @@ impl<F: OscFactory> OscDeviceManager<F> {
         }
     }
 
+    /// Reads the OSC settings and starts the listeners that are switched on.
     pub fn initialize(&self) {
         // Bulk-load all config values in a single DB query (replaces 5
         // individual SELECTs).
@@ -88,12 +92,14 @@ impl<F: OscFactory> OscDeviceManager<F> {
             .map(|parts| Arc::clone(&parts.sender))
     }
 
+    /// The OSC monitor listener.
     pub fn osc_monitor_listener(&self) -> Option<Arc<F::Monitor>> {
         lock(&self.parts)
             .as_ref()
             .map(|parts| Arc::clone(&parts.monitor_listener))
     }
 
+    /// The OSC control listener.
     pub fn osc_control_listener(&self) -> Option<Arc<F::Control>> {
         lock(&self.parts)
             .as_ref()

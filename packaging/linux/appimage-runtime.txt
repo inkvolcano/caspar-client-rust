@@ -1,0 +1,13 @@
+# What the AppImage needs installed. It carries only the client itself: the
+# libraries below come from the system, as they do for the deb (whose Depends
+# installs them on Debian and Ubuntu). packaging/README.md (Linux) lists them for
+# users; packaging/linux/distro-test.sh installs exactly these lines.
+#
+# WebKitGTK 4.1 (HTML template preview) and ALSA (preview sound) are linked;
+# the rest the window opens at run time: EGL/GL with a Mesa driver, X11 and its
+# extensions, xkbcommon. ca-certificates for HTTPS (updates, Sheets, the
+# relay). Wayland sessions also use libwayland-client/-egl,
+# which every Wayland desktop already has.
+#
+#dnf: ca-certificates webkit2gtk4.1 alsa-lib mesa-libEGL mesa-libGL mesa-dri-drivers libX11-xcb libXcursor libXrandr libXi libxkbcommon-x11
+#apt: ca-certificates libwebkit2gtk-4.1-0 libasound2 libegl1 libgl1 libgl1-mesa-dri libx11-xcb1 libxcursor1 libxrandr2 libxi6 libxkbcommon-x11-0

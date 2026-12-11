@@ -5,6 +5,17 @@
 //! Nothing here is random: every value comes from a fixed 64-bit LCG, so a
 //! fixture written by `perf-fixtures` on one machine is byte for byte the one
 //! the benches build in memory on another.
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
+#![deny(missing_docs)]
+
+// The one place with unsafe code: see docs/unsafe.md.
+#[allow(unsafe_code)]
+pub mod counting_alloc;
+pub mod stress;
 
 /// Clips in the Library workloads (PERFORMANCE.md P4, P5: "10,000 clips").
 pub const LIBRARY_CLIPS: usize = 10_000;
@@ -22,10 +33,12 @@ pub const SOCKET_READ: usize = 64 * 1024;
 pub struct Lcg(u64);
 
 impl Lcg {
+    /// A generator starting from `seed`.
     pub fn new(seed: u64) -> Self {
         Lcg(seed)
     }
 
+    /// The next value: the high 32 bits of the next state.
     pub fn next_u32(&mut self) -> u32 {
         self.0 = self
             .0
@@ -34,6 +47,7 @@ impl Lcg {
         (self.0 >> 33) as u32
     }
 
+    /// A value in `0..n` (`next_u32() % n`).
     pub fn below(&mut self, n: u32) -> u32 {
         self.next_u32() % n
     }

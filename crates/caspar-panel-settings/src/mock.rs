@@ -1,27 +1,38 @@
-//! In-memory stand-ins for the database, the services, the layout rules and the
-//! panel registry: for the tests and the example window. Not used by the
-//! client itself.
+//! In-memory test doubles for the database and the services: for the tests,
+//! the example window, and `caspar-ui`'s record of service calls it does not
+//! serve yet. The panel registry and layout preset rules are the
+//! real ones, in [`crate::rules`].
 
 use std::collections::BTreeMap;
 
-use crate::deps::*;
+use crate::host::*;
 
 /// A database in memory. `calls` records what was written, in order.
 #[derive(Clone, Debug, Default)]
 pub struct MemoryBackend {
+    /// Configuration rows.
     pub config: BTreeMap<String, String>,
+    /// The schema text.
     pub schema: String,
+    /// Devices.
     pub devices: Vec<DeviceModel>,
+    /// OSC outputs.
     pub osc_outputs: Vec<OscOutputModel>,
+    /// GPI ports.
     pub gpi: Vec<GpiPortModel>,
+    /// GPO ports.
     pub gpo: Vec<GpoPortModel>,
+    /// Layout presets.
     pub presets: Vec<LayoutPresetModel>,
+    /// Every configuration write, in order.
     pub writes: Vec<(String, String)>,
+    /// Whether thumbnails were deleted.
     pub thumbnails_deleted: bool,
     next_id: i32,
 }
 
 impl MemoryBackend {
+    /// An empty backend with the schema defaults.
     pub fn new() -> Self {
         let gpi = (0..8)
             .map(|port| GpiPortModel {
@@ -45,6 +56,7 @@ impl MemoryBackend {
         }
     }
 
+    /// Sets a configuration row.
     pub fn with(mut self, key: &str, value: &str) -> Self {
         self.config.insert(key.to_string(), value.to_string());
         self
@@ -179,17 +191,32 @@ impl SettingsBackend for MemoryBackend {
 pub struct RecordingServices {
     /// What the file and folder pickers answer.
     pub chosen_path: Option<String>,
+    /// The pickers' dialogs are up and not answered yet.
+    pub picker_up: bool,
+    /// Calls made, by name.
     pub calls: Vec<String>,
+    /// Events the next poll returns.
     pub events: Vec<ServiceEvent>,
+    /// Keep awake state.
     pub keep_awake: bool,
+    /// Live run sheet state.
     pub live_run_sheet: bool,
+    /// Release notice state.
     pub release_notice: bool,
+    /// Reference image source.
     pub reference: String,
+    /// Sheet cache file count and bytes.
     pub sheet_files: (i32, i64),
+    /// Sheets projects found.
     pub projects: Vec<SheetsProject>,
+    /// Local flags written, by folder.
     pub local_flags: BTreeMap<String, bool>,
+    /// API keys, by folder.
     pub api_keys: BTreeMap<String, String>,
+    /// Relay pack filter.
     pub pack_filter: Vec<String>,
+    /// The timeout of each status bar message, in order.
+    pub status_timeouts: Vec<i32>,
 }
 
 impl RecordingServices {
@@ -202,7 +229,8 @@ impl SettingsServices for RecordingServices {
     fn poll(&mut self) -> Vec<ServiceEvent> {
         std::mem::take(&mut self.events)
     }
-    fn status(&mut self, text: &str, _timeout_ms: i32, error: bool) {
+    fn status(&mut self, text: &str, timeout_ms: i32, error: bool) {
+        self.status_timeouts.push(timeout_ms);
         self.note(format!(
             "status {}{text}",
             if error { "error " } else { "" }
@@ -229,8 +257,13 @@ impl SettingsServices for RecordingServices {
     fn hotkeys_changed(&mut self) {
         self.note("hotkeys changed");
     }
+    /// egui's own text for the shortcut: enough for the dialog's tests and
+    /// the example. The client stores Qt's text through `caspar_ui`.
+    fn key_sequence_text(&self, modifiers: egui::Modifiers, key: egui::Key) -> String {
+        egui::KeyboardShortcut::new(modifiers, key).format(&egui::ModifierNames::NAMES, false)
+    }
     fn gpi_binding_changed(&mut self, gpi: i32, action: PlayoutType) {
-        self.note(format!("gpi binding {gpi} {}", action.text()));
+        self.note(format!("gpi binding {gpi} {}", action.as_str()));
     }
     fn appearance_changed(&mut self) {
         self.note("appearance changed");
@@ -429,129 +462,35 @@ impl SettingsServices for RecordingServices {
     fn open_update_dialog(&mut self) {
         self.note("update dialog");
     }
-    fn choose_directory(&mut self, title: &str, start: &str) -> Option<String> {
+    fn choose_directory(&mut self, title: &str, start: &str) -> std::task::Poll<Option<String>> {
         self.note(format!("choose directory {title} {start}"));
-        self.chosen_path.clone()
+        if self.picker_up {
+            return std::task::Poll::Pending;
+        }
+        std::task::Poll::Ready(self.chosen_path.clone())
     }
-    fn choose_file(&mut self, title: &str, start: &str, filter: &str) -> Option<String> {
+    fn choose_file(
+        &mut self,
+        title: &str,
+        start: &str,
+        filter: &str,
+    ) -> std::task::Poll<Option<String>> {
         self.note(format!("choose file {title} {start} {filter}"));
-        self.chosen_path.clone()
+        if self.picker_up {
+            return std::task::Poll::Pending;
+        }
+        std::task::Poll::Ready(self.chosen_path.clone())
+    }
+    fn cancel_test(&mut self) {
+        self.note("cancel test");
     }
     fn test_connection(&mut self, address: &str, port: Option<i32>) {
         self.note(format!("test connection {address} {port:?}"));
     }
     fn server_releases_api(&self) -> String {
-        "https://api.github.com/repos/CasparCG/server/releases".into()
+        caspar_common::server_releases::GITHUB_API.into()
     }
     fn server_nightlies_root(&self) -> String {
-        "https://builds.casparcg.com/".into()
-    }
-}
-
-/// `LayoutPreset.h` reduced to what the tests need: the two scopes own their
-/// column order, their four panels and (panel scope) the sizing keys.
-#[derive(Clone, Debug, Default)]
-pub struct SimpleLayoutRules;
-
-impl LayoutRules for SimpleLayoutRules {
-    fn keys_for(&self, scope: &str) -> Vec<String> {
-        let prefix = if scope == SCOPE_SIMPLE { "Simple" } else { "" };
-        let mut keys = vec![format!("{prefix}LayoutColumnOrder")];
-        for n in 1..=4 {
-            keys.push(format!("{prefix}LayoutPanel{n}"));
-        }
-        if scope == SCOPE_PANEL {
-            keys.push("ShowEmptyPanels".into());
-            for panel in ["Library", "Inspector", "Preview"] {
-                keys.push(format!("PanelSizeMode_{panel}"));
-            }
-        }
-        keys
-    }
-    fn serialise(&self, values: &BTreeMap<String, String>) -> String {
-        values
-            .iter()
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-    fn deserialise(&self, json: &str, scope: &str) -> BTreeMap<String, String> {
-        let keys = self.keys_for(scope);
-        json.lines()
-            .filter_map(|line| line.split_once('='))
-            .filter(|(k, _)| keys.iter().any(|key| key == k))
-            .map(|(k, v)| (k.to_string(), v.to_string()))
-            .collect()
-    }
-    fn sanitise_name(&self, name: &str) -> String {
-        crate::qt::simplified(name).chars().take(60).collect()
-    }
-    fn same_name(&self, left: &str, right: &str) -> bool {
-        left.trim().eq_ignore_ascii_case(right.trim())
-    }
-}
-
-/// A panel registry with the panels the default layout uses, and iNews as the
-/// one legacy panel.
-#[derive(Clone, Debug, Default)]
-pub struct FixedPanels;
-
-const PANELS: &[(&str, &str, &str, bool)] = &[
-    ("AudioLevels", "Audio Levels", "resizable", false),
-    ("Preview", "Preview", "resizable", false),
-    ("Library", "Library", "expanding", false),
-    ("Duration", "iNews", "fixed", true),
-    ("StatusBar", "Status Bar", "fixed", false),
-    ("Clock", "Clock", "fixed", false),
-    ("ServerStatus", "Server Status", "fixed", false),
-    ("Activity", "Activity", "expanding", false),
-    ("TriggerBanks", "Trigger Banks", "fixed", false),
-    ("NDI", "NDI", "resizable", false),
-    ("Performance", "Performance", "fixed", false),
-    ("HttpLog", "Http Log", "resizable", false),
-    ("Inspector", "Inspector", "expanding", false),
-];
-
-impl PanelCatalog for FixedPanels {
-    fn all(&self) -> Vec<PanelEntry> {
-        PANELS
-            .iter()
-            .map(|(id, name, mode, legacy)| PanelEntry {
-                id: id.to_string(),
-                display_name: name.to_string(),
-                default_size_mode: mode.to_string(),
-                legacy: *legacy,
-            })
-            .collect()
-    }
-    fn offered_ids(&self, include_legacy: bool) -> Vec<String> {
-        PANELS
-            .iter()
-            .filter(|p| include_legacy || !p.3)
-            .map(|p| p.0.to_string())
-            .collect()
-    }
-    fn display_name(&self, id: &str) -> String {
-        PANELS
-            .iter()
-            .find(|p| p.0 == id)
-            .map(|p| p.1.to_string())
-            .unwrap_or_else(|| id.to_string())
-    }
-    fn default_size_mode(&self, id: &str) -> String {
-        PANELS
-            .iter()
-            .find(|p| p.0 == id)
-            .map(|p| p.2.to_string())
-            .unwrap_or_else(|| "fixed".into())
-    }
-    fn column_keys(&self, simple_mode: bool) -> Vec<String> {
-        let prefix = if simple_mode { "Simple" } else { "" };
-        (1..=4).map(|n| format!("{prefix}LayoutPanel{n}")).collect()
-    }
-    fn is_placed(&self, panel_id: &str, column_contents: &[String]) -> bool {
-        column_contents
-            .iter()
-            .any(|c| c.split(',').any(|p| p.trim() == panel_id))
+        caspar_common::server_releases::NIGHTLY_ROOT.into()
     }
 }

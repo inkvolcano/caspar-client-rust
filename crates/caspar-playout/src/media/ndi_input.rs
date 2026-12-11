@@ -6,19 +6,30 @@ use crate::effect::{Effect, Scheduler};
 use crate::PlayoutType;
 use caspar_amcp::commands as amcp;
 
+/// The fields of `NdiInputCommand` this item plays with.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NdiInputCommand {
+    /// Channel on the server.
     pub channel: i32,
+    /// Video layer on the channel.
     pub videolayer: i32,
+    /// Delay before the item fires.
     pub delay: i32,
+    /// Duration of the item.
     pub duration: i32,
+    /// Whether the item is skipped when the rundown plays.
     pub disabled: bool,
     /// The NDI source name, as `MACHINE (Source)`.
     pub source: String,
+    /// Transition type (`CUT`, `MIX`, `PUSH`, ...).
     pub transition: String,
+    /// Transition duration, in frames.
     pub transition_duration: i32,
+    /// Tween (easing curve) of the transition.
     pub tween: String,
+    /// Transition direction (`LEFT` or `RIGHT`).
     pub direction: String,
+    /// Whether the low-bandwidth stream is used.
     pub low_bandwidth: bool,
 }
 
@@ -32,7 +43,7 @@ impl Default for NdiInputCommand {
             disabled: false,
             source: String::new(),
             transition: "CUT".into(),
-            transition_duration: 1,
+            transition_duration: 0,
             tween: "Linear".into(),
             direction: "RIGHT".into(),
             low_bandwidth: false,
@@ -40,13 +51,17 @@ impl Default for NdiInputCommand {
     }
 }
 
+/// An NDI input item as it plays out: its command and play state.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct NdiInput {
+    /// The item's command: the settings it plays with.
     pub command: NdiInputCommand,
+    /// Play state.
     pub state: PlayState,
 }
 
 impl NdiInput {
+    /// Creates a `NdiInput` from the given parts.
     pub fn new(command: NdiInputCommand) -> Self {
         NdiInput {
             command,
@@ -79,6 +94,7 @@ impl NdiInput {
         }
     }
 
+    /// Runs the item's stop action and returns the effects to carry out.
     pub fn execute_stop(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::stop(
@@ -94,10 +110,10 @@ impl NdiInput {
     pub fn execute_play(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
         // No source and nothing loaded: nothing to play, and no state change.
-        if c.source.trim().is_empty() && !self.state.loaded {
+        if c.source.trim().is_empty() && !self.state.loaded_on(c.channel) {
             return Vec::new();
         }
-        let content = if self.state.loaded {
+        let content = if self.state.loaded_on(c.channel) {
             layer::play_loaded(c.channel, c.videolayer)
         } else {
             amcp::send_command(&self.ndi_command("PLAY"))
@@ -117,10 +133,11 @@ impl NdiInput {
             return Vec::new();
         }
         let out = ctx.send_each(vec![amcp::send_command(&self.ndi_command("LOADBG"))]);
-        self.state.loaded();
+        self.state.loaded(self.command.channel);
         out
     }
 
+    /// Runs the item's clear videolayer action and returns the effects to carry out.
     pub fn execute_clear_videolayer(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::clear_videolayer(
@@ -132,6 +149,7 @@ impl NdiInput {
         out
     }
 
+    /// Runs the item's clear channel action and returns the effects to carry out.
     pub fn execute_clear_channel(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main)];
         out.extend(layer::clear_channel(ctx, self.command.channel));
@@ -157,41 +175,9 @@ impl NdiInput {
     }
 }
 
-/// `NdiInputRules::quoted`: AMCP strings are quoted, with a quote or
-/// backslash inside escaped.
-///
-/// This and [`command`] duplicate the header-only rules owned by the common
-/// rules port; they move there at merge.
-pub fn quoted(source: &str) -> String {
-    format!("\"{}\"", source.replace('\\', "\\\\").replace('"', "\\\""))
-}
-
-/// `NdiInputRules::command`: verb is PLAY or LOADBG; the transition words
-/// are left out when the transition is empty.
-#[allow(clippy::too_many_arguments)]
-pub fn command(
-    verb: &str,
-    channel: i32,
-    videolayer: i32,
-    source: &str,
-    transition: &str,
-    duration: i32,
-    tween: &str,
-    direction: &str,
-    low_bandwidth: bool,
-) -> String {
-    let mut text = format!(
-        "{verb} {channel}-{videolayer} [NDI] {}",
-        quoted(source.trim())
-    );
-    if !transition.is_empty() {
-        text += &format!(" {transition} {duration} {tween} {direction}");
-    }
-    if low_bandwidth {
-        text += " LOW_BANDWIDTH";
-    }
-    text.trim().to_string()
-}
+/// `NdiInputRules::quoted` and `NdiInputRules::command`: the header-only
+/// rules, from the common rules port.
+pub use caspar_common::ndi_input_rules::{command, quoted};
 
 #[cfg(test)]
 mod tests {
@@ -212,11 +198,11 @@ mod tests {
         n.command.low_bandwidth = true;
         assert_eq!(
             lines(&n.execute(PlayoutType::PlayNow, &ctx(&t)))[0],
-            "main: PLAY 1-10 [NDI] \"MACHINE (Cam \\\"1\\\")\" CUT 1 Linear RIGHT LOW_BANDWIDTH"
+            "main: PLAY 1-10 [NDI] \"MACHINE (Cam \\\"1\\\")\" CUT 0 Linear RIGHT LOW_BANDWIDTH"
         );
         assert_eq!(
             lines(&n.execute(PlayoutType::Load, &ctx(&t)))[0],
-            "main: LOADBG 1-10 [NDI] \"MACHINE (Cam \\\"1\\\")\" CUT 1 Linear RIGHT LOW_BANDWIDTH"
+            "main: LOADBG 1-10 [NDI] \"MACHINE (Cam \\\"1\\\")\" CUT 0 Linear RIGHT LOW_BANDWIDTH"
         );
         assert_eq!(
             lines(&n.execute(PlayoutType::PlayNow, &ctx(&t)))[0],
@@ -235,7 +221,7 @@ mod tests {
         assert!(!n.state.playing);
         assert!(n.execute(PlayoutType::Load, &ctx(&t)).is_empty());
         assert!(!n.state.loaded);
-        n.state.loaded = true;
+        n.state.loaded(n.command.channel);
         assert_eq!(
             lines(&n.execute(PlayoutType::PlayNow, &ctx(&t)))[0],
             "main: PLAY 1-10"

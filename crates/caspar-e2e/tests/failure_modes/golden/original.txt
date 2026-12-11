@@ -1,0 +1,80 @@
+# Written by oracle/failure_modes/build.sh from the original client at 073ece65.
+# Each case: what the original logged ([W] qWarning, [C] qCritical, [F] qFatal), showed and did.
+== db db-garbage
+[F] Failed to execute sql query: CREATE TABLE BlendMode (Id INTEGER PRIMARY KEY, Value TEXT), Error: file is not a database Unable to execute statement
+(the client stops here)
+== db db-truncated
+[F] Failed to execute sql query: CREATE TABLE BlendMode (Id INTEGER PRIMARY KEY, Value TEXT), Error: database disk image is malformed Unable to execute statement
+(the client stops here)
+== db-locked existing
+[F] Failed to execute sql query: CREATE TABLE BlendMode (Id INTEGER PRIMARY KEY, Value TEXT), Error: database is locked Unable to execute statement
+(the client stops here)
+== db-locked new
+[F] Failed to execute sql query: CREATE TABLE BlendMode (Id INTEGER PRIMARY KEY, Value TEXT), Error: database is locked Unable to execute statement
+(the client stops here)
+== db-locked-write existing
+(initialized; Theme is "Flat")
+[C] Failed to execute sql query: UPDATE Configuration SET Value = :Value WHERE Name = :Name, Error: database is locked Unable to fetch row
+(updateConfiguration returned; Theme is "Flat")
+== rundown rundown-empty.xml
+[W] Could not read rundown rundown-empty.xml: there is no <items> element, so this is not rundown data
+status: Could not read rundown-empty.xml
+box: Could not open rundown | rundown-empty.xml could not be read.\n\nthere is no <items> element, so this is not rundown data
+== rundown rundown-garbage.xml
+[W] Could not read rundown rundown-garbage.xml: <unspecified file>(1): expected <
+status: Could not read rundown-garbage.xml
+box: Could not open rundown | rundown-garbage.xml could not be read.\n\n<unspecified file>(1): expected <
+== rundown rundown-not-rundown.xml
+[W] Could not read rundown rundown-not-rundown.xml: there is no <items> element, so this is not rundown data
+status: Could not read rundown-not-rundown.xml
+box: Could not open rundown | rundown-not-rundown.xml could not be read.\n\nthere is no <items> element, so this is not rundown data
+== rundown rundown-truncated.xml
+[W] Could not read rundown rundown-truncated.xml: <unspecified file>(13): expected element name
+status: Could not read rundown-truncated.xml
+box: Could not open rundown | rundown-truncated.xml could not be read.\n\n<unspecified file>(13): expected element name
+== rundown rundown-unknown-type.xml
+(parsed: 4 top-level items: COMMIT,HOLOGRAM,GROUP,COMMIT)
+== server-config config-empty.config
+say: The file is not readable XML (Premature end of document., line 1), so it cannot be edited here. The server cannot read it either: fix it in a text editor, or rename it and Reload to start from a working one.
+== server-config config-garbage.config
+say: The file is not readable XML (Start tag expected., line 1), so it cannot be edited here. The server cannot read it either: fix it in a text editor, or rename it and Reload to start from a working one.
+== server-config config-truncated.config
+say: The file is not readable XML (Premature end of document., line 12), so it cannot be edited here. The server cannot read it either: fix it in a text editor, or rename it and Reload to start from a working one.
+== qfile-full 200
+open: true; write(200 bytes) returned 200
+after close: error 4 "No space left on device"
+== qfile-full 40000
+open: true; write(40000 bytes) returned -1
+after close: error 0 "Unknown error"
+== perm db-readonly-file
+(folder there)
+(initialized; Theme is "Flat")
+[C] Failed to execute sql query: UPDATE Configuration SET Value = :Value WHERE Name = :Name, Error: attempt to write a readonly database Unable to fetch row
+(updateConfiguration returned; Theme is "Flat")
+== perm db-readonly-folder
+(folder there)
+(initialized; Theme is "Flat")
+[C] Failed to execute sql query: UPDATE Configuration SET Value = :Value WHERE Name = :Name, Error: attempt to write a readonly database Unable to fetch row
+(updateConfiguration returned; Theme is "Flat")
+== perm db-unreadable
+(folder there)
+[C] Unable to open database
+[W] QSqlDatabasePrivate::database: unable to open database: "unable to open database file Error opening database"
+[W] QSqlDatabasePrivate::database: unable to open database: "unable to open database file Error opening database"
+[W] QSqlQuery::exec: database not open
+[W] QSqlDatabasePrivate::database: unable to open database: "unable to open database file Error opening database"
+[F] Failed to execute sql query: CREATE TABLE BlendMode (Id INTEGER PRIMARY KEY, Value TEXT), Error: 
+(the client stops here)
+== perm home-readonly
+(folder could not be made)
+[C] Unable to open database
+[W] QSqlDatabasePrivate::database: unable to open database: "unable to open database file Error opening database"
+[W] QSqlDatabasePrivate::database: unable to open database: "unable to open database file Error opening database"
+[W] QSqlQuery::exec: database not open
+[W] QSqlDatabasePrivate::database: unable to open database: "unable to open database file Error opening database"
+[F] Failed to execute sql query: CREATE TABLE BlendMode (Id INTEGER PRIMARY KEY, Value TEXT), Error: 
+(the client stops here)
+== perm home-unicode-spaces
+(folder there)
+(initialized; Theme is "Flat")
+(updateConfiguration returned; Theme is "Light")

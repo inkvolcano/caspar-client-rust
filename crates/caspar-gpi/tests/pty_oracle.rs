@@ -4,7 +4,10 @@
 //! which the compiled original produced.
 #![cfg(target_os = "linux")]
 
-use std::ffi::CStr;
+mod common;
+
+use std::fs::File;
+use std::io::{Read, Write};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
@@ -50,28 +53,31 @@ impl Shared {
     }
 }
 
-fn box_send(master: i32, two: &str) {
+fn box_send(mut master: &File, two: &str) {
     let b = two.as_bytes();
     let buf = [b[0], b[1], b'\r', b'\n'];
-    let n = unsafe { libc::write(master, buf.as_ptr().cast(), 4) };
-    assert_eq!(n, 4, "box write {two}: {}", std::io::Error::last_os_error());
+    let n = master.write(&buf);
+    assert_eq!(n.as_ref().ok(), Some(&4), "box write {two}: {n:?}");
 }
 
-fn box_thread(master: i32, shared: Arc<Shared>) {
+fn box_thread(master: Arc<File>, shared: Arc<Shared>) {
+    let mut reader: &File = &master;
     let mut buf = [0u8; 4];
     let mut have = 0usize;
     loop {
         if shared.log.lock().unwrap().stopping {
             return;
         }
-        let n = unsafe { libc::read(master, buf[have..].as_mut_ptr().cast(), 4 - have) };
-        if n <= 0 {
+        let n = match reader.read(&mut buf[have..]) {
+            Ok(n) if n > 0 => n,
             // EIO while the client has the port closed; EAGAIN when idle.
-            have = 0;
-            std::thread::sleep(Duration::from_millis(2));
-            continue;
-        }
-        have += n as usize;
+            _ => {
+                have = 0;
+                std::thread::sleep(Duration::from_millis(2));
+                continue;
+            }
+        };
+        have += n;
         if have < 4 {
             continue;
         }
@@ -86,41 +92,12 @@ fn box_thread(master: i32, shared: Arc<Shared>) {
             log.answering
         };
         match two.as_str() {
-            "a?" if answer => box_send(master, "a!"),
-            "i?" => box_send(master, "i8"),
-            "o?" => box_send(master, "o4"),
+            "a?" if answer => box_send(&master, "a!"),
+            "i?" => box_send(&master, "i8"),
+            "o?" => box_send(&master, "o4"),
             _ => {}
         }
     }
-}
-
-fn open_pty() -> (i32, String) {
-    let mut master = -1;
-    let mut slave = -1;
-    let mut name = [0 as libc::c_char; 256];
-    let rc = unsafe {
-        libc::openpty(
-            &mut master,
-            &mut slave,
-            name.as_mut_ptr(),
-            std::ptr::null(),
-            std::ptr::null(),
-        )
-    };
-    assert_eq!(rc, 0, "openpty");
-    unsafe {
-        let mut t: libc::termios = std::mem::zeroed();
-        libc::tcgetattr(master, &mut t);
-        libc::cfmakeraw(&mut t);
-        libc::tcsetattr(master, libc::TCSANOW, &t);
-        libc::close(slave);
-        let flags = libc::fcntl(master, libc::F_GETFL);
-        libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK);
-    }
-    let name = unsafe { CStr::from_ptr(name.as_ptr()) }
-        .to_string_lossy()
-        .into_owned();
-    (master, name)
 }
 
 #[test]
@@ -138,9 +115,10 @@ fn matches_the_original_over_a_pty() {
         }),
         cv: Condvar::new(),
     });
-    let (master, name) = open_pty();
+    let (master, name) = common::open_pty();
     let boxed = {
         let shared = shared.clone();
+        let master = master.clone();
         std::thread::spawn(move || box_thread(master, shared))
     };
 
@@ -188,14 +166,14 @@ fn matches_the_original_over_a_pty() {
 
     // Step 4: GPI edges and tally levels; 7 is not listened to.
     for f in ["11", "10", "40", "41", "40", "51", "50", "71"] {
-        box_send(master, f);
+        box_send(&master, f);
     }
     shared.wait_events(6);
 
     // Step 5: stop listening on 4.
     device.stop_gpi(4);
     for f in ["41", "40", "51"] {
-        box_send(master, f);
+        box_send(&master, f);
     }
     shared.wait_events(7);
 

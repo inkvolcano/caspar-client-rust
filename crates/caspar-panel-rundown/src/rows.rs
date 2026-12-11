@@ -8,15 +8,25 @@ use crate::model::{DisplaySettings, ItemId, RundownItem, RundownTab};
 /// The second-line labels an item type's `.ui` form has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Form {
+    /// Shows the server.
     pub device: bool,
+    /// Shows the video layer.
     pub videolayer: bool,
+    /// Shows the delay.
     pub delay: bool,
+    /// Shows the duration.
     pub duration: bool,
+    /// Shows the remote trigger id.
     pub remote_trigger: bool,
+    /// Has the GPI icon.
     pub gpi_icon: bool,
+    /// Has the disconnected icon.
     pub disconnected_icon: bool,
+    /// Has the auto-play icon.
     pub auto_play_icon: bool,
+    /// Has the loop overlay.
     pub loop_overlay: bool,
+    /// Has the OSC time display.
     pub osc_time: bool,
 }
 
@@ -84,6 +94,16 @@ pub fn form(item_type: &str) -> Form {
     }
 }
 
+/// The frame rate a row's delay label counts in. The output widgets (HTTP
+/// GET/POST, GPI output, OSC output, Shell Command) call `formatDelay` with
+/// no rate, which counts frames at 50 fps whatever the channel runs at.
+pub fn delay_fps(item: &RundownItem) -> f64 {
+    match item.item_type.as_str() {
+        "HTTPGET" | "HTTPPOST" | "GPIOUTPUT" | "OSCOUTPUT" | "SHELLCOMMAND" => 0.0,
+        _ => item.fps,
+    }
+}
+
 /// `setupBottomRow`: five columns, device, layer, delay, duration and remote
 /// trigger, so values line up down the rundown whatever the type. A label of
 /// the type's own (the GPI output port) takes the first empty column. With
@@ -96,14 +116,20 @@ pub fn bottom_columns(item: &RundownItem, settings: &DisplaySettings) -> Vec<Opt
         columns[0] = Some(item.device.clone());
     }
     if f.videolayer {
-        columns[1] = Some(format::videolayer_label(item.videolayer));
+        // The Clear Output form has a `labelVideolayer` its widget never
+        // writes: the column is there, empty.
+        columns[1] = Some(if item.item_type == "CLEAROUTPUT" {
+            String::new()
+        } else {
+            format::videolayer_label(item.videolayer)
+        });
     }
     if f.delay {
         columns[2] = Some(format::format_delay(
             item.delay,
             &settings.delay_unit,
             &settings.duration_format,
-            item.fps,
+            delay_fps(item),
         ));
     }
     if f.duration {
@@ -128,17 +154,17 @@ pub fn bottom_columns(item: &RundownItem, settings: &DisplaySettings) -> Vec<Opt
     }
 }
 
-/// The duration column: a clip's own length (the length that plays, once the
-/// server reports it), anything else its Duration setting.
+/// The duration column: a movie's own length (the length that plays, once
+/// the server reports it), anything else its Duration setting. An audio row
+/// shows its Duration too (`RundownAudioWidget::updateDurationLabel`), not
+/// the clip's length, which only the timing bar counts.
 pub fn duration_text(item: &RundownItem, settings: &DisplaySettings) -> String {
-    if item.item_type == "MOVIE" || item.item_type == "AUDIO" {
+    if item.item_type == "MOVIE" {
         if let Some(playback) = &item.playback {
-            if item.item_type == "MOVIE" {
-                return format::duration_label(format::format_seconds(
-                    playback.length_seconds,
-                    &settings.duration_format,
-                ));
-            }
+            return format::seconds_duration_label(
+                playback.length_seconds,
+                &settings.duration_format,
+            );
         }
         let timecode = item.clip.as_ref().map_or("", |c| c.timecode.as_str());
         return format::clip_duration_label(timecode, &settings.duration_format);
@@ -151,21 +177,62 @@ pub fn duration_text(item: &RundownItem, settings: &DisplaySettings) -> String {
     )
 }
 
+/// Whether the channel badge names the layer. Every row's badge reads
+/// `channel-layer`, the control rows' too although they have no layer
+/// column: 41 forms call `setupChannelBadge(..., getChannel(),
+/// getVideolayer())`, and of the five that pass channel 0 the three
+/// gateways show arrows instead. The separator and Stop auto-loops keep
+/// "0": their widgets listen to no channel signal
+/// (tests/golden/row_text.transcript).
+pub fn badge_shows_videolayer(item_type: &str) -> bool {
+    !badge_is_zero(item_type)
+}
+
+/// The rows whose badge reads "0" in channel 0's colour, whatever their
+/// command's channel (`setupChannelBadge(frameItem, labelColor, 0)`).
+pub fn badge_is_zero(item_type: &str) -> bool {
+    matches!(item_type, "SEPARATOR" | "STOPAUTOLOOPS")
+}
+
 /// The status icons at the right of a row, left to right as the form orders
 /// them. The active strip always ends the row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatusIcon {
+    /// The clip's time display.
     OscTime,
-    Gpi { connected: bool },
+    /// GPI.
+    Gpi {
+        /// Whether the GPI box is connected.
+        connected: bool,
+    },
+    /// Auto-play.
     AutoPlay,
+    /// Loop.
     Loop,
+    /// The server is disconnected.
     Disconnected,
 }
 
+/// What a movie row's time display shows before the clip plays and after it
+/// stops: the Library's timecode the row keeps (`OscTimeWidget::setStartTime`
+/// from `RundownMovieWidget::readProperties` and `setTimecode`, and `reset`
+/// going back to it). `None` when the row has none, as `setStartTime`
+/// ignores an empty one and the display stays hidden.
+pub fn start_time(item: &RundownItem) -> Option<&str> {
+    if item.item_type != "MOVIE" {
+        return None;
+    }
+    item.clip
+        .as_ref()
+        .map(|c| c.timecode.as_str())
+        .filter(|t| !t.is_empty())
+}
+
+/// The status icons for `item`, in order.
 pub fn status_icons(item: &RundownItem) -> Vec<StatusIcon> {
     let f = form(&item.item_type);
     let mut icons = Vec::new();
-    if f.osc_time && item.playback.is_some() {
+    if f.osc_time && (item.playback.is_some() || start_time(item).is_some()) {
         icons.push(StatusIcon::OscTime);
     }
     if f.gpi_icon && item.allow_gpi {
@@ -185,12 +252,48 @@ pub fn status_icons(item: &RundownItem) -> Vec<StatusIcon> {
     icons
 }
 
+/// What a screen reader reads for a row: its label, type, where it plays
+/// and the states the row's colours and icons show.
+pub fn accessible_text(item: &RundownItem) -> String {
+    let mut text = label_text(item);
+    if !item.item_type.is_empty() {
+        text.push_str(&format!(", {}", item.item_type.to_lowercase()));
+    }
+    if !item.device.is_empty() {
+        text.push_str(&format!(", {}", item.device));
+    }
+    if item.channel > 0 {
+        text.push_str(&format!(", channel {}", item.channel));
+    }
+    if item.videolayer > 0 {
+        text.push_str(&format!(", layer {}", item.videolayer));
+    }
+    for (on, state) in [
+        (item.active, "on air"),
+        (item.disabled, "disabled"),
+        (item.used, "used"),
+        (item.auto_play, "autoplay"),
+        (item.looping, "loop"),
+    ] {
+        if on {
+            text.push_str(", ");
+            text.push_str(state);
+        }
+    }
+    text
+}
+
 /// The row's main label: a movie shows the last part of its Library path, a
-/// gateway exit names its gateway.
+/// gateway exit names its exit ("Exit" when it has no label).
 pub fn label_text(item: &RundownItem) -> String {
     if let Some(gateway) = &item.gateway {
-        if gateway.is_exit && !gateway.exit_label.is_empty() {
-            return format!("{}: {}", gateway.exit_label, item.label);
+        if gateway.is_exit {
+            let exit = if gateway.exit_label.is_empty() {
+                "Exit"
+            } else {
+                gateway.exit_label.as_str()
+            };
+            return format!("{}: {}", exit, item.label);
         }
     }
     if item.item_type == "MOVIE" {
@@ -199,12 +302,88 @@ pub fn label_text(item: &RundownItem) -> String {
     item.label.clone()
 }
 
+/// `RundownShellCommandWidget::updateCommandLabel`: a Shell Command row shows
+/// its command line (its label when that is empty), after a no-entry sign
+/// when shell commands are off, and a tooltip saying so. `None` for any other
+/// type.
+pub fn shell_command_label(item: &RundownItem, allowed: bool) -> Option<(String, String)> {
+    if item.item_type != "SHELLCOMMAND" {
+        return None;
+    }
+    let mut text = item.command_line.trim().to_string();
+    if text.is_empty() {
+        text = item.label.clone();
+    }
+    if !allowed {
+        text = format!("\u{1f6ab} {text}");
+    }
+    let tooltip = if allowed {
+        item.command_line.clone()
+    } else {
+        format!(
+            "Shell commands are turned off. Settings \u{2192} General \u{2192} Rundown to allow them.\n\n{}",
+            item.command_line
+        )
+    };
+    Some((text, tooltip))
+}
+
+/// One of the buttons under a gateway row's label.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExitButton {
+    /// On an entrance: pick this exit. `selected` is the one it takes now.
+    Exit {
+        /// The exit's label.
+        label: String,
+        /// Whether the entrance takes this exit now.
+        selected: bool,
+    },
+    /// On an exit: "\u{2190} Return" to the entrance.
+    Return,
+}
+
+/// Exit button height; the original's sizes (`rebuildExitButtons`).
+pub const EXIT_BUTTON_HEIGHT: f32 = 18.0;
+/// Space between exit buttons.
+pub const EXIT_BUTTON_SPACING: f32 = 2.0;
+
+/// `rebuildExitButtons`: one button per exit on an entrance, Return on an
+/// exit, nothing on any other row.
+pub fn exit_buttons(item: &RundownItem) -> Vec<ExitButton> {
+    match &item.gateway {
+        None => Vec::new(),
+        Some(g) if g.is_exit => vec![ExitButton::Return],
+        Some(g) => g
+            .exits
+            .iter()
+            .map(|label| ExitButton::Exit {
+                label: label.clone(),
+                selected: *label == g.selected_exit,
+            })
+            .collect(),
+    }
+}
+
+/// The colours of a gateway type's buttons: (selected, normal, return), as
+/// the three widgets' style sheets have them.
+pub fn exit_button_colors(item_type: &str) -> ([u8; 4], [u8; 4], [u8; 4]) {
+    const NORMAL: [u8; 4] = [60, 60, 60, 200];
+    match item_type {
+        "AUTOPLAYGATEWAY" => ([0, 180, 150, 200], NORMAL, [80, 60, 120, 200]),
+        "COMMANDGATEWAY" => ([180, 100, 40, 200], NORMAL, [120, 70, 30, 200]),
+        _ => ([100, 80, 200, 220], NORMAL, [80, 60, 120, 200]),
+    }
+}
+
 /// A row on screen: the item, how deep it sits, and whether it is inside a
 /// group (the original's `inGroup`, which draws the group stripe).
 #[derive(Debug, Clone, Copy)]
 pub struct VisibleRow<'a> {
+    /// The item.
     pub item: &'a RundownItem,
+    /// How deep it is; 0 at the top.
     pub depth: usize,
+    /// The group it is in.
     pub parent: Option<ItemId>,
 }
 
@@ -275,15 +454,51 @@ pub fn neighbour(tab: &RundownTab, below: bool) -> Option<ItemId> {
     rows.get(target).map(|r| r.item.id)
 }
 
+/// How far outside the rundown's visible area rows are still drawn, so a
+/// row scrolled into view is complete on its first frame.
+pub const OFFSCREEN_MARGIN: f32 = 200.0;
+
+/// Up and Down pressed in the tree (`QTreeView::moveCursor` with `MoveUp`
+/// and `MoveDown`; `RundownTreeBaseWidget::keyPressEvent` passes them on):
+/// the row above or below on screen, into an open group as into any other
+/// rows. With nothing current, the first row. `None` past either end.
+/// [`neighbour`] is the different rule of the OSC up and down controls.
+pub fn cursor_step(tab: &RundownTab, below: bool) -> Option<ItemId> {
+    cursor_step_from(tab, tab.current, below)
+}
+
+/// [`cursor_step`] from `current` rather than the tab's current row: for a
+/// second arrow key in the same frame, which moves on from where the first
+/// one went, as Qt's key events each see the move before.
+pub fn cursor_step_from(tab: &RundownTab, current: Option<ItemId>, below: bool) -> Option<ItemId> {
+    let rows = visible_rows(tab);
+    let Some(at) = current.and_then(|current| rows.iter().position(|r| r.item.id == current))
+    else {
+        return rows.first().map(|r| r.item.id);
+    };
+    let target = if below {
+        at.checked_add(1)?
+    } else {
+        at.checked_sub(1)?
+    };
+    rows.get(target).map(|r| r.item.id)
+}
+
 /// The row's height, from the compact setting and, for a group, its type list.
 pub fn row_height(item: &RundownItem, compact_view: bool) -> f32 {
-    use crate::deps::palette::{COMPACT_ITEM_HEIGHT, DEFAULT_ITEM_HEIGHT};
+    use crate::palette::{COMPACT_ITEM_HEIGHT, DEFAULT_ITEM_HEIGHT};
+    // A gateway row is as tall as its buttons need, compact view or not
+    // (`rebuildExitButtons` fixes the height after `setCompactView`).
+    if item.gateway.is_some() {
+        let buttons = exit_buttons(item).len().max(1) as f32;
+        return DEFAULT_ITEM_HEIGHT + buttons * (EXIT_BUTTON_HEIGHT + EXIT_BUTTON_SPACING);
+    }
     if let Some(group) = &item.group {
         let mut counts = format::GroupTypeCounts::default();
         for child in &group.children {
             counts.add(&child.item_type);
         }
-        return format::group_row_height(counts.lines().len(), compact_view);
+        return format::group_row_height(counts.line_count(), compact_view);
     }
     if compact_view {
         COMPACT_ITEM_HEIGHT
@@ -293,22 +508,46 @@ pub fn row_height(item: &RundownItem, compact_view: bool) -> f32 {
 }
 
 /// `ReferenceImage::isImageFile`: a picture the rundown takes as a row's
-/// reference image (stands in for `caspar_common::reference_image`, item 2).
-pub fn is_image_file(path: &str) -> bool {
-    let file = path.rsplit(['/', '\\']).next().unwrap_or("");
-    let Some((_, suffix)) = file.rsplit_once('.') else {
-        return false;
-    };
-    matches!(
-        suffix.to_lowercase().as_str(),
-        "png" | "jpg" | "jpeg" | "bmp" | "gif"
-    )
-}
+/// reference image.
+pub use caspar_common::reference_image::is_image_file;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Gateway, Group};
+    use crate::model::{ClipTiming, Gateway, Group};
+
+    /// `RundownAudioWidget::updateDurationLabel`: an audio row shows its
+    /// Duration setting, not the clip's length (which only the timing bar
+    /// counts); a movie row shows the clip's length.
+    #[test]
+    fn audio_rows_show_their_duration_movie_rows_their_clip() {
+        let settings = DisplaySettings::default();
+        let clip = ClipTiming {
+            timecode: "00:00:12:00".into(),
+            ..ClipTiming::default()
+        };
+        let mut audio = RundownItem::new(1, "AUDIO", "a");
+        audio.clip = Some(clip.clone());
+        assert_eq!(duration_text(&audio, &settings), "\u{23f1} -");
+        audio.duration = 1500;
+        assert_eq!(
+            duration_text(&audio, &settings),
+            format::format_duration(
+                1500,
+                &settings.duration_unit,
+                &settings.duration_format,
+                audio.fps
+            )
+        );
+        let mut movie = RundownItem::new(2, "MOVIE", "m");
+        movie.duration = 1500;
+        movie.clip = Some(clip);
+        assert_eq!(
+            duration_text(&movie, &settings),
+            format::clip_duration_label("00:00:12:00", &settings.duration_format)
+        );
+        assert_ne!(duration_text(&movie, &settings), "\u{23f1} -");
+    }
 
     #[test]
     fn columns_line_up_across_types() {
@@ -369,8 +608,75 @@ mod tests {
             is_exit: true,
             badge_color: "#336699".into(),
             exit_label: "Block A".into(),
+            ..Gateway::default()
         });
         assert_eq!(label_text(&exit), "Block A: Exit");
+        // An exit with no label of its own reads "Exit: ...".
+        exit.gateway.as_mut().unwrap().exit_label.clear();
+        assert_eq!(label_text(&exit), "Exit: Exit");
+    }
+
+    #[test]
+    fn shell_command_rows_show_their_command_line() {
+        let mut row = RundownItem::new(1, "SHELLCOMMAND", "Shell Command");
+        assert_eq!(
+            shell_command_label(&row, true),
+            Some(("Shell Command".to_string(), String::new()))
+        );
+        row.command_line = "  backup.cmd --now ".into();
+        let (text, tip) = shell_command_label(&row, true).unwrap();
+        assert_eq!(text, "backup.cmd --now");
+        assert_eq!(tip, "  backup.cmd --now ");
+        let (text, tip) = shell_command_label(&row, false).unwrap();
+        assert_eq!(text, "\u{1f6ab} backup.cmd --now");
+        assert!(tip.starts_with("Shell commands are turned off. Settings \u{2192} General"));
+        assert!(tip.ends_with("\n\n  backup.cmd --now "));
+        assert_eq!(
+            shell_command_label(&RundownItem::new(2, "MOVIE", "x"), false),
+            None
+        );
+    }
+
+    // difference: panel-rundown/gateway-exit-buttons-drawn-from-row
+    #[test]
+    fn gateway_rows_have_their_buttons_and_grow_with_them() {
+        use crate::palette::DEFAULT_ITEM_HEIGHT;
+        let mut entrance = RundownItem::new(1, "FOCUSGATEWAY", "Gate");
+        entrance.gateway = Some(Gateway {
+            gateway_id: "1".into(),
+            exits: vec!["Exit A".into(), "Exit B".into(), "Exit C".into()],
+            selected_exit: "Exit B".into(),
+            ..Gateway::default()
+        });
+        assert_eq!(
+            exit_buttons(&entrance),
+            [
+                ExitButton::Exit {
+                    label: "Exit A".into(),
+                    selected: false
+                },
+                ExitButton::Exit {
+                    label: "Exit B".into(),
+                    selected: true
+                },
+                ExitButton::Exit {
+                    label: "Exit C".into(),
+                    selected: false
+                },
+            ]
+        );
+        // 36 + 3 x 20, in compact view too.
+        assert_eq!(row_height(&entrance, false), DEFAULT_ITEM_HEIGHT + 60.0);
+        assert_eq!(row_height(&entrance, true), DEFAULT_ITEM_HEIGHT + 60.0);
+
+        let mut exit = RundownItem::new(2, "FOCUSGATEWAY", "Gate");
+        exit.gateway = Some(Gateway {
+            is_exit: true,
+            ..Gateway::default()
+        });
+        assert_eq!(exit_buttons(&exit), [ExitButton::Return]);
+        assert_eq!(row_height(&exit, false), DEFAULT_ITEM_HEIGHT + 20.0);
+        assert!(exit_buttons(&RundownItem::new(3, "MOVIE", "x")).is_empty());
     }
 
     fn tab() -> RundownTab {
@@ -422,6 +728,24 @@ mod tests {
         assert_eq!(neighbour(&t, false), Some(ItemId(11)));
         t.current = Some(ItemId(2));
         assert_eq!(neighbour(&t, true), None);
+    }
+
+    #[test]
+    fn keyboard_up_and_down_walk_the_rows_on_screen() {
+        let mut t = tab();
+        assert_eq!(cursor_step(&t, true), Some(ItemId(1)), "nothing current");
+        assert_eq!(cursor_step(&t, false), Some(ItemId(1)));
+        t.current = Some(ItemId(10));
+        assert_eq!(
+            cursor_step(&t, true),
+            Some(ItemId(11)),
+            "into an open group, as the C++ tree does"
+        );
+        t.current = Some(ItemId(2));
+        assert_eq!(cursor_step(&t, false), Some(ItemId(12)));
+        assert_eq!(cursor_step(&t, true), None);
+        t.items[1].group.as_mut().unwrap().expanded = false;
+        assert_eq!(cursor_step(&t, false), Some(ItemId(10)));
     }
 
     #[test]

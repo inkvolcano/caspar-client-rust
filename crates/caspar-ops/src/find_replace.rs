@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use crate::deps::{CommandKind, ItemId, OpsEvent, Rundown, DEFAULT_RUNDOWN_NAME};
+use crate::host::{CommandKind, ItemId, OpsEvent, Rundown, DEFAULT_RUNDOWN_NAME};
 use caspar_common::find_replace_rules::{self as rules, kind_text, Kind, Options};
 
 /// "Untitled rundown", or the file's name without its extension.
@@ -34,21 +34,30 @@ pub fn rundown_name(rundown: &dyn Rundown) -> String {
 pub struct Hit {
     /// Index into the rundowns passed in.
     pub rundown: usize,
+    /// The row.
     pub item: ItemId,
+    /// What kind of text.
     pub kind: Kind,
     /// The field's name, or which command line.
     pub location: String,
+    /// The text.
     pub text: String,
+    /// How many matches it has.
     pub matches: usize,
 }
 
 /// One row of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
+    /// The rundown's name.
     pub rundown: String,
+    /// The item's label.
     pub item: String,
+    /// Where in the item.
     pub location: String,
+    /// The text.
     pub text: String,
+    /// The full text.
     pub tooltip: String,
 }
 
@@ -65,17 +74,25 @@ pub const KIND_BOXES: [(Kind, bool, &str); 6] = [
 /// The window's state, without the window.
 #[derive(Debug, Clone)]
 pub struct FindReplace {
+    /// The text to find.
     pub find: String,
+    /// The replacement.
     pub replace: String,
+    /// Match case.
     pub match_case: bool,
+    /// Whole words only.
     pub whole_words: bool,
     /// Ticked kinds, as the original's bit flags.
     pub kinds: u32,
     /// "All open rundowns" rather than "This rundown".
     pub all_rundowns: bool,
+    /// What was found.
     pub hits: Vec<Hit>,
+    /// The list, one row per hit.
     pub rows: Vec<Row>,
+    /// The line under the list.
     pub summary: String,
+    /// Whether Replace can run.
     pub can_replace: bool,
     /// What the list was made with; anything else makes it stale.
     made_with: Option<(String, bool, bool, u32, bool)>,
@@ -88,6 +105,7 @@ impl Default for FindReplace {
 }
 
 impl FindReplace {
+    /// Empty fields, with the default kinds ticked.
     pub fn new() -> Self {
         let kinds = KIND_BOXES
             .iter()
@@ -108,6 +126,7 @@ impl FindReplace {
         }
     }
 
+    /// The case and whole-word options.
     pub fn options(&self) -> Options {
         Options {
             match_case: self.match_case,
@@ -156,6 +175,7 @@ impl FindReplace {
         order
     }
 
+    /// Fills the list from `rundowns`; `on_screen` is the one shown, for This rundown.
     pub fn find_all(&mut self, rundowns: &[&mut dyn Rundown], on_screen: Option<usize>) {
         self.hits.clear();
         self.rows.clear();
@@ -224,11 +244,14 @@ impl FindReplace {
         };
         let o = self.options();
         let k = self.kinds;
-        let find = self.find.clone();
+        // Borrowed, not copied: this runs for every row of every open
+        // rundown.
+        let find = &self.find;
+        let hits = &mut self.hits;
         let mut add = |kind: Kind, location: &str, text: &str| {
-            let n = rules::count(text, &find, &o);
+            let n = rules::count(text, find, &o);
             if n > 0 {
-                self.hits.push(Hit {
+                hits.push(Hit {
                     rundown: r,
                     item,
                     kind,
@@ -442,7 +465,7 @@ impl AsRefDyn for &mut dyn Rundown {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::{CustomCommands, ItemData, KeyValue, TemplateData};
+    use crate::host::{CustomCommands, ItemData, KeyValue, TemplateData};
     use crate::mock::MockRundown;
 
     fn show() -> (MockRundown, ItemId, ItemId, ItemId) {

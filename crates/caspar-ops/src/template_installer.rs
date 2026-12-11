@@ -21,20 +21,30 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use caspar_common::qt_json::{Json, JsonObject, JsonValue};
 use chrono::{DateTime, SecondsFormat, Utc};
-use serde_json::{json, Map, Value};
 
-use crate::deps::{ConfigStore, DeviceInfo};
-use crate::rules::qt::{first_section, is_letter_or_number, trimmed};
+use crate::host::{ConfigStore, DeviceInfo};
 use caspar_common::git_blob_sha::git_blob_sha_of;
+use qtcompat::qchar::is_letter_or_number_bmp as is_letter_or_number;
+use qtcompat::string::{section_first, trimmed};
 use sha1::{Digest, Sha1};
 
+/// Whether this client accepts template pushes (`TemplatePushEnabled`).
 pub fn is_enabled(config: &dyn ConfigStore) -> bool {
     config.get("TemplatePushEnabled") == "true"
 }
 
+/// The token a push must carry (`TemplatePushToken`).
 pub fn token(config: &dyn ConfigStore) -> String {
     trimmed(&config.get("TemplatePushToken")).to_string()
+}
+
+/// A fresh push token, as the Settings dialog's Generate button makes one:
+/// `QUuid::createUuid().toString(QUuid::WithoutBraces)`, a random (version 4)
+/// UUID from the operating system's random source, in lowercase with dashes.
+pub fn new_token() -> String {
+    uuid::Uuid::new_v4().hyphenated().to_string()
 }
 
 /// Where packs live: the configured path, or the template path of the first
@@ -87,7 +97,7 @@ pub fn is_safe_segment(segment: &str) -> bool {
         "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
         "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     ];
-    !DEVICES.contains(&first_section(segment, ".").to_uppercase().as_str())
+    !DEVICES.contains(&section_first(segment, '.').to_uppercase().as_str())
 }
 
 /// A relative path that stays inside its pack once resolved. A backslash is a
@@ -104,42 +114,16 @@ pub fn is_safe_relative_path(relative_path: &str) -> bool {
     segments.iter().all(|s| is_safe_segment(s))
 }
 
-/// sha1("blob <size>\0" + content): how Git names a file's contents.
+/// `sha1("blob <size>\0" + content)`: how Git names a file's contents.
 pub fn git_blob_sha(content: &[u8]) -> String {
     git_blob_sha_of(content)
 }
 
-/// `QDir::cleanPath` for '/'-separated paths: no empty or `.` segments, `..`
-/// folded where it can be, no trailing separator.
+/// `QDir::cleanPath`, as Qt 6.4 does it: a `..` that climbs past the root
+/// of an absolute path is kept (`/../a` stays), and an empty path stays
+/// empty. Checked on random paths in `tests/differential.rs`.
 pub fn clean_path(path: &str) -> String {
-    let path = if cfg!(windows) {
-        path.replace('\\', "/")
-    } else {
-        path.to_string()
-    };
-    let absolute = path.starts_with('/');
-    let mut out: Vec<&str> = Vec::new();
-    for part in path.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                if out.last().is_some_and(|l| *l != "..") {
-                    out.pop();
-                } else if !absolute {
-                    out.push("..");
-                }
-            }
-            p => out.push(p),
-        }
-    }
-    let joined = out.join("/");
-    if absolute {
-        format!("/{joined}")
-    } else if joined.is_empty() {
-        ".".to_string()
-    } else {
-        joined
-    }
+    qtcompat::file_info::clean_path(path)
 }
 
 /// `QDir(dir).filePath(name)`.
@@ -239,7 +223,7 @@ impl NoNanos for DateTime<Utc> {
 }
 
 /// The packs on this machine, with enough of a fingerprint to compare.
-pub fn list_packs(root: &str) -> Value {
+pub fn list_packs(root: &str) -> Json {
     let mut packs = Vec::new();
     let dir = Path::new(root);
     if !root.is_empty() && dir.is_dir() {
@@ -269,53 +253,55 @@ pub fn list_packs(root: &str) -> Value {
                     }
                 }
             }
-            packs.push(json!({
-                "name": name,
-                "files": files,
-                "bytes": bytes,
-                "newest": newest.map(iso_utc).unwrap_or_default(),
+            packs.push(Json::from(caspar_common::json_object! {
+                "name" => name,
+                "files" => files,
+                "bytes" => bytes,
+                "newest" => newest.map(iso_utc).unwrap_or_default(),
             }));
         }
     }
-    json!({ "root": root, "packs": packs })
+    Json::from(caspar_common::json_object! { "root" => root, "packs" => packs })
 }
 
 /// Every file with a digest, so the pusher sends only what differs. The bool
 /// says whether the pack was there.
-pub fn describe_pack(root: &str, pack: &str) -> (Value, bool) {
-    let mut result = Map::new();
-    result.insert("name".into(), json!(pack));
+pub fn describe_pack(root: &str, pack: &str) -> (Json, bool) {
+    let mut result = JsonObject::new();
+    result.insert("name", Json::from(pack));
     if root.is_empty() || !is_safe_segment(pack) {
-        return (Value::Object(result), false);
+        return (Json::Object(result), false);
     }
     let pack_dir = PathBuf::from(file_path(root, pack));
     if !pack_dir.is_dir() {
-        return (Value::Object(result), false);
+        return (Json::Object(result), false);
     }
     let mut files = Vec::new();
     for file in files_under(&pack_dir) {
         let rel = relative(&pack_dir, &file);
-        let mut entry = Map::new();
-        entry.insert("path".into(), json!(rel));
+        let mut entry = JsonObject::new();
+        entry.insert("path", Json::from(&rel));
         entry.insert(
-            "bytes".into(),
-            json!(fs::metadata(&file).map(|m| m.len()).unwrap_or(0)),
+            "bytes",
+            Json::from(fs::metadata(&file).map(|m| m.len()).unwrap_or(0)),
         );
-        entry.insert("protected".into(), json!(is_protected(&rel)));
+        entry.insert("protected", Json::from(is_protected(&rel)));
         if let Ok(content) = fs::read(&file) {
-            entry.insert("sha1".into(), json!(sha1_hex(&content)));
+            entry.insert("sha1", Json::from(sha1_hex(&content)));
         }
-        files.push(Value::Object(entry));
+        files.push(Json::Object(entry));
     }
-    result.insert("files".into(), Value::Array(files));
-    (Value::Object(result), true)
+    result.insert("files", Json::Array(files));
+    (Json::Object(result), true)
 }
 
 /// A refused or failed install: the HTTP status to answer and why, so the
 /// reason survives all the way to the pusher's log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstallError {
+    /// The HTTP status to answer.
     pub status: u16,
+    /// Why.
     pub message: String,
 }
 
@@ -387,6 +373,30 @@ pub fn install_file(
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
+    // QSaveFile::open's own refusals, before it makes its temporary.
+    if destination.is_dir() {
+        return refuse(
+            500,
+            format!(
+                "Cannot write {}: Filename refers to a directory",
+                destination.display()
+            ),
+        );
+    }
+    if destination.exists()
+        && fs::OpenOptions::new()
+            .write(true)
+            .open(&destination)
+            .is_err()
+    {
+        return refuse(
+            500,
+            format!(
+                "Cannot write {0}: Existing file {0} is not writable",
+                destination.display()
+            ),
+        );
+    }
     let temp = folder.join(format!(".{file_name}.{}.part", std::process::id()));
     let written = fs::File::create(&temp).and_then(|mut f| {
         f.write_all(body)?;
@@ -394,16 +404,38 @@ pub fn install_file(
     });
     if let Err(e) = written {
         let _ = fs::remove_file(&temp);
-        return refuse(500, format!("Cannot write {}: {e}", destination.display()));
+        return refuse(
+            500,
+            format!(
+                "Cannot write {}: {}",
+                destination.display(),
+                error_string(&e)
+            ),
+        );
     }
     if let Err(e) = fs::rename(&temp, &destination) {
         let _ = fs::remove_file(&temp);
         return refuse(
             500,
-            format!("Cannot finish writing {}: {e}", destination.display()),
+            format!(
+                "Cannot finish writing {}: {}",
+                destination.display(),
+                error_string(&e)
+            ),
         );
     }
     Ok(())
+}
+
+/// `QFileDevice::errorString()` for an OS error: the system's text
+/// (`qt_error_string`), which `std::io::Error` prints with " (os error N)"
+/// after it.
+fn error_string(e: &std::io::Error) -> String {
+    let text = e.to_string();
+    match (e.raw_os_error(), text.rfind(" (os error ")) {
+        (Some(_), Some(at)) => text[..at].to_string(),
+        _ => text,
+    }
 }
 
 /// The status `installFile` answered: 200, or the refusal's.
@@ -414,58 +446,37 @@ pub fn install_status(result: &Result<(), InstallError>) -> u16 {
     }
 }
 
-/// This machine's name, `QSysInfo::machineHostName()`.
+/// This machine's name, `QSysInfo::machineHostName()`: `gethostname()` on
+/// Unix and the DNS host name on Windows, as Qt asks the system for it.
 pub fn host_name() -> String {
-    if let Ok(name) = std::env::var("COMPUTERNAME") {
-        return name;
-    }
-    fs::read_to_string("/proc/sys/kernel/hostname")
-        .or_else(|_| fs::read_to_string("/etc/hostname"))
-        .map(|s| s.trim().to_string())
-        .unwrap_or_default()
+    gethostname::gethostname().to_string_lossy().into_owned()
 }
 
-/// `QSysInfo::prettyProductName()`: on Linux the os-release PRETTY_NAME, as Qt
-/// reads it; elsewhere the platform's name.
+/// `QSysInfo::prettyProductName()` ([`crate::sysinfo`]).
 pub fn pretty_product_name() -> String {
-    if cfg!(target_os = "linux") {
-        if let Ok(text) = fs::read_to_string("/etc/os-release") {
-            for line in text.lines() {
-                if let Some(v) = line.strip_prefix("PRETTY_NAME=") {
-                    return v.trim_matches('"').to_string();
-                }
-            }
-        }
-        return "Linux".into();
-    }
-    if cfg!(windows) {
-        "Windows".into()
-    } else if cfg!(target_os = "macos") {
-        "macOS".into()
-    } else {
-        std::env::consts::OS.into()
-    }
+    crate::sysinfo::pretty_product_name()
 }
 
 /// Who this client is, for a pusher that has only an address to go on.
-pub fn identify(config: &dyn ConfigStore, root: &str) -> Value {
-    let packs = list_packs(root)["packs"]
-        .as_array()
-        .map(Vec::len)
-        .unwrap_or(0);
-    json!({
-        "application": "CasparCG Client",
-        "host": host_name(),
-        "os": pretty_product_name(),
-        "templatesRoot": root,
-        "pushEnabled": is_enabled(config),
-        "packs": packs,
-        "at": Utc::now().with_nanosecond_zero().to_rfc3339_opts(SecondsFormat::Secs, true),
+pub fn identify(config: &dyn ConfigStore, root: &str) -> Json {
+    let packs = list_packs(root).get("packs").items().len();
+    Json::from(caspar_common::json_object! {
+        "application" => "CasparCG Client",
+        "host" => host_name(),
+        "os" => pretty_product_name(),
+        "templatesRoot" => root,
+        "pushEnabled" => is_enabled(config),
+        "packs" => packs,
+        "at" => Utc::now().with_nanosecond_zero().to_rfc3339_opts(SecondsFormat::Secs, true),
     })
 }
 
 const MAXIMUM_FAILURES: i32 = 5;
 const BLOCK_MS: i64 = 5 * 60 * 1000;
+/// Addresses tracked at once. Past this, addresses that are not blocked are
+/// forgotten first, so many addresses each sending one wrong token cannot
+/// grow the table without end (DIFFERENCES.md).
+pub const MAXIMUM_TRACKED_PEERS: usize = 4096;
 
 #[derive(Debug, Clone, Copy, Default)]
 struct Attempts {
@@ -485,25 +496,43 @@ fn now_ms() -> i64 {
 }
 
 impl Throttle {
+    /// Nobody throttled.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Whether `peer` is locked out now.
     pub fn is_throttled(&self, peer: &str) -> bool {
         self.is_throttled_at(peer, now_ms())
     }
 
+    /// Whether `peer` is locked out at `now_ms`.
     pub fn is_throttled_at(&self, peer: &str, now_ms: i64) -> bool {
         self.attempts
             .get(peer)
             .is_some_and(|a| a.blocked_until > now_ms)
     }
 
+    /// Counts a bad token from `peer` now.
     pub fn note_bad_token(&mut self, peer: &str) {
         self.note_bad_token_at(peer, now_ms());
     }
 
+    /// Counts a bad token from `peer` at `now_ms`.
     pub fn note_bad_token_at(&mut self, peer: &str, now_ms: i64) {
+        if !self.attempts.contains_key(peer) && self.attempts.len() >= MAXIMUM_TRACKED_PEERS {
+            self.attempts.retain(|_, a| a.blocked_until > now_ms);
+            if self.attempts.len() >= MAXIMUM_TRACKED_PEERS {
+                let soonest = self
+                    .attempts
+                    .iter()
+                    .min_by_key(|(_, a)| a.blocked_until)
+                    .map(|(p, _)| p.clone());
+                if let Some(soonest) = soonest {
+                    self.attempts.remove(&soonest);
+                }
+            }
+        }
         let attempts = self.attempts.entry(peer.to_string()).or_default();
         attempts.failures += 1;
         if attempts.failures >= MAXIMUM_FAILURES {
@@ -529,7 +558,25 @@ pub fn sha1_hex(content: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::MemoryConfig;
+    use crate::host::MemoryConfig;
+
+    #[test]
+    fn new_tokens_are_random_uuids() {
+        let a = new_token();
+        let b = new_token();
+        assert_ne!(a, b, "every press of Generate gives a new token");
+        // QUuid::WithoutBraces: 8-4-4-4-12 lowercase hex, version 4.
+        assert_eq!(a.len(), 36);
+        let parts: Vec<&str> = a.split('-').collect();
+        assert_eq!(
+            parts.iter().map(|p| p.len()).collect::<Vec<_>>(),
+            [8, 4, 4, 4, 12]
+        );
+        assert!(a
+            .chars()
+            .all(|c| c == '-' || c.is_ascii_digit() || ('a'..='f').contains(&c)));
+        assert!(parts[2].starts_with('4'));
+    }
 
     #[test]
     fn settings_and_root() {
@@ -557,6 +604,23 @@ mod tests {
         assert_eq!(token(&config), "secret");
     }
 
+    /// Not in the original (DIFFERENCES.md): one wrong token from each of
+    /// very many addresses does not grow the table without end, and a
+    /// blocked address stays blocked.
+    // difference: ops/token-lockout-table-bounded
+    #[test]
+    fn the_lockout_table_is_bounded() {
+        let mut t = Throttle::new();
+        for _ in 0..5 {
+            t.note_bad_token_at("blocked", 1000);
+        }
+        for i in 0..MAXIMUM_TRACKED_PEERS * 3 {
+            t.note_bad_token_at(&format!("10.0.{}.{}", i / 256, i % 256), 2000);
+        }
+        assert!(t.attempts.len() <= MAXIMUM_TRACKED_PEERS);
+        assert!(t.is_throttled_at("blocked", 3000));
+    }
+
     #[test]
     fn the_block_lasts_five_minutes() {
         let mut t = Throttle::new();
@@ -567,11 +631,107 @@ mod tests {
         assert!(!t.is_throttled_at("p", 1000 + BLOCK_MS));
     }
 
+    // difference: ops/template-installer-listings
+    #[test]
+    fn listings_are_sorted_and_skip_hidden_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for path in [
+            "b/z.html",
+            "b/a/y.css",
+            "b/.git/HEAD",
+            "b/.secret",
+            "a/x.html",
+            ".hidden/x",
+        ] {
+            let path = root.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"x").unwrap();
+        }
+        let root = root.to_str().unwrap();
+        let names: Vec<_> = list_packs(root)
+            .get("packs")
+            .items()
+            .iter()
+            .map(|p| p.get("name").str().to_string())
+            .collect();
+        assert_eq!(names, ["a", "b"]);
+        let (pack, found) = describe_pack(root, "b");
+        assert!(found);
+        let paths: Vec<_> = pack
+            .get("files")
+            .items()
+            .iter()
+            .map(|f| f.get("path").str().to_string())
+            .collect();
+        assert_eq!(paths, ["a/y.css", "z.html"]);
+        let digests: Vec<_> = pack_digests(root, "b", false).into_keys().collect();
+        assert_eq!(digests, ["a/y.css", "z.html"]);
+    }
+
+    /// `QSaveFile`'s refusals and `QFileDevice::errorString()`, as Qt 6.4
+    /// words them (checked with a QSaveFile on Linux, run as a user).
+    #[cfg(unix)]
+    #[test]
+    fn io_errors_read_as_qt_words_them() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_str().unwrap();
+        // A folder where the file should go.
+        fs::create_dir_all(dir.path().join("P/a.html/inside")).unwrap();
+        let err = install_file(root, "P", "a.html", b"x", "").unwrap_err();
+        assert_eq!(err.status, 500);
+        let target = dir.path().join("P/a.html");
+        assert_eq!(
+            err.message,
+            format!(
+                "Cannot write {}: Filename refers to a directory",
+                target.display()
+            )
+        );
+        // Root may write anywhere; the rest needs an ordinary user.
+        let probe = dir.path().join("probe");
+        fs::write(&probe, b"x").unwrap();
+        fs::set_permissions(&probe, fs::Permissions::from_mode(0o400)).unwrap();
+        let root_user = fs::OpenOptions::new().write(true).open(&probe).is_ok();
+        if !root_user {
+            fs::write(dir.path().join("P/ro.html"), b"old").unwrap();
+            let ro = dir.path().join("P/ro.html");
+            fs::set_permissions(&ro, fs::Permissions::from_mode(0o400)).unwrap();
+            let err = install_file(root, "P", "ro.html", b"x", "").unwrap_err();
+            assert_eq!(
+                err.message,
+                format!(
+                    "Cannot write {0}: Existing file {0} is not writable",
+                    ro.display()
+                )
+            );
+            fs::create_dir_all(dir.path().join("Q")).unwrap();
+            fs::set_permissions(dir.path().join("Q"), fs::Permissions::from_mode(0o500)).unwrap();
+            let err = install_file(root, "Q", "a.html", b"x", "").unwrap_err();
+            assert_eq!(
+                err.message,
+                format!(
+                    "Cannot write {}: Permission denied",
+                    dir.path().join("Q/a.html").display()
+                )
+            );
+            fs::set_permissions(dir.path().join("Q"), fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let os = std::io::Error::from_raw_os_error(13);
+        assert_eq!(error_string(&os), "Permission denied");
+        let plain = std::io::Error::new(std::io::ErrorKind::WriteZero, "short write");
+        assert_eq!(error_string(&plain), "short write");
+    }
+
+    // difference: ops/template-installer-clean-path-turned-into
     #[test]
     fn clean_path_as_qt() {
         assert_eq!(clean_path("/a/b/../c//d/./"), "/a/c/d");
-        assert_eq!(clean_path("/../a"), "/a");
+        assert_eq!(clean_path("/../a"), "/../a");
+        assert_eq!(clean_path("/a/b/../../.."), "/..");
         assert_eq!(clean_path("a/../../b"), "../b");
-        assert_eq!(clean_path(""), ".");
+        assert_eq!(clean_path(""), "");
+        assert_eq!(clean_path("a/.."), ".");
     }
 }

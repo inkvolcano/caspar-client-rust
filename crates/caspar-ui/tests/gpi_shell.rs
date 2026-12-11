@@ -2,8 +2,8 @@
 //! tab to `gpiTriggered` itself), runs the action bound to that input, and
 //! only items with "Allow GPI" act on it.
 
-use caspar_core::deps::{GpiPortModel, PlayoutType};
 use caspar_core::gpi_runtime::GpiEvent;
+use caspar_core::interfaces::{GpiPortModel, PlayoutType};
 use caspar_core::{GpiBindings, GpiCommand, GpiOutputFields, GpiRuntime, GpiUpdate};
 use caspar_rundown::basic::make;
 use caspar_rundown::playout_engine::Host;
@@ -166,5 +166,57 @@ fn a_gpi_output_item_sends_a_trigger_to_the_box() {
             pulse_length_millis: 60,
             rising_edge: false
         })
+    );
+}
+
+#[test]
+fn the_settings_gpi_tab_reaches_the_box_and_the_bindings() {
+    use caspar_panel_settings::host::{PlayoutType as SettingsPlayout, SettingsServices};
+    use caspar_ui::settings_host::CoreServices;
+    use std::sync::Arc;
+
+    let mut f = fake();
+    let mut services = CoreServices::new(Arc::new(caspar_core::EventManager::new()), None);
+    services.gpi = Some(f.gpi.handle());
+
+    services.setup_gpi_port(2, false);
+    services.setup_gpo_port(5, 80, true);
+    services.reinitialize_gpi();
+    assert_eq!(
+        f.commands.try_recv(),
+        Ok(GpiCommand::SetupGpiPort {
+            gpi: 2,
+            rising_edge: false
+        })
+    );
+    assert_eq!(
+        f.commands.try_recv(),
+        Ok(GpiCommand::SetupGpoPort {
+            gpo: 5,
+            pulse_length_millis: 80,
+            rising_edge: true
+        })
+    );
+    assert_eq!(f.commands.try_recv(), Ok(GpiCommand::Reinitialize));
+
+    services.gpi_binding_changed(1, SettingsPlayout::Next);
+    assert_eq!(services.gpi_bindings, [(1, PlayoutType::Next)]);
+}
+
+// difference: ui/gpi-box-closes-when-worker-s
+#[test]
+fn the_gpi_worker_ends_when_its_last_handle_is_let_go() {
+    use tokio::sync::mpsc::error::TryRecvError;
+    let mut f = fake();
+    // The Settings dialog still holds a handle: the box stays open.
+    let settings = f.gpi.handle();
+    drop(f.gpi);
+    assert_eq!(f.commands.try_recv().err(), Some(TryRecvError::Empty));
+    // The last one goes (Stage::Gpi drops both): the worker's command channel
+    // closes, so it ends and the port with it, with no close call.
+    drop(settings);
+    assert_eq!(
+        f.commands.try_recv().err(),
+        Some(TryRecvError::Disconnected)
     );
 }

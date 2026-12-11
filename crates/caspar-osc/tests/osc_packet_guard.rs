@@ -127,6 +127,7 @@ fn a_valid_message_after_a_bad_one_still_arrives() {
 
 // Beyond the C++ suite.
 
+// difference: osc/bundle-element-size-0xfffffffc-hung-osc
 #[test]
 fn a_bundle_element_size_that_hung_oscpack_is_dropped() {
     // In oscpack `p += 4 + elementSize` wraps to `p += 0` for 0xFFFFFFFC and
@@ -182,4 +183,14 @@ fn the_monitor_keeps_the_last_value_per_path_in_qmap_order() {
         ]
     );
     assert!(listener.take_batch().is_empty());
+}
+
+#[test]
+fn the_monitor_batch_is_empty_until_a_message_and_after_it_is_taken() {
+    let mut listener = MonitorListener::new();
+    assert!(listener.is_empty());
+    listener.process_packet(&osc_message("/channel/1/stage/layer/10/file/time", 1), FROM);
+    assert!(!listener.is_empty());
+    assert_eq!(listener.take_batch().len(), 1);
+    assert!(listener.is_empty());
 }

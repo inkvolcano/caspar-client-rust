@@ -1,0 +1,27 @@
+[package]
+name = "caspar-perf-gates"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "CI performance gates: startup, a 2,000-item rundown, a 10,000-clip Library, OSC at 50 Hz and an idle window, compared against main and against the C++ client's figures"
+
+[[bin]]
+name = "perf-gates"
+path = "src/main.rs"
+
+[dependencies]
+caspar-commands = { path = "../caspar-commands" }
+caspar-common = { path = "../caspar-common" }
+caspar-core = { path = "../caspar-core" }
+caspar-db = { path = "../caspar-db" }
+caspar-osc = { path = "../caspar-osc" }
+caspar-perf = { path = "../caspar-perf" }
+caspar-rundown = { path = "../caspar-rundown" }
+# The per-frame allocation gates draw the real window headless.
+caspar-ui = { path = "../caspar-ui" }
+eframe = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "net", "macros"] }

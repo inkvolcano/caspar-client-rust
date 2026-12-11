@@ -7,7 +7,11 @@
 //! that belongs on this machine. The build number is the part that matters:
 //! upstream's semantic version barely moves while this fork counts builds.
 
-use crate::qchar::{contains_ci, is_digit, section_first, section_last, starts_with_ci, utf16_len};
+use qtcompat::qchar::is_digit;
+use qtcompat::string::{
+    contains_case_insensitive as contains_ci, len_utf16 as utf16_len, section_first, section_last,
+    starts_with_case_insensitive as starts_with_ci,
+};
 
 /// `ClientRelease::allowedSources`: where builds may be fetched from, and
 /// nowhere else.
@@ -15,10 +19,52 @@ use crate::qchar::{contains_ci, is_digit, section_first, section_last, starts_wi
 /// A build is a program that runs with the operator's privileges, so its
 /// source is a code-execution channel; the checksum proves the bytes arrived
 /// intact, not who built them. Provenance comes from this list being fixed.
+///
+/// Fixed when the client is compiled, never at run time: the
+/// `CASPAR_UPDATE_SOURCE` environment variable, read by the compiler, names
+/// the repositories (comma-separated, the first is the one preferred). Unset,
+/// it is [`KNOWN_SOURCES`]: the C++ client's releases repository, where the
+/// Rust releases are published too, and nothing else. Every listed repository
+/// is asked at each check.
 pub fn allowed_sources() -> Vec<&'static str> {
-    vec!["inkvolcano/casparcg-builds"]
+    sources_from(BUILT_IN_SOURCES)
 }
 
+/// Where the C++ client fetches builds from.
+pub const ORIGINAL_SOURCE: &str = "inkvolcano/casparcg-builds";
+
+/// Where releases are published, for both clients: what a build compiled
+/// without `CASPAR_UPDATE_SOURCE` asks. The Rust client's own repository is
+/// deliberately not on it: whoever can push a tag there would otherwise reach
+/// every venue (docs/security.md).
+pub const KNOWN_SOURCES: &str = ORIGINAL_SOURCE;
+
+/// The `CASPAR_UPDATE_SOURCE` this build was compiled with.
+pub const BUILT_IN_SOURCES: &str = match option_env!("CASPAR_UPDATE_SOURCE") {
+    Some(sources) => sources,
+    None => KNOWN_SOURCES,
+};
+
+/// A `CASPAR_UPDATE_SOURCE` value as a list: comma-separated, blanks and
+/// repeats (compared without case, as GitHub does) dropped; nothing usable
+/// reads as [`ORIGINAL_SOURCE`].
+pub fn sources_from(spec: &str) -> Vec<&str> {
+    let mut listed: Vec<&str> = Vec::new();
+    for source in spec.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        if !listed.iter().any(|seen| {
+            qtcompat::compare_case_insensitive(seen, source) == std::cmp::Ordering::Equal
+        }) {
+            listed.push(source);
+        }
+    }
+    if listed.is_empty() {
+        vec![ORIGINAL_SOURCE]
+    } else {
+        listed
+    }
+}
+
+/// The release source used when none is set: the first allowed one.
 pub fn default_source() -> &'static str {
     allowed_sources()[0]
 }
@@ -42,11 +88,17 @@ pub fn normalise_source(raw: &str) -> String {
 
 /// `ClientRelease::isAllowedSource`, compared without case as GitHub does.
 pub fn is_allowed_source(raw: &str) -> bool {
+    is_allowed_source_in(raw, &allowed_sources())
+}
+
+/// [`is_allowed_source`] against a given list, such as `[ORIGINAL_SOURCE]`
+/// for checks that must hold whatever this build was compiled with.
+pub fn is_allowed_source_in(raw: &str, allowed: &[&str]) -> bool {
     let wanted = normalise_source(raw);
     if wanted.is_empty() {
         return false;
     }
-    allowed_sources().iter().any(|allowed| {
+    allowed.iter().any(|allowed| {
         qtcompat::compare_case_insensitive(&wanted, allowed) == std::cmp::Ordering::Equal
     })
 }
@@ -54,9 +106,13 @@ pub fn is_allowed_source(raw: &str) -> bool {
 /// `ClientRelease::Version`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Version {
+    /// Whether the text parsed as a version.
     pub valid: bool,
+    /// Major version number.
     pub major: i32,
+    /// Minor version number.
     pub minor: i32,
+    /// Revision number.
     pub revision: i32,
     /// This fork's own counter; 0 when a tag carries none.
     pub build: i32,
@@ -242,12 +298,17 @@ pub fn sha256_for(asset_name: &str, sums_file: &str) -> Option<String> {
 /// machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
+    /// One of the versions did not parse, so the direction is not known.
     Unknown,
+    /// The candidate is the version already running.
     Same,
+    /// The candidate is newer.
     Upgrade,
+    /// The candidate is older.
     Rollback,
 }
 
+/// `ClientRelease::directionOf`: which way installing `candidate` over `running` moves.
 pub fn direction_of(candidate: &Version, running: &Version) -> Direction {
     if !candidate.valid || !running.valid {
         Direction::Unknown
@@ -287,11 +348,17 @@ pub fn backup_marker_name() -> &'static str {
 /// `ClientRelease::DownloadRecord`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DownloadRecord {
+    /// Whether a record was read.
     pub valid: bool,
+    /// Release tag the build came from.
     pub tag: String,
+    /// File name of the downloaded asset.
     pub asset: String,
+    /// SHA-256 of the download, as hex.
     pub sha256: String,
+    /// Size.
     pub size: i64,
+    /// When it was downloaded, as text.
     pub when: String,
 }
 
@@ -395,7 +462,9 @@ pub fn whats_new(notes: &str) -> String {
 /// `ClientRelease::PublishedNotes`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublishedNotes {
+    /// Version.
     pub version: Version,
+    /// Notes.
     pub notes: String,
 }
 
@@ -590,6 +659,31 @@ mod tests {
     }
 
     #[test]
+    fn the_macos_and_linux_symbols_are_never_the_client() {
+        // packaging/symbols.sh (docs/crash-reports.md).
+        let assets = [
+            "casparcg-client-v2.3.1-322-linux-x86_64-symbols.tar.xz",
+            "casparcg-client-v2.3.1-322-macos-arm64-symbols.tar.xz",
+            "casparcg-client-v2.3.1-322-macos-x86_64-symbols.tar.xz",
+            "casparcg-client-v2.3.1-322-symbols.zip",
+        ];
+        for platform in ["windows", "linux", "macos-arm64", "macos-x86_64"] {
+            assert_eq!(asset_for(platform, &assets), None, "{platform}");
+        }
+        let mut with_packages = assets.to_vec();
+        with_packages.push("casparcg-client-v2.3.1-322-linux-amd64.deb");
+        with_packages.push("casparcg-client-v2.3.1-322-macos-arm64.dmg");
+        assert_eq!(
+            asset_for("linux", &with_packages),
+            Some("casparcg-client-v2.3.1-322-linux-amd64.deb")
+        );
+        assert_eq!(
+            asset_for("macos-arm64", &with_packages),
+            Some("casparcg-client-v2.3.1-322-macos-arm64.dmg")
+        );
+    }
+
+    #[test]
     fn nothing_else_in_a_release_is_mistaken_for_the_client() {
         let assets = [
             "casparcg-client-v2.3.1-211-windows.zip",
@@ -714,6 +808,61 @@ mod tests {
         );
     }
 
+    const ORIGINAL: &[&str] = &[ORIGINAL_SOURCE];
+
+    #[test]
+    fn the_source_list_is_read_from_the_build() {
+        assert_eq!(
+            sources_from(""),
+            vec![ORIGINAL_SOURCE],
+            "unset is the original"
+        );
+        assert_eq!(
+            sources_from(" , "),
+            vec![ORIGINAL_SOURCE],
+            "and so is blank"
+        );
+        assert_eq!(
+            sources_from("inkvolcano/caspar-client-rust"),
+            vec!["inkvolcano/caspar-client-rust"]
+        );
+        assert_eq!(
+            sources_from(" inkvolcano/caspar-client-rust , inkvolcano/casparcg-builds "),
+            vec![
+                "inkvolcano/caspar-client-rust",
+                "inkvolcano/casparcg-builds"
+            ],
+            "a list, first one preferred"
+        );
+        assert_eq!(
+            sources_from("inkvolcano/caspar-client-rust,InkVolcano/Caspar-Client-Rust, inkvolcano/casparcg-builds"),
+            vec![
+                "inkvolcano/caspar-client-rust",
+                "inkvolcano/casparcg-builds"
+            ],
+            "a repeat is asked once"
+        );
+        assert_eq!(
+            sources_from(KNOWN_SOURCES),
+            vec![ORIGINAL_SOURCE],
+            "unset, a build asks only where releases are published"
+        );
+        assert!(
+            !is_allowed_source_in(
+                "inkvolcano/caspar-client-rust",
+                &sources_from(KNOWN_SOURCES)
+            ),
+            "the source repository is not an update source"
+        );
+        assert_eq!(allowed_sources(), sources_from(BUILT_IN_SOURCES));
+        let rust = ["inkvolcano/caspar-client-rust"];
+        assert!(is_allowed_source_in(
+            "github:InkVolcano/Caspar-Client-Rust@main",
+            &rust
+        ));
+        assert!(!is_allowed_source_in("inkvolcano/casparcg-builds", &rust));
+    }
+
     #[test]
     fn builds_come_from_one_known_place() {
         assert!(
@@ -725,25 +874,25 @@ mod tests {
             "and the default is itself allowed, or nothing could ever be fetched"
         );
         assert!(
-            is_allowed_source("inkvolcano/casparcg-builds"),
+            is_allowed_source_in("inkvolcano/casparcg-builds", ORIGINAL),
             "the builds repository is allowed"
         );
         assert!(
-            !is_allowed_source("attacker/casparcg-builds"),
+            !is_allowed_source_in("attacker/casparcg-builds", ORIGINAL),
             "the same repository name under another owner is not"
         );
         assert!(
-            !is_allowed_source("inkvolcano/casparcg-client"),
+            !is_allowed_source_in("inkvolcano/casparcg-client", ORIGINAL),
             "nor is another repository of the same owner"
         );
-        assert!(!is_allowed_source(""), "nor is nothing at all");
-        assert!(!is_allowed_source("   "), "nor blank space");
+        assert!(!is_allowed_source_in("", ORIGINAL), "nor is nothing at all");
+        assert!(!is_allowed_source_in("   ", ORIGINAL), "nor blank space");
         assert!(
-            !is_allowed_source("inkvolcano/casparcg-builds-evil"),
+            !is_allowed_source_in("inkvolcano/casparcg-builds-evil", ORIGINAL),
             "and neither does a name that merely starts the same way"
         );
         assert!(
-            !is_allowed_source("evil.com/inkvolcano/casparcg-builds"),
+            !is_allowed_source_in("evil.com/inkvolcano/casparcg-builds", ORIGINAL),
             "nor one with the allowed name buried inside it"
         );
     }
@@ -771,11 +920,11 @@ mod tests {
             "and a trailing slash is not part of the name"
         );
         assert!(
-            is_allowed_source("InkVolcano/CasparCG-Builds"),
+            is_allowed_source_in("InkVolcano/CasparCG-Builds", ORIGINAL),
             "capitalisation does not decide whether a source is allowed"
         );
         assert!(
-            is_allowed_source("github:inkvolcano/casparcg-builds@main"),
+            is_allowed_source_in("github:inkvolcano/casparcg-builds@main", ORIGINAL),
             "and a fully written one is still allowed"
         );
     }
@@ -899,6 +1048,7 @@ mod tests {
         assert!(!is_plain_file_name("sub/file.zip"), "nor a path");
     }
 
+    // difference: common/n-inside-fields-not-re-substituted
     #[test]
     fn a_percent_in_a_field_is_written_as_it_is() {
         // Deliberate difference: Qt's chained arg() would put the size here.
@@ -969,5 +1119,29 @@ mod tests {
             whats_new_since(&releases, &parse("v2.3.1-282"), &parse("2.3.1 build 266")).is_empty(),
             "nor does a build whose releases carry none"
         );
+    }
+}
+
+#[cfg(test)]
+mod mutants_tests {
+    //! Added by mutation testing (item 364). The parsing rules themselves are
+    //! checked against the C++ ClientRelease in tests/oracle_batch_c.rs.
+    use super::*;
+
+    #[test]
+    fn only_compiled_in_sources_are_allowed() {
+        for source in allowed_sources() {
+            assert!(is_allowed_source(source));
+            assert!(is_allowed_source(&source.to_uppercase()));
+        }
+        assert!(!is_allowed_source("someone/else"));
+        assert!(!is_allowed_source(""));
+        assert!(!is_allowed_source("inkvolcano/casparcg-builds-evil"));
+    }
+
+    #[test]
+    fn file_names_the_scripts_and_the_c_plus_plus_client_share() {
+        assert_eq!(record_file_name(), "downloaded.txt");
+        assert_eq!(backup_marker_name(), "update-backup-of.txt");
     }
 }

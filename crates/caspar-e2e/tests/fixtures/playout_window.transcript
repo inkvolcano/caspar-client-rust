@@ -1,0 +1,3038 @@
+== select 0
+== key F3
+MIXER 1-10 BLEND Normal
+== key F2
+MIXER 1-10 BLEND Normal
+== key F4
+== key F4
+== key F5
+== key F6
+MIXER 1-10 BLEND Normal
+== key F7
+== key F8
+== key F1
+MIXER 1-10 BLEND Normal
+== key shift+F2
+MIXER 1-10 BLEND Normal
+== key F10
+MIXER 1-10 BLEND Normal
+== key F11
+MIXER 1-10 CLEAR
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 1
+== key F3
+MIXER 1-11 BRIGHTNESS 1 0 Linear
+== key F2
+MIXER 1-11 BRIGHTNESS 1 0 Linear
+== key F4
+== key F4
+== key F5
+== key F6
+MIXER 1-11 BRIGHTNESS 1 0 Linear
+== key F7
+== key F8
+== key F1
+MIXER 1-11 BRIGHTNESS 1
+== key shift+F2
+MIXER 1-11 BRIGHTNESS 1 0 Linear
+== key F10
+MIXER 1-11 BRIGHTNESS 1
+== key F11
+MIXER 1-11 CLEAR
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 2
+== key F3
+MIXER 1-12 CONTRAST 1 0 Linear
+== key F2
+MIXER 1-12 CONTRAST 1 0 Linear
+== key F4
+== key F4
+== key F5
+== key F6
+MIXER 1-12 CONTRAST 1 0 Linear
+== key F7
+== key F8
+== key F1
+MIXER 1-12 CONTRAST 1
+== key shift+F2
+MIXER 1-12 CONTRAST 1 0 Linear
+== key F10
+MIXER 1-12 CONTRAST 1
+== key F11
+MIXER 1-12 CLEAR
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 3
+== key F3
+MIXER 1-13 CLIP 0 0 1 1 0 Linear
+== key F2
+MIXER 1-13 CLIP 0 0 1 1 0 Linear
+== key F4
+== key F4
+== key F5
+== key F6
+MIXER 1-13 CLIP 0 0 1 1 0 Linear
+== key F7
+== key F8
+== key F1
+MIXER 1-13 CLIP 0 0 1 1
+== key shift+F2
+MIXER 1-13 CLIP 0 0 1 1 0 Linear
+== key F10
+MIXER 1-13 CLIP 0 0 1 1
+== key F11
+MIXER 1-13 CLEAR
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 4
+== key F3
+MIXER 1-14 CHROMA None 0.34 0.44 1
+== key F2
+MIXER 1-14 CHROMA None 0.34 0.44 1
+== key F4
+== key F4
+== key F5
+== key F6
+MIXER 1-14 CHROMA None 0.34 0.44 1
+== key F7
+== key F8
+== key F1
+MIXER 1-14 CHROMA None 0 0 0
+== key shift+F2
+MIXER 1-14 CHROMA None 0.34 0.44 1
+== key F10
+MIXER 1-14 CHROMA None 0 0 0
+== key F11
+MIXER 1-14 CLEAR
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 5
+== key F3
+LOADBG 1-15 DECKLINK DEVICE 2 FORMAT PAL
+== key F2
+PLAY 1-15
+== key F4
+PAUSE 1-15
+== key F4
+RESUME 1-15
+== key F5
+== key F6
+== key F7
+== key F8
+== key F1
+STOP 1-15
+== key shift+F2
+PLAY 1-15 DECKLINK DEVICE 2 FORMAT PAL
+== key F10
+CLEAR 1-15
+== key F11
+CLEAR 1-15
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 6
+== key F3
+== key F2
+== key F4
+== key F4
+== key F5
+== key F6
+== key F7
+== key F8
+== key F1
+STOP 1-16
+== key shift+F2
+== key F10
+CLEAR 1-16
+== key F11
+CLEAR 1-16
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 7
+== key F3
+== key F2
+ADD 1-34448 FILE "Output.mxf" -codec:v dnxhd -b:v 120M -flags:v +ilme+ildct -threads:v 4 -filter:v format=yuv422p,interlace
+== key F4
+== key F4
+== key F5
+== key F6
+== key F7
+== key F8
+== key F1
+REMOVE 1-34448 FILE
+== key shift+F2
+ADD 1-34448 FILE "Output.mxf" -codec:v dnxhd -b:v 120M -flags:v +ilme+ildct -threads:v 4 -filter:v format=yuv422p,interlace
+== key F10
+REMOVE 1-34448 FILE
+== key F11
+REMOVE 1-34448 FILE
+== key F12
+REMOVE 1-34448 FILE
+== select 8
+== key F3
+MIXER 1-18 MIPMAP 0
+MIXER 1-18 FILL 0 0 1 1 0 Linear
+== key F2
+MIXER 1-18 MIPMAP 0
+MIXER 1-18 FILL 0 0 1 1 0 Linear
+== key F4
+== key F4
+== key F5
+== key F6
+MIXER 1-18 MIPMAP 0
+MIXER 1-18 FILL 0 0 1 1 0 Linear
+== key F7
+== key F8
+== key F1
+MIXER 1-18 MIPMAP 0
+MIXER 1-18 FILL 0 0 1 1
+== key shift+F2
+MIXER 1-18 MIPMAP 0
+MIXER 1-18 FILL 0 0 1 1 0 Linear
+== key F10
+MIXER 1-18 MIPMAP 0
+MIXER 1-18 FILL 0 0 1 1
+== key F11
+MIXER 1-18 CLEAR
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 9
+== key F3
+MIXER 1 GRID 2 0 Linear
+== key F2
+MIXER 1 GRID 2 0 Linear
+== key F4
+== key F4
+== key F5
+== key F6
+MIXER 1 GRID 2 0 Linear
+== key F7
+== key F8
+== key F1
+MIXER 1-1 CLEAR
+MIXER 1-2 CLEAR
+MIXER 1-3 CLEAR
+MIXER 1-4 CLEAR
+== key shift+F2
+MIXER 1 GRID 2 0 Linear
+== key F10
+MIXER 1-1 CLEAR
+MIXER 1-2 CLEAR
+MIXER 1-3 CLEAR
+MIXER 1-4 CLEAR
+== key F11
+MIXER 1-1 CLEAR
+MIXER 1-2 CLEAR
+MIXER 1-3 CLEAR
+MIXER 1-4 CLEAR
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 10
+== key F3
+== key F2
+gpo: 01
+gpo: 00
+== key F4
+== key F4
+== key F5
+== key F6
+gpo: 01
+gpo: 00
+== key F7
+== key F8
+== key F1
+== key shift+F2
+gpo: 01
+gpo: 00
+== key F10
+== key F11
+== key F12
+== select 11
+== key F3
+MIXER 1-21 KEYER 1
+== key F2
+MIXER 1-21 KEYER 1
+== key F4
+== key F4
+== key F5
+== key F6
+MIXER 1-21 KEYER 1
+== key F7
+== key F8
+== key F1
+MIXER 1-21 KEYER 0
+== key shift+F2
+MIXER 1-21 KEYER 1
+== key F10
+MIXER 1-21 KEYER 0
+== key F11
+MIXER 1-21 CLEAR
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 12
+== key F3
+MIXER 1-22 LEVELS 0 1 1 0 1 0 Linear
+== key F2
+MIXER 1-22 LEVELS 0 1 1 0 1 0 Linear
+== key F4
+== key F4
+== key F5
+== key F6
+MIXER 1-22 LEVELS 0 1 1 0 1 0 Linear
+== key F7
+== key F8
+== key F1
+MIXER 1-22 LEVELS 0 1 1 0 1
+== key shift+F2
+MIXER 1-22 LEVELS 0 1 1 0 1 0 Linear
+== key F10
+MIXER 1-22 LEVELS 0 1 1 0 1
+== key F11
+MIXER 1-22 CLEAR
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 13
+== key F3
+LOADBG 1-23 "AMB" CUT 0 Linear RIGHT
+== key F2
+PLAY 1-23
+== key F4
+PAUSE 1-23
+== key F4
+RESUME 1-23
+== key F5
+== key F6
+PLAY 1-23 "AMB" CUT 0 Linear RIGHT
+== key F7
+== key F8
+== key F1
+STOP 1-23
+== key shift+F2
+PLAY 1-23 "AMB" CUT 0 Linear RIGHT
+== key F10
+CLEAR 1-23
+== key F11
+CLEAR 1-23
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 14
+== key F3
+LOADBG 1-24 "AMB" CUT 0 Linear RIGHT
+== key F2
+PLAY 1-24
+== key F4
+PAUSE 1-24
+== key F4
+RESUME 1-24
+== key F5
+== key F6
+PLAY 1-24 "AMB" CUT 0 Linear RIGHT
+== key F7
+== key F8
+== key F1
+STOP 1-24
+== key shift+F2
+PLAY 1-24 "AMB" CUT 0 Linear RIGHT
+== key F10
+CLEAR 1-24
+== key F11
+CLEAR 1-24
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 15
+== key F3
+LOADBG 1-25 "CG1080I50" CUT 0 Linear RIGHT
+== key F2
+PLAY 1-25
+== key F4
+PAUSE 1-25
+== key F4
+PLAY 1-25
+== key F5
+== key F6
+== key F7
+== key F8
+== key F1
+STOP 1-25
+== key shift+F2
+PLAY 1-25 "CG1080I50" CUT 0 Linear RIGHT
+== key F10
+CLEAR 1-25
+== key F11
+CLEAR 1-25
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 16
+== key F3
+MIXER 1-26 OPACITY 1 0 Linear
+== key F2
+MIXER 1-26 OPACITY 1 0 Linear
+== key F4
+== key F4
+== key F5
+== key F6
+MIXER 1-26 OPACITY 1 0 Linear
+== key F7
+== key F8
+== key F1
+MIXER 1-26 OPACITY 1
+== key shift+F2
+MIXER 1-26 OPACITY 1 0 Linear
+== key F10
+MIXER 1-26 OPACITY 1
+== key F11
+MIXER 1-26 CLEAR
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 17
+== key F3
+MIXER 1-27 SATURATION 1 0 Linear
+== key F2
+MIXER 1-27 SATURATION 1 0 Linear
+== key F4
+== key F4
+== key F5
+== key F6
+MIXER 1-27 SATURATION 1 0 Linear
+== key F7
+== key F8
+== key F1
+MIXER 1-27 SATURATION 1
+== key shift+F2
+MIXER 1-27 SATURATION 1 0 Linear
+== key F10
+MIXER 1-27 SATURATION 1
+== key F11
+MIXER 1-27 CLEAR
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 18
+== key F3
+CG 1-28 ADD 1 CASPAR_TEXT "0" "<templateData></templateData>"
+== key F2
+CG 1-28 PLAY 1
+== key F4
+== key F4
+== key F5
+CG 1-28 NEXT 1
+== key F6
+CG 1-28 UPDATE 1 "<templateData></templateData>"
+== key F7
+CG 1-28 INVOKE 1 ""
+== key F8
+== key F1
+CG 1-28 STOP 1
+== key shift+F2
+CG 1-28 ADD 1 "CASPAR_TEXT" 1 "<templateData></templateData>"
+== key F10
+CG 1-28 REMOVE 1
+== key F11
+CLEAR 1-28
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 19
+== key F3
+== key F2
+MIXER 1-29 VOLUME 1 0 Linear
+== key F4
+== key F4
+== key F5
+== key F6
+MIXER 1-29 VOLUME 1 0 Linear
+== key F7
+== key F8
+== key F1
+MIXER 1-29 VOLUME 1
+== key shift+F2
+MIXER 1-29 VOLUME 1 0 Linear
+== key F10
+MIXER 1-29 VOLUME 1
+== key F11
+MIXER 1-29 CLEAR
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 20
+== key F3
+== key F2
+MIXER 1 COMMIT
+== key F4
+== key F4
+== key F5
+== key F6
+MIXER 1 COMMIT
+== key F7
+== key F8
+== key F1
+== key shift+F2
+MIXER 1 COMMIT
+== key F10
+== key F11
+== key F12
+== select 21
+== key F3
+LOADBG 1-31 "CG1080I50" BLUR 0 SPEED 8
+== key F2
+PLAY 1-31
+== key F4
+PAUSE 1-31
+== key F4
+RESUME 1-31
+== key F5
+== key F6
+== key F7
+== key F8
+== key F1
+STOP 1-31
+== key shift+F2
+PLAY 1-31 "CG1080I50" BLUR 0 SPEED 8
+== key F10
+CLEAR 1-31
+== key F11
+CLEAR 1-31
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 22
+== key F3
+== key F2
+== key F4
+== key F4
+== key F5
+== key F6
+== key F7
+== key F8
+== key F1
+== key shift+F2
+== key F10
+== key F11
+== key F12
+== select 23
+== key F3
+== key F2
+ADD 1 IMAGE "Snapshot"
+== key F4
+== key F4
+== key F5
+== key F6
+ADD 1 IMAGE "Snapshot"
+== key F7
+== key F8
+== key F1
+== key shift+F2
+ADD 1 IMAGE "Snapshot"
+== key F10
+== key F11
+== key F12
+== select 24
+== key F3
+== key F2
+CLEAR 1
+MIXER 1 CLEAR
+== key F4
+== key F4
+== key F5
+== key F6
+== key F7
+== key F8
+== key F1
+== key shift+F2
+CLEAR 1
+MIXER 1 CLEAR
+== key F10
+CLEAR 1-34
+== key F11
+CLEAR 1-34
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 25
+== key F3
+PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
+== key F2
+PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
+== key F4
+PAUSE 1-35
+== key F4
+PLAY 1-35
+== key F5
+PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
+== key F6
+== key F7
+== key F8
+== key F1
+STOP 1-35
+== key shift+F2
+PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
+== key F10
+CLEAR 1-35
+== key F11
+CLEAR 1-35
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 26
+== key F3
+CUSTOM LOAD
+== key F2
+CUSTOM PLAY
+== key F4
+CUSTOM PAUSE
+== key F4
+CUSTOM PAUSE
+== key F5
+CUSTOM NEXT
+== key F6
+CUSTOM UPDATE
+== key F7
+CUSTOM INVOKE
+== key F8
+CUSTOM PREVIEW
+== key F1
+CUSTOM STOP
+== key shift+F2
+CUSTOM PLAY
+== key F10
+CUSTOM CLEAR
+== key F11
+CUSTOM CLEARVIDEOLAYER
+== key F12
+CUSTOM CLEARCHANNEL
+== select 27
+== key F3
+== key F2
+== key F4
+== key F4
+== key F5
+== key F6
+== key F7
+== key F8
+== key F1
+== key shift+F2
+== key F10
+== key F11
+== key F12
+== select 28
+== key F3
+== key F2
+== key F4
+== key F4
+== key F5
+== key F6
+== key F7
+== key F8
+== key F1
+== key shift+F2
+== key F10
+== key F11
+== key F12
+== select 29
+== key F3
+PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
+== key F2
+PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
+== key F4
+PAUSE 1-39
+== key F4
+PLAY 1-39
+== key F5
+PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
+== key F6
+== key F7
+== key F8
+== key F1
+STOP 1-39
+== key shift+F2
+PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
+== key F10
+CLEAR 1-39
+== key F11
+CLEAR 1-39
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 30
+== key F3
+MIXER 1-40 MIPMAP 0
+MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
+== key F2
+MIXER 1-40 MIPMAP 0
+MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
+== key F4
+== key F4
+== key F5
+== key F6
+MIXER 1-40 MIPMAP 0
+MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
+== key F7
+== key F8
+== key F1
+MIXER 1-40 MIPMAP 0
+MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1
+== key shift+F2
+MIXER 1-40 MIPMAP 0
+MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
+== key F10
+MIXER 1-40 MIPMAP 0
+MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1
+== key F11
+MIXER 1-40 CLEAR
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 31
+== key F3
+MIXER 1-41 ROTATION 0 0 Linear
+== key F2
+MIXER 1-41 ROTATION 0 0 Linear
+== key F4
+== key F4
+== key F5
+== key F6
+MIXER 1-41 ROTATION 0 0 Linear
+== key F7
+== key F8
+== key F1
+MIXER 1-41 ROTATION 0
+== key shift+F2
+MIXER 1-41 ROTATION 0 0 Linear
+== key F10
+MIXER 1-41 ROTATION 0
+== key F11
+MIXER 1-41 CLEAR
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 32
+== key F3
+MIXER 1-42 ANCHOR 0 0 0 Linear
+== key F2
+MIXER 1-42 ANCHOR 0 0 0 Linear
+== key F4
+== key F4
+== key F5
+== key F6
+MIXER 1-42 ANCHOR 0 0 0 Linear
+== key F7
+== key F8
+== key F1
+MIXER 1-42 ANCHOR 0 0
+== key shift+F2
+MIXER 1-42 ANCHOR 0 0 0 Linear
+== key F10
+MIXER 1-42 ANCHOR 0 0
+== key F11
+MIXER 1-42 CLEAR
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 33
+== key F3
+MIXER 1-43 CROP 0 0 1 1 0 Linear
+== key F2
+MIXER 1-43 CROP 0 0 1 1 0 Linear
+== key F4
+== key F4
+== key F5
+== key F6
+MIXER 1-43 CROP 0 0 1 1 0 Linear
+== key F7
+== key F8
+== key F1
+MIXER 1-43 CROP 0 0 1 1
+== key shift+F2
+MIXER 1-43 CROP 0 0 1 1 0 Linear
+== key F10
+MIXER 1-43 CROP 0 0 1 1
+== key F11
+MIXER 1-43 CLEAR
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 34
+== key F3
+== key F2
+== key F4
+== key F4
+== key F5
+== key F6
+== key F7
+== key F8
+== key F1
+== key shift+F2
+== key F10
+== key F11
+== key F12
+== select 35
+== key F3
+== key F2
+== key F4
+== key F4
+== key F5
+== key F6
+== key F7
+== key F8
+== key F1
+== key shift+F2
+== key F10
+== key F11
+== key F12
+== select 36
+== key F3
+== key F2
+MIXER 1-46 CLEAR
+== key F4
+== key F4
+== key F5
+== key F6
+MIXER 1-46 CLEAR
+== key F7
+== key F8
+== key F1
+== key shift+F2
+MIXER 1-46 CLEAR
+== key F10
+== key F11
+== key F12
+== select 37
+== key F3
+LOADBG 1-47 [HTML] "" CUT 0 Linear RIGHT
+== key F2
+PLAY 1-47
+== key F4
+PAUSE 1-47
+== key F4
+RESUME 1-47
+== key F5
+== key F6
+PLAY 1-47 [HTML] "" CUT 0 Linear RIGHT
+== key F7
+== key F8
+== key F1
+STOP 1-47
+== key shift+F2
+PLAY 1-47 [HTML] "" CUT 0 Linear RIGHT
+== key F10
+STOP 1-47
+== key F11
+STOP 1-47
+== key F12
+STOP 1-47
+== select 38
+== key F3
+LOADBG 1-48 route://1
+== key F2
+PLAY 1-48
+== key F4
+PAUSE 1-48
+== key F4
+RESUME 1-48
+== key F5
+== key F6
+== key F7
+== key F8
+== key F1
+STOP 1-48
+== key shift+F2
+PLAY 1-48 route://1
+== key F10
+CLEAR 1-48
+== key F11
+CLEAR 1-48
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 39
+== key F3
+LOADBG 1-49 route://1-1
+== key F2
+PLAY 1-49
+== key F4
+PAUSE 1-49
+== key F4
+RESUME 1-49
+== key F5
+== key F6
+== key F7
+== key F8
+== key F1
+STOP 1-49
+== key shift+F2
+PLAY 1-49 route://1-1
+== key F10
+CLEAR 1-49
+== key F11
+CLEAR 1-49
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 40
+== key F3
+== key F2
+== key F4
+== key F4
+== key F5
+== key F6
+== key F7
+== key F8
+== key F1
+== key shift+F2
+== key F10
+== key F11
+== key F12
+== select 41
+== key F3
+== key F2
+== key F4
+== key F4
+== key F5
+== key F6
+== key F7
+== key F8
+== key F1
+== key shift+F2
+== key F10
+== key F11
+== key F12
+== select 42
+== key F3
+LOADBG 1-60 "CG1080I50" CUT 0 Linear RIGHT
+LOADBG 1-61 "AMB" CUT 0 Linear RIGHT
+== key F2
+PLAY 1-60
+PLAY 1-61
+== key F4
+PAUSE 1-60
+PAUSE 1-61
+== key F4
+PLAY 1-60
+RESUME 1-61
+== key F5
+== key F6
+PLAY 1-61 "AMB" CUT 0 Linear RIGHT
+== key F7
+== key F8
+== key F1
+STOP 1-60
+STOP 1-61
+== key shift+F2
+PLAY 1-60 "CG1080I50" CUT 0 Linear RIGHT
+PLAY 1-61 "AMB" CUT 0 Linear RIGHT
+== key F10
+CLEAR 1-60
+CLEAR 1-61
+== key F11
+CLEAR 1-60
+CLEAR 1-61
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+CLEAR 1
+MIXER 1 CLEAR
+== select 43
+== key F3
+== key F2
+== key F4
+== key F4
+== key F5
+== key F6
+== key F7
+== key F8
+== key F1
+== key shift+F2
+== key F10
+== key F11
+== key F12
+== select 44
+== key F3
+== key F2
+== key F4
+== key F4
+== key F5
+== key F6
+== key F7
+== key F8
+== key F1
+== key shift+F2
+== key F10
+== key F11
+== key F12
+== select 45
+== key F3
+== key F2
+== key F4
+== key F4
+== key F5
+== key F6
+== key F7
+== key F8
+== key F1
+== key shift+F2
+== key F10
+== key F11
+== key F12
+== select 0
+== pulse 4
+MIXER 1-10 BLEND Normal
+== pulse 1
+MIXER 1-10 BLEND Normal
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+MIXER 1-10 BLEND Normal
+== pulse 7
+== pulse 8
+== pulse 0
+MIXER 1-10 BLEND Normal
+== pulse 2
+MIXER 1-10 BLEND Normal
+== pulse 9
+MIXER 1-10 BLEND Normal
+== pulse 10
+MIXER 1-10 CLEAR
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 1
+== pulse 4
+MIXER 1-11 BRIGHTNESS 1 0 Linear
+== pulse 1
+MIXER 1-11 BRIGHTNESS 1 0 Linear
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+MIXER 1-11 BRIGHTNESS 1 0 Linear
+== pulse 7
+== pulse 8
+== pulse 0
+MIXER 1-11 BRIGHTNESS 1
+== pulse 2
+MIXER 1-11 BRIGHTNESS 1 0 Linear
+== pulse 9
+MIXER 1-11 BRIGHTNESS 1
+== pulse 10
+MIXER 1-11 CLEAR
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 2
+== pulse 4
+MIXER 1-12 CONTRAST 1 0 Linear
+== pulse 1
+MIXER 1-12 CONTRAST 1 0 Linear
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+MIXER 1-12 CONTRAST 1 0 Linear
+== pulse 7
+== pulse 8
+== pulse 0
+MIXER 1-12 CONTRAST 1
+== pulse 2
+MIXER 1-12 CONTRAST 1 0 Linear
+== pulse 9
+MIXER 1-12 CONTRAST 1
+== pulse 10
+MIXER 1-12 CLEAR
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 3
+== pulse 4
+MIXER 1-13 CLIP 0 0 1 1 0 Linear
+== pulse 1
+MIXER 1-13 CLIP 0 0 1 1 0 Linear
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+MIXER 1-13 CLIP 0 0 1 1 0 Linear
+== pulse 7
+== pulse 8
+== pulse 0
+MIXER 1-13 CLIP 0 0 1 1
+== pulse 2
+MIXER 1-13 CLIP 0 0 1 1 0 Linear
+== pulse 9
+MIXER 1-13 CLIP 0 0 1 1
+== pulse 10
+MIXER 1-13 CLEAR
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 4
+== pulse 4
+MIXER 1-14 CHROMA None 0.34 0.44 1
+== pulse 1
+MIXER 1-14 CHROMA None 0.34 0.44 1
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+MIXER 1-14 CHROMA None 0.34 0.44 1
+== pulse 7
+== pulse 8
+== pulse 0
+MIXER 1-14 CHROMA None 0 0 0
+== pulse 2
+MIXER 1-14 CHROMA None 0.34 0.44 1
+== pulse 9
+MIXER 1-14 CHROMA None 0 0 0
+== pulse 10
+MIXER 1-14 CLEAR
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 5
+== pulse 4
+LOADBG 1-15 DECKLINK DEVICE 2 FORMAT PAL
+== pulse 1
+PLAY 1-15
+== pulse 3
+PAUSE 1-15
+== pulse 3
+RESUME 1-15
+== pulse 5
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+STOP 1-15
+== pulse 2
+PLAY 1-15 DECKLINK DEVICE 2 FORMAT PAL
+== pulse 9
+CLEAR 1-15
+== pulse 10
+CLEAR 1-15
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 6
+== pulse 4
+== pulse 1
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+STOP 1-16
+== pulse 2
+== pulse 9
+CLEAR 1-16
+== pulse 10
+CLEAR 1-16
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 7
+== pulse 4
+== pulse 1
+ADD 1-34448 FILE "Output.mxf" -codec:v dnxhd -b:v 120M -flags:v +ilme+ildct -threads:v 4 -filter:v format=yuv422p,interlace
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+REMOVE 1-34448 FILE
+== pulse 2
+ADD 1-34448 FILE "Output.mxf" -codec:v dnxhd -b:v 120M -flags:v +ilme+ildct -threads:v 4 -filter:v format=yuv422p,interlace
+== pulse 9
+REMOVE 1-34448 FILE
+== pulse 10
+REMOVE 1-34448 FILE
+== pulse 11
+REMOVE 1-34448 FILE
+== select 8
+== pulse 4
+MIXER 1-18 MIPMAP 0
+MIXER 1-18 FILL 0 0 1 1 0 Linear
+== pulse 1
+MIXER 1-18 MIPMAP 0
+MIXER 1-18 FILL 0 0 1 1 0 Linear
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+MIXER 1-18 MIPMAP 0
+MIXER 1-18 FILL 0 0 1 1 0 Linear
+== pulse 7
+== pulse 8
+== pulse 0
+MIXER 1-18 MIPMAP 0
+MIXER 1-18 FILL 0 0 1 1
+== pulse 2
+MIXER 1-18 MIPMAP 0
+MIXER 1-18 FILL 0 0 1 1 0 Linear
+== pulse 9
+MIXER 1-18 MIPMAP 0
+MIXER 1-18 FILL 0 0 1 1
+== pulse 10
+MIXER 1-18 CLEAR
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 9
+== pulse 4
+MIXER 1 GRID 2 0 Linear
+== pulse 1
+MIXER 1 GRID 2 0 Linear
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+MIXER 1 GRID 2 0 Linear
+== pulse 7
+== pulse 8
+== pulse 0
+MIXER 1-1 CLEAR
+MIXER 1-2 CLEAR
+MIXER 1-3 CLEAR
+MIXER 1-4 CLEAR
+== pulse 2
+MIXER 1 GRID 2 0 Linear
+== pulse 9
+MIXER 1-1 CLEAR
+MIXER 1-2 CLEAR
+MIXER 1-3 CLEAR
+MIXER 1-4 CLEAR
+== pulse 10
+MIXER 1-1 CLEAR
+MIXER 1-2 CLEAR
+MIXER 1-3 CLEAR
+MIXER 1-4 CLEAR
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 10
+== pulse 4
+== pulse 1
+gpo: 01
+gpo: 00
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+gpo: 01
+gpo: 00
+== pulse 7
+== pulse 8
+== pulse 0
+== pulse 2
+gpo: 01
+gpo: 00
+== pulse 9
+== pulse 10
+== pulse 11
+== select 11
+== pulse 4
+MIXER 1-21 KEYER 1
+== pulse 1
+MIXER 1-21 KEYER 1
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+MIXER 1-21 KEYER 1
+== pulse 7
+== pulse 8
+== pulse 0
+MIXER 1-21 KEYER 0
+== pulse 2
+MIXER 1-21 KEYER 1
+== pulse 9
+MIXER 1-21 KEYER 0
+== pulse 10
+MIXER 1-21 CLEAR
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 12
+== pulse 4
+MIXER 1-22 LEVELS 0 1 1 0 1 0 Linear
+== pulse 1
+MIXER 1-22 LEVELS 0 1 1 0 1 0 Linear
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+MIXER 1-22 LEVELS 0 1 1 0 1 0 Linear
+== pulse 7
+== pulse 8
+== pulse 0
+MIXER 1-22 LEVELS 0 1 1 0 1
+== pulse 2
+MIXER 1-22 LEVELS 0 1 1 0 1 0 Linear
+== pulse 9
+MIXER 1-22 LEVELS 0 1 1 0 1
+== pulse 10
+MIXER 1-22 CLEAR
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 13
+== pulse 4
+LOADBG 1-23 "AMB" CUT 0 Linear RIGHT
+== pulse 1
+PLAY 1-23
+== pulse 3
+PAUSE 1-23
+== pulse 3
+RESUME 1-23
+== pulse 5
+== pulse 6
+PLAY 1-23 "AMB" CUT 0 Linear RIGHT
+== pulse 7
+== pulse 8
+== pulse 0
+STOP 1-23
+== pulse 2
+PLAY 1-23 "AMB" CUT 0 Linear RIGHT
+== pulse 9
+CLEAR 1-23
+== pulse 10
+CLEAR 1-23
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 14
+== pulse 4
+LOADBG 1-24 "AMB" CUT 0 Linear RIGHT
+== pulse 1
+PLAY 1-24
+== pulse 3
+PAUSE 1-24
+== pulse 3
+RESUME 1-24
+== pulse 5
+== pulse 6
+PLAY 1-24 "AMB" CUT 0 Linear RIGHT
+== pulse 7
+== pulse 8
+== pulse 0
+STOP 1-24
+== pulse 2
+PLAY 1-24 "AMB" CUT 0 Linear RIGHT
+== pulse 9
+CLEAR 1-24
+== pulse 10
+CLEAR 1-24
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 15
+== pulse 4
+LOADBG 1-25 "CG1080I50" CUT 0 Linear RIGHT
+== pulse 1
+PLAY 1-25
+== pulse 3
+PAUSE 1-25
+== pulse 3
+PLAY 1-25
+== pulse 5
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+STOP 1-25
+== pulse 2
+PLAY 1-25 "CG1080I50" CUT 0 Linear RIGHT
+== pulse 9
+CLEAR 1-25
+== pulse 10
+CLEAR 1-25
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 16
+== pulse 4
+MIXER 1-26 OPACITY 1 0 Linear
+== pulse 1
+MIXER 1-26 OPACITY 1 0 Linear
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+MIXER 1-26 OPACITY 1 0 Linear
+== pulse 7
+== pulse 8
+== pulse 0
+MIXER 1-26 OPACITY 1
+== pulse 2
+MIXER 1-26 OPACITY 1 0 Linear
+== pulse 9
+MIXER 1-26 OPACITY 1
+== pulse 10
+MIXER 1-26 CLEAR
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 17
+== pulse 4
+MIXER 1-27 SATURATION 1 0 Linear
+== pulse 1
+MIXER 1-27 SATURATION 1 0 Linear
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+MIXER 1-27 SATURATION 1 0 Linear
+== pulse 7
+== pulse 8
+== pulse 0
+MIXER 1-27 SATURATION 1
+== pulse 2
+MIXER 1-27 SATURATION 1 0 Linear
+== pulse 9
+MIXER 1-27 SATURATION 1
+== pulse 10
+MIXER 1-27 CLEAR
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 18
+== pulse 4
+CG 1-28 ADD 1 CASPAR_TEXT "0" "<templateData></templateData>"
+== pulse 1
+CG 1-28 PLAY 1
+== pulse 3
+== pulse 3
+== pulse 5
+CG 1-28 NEXT 1
+== pulse 6
+CG 1-28 UPDATE 1 "<templateData></templateData>"
+== pulse 7
+CG 1-28 INVOKE 1 ""
+== pulse 8
+== pulse 0
+CG 1-28 STOP 1
+== pulse 2
+CG 1-28 ADD 1 "CASPAR_TEXT" 1 "<templateData></templateData>"
+== pulse 9
+CG 1-28 REMOVE 1
+== pulse 10
+CLEAR 1-28
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 19
+== pulse 4
+== pulse 1
+MIXER 1-29 VOLUME 1 0 Linear
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+MIXER 1-29 VOLUME 1 0 Linear
+== pulse 7
+== pulse 8
+== pulse 0
+MIXER 1-29 VOLUME 1
+== pulse 2
+MIXER 1-29 VOLUME 1 0 Linear
+== pulse 9
+MIXER 1-29 VOLUME 1
+== pulse 10
+MIXER 1-29 CLEAR
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 20
+== pulse 4
+== pulse 1
+MIXER 1 COMMIT
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+MIXER 1 COMMIT
+== pulse 7
+== pulse 8
+== pulse 0
+== pulse 2
+MIXER 1 COMMIT
+== pulse 9
+== pulse 10
+== pulse 11
+== select 21
+== pulse 4
+LOADBG 1-31 "CG1080I50" BLUR 0 SPEED 8
+== pulse 1
+PLAY 1-31
+== pulse 3
+PAUSE 1-31
+== pulse 3
+RESUME 1-31
+== pulse 5
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+STOP 1-31
+== pulse 2
+PLAY 1-31 "CG1080I50" BLUR 0 SPEED 8
+== pulse 9
+CLEAR 1-31
+== pulse 10
+CLEAR 1-31
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 22
+== pulse 4
+== pulse 1
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+== pulse 2
+== pulse 9
+== pulse 10
+== pulse 11
+== select 23
+== pulse 4
+== pulse 1
+ADD 1 IMAGE "Snapshot"
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+ADD 1 IMAGE "Snapshot"
+== pulse 7
+== pulse 8
+== pulse 0
+== pulse 2
+ADD 1 IMAGE "Snapshot"
+== pulse 9
+== pulse 10
+== pulse 11
+== select 24
+== pulse 4
+== pulse 1
+CLEAR 1
+MIXER 1 CLEAR
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+== pulse 2
+CLEAR 1
+MIXER 1 CLEAR
+== pulse 9
+CLEAR 1-34
+== pulse 10
+CLEAR 1-34
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 25
+== pulse 4
+PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
+== pulse 1
+PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
+== pulse 3
+PAUSE 1-35
+== pulse 3
+PLAY 1-35
+== pulse 5
+PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+STOP 1-35
+== pulse 2
+PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
+== pulse 9
+CLEAR 1-35
+== pulse 10
+CLEAR 1-35
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 26
+== pulse 4
+CUSTOM LOAD
+== pulse 1
+CUSTOM PLAY
+== pulse 3
+CUSTOM PAUSE
+== pulse 3
+CUSTOM PAUSE
+== pulse 5
+CUSTOM NEXT
+== pulse 6
+CUSTOM UPDATE
+== pulse 7
+CUSTOM INVOKE
+== pulse 8
+CUSTOM PREVIEW
+== pulse 0
+CUSTOM STOP
+== pulse 2
+CUSTOM PLAY
+== pulse 9
+CUSTOM CLEAR
+== pulse 10
+CUSTOM CLEARVIDEOLAYER
+== pulse 11
+CUSTOM CLEARCHANNEL
+== select 27
+== pulse 4
+== pulse 1
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+== pulse 2
+== pulse 9
+== pulse 10
+== pulse 11
+== select 28
+== pulse 4
+== pulse 1
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+== pulse 2
+== pulse 9
+== pulse 10
+== pulse 11
+== select 29
+== pulse 4
+PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
+== pulse 1
+PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
+== pulse 3
+PAUSE 1-39
+== pulse 3
+PLAY 1-39
+== pulse 5
+PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+STOP 1-39
+== pulse 2
+PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
+== pulse 9
+CLEAR 1-39
+== pulse 10
+CLEAR 1-39
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 30
+== pulse 4
+MIXER 1-40 MIPMAP 0
+MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
+== pulse 1
+MIXER 1-40 MIPMAP 0
+MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+MIXER 1-40 MIPMAP 0
+MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
+== pulse 7
+== pulse 8
+== pulse 0
+MIXER 1-40 MIPMAP 0
+MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1
+== pulse 2
+MIXER 1-40 MIPMAP 0
+MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
+== pulse 9
+MIXER 1-40 MIPMAP 0
+MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1
+== pulse 10
+MIXER 1-40 CLEAR
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 31
+== pulse 4
+MIXER 1-41 ROTATION 0 0 Linear
+== pulse 1
+MIXER 1-41 ROTATION 0 0 Linear
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+MIXER 1-41 ROTATION 0 0 Linear
+== pulse 7
+== pulse 8
+== pulse 0
+MIXER 1-41 ROTATION 0
+== pulse 2
+MIXER 1-41 ROTATION 0 0 Linear
+== pulse 9
+MIXER 1-41 ROTATION 0
+== pulse 10
+MIXER 1-41 CLEAR
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 32
+== pulse 4
+MIXER 1-42 ANCHOR 0 0 0 Linear
+== pulse 1
+MIXER 1-42 ANCHOR 0 0 0 Linear
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+MIXER 1-42 ANCHOR 0 0 0 Linear
+== pulse 7
+== pulse 8
+== pulse 0
+MIXER 1-42 ANCHOR 0 0
+== pulse 2
+MIXER 1-42 ANCHOR 0 0 0 Linear
+== pulse 9
+MIXER 1-42 ANCHOR 0 0
+== pulse 10
+MIXER 1-42 CLEAR
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 33
+== pulse 4
+MIXER 1-43 CROP 0 0 1 1 0 Linear
+== pulse 1
+MIXER 1-43 CROP 0 0 1 1 0 Linear
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+MIXER 1-43 CROP 0 0 1 1 0 Linear
+== pulse 7
+== pulse 8
+== pulse 0
+MIXER 1-43 CROP 0 0 1 1
+== pulse 2
+MIXER 1-43 CROP 0 0 1 1 0 Linear
+== pulse 9
+MIXER 1-43 CROP 0 0 1 1
+== pulse 10
+MIXER 1-43 CLEAR
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 34
+== pulse 4
+== pulse 1
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+== pulse 2
+== pulse 9
+== pulse 10
+== pulse 11
+== select 35
+== pulse 4
+== pulse 1
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+== pulse 2
+== pulse 9
+== pulse 10
+== pulse 11
+== select 36
+== pulse 4
+== pulse 1
+MIXER 1-46 CLEAR
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+MIXER 1-46 CLEAR
+== pulse 7
+== pulse 8
+== pulse 0
+== pulse 2
+MIXER 1-46 CLEAR
+== pulse 9
+== pulse 10
+== pulse 11
+== select 37
+== pulse 4
+LOADBG 1-47 [HTML] "" CUT 0 Linear RIGHT
+== pulse 1
+PLAY 1-47
+== pulse 3
+PAUSE 1-47
+== pulse 3
+RESUME 1-47
+== pulse 5
+== pulse 6
+PLAY 1-47 [HTML] "" CUT 0 Linear RIGHT
+== pulse 7
+== pulse 8
+== pulse 0
+STOP 1-47
+== pulse 2
+PLAY 1-47 [HTML] "" CUT 0 Linear RIGHT
+== pulse 9
+STOP 1-47
+== pulse 10
+STOP 1-47
+== pulse 11
+STOP 1-47
+== select 38
+== pulse 4
+LOADBG 1-48 route://1
+== pulse 1
+PLAY 1-48
+== pulse 3
+PAUSE 1-48
+== pulse 3
+RESUME 1-48
+== pulse 5
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+STOP 1-48
+== pulse 2
+PLAY 1-48 route://1
+== pulse 9
+CLEAR 1-48
+== pulse 10
+CLEAR 1-48
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 39
+== pulse 4
+LOADBG 1-49 route://1-1
+== pulse 1
+PLAY 1-49
+== pulse 3
+PAUSE 1-49
+== pulse 3
+RESUME 1-49
+== pulse 5
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+STOP 1-49
+== pulse 2
+PLAY 1-49 route://1-1
+== pulse 9
+CLEAR 1-49
+== pulse 10
+CLEAR 1-49
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+== select 40
+== pulse 4
+== pulse 1
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+== pulse 2
+== pulse 9
+== pulse 10
+== pulse 11
+== select 41
+== pulse 4
+== pulse 1
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+== pulse 2
+== pulse 9
+== pulse 10
+== pulse 11
+== select 42
+== pulse 4
+LOADBG 1-60 "CG1080I50" CUT 0 Linear RIGHT
+LOADBG 1-61 "AMB" CUT 0 Linear RIGHT
+== pulse 1
+PLAY 1-60
+PLAY 1-61
+== pulse 3
+PAUSE 1-60
+PAUSE 1-61
+== pulse 3
+PLAY 1-60
+RESUME 1-61
+== pulse 5
+== pulse 6
+PLAY 1-61 "AMB" CUT 0 Linear RIGHT
+== pulse 7
+== pulse 8
+== pulse 0
+STOP 1-60
+STOP 1-61
+== pulse 2
+PLAY 1-60 "CG1080I50" CUT 0 Linear RIGHT
+PLAY 1-61 "AMB" CUT 0 Linear RIGHT
+== pulse 9
+CLEAR 1-60
+CLEAR 1-61
+== pulse 10
+CLEAR 1-60
+CLEAR 1-61
+== pulse 11
+CLEAR 1
+MIXER 1 CLEAR
+CLEAR 1
+MIXER 1 CLEAR
+== select 43
+== pulse 4
+== pulse 1
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+== pulse 2
+== pulse 9
+== pulse 10
+== pulse 11
+== select 44
+== pulse 4
+== pulse 1
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+== pulse 2
+== pulse 9
+== pulse 10
+== pulse 11
+== select 45
+== pulse 4
+== pulse 1
+== pulse 3
+== pulse 3
+== pulse 5
+== pulse 6
+== pulse 7
+== pulse 8
+== pulse 0
+== pulse 2
+== pulse 9
+== pulse 10
+== pulse 11
+== select 0
+== osc /control/load 1
+MIXER 1-10 BLEND Normal
+== osc /control/play 1
+MIXER 1-10 BLEND Normal
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+MIXER 1-10 BLEND Normal
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+MIXER 1-10 BLEND Normal
+== osc /control/playnow 1
+MIXER 1-10 BLEND Normal
+== osc /control/clear 1
+MIXER 1-10 BLEND Normal
+== osc /control/clearvideolayer 1
+MIXER 1-10 CLEAR
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 1
+== osc /control/load 1
+MIXER 1-11 BRIGHTNESS 1 0 Linear
+== osc /control/play 1
+MIXER 1-11 BRIGHTNESS 1 0 Linear
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+MIXER 1-11 BRIGHTNESS 1 0 Linear
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+MIXER 1-11 BRIGHTNESS 1
+== osc /control/playnow 1
+MIXER 1-11 BRIGHTNESS 1 0 Linear
+== osc /control/clear 1
+MIXER 1-11 BRIGHTNESS 1
+== osc /control/clearvideolayer 1
+MIXER 1-11 CLEAR
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 2
+== osc /control/load 1
+MIXER 1-12 CONTRAST 1 0 Linear
+== osc /control/play 1
+MIXER 1-12 CONTRAST 1 0 Linear
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+MIXER 1-12 CONTRAST 1 0 Linear
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+MIXER 1-12 CONTRAST 1
+== osc /control/playnow 1
+MIXER 1-12 CONTRAST 1 0 Linear
+== osc /control/clear 1
+MIXER 1-12 CONTRAST 1
+== osc /control/clearvideolayer 1
+MIXER 1-12 CLEAR
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 3
+== osc /control/load 1
+MIXER 1-13 CLIP 0 0 1 1 0 Linear
+== osc /control/play 1
+MIXER 1-13 CLIP 0 0 1 1 0 Linear
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+MIXER 1-13 CLIP 0 0 1 1 0 Linear
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+MIXER 1-13 CLIP 0 0 1 1
+== osc /control/playnow 1
+MIXER 1-13 CLIP 0 0 1 1 0 Linear
+== osc /control/clear 1
+MIXER 1-13 CLIP 0 0 1 1
+== osc /control/clearvideolayer 1
+MIXER 1-13 CLEAR
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 4
+== osc /control/load 1
+MIXER 1-14 CHROMA None 0.34 0.44 1
+== osc /control/play 1
+MIXER 1-14 CHROMA None 0.34 0.44 1
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+MIXER 1-14 CHROMA None 0.34 0.44 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+MIXER 1-14 CHROMA None 0 0 0
+== osc /control/playnow 1
+MIXER 1-14 CHROMA None 0.34 0.44 1
+== osc /control/clear 1
+MIXER 1-14 CHROMA None 0 0 0
+== osc /control/clearvideolayer 1
+MIXER 1-14 CLEAR
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 5
+== osc /control/load 1
+LOADBG 1-15 DECKLINK DEVICE 2 FORMAT PAL
+== osc /control/play 1
+PLAY 1-15
+== osc /control/pause 1
+PAUSE 1-15
+== osc /control/pause 1
+RESUME 1-15
+== osc /control/next 1
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+STOP 1-15
+== osc /control/playnow 1
+PLAY 1-15 DECKLINK DEVICE 2 FORMAT PAL
+== osc /control/clear 1
+CLEAR 1-15
+== osc /control/clearvideolayer 1
+CLEAR 1-15
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 6
+== osc /control/load 1
+== osc /control/play 1
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+STOP 1-16
+== osc /control/playnow 1
+== osc /control/clear 1
+CLEAR 1-16
+== osc /control/clearvideolayer 1
+CLEAR 1-16
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 7
+== osc /control/load 1
+== osc /control/play 1
+ADD 1-34448 FILE "Output.mxf" -codec:v dnxhd -b:v 120M -flags:v +ilme+ildct -threads:v 4 -filter:v format=yuv422p,interlace
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+REMOVE 1-34448 FILE
+== osc /control/playnow 1
+ADD 1-34448 FILE "Output.mxf" -codec:v dnxhd -b:v 120M -flags:v +ilme+ildct -threads:v 4 -filter:v format=yuv422p,interlace
+== osc /control/clear 1
+REMOVE 1-34448 FILE
+== osc /control/clearvideolayer 1
+REMOVE 1-34448 FILE
+== osc /control/clearchannel 1
+REMOVE 1-34448 FILE
+== select 8
+== osc /control/load 1
+MIXER 1-18 MIPMAP 0
+MIXER 1-18 FILL 0 0 1 1 0 Linear
+== osc /control/play 1
+MIXER 1-18 MIPMAP 0
+MIXER 1-18 FILL 0 0 1 1 0 Linear
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+MIXER 1-18 MIPMAP 0
+MIXER 1-18 FILL 0 0 1 1 0 Linear
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+MIXER 1-18 MIPMAP 0
+MIXER 1-18 FILL 0 0 1 1
+== osc /control/playnow 1
+MIXER 1-18 MIPMAP 0
+MIXER 1-18 FILL 0 0 1 1 0 Linear
+== osc /control/clear 1
+MIXER 1-18 MIPMAP 0
+MIXER 1-18 FILL 0 0 1 1
+== osc /control/clearvideolayer 1
+MIXER 1-18 CLEAR
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 9
+== osc /control/load 1
+MIXER 1 GRID 2 0 Linear
+== osc /control/play 1
+MIXER 1 GRID 2 0 Linear
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+MIXER 1 GRID 2 0 Linear
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+MIXER 1-1 CLEAR
+MIXER 1-2 CLEAR
+MIXER 1-3 CLEAR
+MIXER 1-4 CLEAR
+== osc /control/playnow 1
+MIXER 1 GRID 2 0 Linear
+== osc /control/clear 1
+MIXER 1-1 CLEAR
+MIXER 1-2 CLEAR
+MIXER 1-3 CLEAR
+MIXER 1-4 CLEAR
+== osc /control/clearvideolayer 1
+MIXER 1-1 CLEAR
+MIXER 1-2 CLEAR
+MIXER 1-3 CLEAR
+MIXER 1-4 CLEAR
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 10
+== osc /control/load 1
+== osc /control/play 1
+gpo: 01
+gpo: 00
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+gpo: 01
+gpo: 00
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+== osc /control/playnow 1
+gpo: 01
+gpo: 00
+== osc /control/clear 1
+== osc /control/clearvideolayer 1
+== osc /control/clearchannel 1
+== select 11
+== osc /control/load 1
+MIXER 1-21 KEYER 1
+== osc /control/play 1
+MIXER 1-21 KEYER 1
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+MIXER 1-21 KEYER 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+MIXER 1-21 KEYER 0
+== osc /control/playnow 1
+MIXER 1-21 KEYER 1
+== osc /control/clear 1
+MIXER 1-21 KEYER 0
+== osc /control/clearvideolayer 1
+MIXER 1-21 CLEAR
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 12
+== osc /control/load 1
+MIXER 1-22 LEVELS 0 1 1 0 1 0 Linear
+== osc /control/play 1
+MIXER 1-22 LEVELS 0 1 1 0 1 0 Linear
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+MIXER 1-22 LEVELS 0 1 1 0 1 0 Linear
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+MIXER 1-22 LEVELS 0 1 1 0 1
+== osc /control/playnow 1
+MIXER 1-22 LEVELS 0 1 1 0 1 0 Linear
+== osc /control/clear 1
+MIXER 1-22 LEVELS 0 1 1 0 1
+== osc /control/clearvideolayer 1
+MIXER 1-22 CLEAR
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 13
+== osc /control/load 1
+LOADBG 1-23 "AMB" CUT 0 Linear RIGHT
+== osc /control/play 1
+PLAY 1-23
+== osc /control/pause 1
+PAUSE 1-23
+== osc /control/pause 1
+RESUME 1-23
+== osc /control/next 1
+== osc /control/update 1
+PLAY 1-23 "AMB" CUT 0 Linear RIGHT
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+STOP 1-23
+== osc /control/playnow 1
+PLAY 1-23 "AMB" CUT 0 Linear RIGHT
+== osc /control/clear 1
+CLEAR 1-23
+== osc /control/clearvideolayer 1
+CLEAR 1-23
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 14
+== osc /control/load 1
+LOADBG 1-24 "AMB" CUT 0 Linear RIGHT
+== osc /control/play 1
+PLAY 1-24
+== osc /control/pause 1
+PAUSE 1-24
+== osc /control/pause 1
+RESUME 1-24
+== osc /control/next 1
+== osc /control/update 1
+PLAY 1-24 "AMB" CUT 0 Linear RIGHT
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+STOP 1-24
+== osc /control/playnow 1
+PLAY 1-24 "AMB" CUT 0 Linear RIGHT
+== osc /control/clear 1
+CLEAR 1-24
+== osc /control/clearvideolayer 1
+CLEAR 1-24
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 15
+== osc /control/load 1
+LOADBG 1-25 "CG1080I50" CUT 0 Linear RIGHT
+== osc /control/play 1
+PLAY 1-25
+== osc /control/pause 1
+PAUSE 1-25
+== osc /control/pause 1
+PLAY 1-25
+== osc /control/next 1
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+STOP 1-25
+== osc /control/playnow 1
+PLAY 1-25 "CG1080I50" CUT 0 Linear RIGHT
+== osc /control/clear 1
+CLEAR 1-25
+== osc /control/clearvideolayer 1
+CLEAR 1-25
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 16
+== osc /control/load 1
+MIXER 1-26 OPACITY 1 0 Linear
+== osc /control/play 1
+MIXER 1-26 OPACITY 1 0 Linear
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+MIXER 1-26 OPACITY 1 0 Linear
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+MIXER 1-26 OPACITY 1
+== osc /control/playnow 1
+MIXER 1-26 OPACITY 1 0 Linear
+== osc /control/clear 1
+MIXER 1-26 OPACITY 1
+== osc /control/clearvideolayer 1
+MIXER 1-26 CLEAR
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 17
+== osc /control/load 1
+MIXER 1-27 SATURATION 1 0 Linear
+== osc /control/play 1
+MIXER 1-27 SATURATION 1 0 Linear
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+MIXER 1-27 SATURATION 1 0 Linear
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+MIXER 1-27 SATURATION 1
+== osc /control/playnow 1
+MIXER 1-27 SATURATION 1 0 Linear
+== osc /control/clear 1
+MIXER 1-27 SATURATION 1
+== osc /control/clearvideolayer 1
+MIXER 1-27 CLEAR
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 18
+== osc /control/load 1
+CG 1-28 ADD 1 CASPAR_TEXT "0" "<templateData></templateData>"
+== osc /control/play 1
+CG 1-28 PLAY 1
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+CG 1-28 NEXT 1
+== osc /control/update 1
+CG 1-28 UPDATE 1 "<templateData></templateData>"
+== osc /control/invoke 1
+CG 1-28 INVOKE 1 ""
+== osc /control/preview 1
+== osc /control/stop 1
+CG 1-28 STOP 1
+== osc /control/playnow 1
+CG 1-28 ADD 1 "CASPAR_TEXT" 1 "<templateData></templateData>"
+== osc /control/clear 1
+CG 1-28 REMOVE 1
+== osc /control/clearvideolayer 1
+CLEAR 1-28
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 19
+== osc /control/load 1
+== osc /control/play 1
+MIXER 1-29 VOLUME 1 0 Linear
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+MIXER 1-29 VOLUME 1 0 Linear
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+MIXER 1-29 VOLUME 1
+== osc /control/playnow 1
+MIXER 1-29 VOLUME 1 0 Linear
+== osc /control/clear 1
+MIXER 1-29 VOLUME 1
+== osc /control/clearvideolayer 1
+MIXER 1-29 CLEAR
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 20
+== osc /control/load 1
+== osc /control/play 1
+MIXER 1 COMMIT
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+MIXER 1 COMMIT
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+== osc /control/playnow 1
+MIXER 1 COMMIT
+== osc /control/clear 1
+== osc /control/clearvideolayer 1
+== osc /control/clearchannel 1
+== select 21
+== osc /control/load 1
+LOADBG 1-31 "CG1080I50" BLUR 0 SPEED 8
+== osc /control/play 1
+PLAY 1-31
+== osc /control/pause 1
+PAUSE 1-31
+== osc /control/pause 1
+RESUME 1-31
+== osc /control/next 1
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+STOP 1-31
+== osc /control/playnow 1
+PLAY 1-31 "CG1080I50" BLUR 0 SPEED 8
+== osc /control/clear 1
+CLEAR 1-31
+== osc /control/clearvideolayer 1
+CLEAR 1-31
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 22
+== osc /control/load 1
+== osc /control/play 1
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+== osc /control/playnow 1
+== osc /control/clear 1
+== osc /control/clearvideolayer 1
+== osc /control/clearchannel 1
+== select 23
+== osc /control/load 1
+== osc /control/play 1
+ADD 1 IMAGE "Snapshot"
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+ADD 1 IMAGE "Snapshot"
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+== osc /control/playnow 1
+ADD 1 IMAGE "Snapshot"
+== osc /control/clear 1
+== osc /control/clearvideolayer 1
+== osc /control/clearchannel 1
+== select 24
+== osc /control/load 1
+== osc /control/play 1
+CLEAR 1
+MIXER 1 CLEAR
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+== osc /control/playnow 1
+CLEAR 1
+MIXER 1 CLEAR
+== osc /control/clear 1
+CLEAR 1-34
+== osc /control/clearvideolayer 1
+CLEAR 1-34
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 25
+== osc /control/load 1
+PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
+== osc /control/play 1
+PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
+== osc /control/pause 1
+PAUSE 1-35
+== osc /control/pause 1
+PLAY 1-35
+== osc /control/next 1
+PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+STOP 1-35
+== osc /control/playnow 1
+PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
+== osc /control/clear 1
+CLEAR 1-35
+== osc /control/clearvideolayer 1
+CLEAR 1-35
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 26
+== osc /control/load 1
+CUSTOM LOAD
+== osc /control/play 1
+CUSTOM PLAY
+== osc /control/pause 1
+CUSTOM PAUSE
+== osc /control/pause 1
+CUSTOM PAUSE
+== osc /control/next 1
+CUSTOM NEXT
+== osc /control/update 1
+CUSTOM UPDATE
+== osc /control/invoke 1
+CUSTOM INVOKE
+== osc /control/preview 1
+CUSTOM PREVIEW
+== osc /control/stop 1
+CUSTOM STOP
+== osc /control/playnow 1
+CUSTOM PLAY
+== osc /control/clear 1
+CUSTOM CLEAR
+== osc /control/clearvideolayer 1
+CUSTOM CLEARVIDEOLAYER
+== osc /control/clearchannel 1
+CUSTOM CLEARCHANNEL
+== select 27
+== osc /control/load 1
+== osc /control/play 1
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+== osc /control/playnow 1
+== osc /control/clear 1
+== osc /control/clearvideolayer 1
+== osc /control/clearchannel 1
+== select 28
+== osc /control/load 1
+== osc /control/play 1
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+== osc /control/playnow 1
+== osc /control/clear 1
+== osc /control/clearvideolayer 1
+== osc /control/clearchannel 1
+== select 29
+== osc /control/load 1
+PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
+== osc /control/play 1
+PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
+== osc /control/pause 1
+PAUSE 1-39
+== osc /control/pause 1
+PLAY 1-39
+== osc /control/next 1
+PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+STOP 1-39
+== osc /control/playnow 1
+PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
+== osc /control/clear 1
+CLEAR 1-39
+== osc /control/clearvideolayer 1
+CLEAR 1-39
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 30
+== osc /control/load 1
+MIXER 1-40 MIPMAP 0
+MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
+== osc /control/play 1
+MIXER 1-40 MIPMAP 0
+MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+MIXER 1-40 MIPMAP 0
+MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+MIXER 1-40 MIPMAP 0
+MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1
+== osc /control/playnow 1
+MIXER 1-40 MIPMAP 0
+MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
+== osc /control/clear 1
+MIXER 1-40 MIPMAP 0
+MIXER 1-40 PERSPECTIVE 0 0 1 0 1 1 0 1
+== osc /control/clearvideolayer 1
+MIXER 1-40 CLEAR
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 31
+== osc /control/load 1
+MIXER 1-41 ROTATION 0 0 Linear
+== osc /control/play 1
+MIXER 1-41 ROTATION 0 0 Linear
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+MIXER 1-41 ROTATION 0 0 Linear
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+MIXER 1-41 ROTATION 0
+== osc /control/playnow 1
+MIXER 1-41 ROTATION 0 0 Linear
+== osc /control/clear 1
+MIXER 1-41 ROTATION 0
+== osc /control/clearvideolayer 1
+MIXER 1-41 CLEAR
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 32
+== osc /control/load 1
+MIXER 1-42 ANCHOR 0 0 0 Linear
+== osc /control/play 1
+MIXER 1-42 ANCHOR 0 0 0 Linear
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+MIXER 1-42 ANCHOR 0 0 0 Linear
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+MIXER 1-42 ANCHOR 0 0
+== osc /control/playnow 1
+MIXER 1-42 ANCHOR 0 0 0 Linear
+== osc /control/clear 1
+MIXER 1-42 ANCHOR 0 0
+== osc /control/clearvideolayer 1
+MIXER 1-42 CLEAR
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 33
+== osc /control/load 1
+MIXER 1-43 CROP 0 0 1 1 0 Linear
+== osc /control/play 1
+MIXER 1-43 CROP 0 0 1 1 0 Linear
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+MIXER 1-43 CROP 0 0 1 1 0 Linear
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+MIXER 1-43 CROP 0 0 1 1
+== osc /control/playnow 1
+MIXER 1-43 CROP 0 0 1 1 0 Linear
+== osc /control/clear 1
+MIXER 1-43 CROP 0 0 1 1
+== osc /control/clearvideolayer 1
+MIXER 1-43 CLEAR
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 34
+== osc /control/load 1
+== osc /control/play 1
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+== osc /control/playnow 1
+== osc /control/clear 1
+== osc /control/clearvideolayer 1
+== osc /control/clearchannel 1
+== select 35
+== osc /control/load 1
+== osc /control/play 1
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+== osc /control/playnow 1
+== osc /control/clear 1
+== osc /control/clearvideolayer 1
+== osc /control/clearchannel 1
+== select 36
+== osc /control/load 1
+== osc /control/play 1
+MIXER 1-46 CLEAR
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+MIXER 1-46 CLEAR
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+== osc /control/playnow 1
+MIXER 1-46 CLEAR
+== osc /control/clear 1
+== osc /control/clearvideolayer 1
+== osc /control/clearchannel 1
+== select 37
+== osc /control/load 1
+LOADBG 1-47 [HTML] "" CUT 0 Linear RIGHT
+== osc /control/play 1
+PLAY 1-47
+== osc /control/pause 1
+PAUSE 1-47
+== osc /control/pause 1
+RESUME 1-47
+== osc /control/next 1
+== osc /control/update 1
+PLAY 1-47 [HTML] "" CUT 0 Linear RIGHT
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+STOP 1-47
+== osc /control/playnow 1
+PLAY 1-47 [HTML] "" CUT 0 Linear RIGHT
+== osc /control/clear 1
+STOP 1-47
+== osc /control/clearvideolayer 1
+STOP 1-47
+== osc /control/clearchannel 1
+STOP 1-47
+== select 38
+== osc /control/load 1
+LOADBG 1-48 route://1
+== osc /control/play 1
+PLAY 1-48
+== osc /control/pause 1
+PAUSE 1-48
+== osc /control/pause 1
+RESUME 1-48
+== osc /control/next 1
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+STOP 1-48
+== osc /control/playnow 1
+PLAY 1-48 route://1
+== osc /control/clear 1
+CLEAR 1-48
+== osc /control/clearvideolayer 1
+CLEAR 1-48
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 39
+== osc /control/load 1
+LOADBG 1-49 route://1-1
+== osc /control/play 1
+PLAY 1-49
+== osc /control/pause 1
+PAUSE 1-49
+== osc /control/pause 1
+RESUME 1-49
+== osc /control/next 1
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+STOP 1-49
+== osc /control/playnow 1
+PLAY 1-49 route://1-1
+== osc /control/clear 1
+CLEAR 1-49
+== osc /control/clearvideolayer 1
+CLEAR 1-49
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+== select 40
+== osc /control/load 1
+== osc /control/play 1
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+== osc /control/playnow 1
+== osc /control/clear 1
+== osc /control/clearvideolayer 1
+== osc /control/clearchannel 1
+== select 41
+== osc /control/load 1
+== osc /control/play 1
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+== osc /control/playnow 1
+== osc /control/clear 1
+== osc /control/clearvideolayer 1
+== osc /control/clearchannel 1
+== select 42
+== osc /control/load 1
+LOADBG 1-60 "CG1080I50" CUT 0 Linear RIGHT
+LOADBG 1-61 "AMB" CUT 0 Linear RIGHT
+== osc /control/play 1
+PLAY 1-60
+PLAY 1-61
+== osc /control/pause 1
+PAUSE 1-60
+PAUSE 1-61
+== osc /control/pause 1
+PLAY 1-60
+RESUME 1-61
+== osc /control/next 1
+== osc /control/update 1
+PLAY 1-61 "AMB" CUT 0 Linear RIGHT
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+STOP 1-60
+STOP 1-61
+== osc /control/playnow 1
+PLAY 1-60 "CG1080I50" CUT 0 Linear RIGHT
+PLAY 1-61 "AMB" CUT 0 Linear RIGHT
+== osc /control/clear 1
+CLEAR 1-60
+CLEAR 1-61
+== osc /control/clearvideolayer 1
+CLEAR 1-60
+CLEAR 1-61
+== osc /control/clearchannel 1
+CLEAR 1
+MIXER 1 CLEAR
+CLEAR 1
+MIXER 1 CLEAR
+== select 43
+== osc /control/load 1
+== osc /control/play 1
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+== osc /control/playnow 1
+== osc /control/clear 1
+== osc /control/clearvideolayer 1
+== osc /control/clearchannel 1
+== select 44
+== osc /control/load 1
+== osc /control/play 1
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+== osc /control/playnow 1
+== osc /control/clear 1
+== osc /control/clearvideolayer 1
+== osc /control/clearchannel 1
+== select 45
+== osc /control/load 1
+== osc /control/play 1
+== osc /control/pause 1
+== osc /control/pause 1
+== osc /control/next 1
+== osc /control/update 1
+== osc /control/invoke 1
+== osc /control/preview 1
+== osc /control/stop 1
+== osc /control/playnow 1
+== osc /control/clear 1
+== osc /control/clearvideolayer 1
+== osc /control/clearchannel 1
+== select 46
+== mark
+== key F2
+== wait 3000
+PLAY 1-70 "CG1080I50" CUT 0 Linear RIGHT	+600
+STOP 1-70	+1600
+== unmark
+== key F1
+STOP 1-70
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 47
+== mark
+== key F2
+PLAY 1-71 "CG1080I50" CUT 0 Linear RIGHT	+0
+== wait 3000
+PLAY 1-72 "CG1080I50" CUT 0 Linear RIGHT	+700
+PLAY 1-73 "CG1080I50" CUT 0 Linear RIGHT	+1200
+== unmark
+== key F1
+STOP 1-71
+STOP 1-72
+STOP 1-73
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+CLEAR 1
+MIXER 1 CLEAR
+CLEAR 1
+MIXER 1 CLEAR
+== select 48
+== mark
+== key F2
+PLAY 1-76 "CG1080I50" CUT 0 Linear RIGHT	+0
+== wait 3000
+== unmark
+== key F1
+STOP 1-76
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+== select 49
+== mark
+== key F2
+PLAY 1-74 "CG1080I50" CUT 0 Linear RIGHT	+0
+PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT	+400
+== wait 3000
+PLAY 1-74 "CG1080I50" CUT 0 Linear RIGHT	+800
+PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT	+1200
+PLAY 1-74 "CG1080I50" CUT 0 Linear RIGHT	+1600
+PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT	+2000
+PLAY 1-74 "CG1080I50" CUT 0 Linear RIGHT	+2400
+PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT	+2800
+PLAY 1-74 "CG1080I50" CUT 0 Linear RIGHT	+3200
+PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT	+3600
+== unmark
+== key F1
+STOP 1-74
+STOP 1-75
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+CLEAR 1
+MIXER 1 CLEAR

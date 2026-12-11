@@ -9,10 +9,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 static SAFE_START_ON: AtomicBool = AtomicBool::new(false);
 
+/// Whether this start is a safe start.
 pub fn active() -> bool {
     SAFE_START_ON.load(Ordering::Relaxed)
 }
 
+/// Marks this start as a safe start, or not.
 pub fn set_active(on: bool) {
     SAFE_START_ON.store(on, Ordering::Relaxed);
 }

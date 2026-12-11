@@ -9,15 +9,23 @@
 //! `<items>` XML a rundown file uses).
 //!
 //! The original keeps the copies as hidden rundown item widgets so Play, Stop
-//! and Next do exactly what they do in a rundown. Here the copies are data, and
-//! building one from its XML and firing it go through [`ItemFactory`] and
-//! [`ShotPlayout`] - the same item types the rundown uses (items 8 and 13/14),
-//! not a second implementation. Rules: `caspar_common::shotbox_rules`.
+//! and Next do exactly what they do in a rundown. Here each copy keeps the
+//! row a rundown would hold (`caspar_commands::rundown_xml::ItemData`, the
+//! command with every setting), built by [`CommandFactory`] - the client's
+//! `RundownItemFactory` and `readProperties`, not a second implementation -
+//! and [`ShotPlayout`] hands it to the on-air engine, which plays every item
+//! type as its rundown widget does. Rules: `caspar_common::shotbox_rules`.
 
+use caspar_commands::item_factory::{self, FactorySettings, LibraryItem};
+use caspar_commands::ptree::{self, Ptree};
+use caspar_commands::rundown_xml::ItemData as Row;
+use caspar_commands::xml_writer::XmlWriter;
+use caspar_commands::Command;
 use caspar_common::shotbox_rules as rules;
 
-use crate::deps::{status, ConfigStore, Devices, ItemData, LibraryEntry, OpsEvent, PlayoutType};
+use crate::host::{status, ConfigStore, Devices, ItemData, LibraryEntry, OpsEvent, PlayoutType};
 
+/// The setting the Shotbox's items are saved in.
 pub const SETTING: &str = "ShotboxItems";
 /// Drag of a row inside the panel.
 pub const ROW_MIME: &str = "application/shotbox-row";
@@ -28,36 +36,72 @@ pub const ROW_MIME: &str = "application/shotbox-row";
 pub type ItemXml = Vec<(String, String)>;
 
 /// One copy in the Shotbox.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ShotItem {
+    /// The item, as the panel and its checks read it. With a
+    /// [`row`](Self::row) it follows the row.
     pub data: ItemData,
-    /// The command's own properties, written back as they were read.
+    /// The command's own properties, written back as they were read (only
+    /// for a factory that keeps no [`row`](Self::row)).
     pub properties: ItemXml,
+    /// The row the hidden widget of the original holds: type, names, the
+    /// command with all its settings, colour and timecode. What plays and
+    /// what is saved. `None` from a factory that keeps only the fields.
+    pub row: Option<Box<Row>>,
+    /// Whether it is playing.
     pub playing: bool,
 }
 
-/// Stand-in for `RundownItemFactory` with `readProperties` / `writeProperties`
-/// (caspar-commands, item 8).
+/// How the panel makes, reads and writes its copies: `RundownItemFactory`
+/// with `readProperties` / `writeProperties`. The window and the real
+/// client use [`CommandFactory`] (caspar-commands' item factory); the
+/// fields-only [`PlainFactory`] is for this crate's tests and example.
 pub trait ItemFactory {
     /// Builds an item from a Library entry, as a drop into a rundown would.
     fn create(&self, entry: &LibraryEntry) -> Option<ShotItem>;
     /// Reads the command's properties onto it; `Err` is a damaged value, and
     /// the item is dropped rather than the client.
     fn read_properties(&self, item: &mut ShotItem, xml: &ItemXml) -> Result<(), String>;
+    /// `getCommand()->readProperties(pt); readProperties(pt)` with the
+    /// stored `<item>` as boost reads it. By default
+    /// [`read_properties`](Self::read_properties) on its child elements.
+    fn read_item(&self, item: &mut ShotItem, xml: &ItemXml, _pt: &Ptree) -> Result<(), String> {
+        self.read_properties(item, xml)
+    }
+    /// `setChannel(dropChannel()); setVideolayer(dropVideolayer())` on a
+    /// copy made from a Library drag.
+    fn place(&self, item: &mut ShotItem, channel: i32, videolayer: i32) {
+        item.data.channel = channel;
+        item.data.base_channel = channel;
+        item.data.videolayer = videolayer;
+    }
     /// The command's and widget's properties, as `writeProperties` writes them.
     fn write_properties(&self, item: &ShotItem) -> ItemXml {
         item.properties.clone()
     }
+    /// The whole `<item>` element as the panel's `save` writes it, when the
+    /// factory writes it itself (nested elements such as a template's data
+    /// included). `None` writes the four fields and
+    /// [`write_properties`](Self::write_properties).
+    fn write_item(&self, _item: &ShotItem) -> Option<String> {
+        None
+    }
 }
 
-/// Stand-in for `AbstractPlayoutCommand::executeCommand` on a copy
-/// (caspar-playout, items 13/14).
+/// `AbstractPlayoutCommand::executeCommand` on a copy. The window's
+/// implementation hands the copy's row to the on-air engine
+/// (`caspar_onair::OnAirHost::execute_shot`).
 pub trait ShotPlayout {
+    /// Plays, stops or otherwise runs the copy.
     fn execute(&mut self, item: &mut ShotItem, kind: PlayoutType);
+    /// Drops the copy's delayed commands.
     fn clear_delayed_commands(&mut self, _item: &mut ShotItem) {}
 }
 
-/// `QXmlStreamWriter` text escaping, as Qt 6 writes element text.
+/// `QXmlStreamWriter` text escaping, as Qt 6.4 writes element text. A
+/// character XML 1.0 cannot hold (a control other than tab, line feed and
+/// carriage return, or U+FFFE/U+FFFF) is left out, as Qt leaves it out (it
+/// also flags an error, which the panel never reads).
 fn escape_text(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
@@ -66,6 +110,8 @@ fn escape_text(s: &str) -> String {
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
+            '\t' | '\n' | '\r' => out.push(c),
+            c if (c as u32) < 0x20 || c == '\u{fffe}' || c == '\u{ffff}' => {}
             c => out.push(c),
         }
     }
@@ -74,9 +120,41 @@ fn escape_text(s: &str) -> String {
 
 /// The stored document, byte for byte as `QXmlStreamWriter` writes it to a
 /// `QString` (checked against Qt 6.4 in `oracle/ops`).
+/// An element with nothing in it is closed in its start tag (`<item/>`), as
+/// `QXmlStreamWriter` closes one; a text element is never empty that way.
 pub fn write_items_envelope(items: &[ItemXml]) -> String {
+    let items: Vec<StoredItem> = items.iter().cloned().map(StoredItem::Fields).collect();
+    write_stored_items(&items)
+}
+
+/// One `<item>` of the stored document.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StoredItem {
+    /// Written from its child elements' names and texts.
+    Fields(ItemXml),
+    /// Already written: a whole `<item>` element, as the same
+    /// `QXmlStreamWriter` would have written it at that place.
+    Element(String),
+}
+
+/// [`write_items_envelope`] for items some of which come written.
+pub fn write_stored_items(items: &[StoredItem]) -> String {
+    if items.is_empty() {
+        return String::from("<?xml version=\"1.0\"?><items/>\n");
+    }
     let mut xml = String::from("<?xml version=\"1.0\"?><items>");
     for item in items {
+        let item = match item {
+            StoredItem::Element(element) => {
+                xml.push_str(element);
+                continue;
+            }
+            StoredItem::Fields(item) => item,
+        };
+        if item.is_empty() {
+            xml.push_str("<item/>");
+            continue;
+        }
         xml.push_str("<item>");
         for (name, value) in item {
             xml.push_str(&format!("<{name}>{}</{name}>", escape_text(value)));
@@ -85,32 +163,6 @@ pub fn write_items_envelope(items: &[ItemXml]) -> String {
     }
     xml.push_str("</items>\n");
     xml
-}
-
-/// The `<item>` children of an `<items>` document, or `None` when it does
-/// not read. A nested element is kept as its text.
-pub fn read_items_envelope(xml: &str) -> Option<Vec<ItemXml>> {
-    let doc = roxmltree::Document::parse(xml).ok()?;
-    let root = doc.root_element();
-    if root.tag_name().name() != "items" {
-        return Some(Vec::new());
-    }
-    Some(
-        root.children()
-            .filter(|n| n.is_element() && n.tag_name().name() == "item")
-            .map(|item| {
-                item.children()
-                    .filter(|n| n.is_element())
-                    .map(|n| {
-                        (
-                            n.tag_name().name().to_string(),
-                            n.text().unwrap_or("").to_string(),
-                        )
-                    })
-                    .collect()
-            })
-            .collect(),
-    )
 }
 
 fn field<'a>(xml: &'a ItemXml, name: &str) -> &'a str {
@@ -123,8 +175,11 @@ fn field<'a>(xml: &'a ItemXml, name: &str) -> &'a str {
 /// What a drop offered, what went in, and how many were refused by type.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DropCounts {
+    /// Items offered.
     pub offered: i32,
+    /// Items added.
     pub added: i32,
+    /// Items refused for their type.
     pub refused: i32,
 }
 
@@ -156,15 +211,19 @@ fn action_name(kind: PlayoutType) -> &'static str {
 }
 
 #[derive(Debug, Clone, Default)]
+/// The Shotbox: copies of rundown items to fire on their own.
 pub struct Shotbox {
+    /// The copies, in order.
     pub rows: Vec<ShotItem>,
 }
 
 impl Shotbox {
+    /// An empty Shotbox.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The Shotbox saved in `config`.
     pub fn load(config: &dyn ConfigStore, factory: &dyn ItemFactory) -> Self {
         let mut shotbox = Self::new();
         let xml = config.get(SETTING);
@@ -182,11 +241,15 @@ impl Shotbox {
         shotbox
     }
 
+    /// Saves the Shotbox to `config`.
     pub fn save(&self, config: &mut dyn ConfigStore, factory: &dyn ItemFactory) {
-        let items: Vec<ItemXml> = self
+        let items: Vec<StoredItem> = self
             .rows
             .iter()
             .map(|row| {
+                if let Some(element) = factory.write_item(row) {
+                    return StoredItem::Element(element);
+                }
                 let d = &row.data;
                 let mut xml = vec![
                     ("type".to_string(), d.item_type.clone()),
@@ -195,10 +258,10 @@ impl Shotbox {
                     ("name".to_string(), d.name.clone()),
                 ];
                 xml.extend(factory.write_properties(row));
-                xml
+                StoredItem::Fields(xml)
             })
             .collect();
-        config.set(SETTING, &write_items_envelope(&items));
+        config.set(SETTING, &write_stored_items(&items));
     }
 
     fn append(&mut self, item: ShotItem) -> bool {
@@ -212,11 +275,26 @@ impl Shotbox {
     /// Copies from rundown XML (`<items><item>...</item></items>`), as many as fit.
     pub fn add_from_rundown_xml(&mut self, xml: &str, factory: &dyn ItemFactory) -> DropCounts {
         let mut c = DropCounts::default();
-        let Some(items) = read_items_envelope(xml) else {
-            log::warn!("Shotbox: could not read items");
+        // boost::property_tree::read_xml, as the panel reads it.
+        let pt = match ptree::read_xml(xml) {
+            Ok(pt) => pt,
+            Err(e) => {
+                log::warn!("Shotbox: could not read items: {e}");
+                return c;
+            }
+        };
+        let Some(items) = pt.child("items") else {
             return c;
         };
-        for item in items {
+        for (key, value) in &items.children {
+            if key != "item" {
+                continue;
+            }
+            let item: ItemXml = value
+                .children
+                .iter()
+                .map(|(name, child)| (name.clone(), child.data.clone()))
+                .collect();
             c.offered += 1;
             let kind = field(&item, "type").to_string();
             if !rules::accepts(&kind) {
@@ -236,7 +314,7 @@ impl Shotbox {
             let Some(mut copy) = factory.create(&entry) else {
                 continue;
             };
-            if let Err(e) = factory.read_properties(&mut copy, &item) {
+            if let Err(e) = factory.read_item(&mut copy, &item, value) {
                 log::warn!("Shotbox: skipped an item that could not be read: {e}");
                 continue;
             }
@@ -275,12 +353,12 @@ impl Shotbox {
             }
             c.offered += 1;
             let library = LibraryEntry {
-                id: crate::rules::qt::to_int(f[2]),
+                id: qtcompat::to_int_or_zero(f[2]),
                 label: f[3].into(),
                 name: f[1].into(),
                 device_name: f[4].into(),
                 item_type: f[5].into(),
-                thumbnail_id: crate::rules::qt::to_int(f[6]),
+                thumbnail_id: qtcompat::to_int_or_zero(f[6]),
                 timecode: f[7].into(),
             };
             if !rules::accepts(&library.item_type) {
@@ -293,9 +371,7 @@ impl Shotbox {
             let Some(mut copy) = factory.create(&library) else {
                 continue;
             };
-            copy.data.channel = drop_channel;
-            copy.data.base_channel = drop_channel;
-            copy.data.videolayer = drop_layer;
+            factory.place(&mut copy, drop_channel, drop_layer);
             if self.append(copy) {
                 c.added += 1;
             }
@@ -336,6 +412,7 @@ impl Shotbox {
         }
     }
 
+    /// Removes row `index`, stopping its delayed commands, and saves.
     pub fn remove_row(
         &mut self,
         index: usize,
@@ -351,6 +428,7 @@ impl Shotbox {
         self.save(config, factory);
     }
 
+    /// Moves a row and saves.
     pub fn move_row(
         &mut self,
         from: usize,
@@ -374,6 +452,7 @@ impl Shotbox {
         )
     }
 
+    /// Removes every row and saves.
     pub fn clear(
         &mut self,
         playout: &mut dyn ShotPlayout,
@@ -432,10 +511,18 @@ impl Shotbox {
         // Preview sends it to the server's preview channel; otherwise any
         // override left from an earlier preview goes.
         let model = devices.model(&device_name);
-        row.data.channel = match &model {
-            Some(m) if preview && m.preview_channel > 0 => m.preview_channel,
-            _ => row.data.base_channel,
+        let preview_channel = match &model {
+            Some(m) if preview && m.preview_channel > 0 => Some(m.preview_channel),
+            _ => None,
         };
+        row.data.channel = preview_channel.unwrap_or(row.data.base_channel);
+        if let Some(shot) = row.row.as_deref_mut() {
+            let base = shot.command.base_mut();
+            match preview_channel {
+                Some(channel) => base.set_channel_override(channel),
+                None => base.clear_channel_override(),
+            }
+        }
         let channel = row.data.channel;
         let layer = row.data.videolayer;
         if devices.is_channel_locked(&device_name, channel) {
@@ -449,7 +536,7 @@ impl Shotbox {
         // A movie set to autoplay is started with PLAY rather than LOADBG AUTO,
         // which does not start on an empty layer.
         let execute = if kind == PlayoutType::Play
-            && row.data.kind == crate::deps::CommandKind::Movie
+            && row.data.kind == crate::host::CommandKind::Movie
             && row.data.auto_play
         {
             PlayoutType::Next
@@ -496,9 +583,9 @@ pub struct PlainFactory;
 impl ItemFactory for PlainFactory {
     fn create(&self, e: &LibraryEntry) -> Option<ShotItem> {
         let kind = if e.item_type == "MOVIE" {
-            crate::deps::CommandKind::Movie
+            crate::host::CommandKind::Movie
         } else {
-            crate::deps::CommandKind::Other
+            crate::host::CommandKind::Other
         };
         Some(ShotItem {
             data: ItemData {
@@ -510,6 +597,7 @@ impl ItemFactory for PlainFactory {
                 ..Default::default()
             },
             properties: Vec::new(),
+            row: None,
             playing: false,
         })
     }
@@ -533,10 +621,136 @@ impl ItemFactory for PlainFactory {
     }
 }
 
+/// The client's own factory: `RundownItemFactory::createWidget` and the
+/// row's `readProperties`/`writeProperties`, so each copy keeps the command
+/// a rundown row of that type would have, with every setting.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct CommandFactory {
+    /// What the widget constructors read from the settings.
+    pub settings: FactorySettings,
+}
+
+impl CommandFactory {
+    /// With the settings read through `config`.
+    pub fn from_config(config: &dyn ConfigStore) -> Self {
+        CommandFactory {
+            settings: FactorySettings::from_config(|name| config.get(name)),
+        }
+    }
+}
+
+/// What the panel and its checks read, taken from the row.
+pub fn data_of(row: &Row) -> ItemData {
+    use crate::host::CommandKind;
+    let base = row.command.base();
+    let kind = match &row.command {
+        Command::Movie(_) => CommandKind::Movie,
+        Command::Template(_) => CommandKind::Template,
+        Command::Html(_) => CommandKind::Html,
+        Command::Custom(_) => CommandKind::Custom,
+        Command::Shell(_) => CommandKind::Shell,
+        Command::Group(_) => CommandKind::Group,
+        Command::Separator(_) => CommandKind::Separator,
+        _ => CommandKind::Other,
+    };
+    ItemData {
+        kind,
+        item_type: row.item_type.clone(),
+        label: row.label.clone(),
+        name: row.name.clone(),
+        device_name: row.device_name.clone(),
+        channel: base.channel(),
+        base_channel: base.base_channel(),
+        videolayer: base.videolayer(),
+        disabled: base.disabled(),
+        color: row.color.clone(),
+        auto_play: match &row.command {
+            Command::Movie(movie) => movie.auto_play(),
+            _ => false,
+        },
+        ..ItemData::default()
+    }
+}
+
+fn shot_of(row: Row) -> ShotItem {
+    ShotItem {
+        data: data_of(&row),
+        properties: Vec::new(),
+        row: Some(Box::new(row)),
+        playing: false,
+    }
+}
+
+impl ItemFactory for CommandFactory {
+    fn create(&self, entry: &LibraryEntry) -> Option<ShotItem> {
+        let library = LibraryItem {
+            item_type: entry.item_type.clone(),
+            device_name: entry.device_name.clone(),
+            label: entry.label.clone(),
+            name: entry.name.clone(),
+            timecode: entry.timecode.clone(),
+        };
+        item_factory::create(&library, self.settings).map(shot_of)
+    }
+
+    fn read_properties(&self, item: &mut ShotItem, xml: &ItemXml) -> Result<(), String> {
+        let mut pt = Ptree::new();
+        for (name, value) in xml {
+            pt.children.push((
+                name.clone(),
+                Ptree {
+                    data: value.clone(),
+                    children: Vec::new(),
+                },
+            ));
+        }
+        self.read_item(item, xml, &pt)
+    }
+
+    fn read_item(&self, item: &mut ShotItem, _xml: &ItemXml, pt: &Ptree) -> Result<(), String> {
+        let Some(row) = item.row.as_deref_mut() else {
+            return Err("the copy has no command".into());
+        };
+        // getCommand()->readProperties(pt), then the widget's: its colour
+        // and, for a movie, its timecode.
+        row.command.read_properties(pt).map_err(|e| e.to_string())?;
+        row.command.take_signals();
+        if row.item_type == caspar_common::global::rundown::MOVIE {
+            row.color = pt.get_str(
+                "color",
+                caspar_common::global::color::DEFAULT_TRANSPARENT_COLOR,
+            );
+            row.timecode = pt.get_str("timecode", "");
+        } else if pt.count("color") > 0 {
+            row.color = pt.try_str("color").map_err(|e| e.to_string())?;
+        }
+        item.data = data_of(row);
+        Ok(())
+    }
+
+    fn place(&self, item: &mut ShotItem, channel: i32, videolayer: i32) {
+        let Some(row) = item.row.as_deref_mut() else {
+            return;
+        };
+        let base = row.command.base_mut();
+        base.set_channel(channel);
+        base.set_videolayer(videolayer);
+        row.command.take_signals();
+        item.data = data_of(row);
+    }
+
+    fn write_item(&self, item: &ShotItem) -> Option<String> {
+        let row = item.row.as_deref()?;
+        let mut writer = XmlWriter::to_string_target();
+        row.write(&mut writer);
+        Some(writer.into_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::{DeviceInfo, MemoryConfig};
+    use crate::host::{DeviceInfo, MemoryConfig};
     use crate::mock::MockDevices;
 
     #[derive(Default)]
@@ -634,10 +848,7 @@ mod tests {
         assert!(s.clear_question().is_some());
         s.clear(&mut rec, &mut config, &PlainFactory);
         assert!(s.rows.is_empty() && s.clear_question().is_none());
-        assert_eq!(
-            config.get(SETTING),
-            "<?xml version=\"1.0\"?><items></items>\n"
-        );
+        assert_eq!(config.get(SETTING), "<?xml version=\"1.0\"?><items/>\n");
     }
 
     #[test]

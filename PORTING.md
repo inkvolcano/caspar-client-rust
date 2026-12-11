@@ -17,7 +17,12 @@ order the work happens in, and states the rules the port follows.
    `qtcompat` crate and are checked against Qt itself.
 3. **Same data on disk.** The SQLite schema and its change scripts, the rundown
    XML and the settings are read and written unchanged, so a venue can move
-   between the old and the new client and back.
+   between the old and the new client and back. The way back is checked by
+   `oracle/reverse/` (the C++ client reading what the Rust client wrote) and
+   each crate's `tests/reverse.rs`. A new database change script
+   (`ChangeScript-263` and on) lands in the C++ client first: the C++
+   `upgradeDatabase` leaves a database at or above its own version alone, so
+   a C++ build going back to a newer Rust schema would run on it unawares.
 4. **Tests come across too.** Every `tools/test-*.cpp` and `src/Tests/*Test.cpp`
    check is ported as a Rust test with the same wording, and the header-only
    rules are additionally compared against the compiled original by the oracle.
@@ -26,14 +31,17 @@ order the work happens in, and states the rules the port follows.
    plain defect (for example `%N` in a clip name being substituted by Qt's
    chained `arg()`), the port fixes it and lists it under *Deliberate
    differences* below.
-6. **UI is egui + egui_dock** (chosen 2026-12-10). Everything below the UI is
+6. **UI is egui** (chosen 2026-12-10). The panels are laid out by
+   `caspar_ui::dock`, our own port of `MainWindow::rebuildLayout` (splitters,
+   box and grid layouts, `PanelResizeHandle`), which replaced egui_dock
+   (EL-10). Everything below the UI is
    UI-independent and testable without a window.
 
 ## Module map
 
 | C++ (`src/`) | Lines | Rust crate | Notes |
 |---|---:|---|---|
-| Qt formatting used on the wire | - | `qtcompat` | `%g`, CRC-16, UTF-16 compare, `toLongLong` |
+| Qt behaviour the port depends on | - | `qtcompat` | `%g`, CRC-16, `toLongLong`; `qchar` (Qt's own class and case-fold tables), `string` (UTF-16 length/left/compare, case-insensitive search by folding), `utf8` (`fromUtf8`, streaming `QStringDecoder`), `file_info`, `percent`, `color` (`QColor(QString)`, `fromHslF`, `qRound`), `url` feature (`QUrl`, `QUrlQuery`, IDNA). Oracle: `oracle/qtcompat/build.sh` |
 | `Common/` (57 files, the testable "rules") | 9,544 | `caspar-common` | header-only rules, one module each |
 | `Caspar/` AmcpDevice, CasparDevice, Models | 1,575 | `caspar-amcp` | sans-IO parser + tokio connection |
 | `Osc/` + `lib/oscpack` | 604 + vendored | `caspar-osc` | OSC 1.0 codec, UDP + WebSocket listeners |
@@ -45,11 +53,21 @@ order the work happens in, and states the rules the port follows.
 | `Core/Commands` (45 command types) | ~9,000 | `caspar-core` | commands, XML (de)serialisation, registries |
 | `Core/` managers (Device, Event, Gpi, Osc, Library, Thumbnail) | ~5,000 | `caspar-core` | event bus replaces Qt signals |
 | `Widgets/Rundown` (autoplay, groups, timing) | 42,294 | `caspar-rundown` + `caspar-panel-rundown` | logic split out of the widgets first; the view is `caspar-panel-rundown` |
+| `Widgets/Rundown/RundownWidget` (tabs, split panes, cross-tab gateways, find in all rundowns), clipboard copy/paste, Save as Preset | 1,918 | `caspar-rundown-tabs` | every open rundown at once, without widgets; XML through `XmlCodec`. Oracle: `oracle/rundown_tabs/build.sh` |
+| `Widgets/Utils/ItemScheduler`, `AutoLoopController`, the item widgets' device and shadow calls | 250 + in the widgets | `caspar-onair` | joins `caspar-rundown`, `caspar-playout` and `caspar-core`: timers in Qt's order, auto-loop, shadows, autoplay hand-over |
+| `Widgets/Utils/ItemScheduler`, `AutoLoopController`, the item widgets' device and shadow calls | 250 + in the widgets | `caspar-onair` | joins `caspar-rundown`, `caspar-playout` and `caspar-core`: timers in Qt's order, auto-loop, shadows, autoplay hand-over |
+| `Widgets/Rundown/RundownWidget` (tabs, split panes, cross-tab gateways, find in all rundowns), clipboard copy/paste, Save as Preset | 1,918 | `caspar-rundown-tabs` | every open rundown at once, without widgets; XML through `XmlCodec`. Oracle: `oracle/rundown_tabs/build.sh` |
 | `Widgets/Inspector` | 11,103 | `caspar-ui` | |
-| `Widgets/Library`, other panels and dialogs | ~50,000 | `caspar-ui` | egui_dock panels |
+| `Widgets/Library`, other panels and dialogs | ~50,000 | `caspar-ui` | panels in `caspar_ui::dock` frames |
+| `MainWindow::constrainToScreen`, `QScreen` | - | `caspar-screens` | screens, work areas and scale factors from the OS (Windows, macOS, X11; none on Wayland); placement rules. Used by `caspar-ui::window::ScreenClamp` |
+| (none: Qt Widgets paint in software) | - | `caspar-renderer` | opens eframe windows with OpenGL, or with wgpu down to a software adapter (WARP, lavapipe) over Remote Desktop, in VMs and on basic drivers; `CASPARCG_RENDERER`. See docs/software-rendering.md |
 | `Shell/` | 607 | `caspar-client` (bin) | application entry; window shell, layout, themes in `caspar-ui` |
+| `Widgets/Rundown` file handling (`openRundown`, `saveRundown`, auto-save, `checkForSaveBeforeQuit`), `MainWindow::offerAutoSaveRecovery` | - | `caspar-rundown-io` | open, save, save as, recent files, recovery copies in `~/.CasparCG/Client/AutoSave`, the recovery offer, unsaved-changes prompts as data. Oracle: `oracle/rundown_io/build.sh` |
+| `Shell/Main.cpp` messageHandler, crash dumps, `tools/read-crash-dump.ps1` | - | `caspar-log` | daily log file and retention, panic hook, Windows minidumps; `read-crash-dump` bin, and `cargo xtask symbolicate` on every OS |
 | `Push/` | 2,355 | `caspar-push` (bin) | the push/assignments tool |
 | QSettings (Push), data folder, `Common/LayoutPreset` storage | - | `caspar-settings` | INI/registry/plist as Qt stores them, layout preset JSON |
+| (none: the crates joined) | - | `caspar-e2e` | tests only: a rundown file saved by the C++ client, opened and played on servers the test plays on sockets |
+| (none: a real server) | - | `caspar-real-server` (`tests/real_server`) | tests only: the engine, Library and OSC against CasparCG Server 2.4.3 and its media scanner, checked by what the server reports (`INFO`, OSC, an HTML template that reports back); `.github/workflows/real-server.yml` |
 | `Tests/`, `tools/test-*` | 1,647 + ~60 suites | tests in each crate + `oracle/` | |
 
 ## Order of work
@@ -164,7 +182,18 @@ colliding:
 - **Shared code goes through its owner.** `qtcompat` (Qt formatting and parsing
   behaviour) and `caspar-common` (ports of `src/Common`) are shared. If you need
   something added there, put it in your own crate's `src/qt.rs` for now and say
-  so in your PR; it gets moved when merged.
+  so in your PR; it gets moved when merged. Look in `qtcompat` first: it
+  already has `QChar` classes and case folding, UTF-16 `left`/`size`,
+  case-insensitive `contains`/`startsWith`/`endsWith`/`compare` (Qt folds,
+  it does not lower-case), `fromUtf8` and the streaming decoder, `QFileInfo`
+  names, `cleanPath`, `absolutePath`, percent encoding,
+  `QColor(QString)`/`fromHslF`, `qRound`/`qBound`, `mid`/`section`/
+  `simplified`/`rightJustified`/`arg(int, width, base, fill)`, `toInt(&ok,
+  base)`, `QDir::entryList`, text-mode reading, MD5 hex and `QUrl`. Use them
+  rather than `to_lowercase`, `from_utf8_lossy` or `trim` where Qt's answer
+  matters. All JSON goes through `caspar_common::qt_json` (Qt's parser and
+  writer); CI (`tools/ci/qt-json-check.py`) refuses a crate's own `qjson.rs`
+  and serde_json in a crate whose JSON is Qt's.
 - **Port the tests with the code.** Every check in the matching
   `tools/test-*.cpp` and `src/Tests/*Test.cpp` becomes a Rust test with the
   same wording. Name the source file at the top of each test module.
@@ -175,7 +204,10 @@ colliding:
   pattern.
 - **Record every deliberate difference** with the reason in your crate's own
   `crates/<name>/DIFFERENCES.md` (not in this file, which every thread would
-  otherwise edit in the same place). The list below keeps the cross-cutting
+  otherwise edit in the same place). Give each new entry an id
+  (`python3 tools/differences-index.py --assign`) and a test that asserts the
+  Rust behaviour with a `// difference: <id>` comment above it, then rerun
+  the script to refresh `docs/differences-index.md`. The list below keeps the cross-cutting
   ones and those recorded before this rule.
 - **Oracles live in their own folder**: `oracle/<name>/build.sh` taking the
   path of the C++ checkout. `oracle/build.sh` runs every one of them, so it
@@ -183,5 +215,7 @@ colliding:
 - **Branches and PRs.** Branch `port/<crate>` from `main`, open a PR against
   `main`. Rebase on `main` before asking for review; if `Cargo.lock` conflicts,
   take `main`'s and run `cargo build` to regenerate it.
-- **Before pushing:** `cargo fmt --all`, `cargo clippy --workspace --all-targets`,
-  `cargo test --workspace`.
+- **Before pushing:** `cargo fmt --all`, then `cargo xtask check` (format, clippy,
+  every `.rs` file reached by a `mod`, the panel registry consumers, and
+  `cargo test --workspace`, with one summary; `--fast` skips clippy and doc tests,
+  `--oracle <checkout>` also rebuilds the oracle and flags any golden file that moved).

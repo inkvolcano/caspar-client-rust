@@ -11,11 +11,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use caspar_core::bus::Subscription;
-use caspar_core::deps::{
+use caspar_core::events::{AutoRefreshLibraryEvent, Event, RefreshLibraryEvent};
+use caspar_core::interfaces::{
     CasparData, CasparMedia, CasparTemplate, CasparThumbnail, DeviceEvent, LibraryModel,
     SharedDevice, ThumbnailModel,
 };
-use caspar_core::events::{AutoRefreshLibraryEvent, Event, RefreshLibraryEvent};
 use caspar_core::library_manager::LibraryManager;
 use common::{server, FakeDevice, Rig};
 
@@ -39,9 +39,9 @@ fn one_server() -> (Rig, LibraryManager, Arc<FakeDevice>, Subscription<Event>) {
     rig.devices.initialize();
     library.pump();
     let device = rig.device(0);
-    device
-        .connected
-        .store(true, std::sync::atomic::Ordering::SeqCst);
+    // Up, and the library has heard so (and asked it for everything).
+    device.come_up();
+    library.pump();
     device.take_calls();
     let spy = rig.events.subscribe();
     (rig, library, device, spy)
@@ -179,10 +179,9 @@ async fn a_refresh_skips_servers_that_are_down_and_shadow_servers() {
     let mut library = LibraryManager::new(rig.services());
     rig.devices.initialize();
     for index in [1, 2] {
-        rig.device(index)
-            .connected
-            .store(true, std::sync::atomic::Ordering::SeqCst);
+        rig.device(index).come_up();
     }
+    library.pump();
     for index in 0..3 {
         rig.device(index).take_calls();
     }
@@ -373,6 +372,7 @@ async fn version_and_channels_are_written_to_the_database() {
     );
 }
 
+// difference: core/info-line-one-word-gives-no
 #[tokio::test(start_paused = true)]
 async fn an_info_line_with_no_format_is_counted_but_gives_no_format() {
     let (rig, mut library, device, _spy) = one_server();
@@ -407,9 +407,10 @@ async fn media_new_on_the_server_is_inserted_and_media_gone_is_deleted() {
     assert_eq!(names(spy.drain()), vec!["mediaChanged"]);
 }
 
+// Library rows keep the C++ null-ness of the date and the timecode.
 #[tokio::test(start_paused = true)]
 async fn an_inserted_media_row_carries_what_the_server_said() {
-    use caspar_core::deps::Store;
+    use caspar_core::interfaces::Store;
     use std::sync::Mutex;
 
     // A database that keeps the rows it is handed.
@@ -425,18 +426,18 @@ async fn an_inserted_media_row_carries_what_the_server_said() {
         fn get_all_configurations(&self) -> std::collections::BTreeMap<String, String> {
             self.inner.get_all_configurations()
         }
-        fn get_gpi_ports(&self) -> Vec<caspar_core::deps::GpiPortModel> {
+        fn get_gpi_ports(&self) -> Vec<caspar_core::interfaces::GpiPortModel> {
             Vec::new()
         }
-        fn get_gpo_ports(&self) -> Vec<caspar_core::deps::GpoPortModel> {
+        fn get_gpo_ports(&self) -> Vec<caspar_core::interfaces::GpoPortModel> {
             Vec::new()
         }
-        fn get_devices(&self) -> Vec<caspar_core::deps::DeviceModel> {
+        fn get_devices(&self) -> Vec<caspar_core::interfaces::DeviceModel> {
             Vec::new()
         }
-        fn update_device_version(&self, _: &caspar_core::deps::DeviceModel) {}
-        fn update_device_channels(&self, _: &caspar_core::deps::DeviceModel) {}
-        fn update_device_channel_formats(&self, _: &caspar_core::deps::DeviceModel) {}
+        fn update_device_version(&self, _: &caspar_core::interfaces::DeviceModel) {}
+        fn update_device_channels(&self, _: &caspar_core::interfaces::DeviceModel) {}
+        fn update_device_channel_formats(&self, _: &caspar_core::interfaces::DeviceModel) {}
         fn get_library_media_by_device_address(&self, _: &str) -> Vec<LibraryModel> {
             Vec::new()
         }
@@ -470,7 +471,18 @@ async fn an_inserted_media_row_carries_what_the_server_said() {
     let device = FakeDevice::new("10.0.0.1", 5250);
 
     library.media_changed(
-        &[media("AMB", "MOVIE", 6445960, "20260202000000")],
+        &[
+            media("AMB", "MOVIE", 6445960, "20260202000000"),
+            // A listing with no date: the C++ entry's timestamp is a null
+            // QString (an empty field cannot reach it: the fields are split
+            // with SkipEmptyParts), stored as NULL.
+            media("NODATE", "STILL", 10, ""),
+            // No length: a null timecode, stored as NULL too.
+            CasparMedia {
+                timecode: String::new(),
+                ..media("NOLENGTH", "AUDIO", 3, "")
+            },
+        ],
         &shared(&device),
     );
     library.template_changed(
@@ -499,9 +511,25 @@ async fn an_inserted_media_row_carries_what_the_server_said() {
                 r#type: "MOVIE".to_string(),
                 thumbnail_id: 0,
                 timecode: "00:00:10:00".to_string(),
+                timecode_null: false,
                 size: 6445960,
                 timestamp: Some("20260202000000".to_string()),
             },
+            LibraryModel {
+                id: 0,
+                label: "NODATE".to_string(),
+                name: "NODATE".to_string(),
+                device_name: String::new(),
+                r#type: "STILL".to_string(),
+                thumbnail_id: 0,
+                timecode: "00:00:10:00".to_string(),
+                timecode_null: false,
+                size: 10,
+                timestamp: None,
+            },
+            LibraryModel::new(0, "NOLENGTH", "NOLENGTH", "", "AUDIO", 0, "")
+                .with_timecode(None)
+                .with_details(3, None),
             LibraryModel::new(0, "LOWER/THIRD", "LOWER/THIRD", "", "TEMPLATE", 0, ""),
             LibraryModel::new(0, "SCORES", "SCORES", "", "DATA", 0, ""),
         ]
@@ -667,6 +695,7 @@ async fn names_are_compared_exactly() {
     );
 }
 
+// difference: core/removed-server-let-go-hand
 #[tokio::test(start_paused = true)]
 async fn a_removed_server_has_every_library_tree_rebuilt_and_is_no_longer_heard() {
     let (rig, mut library, device, mut spy) = one_server();
@@ -800,6 +829,7 @@ async fn an_unanswered_request_is_given_up_on_after_two_seconds() {
     assert!(rig.database.take_writes().is_empty());
 }
 
+// difference: core/thumbnail-answer-arrives-after-two-seconds
 #[tokio::test(start_paused = true)]
 async fn a_late_answer_is_stored_once_under_the_name_asked_for_last() {
     // Kept from the original: the answer carries no name, so it is taken to
@@ -915,40 +945,171 @@ async fn a_refresh_throws_away_the_workers_of_the_one_before() {
     assert!(spy.drain().is_empty());
 }
 
+// difference: core/one-thumbnail-worker-per-server
 #[tokio::test(start_paused = true)]
-async fn each_thumbnail_list_gets_its_own_worker() {
+async fn a_second_list_from_one_server_joins_the_worker_it_has() {
+    // The original starts a second worker here: ONE and TWO are both asked
+    // for twice, and both workers store each answer under their own name, so
+    // TWO gets ONE's picture.
+    let (rig, mut library, device, _spy) = one_server();
+    device.say(DeviceEvent::ThumbnailChanged(vec![
+        thumbnail("ONE", "T1", "10"),
+        thumbnail("TWO", "T2", "20"),
+    ]));
+    library.pump();
+    wait(&mut library, 2000).await;
+    assert_eq!(device.take_calls(), vec!["THUMBNAIL RETRIEVE ONE"]);
+
+    // A second refresh while ONE's answer is still awaited: the list again,
+    // ONE still missing, and a new clip.
+    device.say(DeviceEvent::ThumbnailChanged(vec![
+        thumbnail("ONE", "T1", "10"),
+        thumbnail("TWO", "T2", "20"),
+        thumbnail("THREE", "T3", "30"),
+    ]));
+    library.pump();
+    assert_eq!(library.thumbnail_workers().len(), 1);
+    assert_eq!(library.thumbnail_workers()[0].remaining(), 2);
+
+    let mut asked = Vec::new();
+    for answer in ["PNG-ONE", "PNG-TWO", "PNG-THREE"] {
+        device.say(DeviceEvent::ThumbnailRetrieveChanged(answer.to_string()));
+        library.pump();
+        wait(&mut library, 250).await;
+        asked.extend(device.take_calls());
+    }
+    assert_eq!(
+        asked,
+        vec!["THUMBNAIL RETRIEVE TWO", "THUMBNAIL RETRIEVE THREE"]
+    );
+    assert_eq!(
+        rig.database.take_writes(),
+        vec![
+            "thumbnail 10.0.0.1 ONE data=PNG-ONE timestamp=T1 size=10",
+            "thumbnail 10.0.0.1 TWO data=PNG-TWO timestamp=T2 size=20",
+            "thumbnail 10.0.0.1 THREE data=PNG-THREE timestamp=T3 size=30",
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_finished_worker_starts_again_for_a_later_list() {
     let (rig, mut library, device, _spy) = one_server();
     device.say(DeviceEvent::ThumbnailChanged(vec![thumbnail(
         "ONE", "T1", "10",
     )]));
     library.pump();
-    wait(&mut library, 1000).await;
+    wait(&mut library, 2000).await;
+    device.say(DeviceEvent::ThumbnailRetrieveChanged("PNG-ONE".to_string()));
+    library.pump();
+    wait(&mut library, 250).await;
+    assert_eq!(library.thumbnail_workers()[0].deadline(), None);
+    rig.database.take_writes();
+    device.take_calls();
+
     device.say(DeviceEvent::ThumbnailChanged(vec![thumbnail(
         "TWO", "T2", "20",
     )]));
     library.pump();
-    assert_eq!(library.thumbnail_workers().len(), 2);
-
-    wait(&mut library, 1000).await;
-    assert_eq!(device.take_calls(), vec!["THUMBNAIL RETRIEVE ONE"]);
-    wait(&mut library, 1000).await;
+    assert_eq!(library.thumbnail_workers().len(), 1);
+    // As long as a new worker waits before its first request.
+    wait(&mut library, 1999).await;
+    assert!(device.take_calls().is_empty());
+    wait(&mut library, 1).await;
     assert_eq!(device.take_calls(), vec!["THUMBNAIL RETRIEVE TWO"]);
+}
 
-    // Both are listening to the one server, so both store the one answer,
-    // each under the name it asked for.
-    device.say(DeviceEvent::ThumbnailRetrieveChanged("PNG".to_string()));
+// difference: core/one-thumbnail-worker-per-server
+#[tokio::test(start_paused = true)]
+async fn a_request_lost_with_its_connection_is_asked_again() {
+    let (rig, mut library, device, _spy) = one_server();
+    device.say(DeviceEvent::ThumbnailChanged(vec![thumbnail(
+        "ONE", "T1", "10",
+    )]));
+    library.pump();
+    wait(&mut library, 2000).await;
+    assert_eq!(device.take_calls(), vec!["THUMBNAIL RETRIEVE ONE"]);
+
+    // The connection dropped before the answer: the wait runs out and the
+    // worker stops with nothing queued.
+    wait(&mut library, 2000).await;
+    assert_eq!(library.thumbnail_workers()[0].deadline(), None);
+    assert!(!library.thumbnail_workers()[0].waiting_for_answer());
+
+    // On the reconnect the list still has ONE, and ONE is asked for again.
+    device.say(DeviceEvent::ThumbnailChanged(vec![thumbnail(
+        "ONE", "T1", "10",
+    )]));
+    library.pump();
+    wait(&mut library, 2000).await;
+    assert_eq!(device.take_calls(), vec!["THUMBNAIL RETRIEVE ONE"]);
+    device.say(DeviceEvent::ThumbnailRetrieveChanged("PNG-ONE".to_string()));
     library.pump();
     assert_eq!(
         rig.database.take_writes(),
+        vec!["thumbnail 10.0.0.1 ONE data=PNG-ONE timestamp=T1 size=10"]
+    );
+}
+
+// difference: core/one-thumbnail-worker-per-server
+#[tokio::test(start_paused = true)]
+async fn a_clip_changed_between_two_lists_is_stored_with_its_newer_size() {
+    let (rig, mut library, device, _spy) = one_server();
+    device.say(DeviceEvent::ThumbnailChanged(vec![
+        thumbnail("ONE", "T1", "10"),
+        thumbnail("TWO", "T1", "100"),
+    ]));
+    library.pump();
+    wait(&mut library, 2000).await;
+    assert_eq!(device.take_calls(), vec!["THUMBNAIL RETRIEVE ONE"]);
+
+    // Both files were rendered again: ONE is awaited, TWO is queued.
+    device.say(DeviceEvent::ThumbnailChanged(vec![
+        thumbnail("ONE", "T2", "11"),
+        thumbnail("TWO", "T2", "120"),
+    ]));
+    library.pump();
+    assert_eq!(library.thumbnail_workers()[0].remaining(), 1);
+
+    for answer in ["PNG-ONE", "PNG-TWO"] {
+        device.say(DeviceEvent::ThumbnailRetrieveChanged(answer.to_string()));
+        library.pump();
+        wait(&mut library, 250).await;
+    }
+    assert_eq!(device.take_calls(), vec!["THUMBNAIL RETRIEVE TWO"]);
+    assert_eq!(
+        rig.database.take_writes(),
         vec![
-            "thumbnail 10.0.0.1 ONE data=PNG timestamp=T1 size=10",
-            "thumbnail 10.0.0.1 TWO data=PNG timestamp=T2 size=20",
+            "thumbnail 10.0.0.1 ONE data=PNG-ONE timestamp=T2 size=11",
+            "thumbnail 10.0.0.1 TWO data=PNG-TWO timestamp=T2 size=120",
         ]
+    );
+}
+
+// difference: core/thumbnail-list-compared-without-pictures
+#[tokio::test(start_paused = true)]
+async fn the_list_is_compared_without_reading_the_stored_pictures() {
+    let (rig, mut library, device, _spy) = one_server();
+    *rig.database.thumbnails.lock().unwrap() = vec![ThumbnailModel::new(
+        0, "PNG", "T1", "100", "AMB", "10.0.0.1",
+    )];
+    device.say(DeviceEvent::ThumbnailChanged(vec![
+        thumbnail("AMB", "T1", "100"),
+        thumbnail("NEW", "T1", "100"),
+    ]));
+    library.pump();
+    assert_eq!(library.thumbnail_workers()[0].remaining(), 1);
+    assert_eq!(
+        rig.database
+            .picture_reads
+            .load(std::sync::atomic::Ordering::SeqCst),
+        0
     );
 }
 
 // -- Running on a task --------------------------------------------------------
 
+// difference: core/librarymanager-driven-not-signalled
 #[tokio::test(start_paused = true)]
 async fn run_drives_the_manager_without_being_pumped() {
     let rig = Rig::new();
@@ -987,4 +1148,78 @@ async fn run_drives_the_manager_without_being_pumped() {
     assert_eq!(device.take_calls(), EVERYTHING);
 
     task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_server_that_came_up_before_the_first_refresh_is_asked_once() {
+    // Venue acceptance run (item 108): the server's "up" signal was still
+    // waiting when the startup refresh ran. The refresh asked for everything
+    // and so did the signal. In the original both happen on the GUI thread,
+    // so the refresh never sees a server up whose signal is still to come.
+    let rig = Rig::new();
+    rig.database.set_devices(vec![server("A", "10.0.0.1")]);
+    let mut library = LibraryManager::new(rig.services());
+    library.initialize();
+    rig.devices.initialize();
+    let device = rig.device(0);
+    device.take_calls();
+    device.come_up();
+
+    library.pump();
+    wait(&mut library, 0).await;
+
+    assert_eq!(device.take_calls(), EVERYTHING);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refresh_leaves_a_server_whose_up_signal_is_still_waiting_to_that_signal() {
+    // The server is up but the library has not heard it yet. In the original
+    // the two cannot differ; here the signal is behind, and it asks.
+    let rig = Rig::new();
+    rig.database.set_devices(vec![server("A", "10.0.0.1")]);
+    let mut library = LibraryManager::new(rig.services());
+    rig.devices.initialize();
+    library.pump();
+    let device = rig.device(0);
+    device.take_calls();
+    device
+        .connected
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+
+    library.refresh();
+    assert!(device.take_calls().is_empty());
+
+    device.say(DeviceEvent::ConnectionStateChanged { connected: true });
+    library.pump();
+    assert_eq!(device.take_calls(), EVERYTHING);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_down_signal_behind_which_the_server_is_up_again_asks_nothing() {
+    // Down and straight back up before the library heard either: only the
+    // "up" signal asks, so the server is asked once.
+    let (_rig, mut library, device, _spy) = one_server();
+    device.say(DeviceEvent::ConnectionStateChanged { connected: false });
+    device.come_up();
+    library.pump();
+    assert_eq!(device.take_calls(), EVERYTHING);
+}
+
+// difference: core/auto-refresh-interval-0-refreshes-without
+#[tokio::test(start_paused = true)]
+async fn an_interval_of_zero_refreshes_without_pause() {
+    let (rig, mut library, device, _spy) = one_server();
+    // Each refresh sets the interval from settings again, so both say 0.
+    rig.database.set("RefreshLibraryInterval", "0");
+    rig.events.fire(AutoRefreshLibraryEvent::new(true, 0));
+    library.pump();
+    assert!(library.auto_refresh_active());
+    for _ in 0..3 {
+        // Due again at once: every pump without time passing refreshes.
+        let calls = device.take_calls();
+        assert!(!calls.is_empty());
+        assert!(calls.chunks(EVERYTHING.len()).all(|c| c == EVERYTHING));
+        assert_eq!(library.next_deadline(), Some(tokio::time::Instant::now()));
+        wait(&mut library, 0).await;
+    }
 }

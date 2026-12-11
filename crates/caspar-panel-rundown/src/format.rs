@@ -1,12 +1,16 @@
 //! The text a rundown row shows: `RundownWidgetHelper`'s formatting, the item
 //! widgets' label texts and the group row's summary.
 
-use crate::deps::rundown_timing::format_length;
+use caspar_common::rundown_timing::format_length;
 use caspar_common::timecode::{from_time_of_day, TimeOfDay};
 
 /// `Output::DEFAULT_DELAY_IN_MILLISECONDS`, the value of the DelayType and
-/// DurationUnit settings that means milliseconds; anything else is frames.
+/// DurationUnit settings that means milliseconds.
 pub const MILLISECONDS: &str = "Milliseconds";
+/// `Output::DEFAULT_DELAY_IN_FRAMES`, the only value that means frames;
+/// anything else, an unset unit included, is milliseconds as the scheduler
+/// counts it (nick's decision Q12, known issue 59).
+pub const FRAMES: &str = "Frames";
 
 /// `RundownWidgetHelper::badgeText`: "1", or "1-10" with a layer.
 pub fn badge_text(channel: i32, videolayer: i32) -> String {
@@ -37,7 +41,7 @@ pub fn human_readable_duration(seconds: f64) -> String {
         return String::new();
     }
     if seconds < 1.0 {
-        return format!("{}s", crate::qt::fmt_f(seconds, 1));
+        return format!("{}s", qtcompat::fmt_f(seconds, 1));
     }
     let total = seconds as i32;
     let hours = total / 3600;
@@ -54,18 +58,56 @@ pub fn human_readable_duration(seconds: f64) -> String {
 
 /// `formatSeconds`: by the DurationFormat setting, "Timecode" or readable.
 pub fn format_seconds(seconds: f64, duration_format: &str) -> String {
+    let mut out = String::new();
+    push_seconds(&mut out, seconds, duration_format);
+    out
+}
+
+/// [`format_seconds`] onto the end of `out`: the rows' labels are made
+/// every frame, so each is made in one string.
+fn push_seconds(out: &mut String, seconds: f64, duration_format: &str) {
+    use std::fmt::Write as _;
     if seconds <= 0.0 {
-        return String::new();
+        return;
     }
     if duration_format == "Timecode" {
-        format_timecode(seconds)
+        let total = seconds as i32;
+        let _ = write!(
+            out,
+            "{:02}:{:02}:{:02}",
+            total / 3600,
+            (total % 3600) / 60,
+            total % 60
+        );
+    } else if seconds < 1.0 {
+        out.push_str(&human_readable_duration(seconds));
     } else {
-        human_readable_duration(seconds)
+        let total = seconds as i32;
+        let (hours, minutes, secs) = (total / 3600, (total % 3600) / 60, total % 60);
+        let _ = if hours > 0 {
+            write!(out, "{hours}h{minutes}m")
+        } else if minutes > 0 {
+            write!(out, "{minutes}m{secs}s")
+        } else {
+            write!(out, "{secs}s")
+        };
     }
 }
 
+/// `prefix` and the seconds as [`format_seconds`] gives them, or `prefix`
+/// and `none` when that is empty, in one string.
+fn seconds_label(prefix: &str, seconds: f64, duration_format: &str, none: &str) -> String {
+    let mut out = String::with_capacity(prefix.len() + 12);
+    out.push_str(prefix);
+    push_seconds(&mut out, seconds, duration_format);
+    if out.len() == prefix.len() {
+        out.push_str(none);
+    }
+    out
+}
+
 fn to_seconds(value: i32, unit: &str, fps: f64) -> f64 {
-    if unit == MILLISECONDS {
+    if unit != FRAMES {
         value as f64 / 1000.0
     } else {
         let fps = if fps <= 0.0 { 50.0 } else { fps };
@@ -79,12 +121,12 @@ pub fn format_delay(value: i32, delay_unit: &str, duration_format: &str, fps: f6
     if value <= 0 {
         return "\u{23f3} 0".to_string();
     }
-    let readable = format_seconds(to_seconds(value, delay_unit, fps), duration_format);
-    if readable.is_empty() {
-        "\u{23f3} 0".to_string()
-    } else {
-        format!("\u{23f3} {readable}")
-    }
+    seconds_label(
+        "\u{23f3} ",
+        to_seconds(value, delay_unit, fps),
+        duration_format,
+        "0",
+    )
 }
 
 /// `formatDuration`: "⏱ -" for none. The unit is the DurationUnit setting.
@@ -92,10 +134,12 @@ pub fn format_duration(value: i32, duration_unit: &str, duration_format: &str, f
     if value <= 0 {
         return "\u{23f1} -".to_string();
     }
-    duration_label(format_seconds(
-        to_seconds(value, duration_unit, fps),
-        duration_format,
-    ))
+    seconds_duration_label(to_seconds(value, duration_unit, fps), duration_format)
+}
+
+/// [`duration_label`] of [`format_seconds`], made in one string.
+pub fn seconds_duration_label(seconds: f64, duration_format: &str) -> String {
+    seconds_label("\u{23f1} ", seconds, duration_format, "-")
 }
 
 /// The movie row's "⏱ " label around an already formatted length.
@@ -109,21 +153,19 @@ pub fn duration_label(readable: String) -> String {
 
 /// `timecodeToSeconds`: "hh:mm:ss:ff" or "hh:mm:ss.ff", frames ignored.
 pub fn timecode_to_seconds(timecode: &str) -> f64 {
-    let parts: Vec<&str> = timecode.split([':', '.', ';']).collect();
-    if parts.len() < 3 {
+    let mut parts = timecode.split([':', '.', ';']);
+    let (Some(hours), Some(minutes), Some(seconds)) = (parts.next(), parts.next(), parts.next())
+    else {
         return 0.0;
-    }
-    let number = |s: &str| qtcompat::to_double(s).unwrap_or(0.0);
-    number(parts[0]) * 3600.0 + number(parts[1]) * 60.0 + number(parts[2])
+    };
+    let number = |s: &str| qtcompat::to_double_or_zero(s);
+    number(hours) * 3600.0 + number(minutes) * 60.0 + number(seconds)
 }
 
 /// The movie and audio rows' duration label before the server reports the
 /// clip: the Library's length of the clip.
 pub fn clip_duration_label(timecode: &str, duration_format: &str) -> String {
-    duration_label(format_seconds(
-        timecode_to_seconds(timecode),
-        duration_format,
-    ))
+    seconds_duration_label(timecode_to_seconds(timecode), duration_format)
 }
 
 /// The video layer label, "⧉ 10".
@@ -164,6 +206,10 @@ pub fn gateway_badge_text(is_exit: bool) -> String {
 pub fn movie_label(label: &str) -> String {
     label.rsplit('/').next().unwrap_or("").to_string()
 }
+
+/// The tooltip of a group row's length (`labelLength`).
+pub const GROUP_LENGTH_TOOLTIP: &str =
+    "How long this group runs: the items in it, or its own Duration when one is typed.";
 
 /// `RundownGroupWidget::setComputedLength`: what the group row says about its
 /// length. Empty when there is nothing to say.
@@ -208,14 +254,20 @@ pub fn group_duration_text(duration_ms: i32, use_drop_frame_notation: bool) -> S
 /// The item types a group row counts, in the order its type list shows them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct GroupTypeCounts {
+    /// Images.
     pub images: usize,
+    /// Videos.
     pub videos: usize,
+    /// Templates.
     pub templates: usize,
+    /// Audio.
     pub audio: usize,
+    /// Anything else.
     pub other: usize,
 }
 
 impl GroupTypeCounts {
+    /// Counts one item of `item_type`.
     pub fn add(&mut self, item_type: &str) {
         match item_type {
             "STILL" => self.images += 1,
@@ -224,6 +276,20 @@ impl GroupTypeCounts {
             "AUDIO" => self.audio += 1,
             _ => self.other += 1,
         }
+    }
+
+    /// How many lines [`lines`](Self::lines) has, without making them.
+    pub fn line_count(&self) -> usize {
+        [
+            self.images,
+            self.videos,
+            self.templates,
+            self.audio,
+            self.other,
+        ]
+        .iter()
+        .filter(|count| **count > 0)
+        .count()
     }
 
     /// The type list, one line per type present: "2 Images", "1 Video".
@@ -245,10 +311,9 @@ impl GroupTypeCounts {
 /// `updateGroupInfo`'s row height: room for every type line, never less than
 /// an item row.
 pub fn group_row_height(type_lines: usize, compact_view: bool) -> f32 {
-    let needed =
-        (crate::deps::palette::DEFAULT_ITEM_HEIGHT as i32).max(19 + type_lines as i32 * 16 + 6);
+    let needed = (crate::palette::DEFAULT_ITEM_HEIGHT as i32).max(19 + type_lines as i32 * 16 + 6);
     if compact_view {
-        (crate::deps::palette::COMPACT_ITEM_HEIGHT as i32).max(needed) as f32
+        (crate::palette::COMPACT_ITEM_HEIGHT as i32).max(needed) as f32
     } else {
         needed as f32
     }
@@ -266,6 +331,7 @@ pub enum GroupBadge {
 }
 
 impl GroupBadge {
+    /// The badge for children on `channels`.
     pub fn from_channels(channels: impl IntoIterator<Item = i32>) -> Self {
         let mut seen: Option<i32> = None;
         for channel in channels {
@@ -281,6 +347,7 @@ impl GroupBadge {
         }
     }
 
+    /// The badge text: "-", the channel, or "mix".
     pub fn text(&self) -> String {
         match self {
             GroupBadge::Empty => "-".to_string(),
@@ -303,15 +370,17 @@ pub fn total_label(total_seconds: f64) -> String {
     format!("Total {}", format_length(total_seconds))
 }
 
+/// `"From selected <length>"`.
 pub fn from_selected_label(remaining_seconds: f64) -> String {
     format!("From selected {}", format_length(remaining_seconds))
 }
 
+/// `"Ends <time of day>"`, `remaining_seconds` after `now_seconds`.
 pub fn ends_label(now_seconds: i32, remaining_seconds: f64) -> String {
     format!(
         "Ends {}",
-        crate::deps::rundown_timing::format_time_of_day(
-            now_seconds + crate::qt::q_round(remaining_seconds)
+        caspar_common::rundown_timing::format_time_of_day(
+            now_seconds + qtcompat::color::q_round(remaining_seconds)
         )
     )
 }
@@ -319,12 +388,15 @@ pub fn ends_label(now_seconds: i32, remaining_seconds: f64) -> String {
 /// Over or under the hard out, and the colour it is written in.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OverUnder {
+    /// "On time", or how far over or under.
     pub text: String,
-    pub color: crate::qt::Rgba,
+    /// The colour it is written in.
+    pub color: qtcompat::color::Rgba,
 }
 
+/// The over/under label for `over` seconds past the hard out.
 pub fn over_under(over: f64) -> OverUnder {
-    use crate::qt::Rgba;
+    use qtcompat::color::Rgba;
     if over.abs() < 1.0 {
         OverUnder {
             text: "On time".to_string(),
@@ -346,8 +418,8 @@ pub fn over_under(over: f64) -> OverUnder {
 /// The tab title for a rundown's path: the file's base name, or the last part
 /// of a URL, with the lock mark in front of a locked one.
 pub fn tab_title(path: &str, locked: bool) -> String {
-    let mut title = if path.is_empty() || path == crate::deps::palette::DEFAULT_NAME {
-        crate::deps::palette::DEFAULT_NAME.to_string()
+    let mut title = if path.is_empty() || path == crate::palette::DEFAULT_NAME {
+        crate::palette::DEFAULT_NAME.to_string()
     } else if path.starts_with("http") {
         path.rsplit('/').next().unwrap_or("").to_string()
     } else {

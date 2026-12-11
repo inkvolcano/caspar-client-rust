@@ -1,33 +1,56 @@
 [package]
 name = "caspar-ops"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 description = "Show operations: simple mode, shotbox, trigger banks, time triggers, watch folders, find and replace, readiness, rundown versions, as-run log, media info, template installer"
 
 [features]
 default = ["ui"]
+# In-memory stand-ins (the `mock` module) for examples and tests; kept out
+# of normal builds. The crate's own tests and examples turn it on through
+# the dev-dependency on itself below.
+mock = []
 # The egui panels and dialogs. Everything else builds and tests without a window.
-ui = ["dep:egui"]
+ui = ["dep:egui", "dep:caspar-widgets", "caspar-common/egui"]
 
 [dependencies]
-chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+caspar-widgets = { path = "../caspar-widgets", optional = true }
+chrono = { workspace = true }
 caspar-common = { path = "../caspar-common" }
-qtcompat = { path = "../qtcompat" }
-log = "0.4"
-regex = "1"
-roxmltree = "0.20"
-serde_json = "1"
-sha1 = "0.10"
-unicode-general-category = "1"
-egui = { version = "0.38", optional = true }
+caspar-commands = { path = "../caspar-commands" }
+caspar-db = { path = "../caspar-db" }
+caspar-settings = { path = "../caspar-settings" }
+caspar-web = { path = "../caspar-web" }
+qtcompat = { path = "../qtcompat", features = ["url"] }
+gethostname = { workspace = true }
+log = { workspace = true }
+sha1 = { workspace = true }
+uuid = { workspace = true }
+egui = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_System_Power"] }
+windows-sys = { workspace = true, features = [
+    "Wdk_System_SystemServices",
+    "Win32_System_Power",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+] }
+
+# QSysInfo's macOS version (NSProcessInfo).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo"] }
 
 [dev-dependencies]
-tempfile = "3"
-eframe = "0.38"
+caspar-ops = { path = ".", features = ["mock"] }
+tempfile = { workspace = true }
+serde_json = { workspace = true }
+chrono-tz = { workspace = true }
+flate2 = { workspace = true }
+eframe = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "time", "macros"] }
 
 [[example]]
 name = "ops"

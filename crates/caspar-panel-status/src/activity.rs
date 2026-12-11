@@ -6,13 +6,18 @@
 //! every rule about them, with the clock passed in so it is testable;
 //! [`ActivityPanel`] draws it.
 
+use caspar_common::mnemonic;
 use std::collections::BTreeMap;
 
 use egui::{Color32, RichText};
 
-use crate::deps::channel_badge;
-use crate::deps::events::{AutoLoopCountdown, ChannelActivity, PlaybackProgress};
 use crate::style::{self, rgba};
+use caspar_common::channel_badge;
+use caspar_common::global::channel_color;
+use caspar_core::events::{
+    AutoLoopCountdownEvent as AutoLoopCountdown, ChannelActivityEvent as ChannelActivity,
+    PlaybackProgressEvent as PlaybackProgress,
+};
 
 /// A finished item greys out over 20 s and fades away over the last 5.
 pub const FADE_OUT_MS: i64 = 25_000;
@@ -57,6 +62,7 @@ pub fn type_badge_label(item_type: &str) -> &str {
 pub const LOOP_BADGE: Color32 = Color32::from_rgb(0x00, 0x8b, 0x8b);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What drives an activity row.
 pub enum Kind {
     /// Played, with nothing reporting progress (a template, a still).
     Static,
@@ -82,15 +88,25 @@ enum Fade {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+/// One row of the Activity panel: an item playing on a channel and layer.
 pub struct Entry {
+    /// What drives it.
     pub kind: Kind,
+    /// The channel.
     pub channel: i32,
+    /// The video layer.
     pub videolayer: i32,
+    /// The item type.
     pub item_type: String,
+    /// The item's label.
     pub label: String,
+    /// When it last heard anything, in milliseconds.
     pub last_update: i64,
+    /// The clip's frame rate.
     pub fps: f64,
+    /// Whether the clip loops.
     pub looping: bool,
+    /// Whether the item has finished.
     pub done: bool,
     /// Faded away after finishing; absorbs updates until a new clip starts.
     pub suppressed: bool,
@@ -104,6 +120,7 @@ pub struct Entry {
     pub restarted: bool,
     /// Auto-loop rows: seconds left, of how many.
     pub remaining: i32,
+    /// Auto-loop rows: the loop's length in seconds.
     pub total: i32,
     fade: Fade,
 }
@@ -178,16 +195,23 @@ impl Entry {
 pub enum Row {
     /// "Channel N"; `bright` when the channel has an item still playing.
     Header {
+        /// The channel number.
         channel: i32,
+        /// Whether something on it is still playing.
         bright: bool,
     },
+    /// The entry with this key.
     Entry(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The Activity panel's settings.
 pub struct ActivitySettings {
+    /// Whether rows are grouped under channel headers.
     pub show_channel_headers: bool,
+    /// Whether "No activity" is shown when there is nothing.
     pub show_no_activity: bool,
+    /// Big & Bold mode: larger text and bars.
     pub big_bold: bool,
     /// `MinHeight_Activity`, 0 for none.
     pub min_height: i32,
@@ -224,6 +248,7 @@ impl ActivitySettings {
 /// The Activity panel's rows and rules.
 #[derive(Debug, Clone)]
 pub struct ActivityModel {
+    /// The panel's settings.
     pub settings: ActivitySettings,
     /// Whether the panel is anywhere in the layout. A panel that is not placed
     /// does no work at all.
@@ -241,6 +266,7 @@ fn loop_key(channel: i32, videolayer: i32) -> String {
 }
 
 impl ActivityModel {
+    /// A model with no rows.
     pub fn new(settings: ActivitySettings) -> Self {
         ActivityModel {
             settings,
@@ -250,14 +276,17 @@ impl ActivityModel {
         }
     }
 
+    /// The entry with key `key`.
     pub fn entry(&self, key: &str) -> Option<&Entry> {
         self.entries.get(key)
     }
 
+    /// How many entries there are.
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
+    /// Whether there are no entries.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -268,6 +297,7 @@ impl ActivityModel {
         self.settings.show_no_activity && self.entries.values().all(|e| e.suppressed)
     }
 
+    /// Takes a `ChannelActivityEvent`: adds a row for an item played, or marks it taken off.
     pub fn channel_activity(&mut self, event: &ChannelActivity, now: i64) {
         if !self.placed {
             return;
@@ -312,6 +342,7 @@ impl ActivityModel {
         });
     }
 
+    /// Takes an `AutoLoopCountdownEvent`.
     pub fn auto_loop_countdown(&mut self, event: &AutoLoopCountdown, now: i64) {
         if !self.placed {
             return;
@@ -340,6 +371,7 @@ impl ActivityModel {
         entry.label = event.label.clone();
     }
 
+    /// Takes a `PlaybackProgressEvent`.
     pub fn playback_progress(&mut self, event: &PlaybackProgress, now: i64) {
         if !self.placed {
             return;
@@ -539,6 +571,7 @@ impl ActivityModel {
         rows
     }
 
+    /// Whether any row is fading at `now`, so the panel must be drawn again.
     pub fn any_fading(&self, now: i64) -> bool {
         self.entries.values().any(|e| e.fading(now))
     }
@@ -554,13 +587,21 @@ pub trait ActivityHost {
     fn set_big_bold_mode(&mut self, active: bool);
 }
 
+/// The ≡ menu's "Show No Activity" entry.
+const SHOW_NO_ACTIVITY: &str = "Show No Activity";
+/// The ≡ menu's Big & Bold entry, as the C++ `addAction` has it.
+const BIG_BOLD: &str = "Big & Bold Mode";
+
 /// The Activity panel.
 pub struct ActivityPanel {
+    /// The rows and rules.
     pub model: ActivityModel,
+    /// Whether the panel is collapsed.
     pub collapsed: bool,
 }
 
 impl ActivityPanel {
+    /// A panel with `settings` and no rows.
     pub fn new(settings: ActivitySettings) -> Self {
         ActivityPanel {
             model: ActivityModel::new(settings),
@@ -570,26 +611,30 @@ impl ActivityPanel {
 
     /// The ≡ menu.
     pub fn menu(&mut self, ui: &mut egui::Ui, host: &mut dyn ActivityHost) {
+        caspar_common::panel_layout_menu::ui::entries(ui, "Activity");
         let mut show = self.model.settings.show_no_activity;
-        if ui.checkbox(&mut show, "Show No Activity").changed() {
-            self.model.settings.show_no_activity = show;
-            host.save_setting("ShowNoActivity", if show { "true" } else { "false" });
+        let show_response = caspar_common::menu::check_entry(ui, true, show, SHOW_NO_ACTIVITY);
+        if show_response.clicked() {
+            show = !show;
+            self.set_show_no_activity(show, host);
         }
         let mut big = self.model.settings.big_bold;
-        if ui.checkbox(&mut big, "Big & Bold Mode").changed() {
-            host.save_setting("BigBoldMode", if big { "true" } else { "false" });
-            host.set_big_bold_mode(big);
-            self.model.set_big_bold(big);
+        // Qt reads the "&" as a mnemonic: drawn "Big  Bold Mode" with the
+        // second space underlined, and Space in the open menu toggles it
+        // (caspar_common::mnemonic; not on macOS).
+        let big_response = caspar_common::menu::check_entry(ui, true, big, BIG_BOLD);
+        let mut big_changed = big_response.clicked();
+        if big_changed {
+            big = !big;
         }
-        ui.menu_button("Minimum Height", |ui| {
+        caspar_common::menu::menu_button(ui, "Minimum Height", |ui| {
             for h in MIN_HEIGHTS {
                 let label = if h == 0 {
                     "None".to_string()
                 } else {
                     format!("{h} px")
                 };
-                if ui
-                    .radio(self.model.settings.min_height == h, label)
+                if caspar_common::menu::radio_entry(ui, self.model.settings.min_height == h, label)
                     .clicked()
                 {
                     self.model.settings.min_height = h;
@@ -597,25 +642,53 @@ impl ActivityPanel {
                 }
             }
         });
-        ui.separator();
-        if ui
-            .button(if self.collapsed { "Expand" } else { "Collapse" })
-            .clicked()
-        {
+        caspar_common::menu::separator(ui);
+        let collapse_text = if self.collapsed { "Expand" } else { "Collapse" };
+        let collapse = caspar_common::menu::entry(ui, collapse_text);
+        let mut collapse_clicked = collapse.clicked();
+        let letters = [
+            (SHOW_NO_ACTIVITY, &show_response),
+            (BIG_BOLD, &big_response),
+            (collapse_text, &collapse),
+        ];
+        match mnemonic::menu_letters(ui, &letters) {
+            Some(0) => {
+                show = !show;
+                self.set_show_no_activity(show, host);
+                ui.close();
+            }
+            Some(1) => {
+                big = !big;
+                big_changed = true;
+                ui.close();
+            }
+            Some(_) => {
+                collapse_clicked = true;
+                ui.close();
+            }
+            None => {}
+        }
+        if big_changed {
+            host.save_setting("BigBoldMode", if big { "true" } else { "false" });
+            host.set_big_bold_mode(big);
+            self.model.set_big_bold(big);
+        }
+        if collapse_clicked {
             self.collapsed = !self.collapsed;
         }
     }
 
+    fn set_show_no_activity(&mut self, show: bool, host: &mut dyn ActivityHost) {
+        self.model.settings.show_no_activity = show;
+        host.save_setting("ShowNoActivity", if show { "true" } else { "false" });
+    }
+
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn ActivityHost) {
         let now = host.now_ms();
         self.model.tick(now);
 
-        ui.horizontal(|ui| {
-            ui.strong("Activity");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                style::menu_button(ui, |ui| self.menu(ui, host));
-            });
-        });
+        style::panel_header(ui, "Activity", |ui| self.menu(ui, host));
         if self.collapsed {
             return;
         }
@@ -646,9 +719,11 @@ impl ActivityPanel {
                         ui.label(
                             RichText::new(format!("Channel {channel}"))
                                 .size(if big { 13.0 } else { 10.0 })
-                                .strong()
+                                .family(style::bold_family(ui.ctx()))
                                 .color(colour),
                         );
+                        // `padding: 4px 0 2px 0`.
+                        ui.add_space(2.0);
                     }
                 }
                 Row::Entry(key) => {
@@ -688,13 +763,27 @@ fn badge(ui: &mut egui::Ui, text: &str, fill: Color32, size: f32, height: f32, r
             ui.label(
                 RichText::new(text)
                     .size(size)
-                    .strong()
+                    .family(style::bold_family(ui.ctx()))
                     .color(Color32::WHITE),
             );
         });
 }
 
-/// The channel-layer badge, coloured as every other channel badge.
+/// `ChannelBadge::style`'s background: `QColor::fromHslF(..).name()` of the
+/// channel's hue at the configured saturation and lightness.
+pub fn badge_colour(channel: i32) -> Color32 {
+    let name = channel_badge::hsl_f_name(
+        channel_color::hue(channel) / 360.0,
+        channel_color::saturation(),
+        channel_color::lightness(),
+    );
+    let byte =
+        |at: usize| u8::from_str_radix(name.get(at..at + 2).unwrap_or("00"), 16).unwrap_or(0);
+    Color32::from_rgb(byte(1), byte(3), byte(5))
+}
+
+/// The channel-layer badge, coloured as every other channel badge. The text
+/// size is `ChannelBadge::style`'s: 14 px with big bold badges, else 10.
 pub fn layer_badge(
     ui: &mut egui::Ui,
     channel: i32,
@@ -702,15 +791,13 @@ pub fn layer_badge(
     size: egui::Vec2,
     big_bold: bool,
 ) {
-    let [r, g, b] = channel_badge::colour(channel);
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-    ui.painter()
-        .rect_filled(rect, 3.0, Color32::from_rgb(r, g, b));
+    ui.painter().rect_filled(rect, 3.0, badge_colour(channel));
     ui.painter().text(
         rect.center(),
         egui::Align2::CENTER_CENTER,
         format!("{channel}-{videolayer}"),
-        egui::FontId::proportional(channel_badge::font_size(big_bold)),
+        egui::FontId::proportional(if big_bold { 14.0 } else { 10.0 }),
         Color32::WHITE,
     );
 }
@@ -718,6 +805,8 @@ pub fn layer_badge(
 fn draw_entry(ui: &mut egui::Ui, key: &str, entry: &Entry, big: bool, now: i64) {
     match entry.kind {
         Kind::Static => {
+            // The row layout's contents margins: 2 px above and below.
+            ui.add_space(2.0);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 badge(
@@ -751,6 +840,7 @@ fn draw_entry(ui: &mut egui::Ui, key: &str, entry: &Entry, big: bool, now: i64) 
                 );
                 layer_badge(ui, entry.channel, entry.videolayer, layer, big);
             });
+            ui.add_space(2.0);
         }
         Kind::AutoLoop => {
             ui.horizontal(|ui| {
@@ -847,7 +937,7 @@ fn draw_entry(ui: &mut egui::Ui, key: &str, entry: &Entry, big: bool, now: i64) 
                 ui.label(
                     RichText::new(&entry.time_text)
                         .size(if big { 18.0 } else { 13.0 })
-                        .strong()
+                        .family(style::bold_family(ui.ctx()))
                         .color(rgba(255, 255, 255, 230)),
                 );
                 if !entry.icons.is_empty() {

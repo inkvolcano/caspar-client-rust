@@ -47,6 +47,8 @@ fn play_schedules_with_the_channel_rate() {
     assert_eq!(out, [schedule(10, 50, 25)]);
 }
 
+// difference: playout/scheduler-s-frame-rate-parameter-int
+// difference: playout/scheduler-s-frame-rate-int-29
 #[test]
 fn channel_two_rate_is_truncated_to_an_int() {
     let t = targets();
@@ -189,6 +191,7 @@ fn timers_run_play_and_stop() {
     assert_eq!(show(&opacity(false).execute_stop(&ctx(&t)))[0], CANCEL);
 }
 
+// difference: playout/primary-device-also-marked-shadow-receives
 #[test]
 fn a_primary_that_is_also_a_shadow_is_sent_twice() {
     let main = DeviceTarget::new("main", true, 0);
@@ -296,21 +299,22 @@ fn clip() -> clip::ClipItem {
     }
 }
 
+// difference: playout/shadows-get-transition-duration-clip-crop
 #[test]
-fn clip_and_crop_send_shadows_the_item_duration() {
+fn clip_and_crop_send_shadows_the_transition_duration() {
     let t = targets();
     assert_eq!(
         show(&clip().execute(PlayNow, &ctx(&t))),
         [
             "main: MIXER 1-10 CLIP 0.1 0.2 0.5 0.6 12 Linear ",
-            "backup: MIXER 1-10 CLIP 0.1 0.2 0.5 0.6 250 Linear ",
+            "backup: MIXER 1-10 CLIP 0.1 0.2 0.5 0.6 12 Linear ",
         ]
     );
     assert_eq!(
         show(&clip().execute(Preview, &ctx(&t))),
         [
             "main: MIXER 2-10 CLIP 0.1 0.2 0.5 0.6 12 Linear ",
-            "backup: MIXER 4-10 CLIP 0.1 0.2 0.5 0.6 250 Linear ",
+            "backup: MIXER 4-10 CLIP 0.1 0.2 0.5 0.6 12 Linear ",
         ]
     );
     let crop = crop::CropItem {
@@ -325,7 +329,7 @@ fn clip_and_crop_send_shadows_the_item_duration() {
     };
     assert_eq!(
         show(&crop.execute(PlayNow, &ctx(&t)))[1],
-        "backup: MIXER 1-10 CROP 0 0 1 0.5 250 Linear DEFER"
+        "backup: MIXER 1-10 CROP 0 0 1 0.5 1 Linear DEFER"
     );
     assert_eq!(
         show(&crop.execute(Stop, &ctx(&t)))[1],
@@ -365,22 +369,32 @@ fn commit_and_reset_only_cancel_on_stop_and_clears() {
     assert!(reset.execute(Preview, &ctx(&t)).is_empty());
 }
 
+// difference: playout/commit-preview-each-shadow-own-preview-channel
 #[test]
-fn commit_preview_sends_shadows_the_items_servers_preview_channel() {
+fn commit_preview_sends_each_shadow_its_own_preview_channel() {
     let t = targets();
     let commit = commit::CommitItem { base: base() };
     assert_eq!(
         show(&commit.execute(Preview, &ctx(&t))),
-        ["main: MIXER 2 COMMIT", "backup: MIXER 2 COMMIT"]
+        ["main: MIXER 2 COMMIT", "backup: MIXER 4 COMMIT"]
     );
-    // A shadow without a preview channel is skipped, as is the primary.
+    // A server without a preview channel is skipped, the primary too.
     let t = Targets {
         primary: Some(DeviceTarget::new("main", true, 0)),
         shadows: vec![DeviceTarget::new("backup", true, 4)],
     };
     assert_eq!(
         show(&commit.execute(Preview, &ctx(&t))),
-        ["backup: MIXER 0 COMMIT"]
+        ["backup: MIXER 4 COMMIT"]
+    );
+    // With the item's server unknown the shadows still commit.
+    let t = Targets {
+        primary: None,
+        shadows: vec![DeviceTarget::new("backup", true, 4)],
+    };
+    assert_eq!(
+        show(&commit.execute(Preview, &ctx(&t))),
+        ["backup: MIXER 4 COMMIT"]
     );
 }
 
@@ -411,31 +425,27 @@ fn grid_plays_on_the_channel_and_schedules_no_stop() {
     assert!(grid().execute_stop(&ctx(&t)).is_empty());
 }
 
+// difference: playout/grid-clear-reaches-shadows
 #[test]
-fn grid_stop_clears_its_layers_on_the_items_server_once_per_shadow() {
+fn grid_stop_clears_its_layers_on_every_server() {
     let t = targets();
-    let layers = [
-        "main: MIXER 1-1 CLEAR",
-        "main: MIXER 1-2 CLEAR",
-        "main: MIXER 1-3 CLEAR",
-        "main: MIXER 1-4 CLEAR",
-    ];
     let mut expected = vec![CANCEL.to_string()];
-    // Once for main, once more for the connected shadow "backup".
-    for _ in 0..2 {
-        expected.extend(layers.iter().map(|s| s.to_string()));
+    for device in ["main", "backup"] {
+        for layer in 1..=4 {
+            expected.push(format!("{device}: MIXER 1-{layer} CLEAR"));
+        }
     }
     for kind in [Stop, Clear, ClearVideoLayer] {
         assert_eq!(show(&grid().execute(kind, &ctx(&t))), expected, "{kind}");
     }
     // Clear Channel is the usual one.
     assert_eq!(show(&grid().execute(ClearChannel, &ctx(&t))).len(), 5);
-    // Without the item's server connected nothing goes anywhere.
+    // With the item's server offline the connected shadow is still cleared.
     let t = Targets {
         primary: Some(DeviceTarget::new("main", false, 0)),
         shadows: vec![DeviceTarget::new("backup", true, 0)],
     };
-    assert_eq!(show(&grid().execute(Stop, &ctx(&t))), [CANCEL]);
+    assert_eq!(show(&grid().execute(Stop, &ctx(&t))).len(), 5);
 }
 
 #[test]
@@ -551,6 +561,7 @@ fn ms(delay: i32) -> String {
     )
 }
 
+// difference: playout/gpi-osc-http-shell-playout-command
 #[test]
 fn gpi_output_needs_the_gpi_box_only_for_a_delayed_play() {
     let t = targets();
@@ -581,7 +592,7 @@ fn http_items_need_a_url_to_schedule() {
         method: http::Method::Post,
         base: base(),
         url: String::new(),
-        http_data: "a=1".into(),
+        http_data: vec![("a".into(), "1".into())],
         trigger_on_next: true,
     };
     assert!(item.execute(Update, &ctx(&t)).is_empty());
@@ -593,7 +604,7 @@ fn http_items_need_a_url_to_schedule() {
         item.execute(Next, &ctx(&t)),
         [Effect::Control(ControlEffect::HttpPost {
             url: "http://x/".into(),
-            data: "a=1".into()
+            data: vec![("a".into(), "1".into())]
         })]
     );
 }
@@ -854,6 +865,34 @@ fn shell_stop_kills_a_running_program() {
     );
 }
 
+/// `src/Tests/ShellCommandTest.cpp`'s two checks on `QProcess::splitCommand`,
+/// which the shell command widget hands its stored line to.
+mod shell_command_test {
+    use super::super::shell_command::split_command;
+
+    #[test]
+    fn quoted_paths_split_the_way_a_terminal_would_split_them() {
+        // The widget runs the first token as the program. If that ever stopped
+        // honouring quotes, every path with a space in it would silently become
+        // the wrong program name, so the assumption is pinned here rather than
+        // trusted.
+        let parts = split_command("\"C:/Program Files/kit/router.exe\" --take 3");
+
+        assert_eq!(parts.len(), 3);
+        assert_eq!(parts[0], "C:/Program Files/kit/router.exe");
+        assert_eq!(parts[1], "--take");
+        assert_eq!(parts[2], "3");
+    }
+
+    #[test]
+    fn an_empty_command_line_yields_no_program() {
+        // executePlay() returns early on an empty line; this is the reason it
+        // has to, because there would be no program to name.
+        assert!(split_command("").is_empty());
+        assert!(split_command("   ").is_empty());
+    }
+}
+
 #[cfg(unix)]
 mod process {
     use super::super::shell_command::*;
@@ -904,7 +943,9 @@ mod process {
             texts(&out),
             [
                 "log -1 Could not start: execvp: No such file or directory",
-                "status Shell: Could not start: execvp: No such file or directory"
+                "status Shell: Could not start: execvp: No such file or directory",
+                // waitForFinished fails at once on a process that never ran.
+                r#"status Shell: "definitely-not-a-program-xyz" timed out after 1s and was killed"#
             ]
         );
     }
@@ -920,5 +961,37 @@ mod process {
                 r#"status Shell: "sleep 30" timed out after 0s and was killed"#
             ]
         );
+    }
+}
+
+// difference: playout/commit-preview-each-shadow-own-preview-channel
+// difference: playout/grid-clear-reaches-shadows
+#[test]
+fn an_unknown_item_server_still_reaches_the_shadows() {
+    let t = Targets {
+        primary: None,
+        shadows: vec![DeviceTarget::new("backup", true, 4)],
+    };
+    let commit = commit::CommitItem { base: base() };
+    assert_eq!(
+        show(&commit.execute(Preview, &ctx(&t))),
+        ["backup: MIXER 4 COMMIT"]
+    );
+    for kind in [Stop, Clear, ClearVideoLayer] {
+        assert_eq!(show(&grid().execute(kind, &ctx(&t))).len(), 5, "{kind}");
+    }
+}
+
+// difference: playout/channel-below-1
+// difference: playout/channel-below-1-treated-like-channel
+#[test]
+fn a_channel_below_one_schedules_nothing() {
+    let t = targets();
+    for channel in [0, -1] {
+        let mut item = opacity(false);
+        item.base.channel = channel;
+        for kind in [Play, Update, Load] {
+            assert!(item.execute(kind, &ctx(&t)).is_empty(), "{channel} {kind}");
+        }
     }
 }

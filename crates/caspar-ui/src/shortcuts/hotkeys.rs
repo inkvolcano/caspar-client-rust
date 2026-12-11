@@ -6,8 +6,8 @@ use crate::config::Config;
 use crate::menu::Command;
 
 use super::keys::{Combo, KeySequence, Mods};
-use super::release::Binding;
 use super::Action;
+use caspar_common::hotkey_release::Binding;
 
 /// `TriggerBank::BANK_COUNT`.
 pub const BANK_COUNT: u8 = 9;
@@ -15,10 +15,13 @@ pub const BANK_COUNT: u8 = 9;
 /// One row of Settings > Hotkeys, in its order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HotkeyRow {
+    /// The row's label.
     pub display_name: &'static str,
     /// `Hotkey<suffix>` and `Hotkey<suffix>Alt`.
     pub config_suffix: &'static str,
+    /// The key it has by default.
     pub default_key: &'static str,
+    /// What it does.
     pub action: Action,
 }
 
@@ -137,20 +140,34 @@ pub fn store(config: &mut Config, config_key: &str, sequence: &KeySequence) {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PreviewModifier {
     #[default]
+    /// Shift.
     Shift,
+    /// Ctrl.
     Ctrl,
+    /// Alt.
     Alt,
     /// "None", or anything else stored: no modifier redirects.
     None,
 }
 
 impl PreviewModifier {
+    /// From the stored setting.
     pub fn from_config(value: &str) -> Self {
         match value {
             "Shift" => Self::Shift,
             "Ctrl" => Self::Ctrl,
             "Alt" => Self::Alt,
             _ => Self::None,
+        }
+    }
+
+    /// The setting's text as `updateReleaseHint` names it ("" for none).
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Shift => "Shift",
+            Self::Ctrl => "Ctrl",
+            Self::Alt => "Alt",
+            Self::None => "",
         }
     }
 
@@ -164,6 +181,7 @@ impl PreviewModifier {
         }
     }
 
+    /// The modifier flag.
     pub fn flag(self) -> Mods {
         match self {
             Self::Shift => Mods::SHIFT,
@@ -194,8 +212,11 @@ impl PreviewModifier {
 /// What `loadHotkeys` leaves behind.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LoadedHotkeys {
+    /// The preview modifier.
     pub preview_modifier: PreviewModifier,
+    /// The panic key is on.
     pub panic_enabled: bool,
+    /// Hotkeys fire on release.
     pub on_release: bool,
     /// Shortcuts by action, in registration order, duplicates kept (Qt keeps
     /// them too, and a duplicate makes the key ambiguous).
@@ -203,7 +224,9 @@ pub struct LoadedHotkeys {
     /// On release: the actions by id, the key named for each in the hint, and
     /// the single keys that arm them.
     pub release_actions: Vec<Action>,
+    /// The key named for each release action.
     pub release_key_names: Vec<String>,
+    /// The keys that arm release actions.
     pub release_bindings: Vec<Binding>,
     /// The Playout menu's texts: "Play", "Play (Ctrl+P)", or on release
     /// "Play\tF2, Ctrl+P" (the tab puts the keys where a shortcut shows).
@@ -211,6 +234,7 @@ pub struct LoadedHotkeys {
 }
 
 impl LoadedHotkeys {
+    /// The Playout menu text for `command`.
     pub fn menu_text(&self, command: Command) -> Option<&str> {
         self.menu_texts
             .iter()
@@ -218,6 +242,7 @@ impl LoadedHotkeys {
             .map(|(_, t)| t.as_str())
     }
 
+    /// The shortcuts registered for `action`.
     pub fn shortcuts_of(&self, action: Action) -> &[KeySequence] {
         self.shortcuts
             .iter()
@@ -273,7 +298,7 @@ pub fn load(config: &Config) -> LoadedHotkeys {
                 let Combo { key, mods } = sequence.keys[0];
                 out.release_bindings.push(Binding {
                     key,
-                    modifiers: mods,
+                    modifiers: mods.0 as u32,
                     id,
                 });
             }
@@ -378,7 +403,10 @@ mod tests {
             .filter(|b| b.id == 0)
             .collect();
         assert_eq!(stop.len(), 2);
-        assert_eq!((stop[1].key, stop[1].modifiers), (key::F1, Mods::SHIFT));
+        assert_eq!(
+            (stop[1].key, stop[1].modifiers),
+            (key::F1, Mods::SHIFT.0 as u32)
+        );
         // The banks keep theirs.
         assert!(!loaded.shortcuts_of(Action::AssignBank(1)).is_empty());
         assert_eq!(loaded.release_key_names[2], "");

@@ -3,12 +3,11 @@
 //! Also shows About, Help, What's New and the Simple Mode icon picker from the
 //! menu at the top.
 
-use caspar_panel_settings::deps::DeviceModel;
-use caspar_panel_settings::deps::SettingsBackend;
+use caspar_panel_settings::host::DeviceModel;
+use caspar_panel_settings::host::SettingsBackend;
 use caspar_panel_settings::info_dialogs::{self, BuildInfo, SimpleIconDialog, WhatsNewDialog};
-use caspar_panel_settings::mock::{
-    FixedPanels, MemoryBackend, RecordingServices, SimpleLayoutRules,
-};
+use caspar_panel_settings::mock::{MemoryBackend, RecordingServices};
+use caspar_panel_settings::rules::{CommonLayoutRules, CommonPanels};
 use caspar_panel_settings::settings_dialog::{Env, Outcome, SettingsDialog};
 
 #[derive(PartialEq)]
@@ -23,8 +22,8 @@ enum Shown {
 struct App {
     backend: MemoryBackend,
     services: RecordingServices,
-    rules: SimpleLayoutRules,
-    panels: FixedPanels,
+    rules: CommonLayoutRules,
+    panels: CommonPanels,
     dialog: Option<SettingsDialog>,
     whats_new: WhatsNewDialog,
     icon: SimpleIconDialog,
@@ -53,8 +52,8 @@ impl App {
         App {
             backend,
             services: RecordingServices::default(),
-            rules: SimpleLayoutRules,
-            panels: FixedPanels,
+            rules: CommonLayoutRules,
+            panels: CommonPanels,
             dialog: None,
             whats_new,
             icon: SimpleIconDialog::new(""),
@@ -103,7 +102,11 @@ impl eframe::App for App {
                 }
             }
             Shown::About => {
-                info_dialogs::about_ui(ui, &BuildInfo::current(2, 4, 0, "1"));
+                info_dialogs::about_ui(
+                    ui,
+                    &BuildInfo::current(2, 4, 0, "1"),
+                    info_dialogs::AboutStyle::default(),
+                );
             }
             Shown::Help => {
                 info_dialogs::help_ui(ui);
@@ -123,6 +126,9 @@ impl eframe::App for App {
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([1000.0, 720.0]),
+        // glow, as the visual parity pictures expect: with wgpu also
+        // enabled, eframe would default to wgpu (docs/software-rendering.md).
+        renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
     eframe::run_native("Settings", options, Box::new(|_| Ok(Box::new(App::new()))))

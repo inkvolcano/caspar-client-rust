@@ -1,16 +1,22 @@
 [package]
 name = "caspar-settings"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 description = "Where the C++ client and its Push tool keep their settings, read and written the way Qt does: QSettings INI, Windows registry and macOS preferences, the data folder, and named layouts"
 
 [dependencies]
+caspar-common = { path = "../caspar-common" }
 qtcompat = { path = "../qtcompat" }
-serde_json = "1"
 plist = "1"
+# QLockFile records the host name.
+gethostname = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
+# The user profile folder, which QDir::homePath() asks Windows for first.
+dirs = { workspace = true }
 winreg = "0.55"
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -18,4 +24,6 @@ core-foundation = "0.10"
 core-foundation-sys = "0.8"
 
 [dev-dependencies]
-tempfile = "3"
+# The reverse test reads the layout JSON with a parser that is neither client's.
+serde_json = { workspace = true }
+tempfile = { workspace = true }

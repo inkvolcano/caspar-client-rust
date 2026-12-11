@@ -17,8 +17,11 @@ use crate::model::RepositoryChange;
 /// `RrupDevice::RrupDeviceCommand`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RrupCommand {
+    /// Not a command it knows.
     None,
+    /// `ADD`.
     Add,
+    /// `REMOVE`.
     Remove,
 }
 
@@ -34,14 +37,17 @@ pub fn translate_command(command: &str) -> RrupCommand {
 /// Splits the byte stream into messages at each "\r\n\r\n".
 ///
 /// The original decodes with a streaming UTF-8 decoder and searches the
-/// decoded text; searching the bytes is the same, because "\r\n\r\n" is ASCII
-/// and UTF-8 never uses ASCII bytes inside a multi-byte character.
+/// decoded text, so this does too: Qt's decoder drops the first byte of a read
+/// that fails to complete a sequence cut off by the previous one, and that
+/// byte can be part of the separator.
 #[derive(Default, Debug)]
 pub struct RrupParser {
-    fragments: Vec<u8>,
+    decoder: qtcompat::Utf8Decoder,
+    fragments: String,
 }
 
 impl RrupParser {
+    /// Creates a `RrupParser` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -49,30 +55,37 @@ impl RrupParser {
     /// Add received bytes; returns every message they complete, without its
     /// terminating empty line.
     pub fn feed(&mut self, data: &[u8]) -> Vec<String> {
-        self.fragments.extend_from_slice(data);
+        self.decoder.decode_into(data, &mut self.fragments);
         let mut responses = Vec::new();
-        while let Some(pos) = self.fragments.windows(4).position(|w| w == b"\r\n\r\n") {
-            let response: Vec<u8> = self.fragments.drain(..pos + 4).take(pos).collect();
-            responses.push(String::from_utf8_lossy(&response).into_owned());
+        while let Some(pos) = self.fragments.find("\r\n\r\n") {
+            responses.push(self.fragments[..pos].to_string());
+            self.fragments.drain(..pos + 4);
         }
         responses
     }
 
+    /// Whether part of a message is waiting for more bytes: text without its
+    /// terminating empty line, or a UTF-8 sequence cut off by the last read.
+    pub fn holds_partial(&self) -> bool {
+        !self.fragments.is_empty() || self.decoder.has_pending()
+    }
+
     /// Drop a partial message (used when a new connection starts).
     pub fn clear(&mut self) {
+        self.decoder = qtcompat::Utf8Decoder::new();
         self.fragments.clear();
     }
 }
 
-/// `QString::trimmed()`: Qt's whitespace set is Unicode White_Space, the
-/// same as Rust's.
+/// `QString::trimmed()`.
 fn trimmed(s: &str) -> String {
-    s.trim().to_string()
+    qtcompat::string::trimmed(s).to_string()
 }
 
 /// What `RepositoryDevice::sendNotification` makes of one message.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Notification {
+    /// A story changed.
     Changed(RepositoryChange),
     /// Not ADD or REMOVE: the original ignores it.
     Ignored,
@@ -82,6 +95,7 @@ pub enum Notification {
     Malformed,
 }
 
+/// What one message from the repository server says.
 pub fn notification(response: &str) -> Notification {
     let lines: Vec<&str> = response.split("\r\n").collect();
     match translate_command(lines[0]) {
@@ -128,6 +142,7 @@ mod tests {
         assert_eq!(out, vec!["ADD\r\n42\r\n<xml>ü</xml>", "REMOVE\r\n7"]);
     }
 
+    // difference: repository/malformed-add-or-remove-skipped
     #[test]
     fn add_and_remove_become_changes() {
         assert_eq!(
@@ -143,6 +158,23 @@ mod tests {
         assert_eq!(notification("REMOVE"), Notification::Malformed);
     }
 
+    // difference: repository/each-connection-decoded-new-stream
+    #[test]
+    fn a_new_connection_drops_its_own_byte_order_mark() {
+        let mut p = RrupParser::new();
+        assert_eq!(
+            p.feed("\u{FEFF}REMOVE\r\n1\r\n\r\n".as_bytes()),
+            ["REMOVE\r\n1"]
+        );
+        // The connection drops; the next one starts with a mark as well.
+        p.clear();
+        assert_eq!(
+            p.feed("\u{FEFF}REMOVE\r\n2\r\n\r\n".as_bytes()),
+            ["REMOVE\r\n2"]
+        );
+    }
+
+    // difference: repository/subscribe-does-not-re-substitute-1
     #[test]
     fn writes_trimmed_lines() {
         assert_eq!(

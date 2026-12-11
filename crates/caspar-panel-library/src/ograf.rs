@@ -4,244 +4,25 @@
 //! template folder itself, to a fixed depth and count, and only when OGraf is
 //! switched on.
 //!
-//! [`rules`] is a stand-in for `caspar-common::ograf_library` and the two
-//! `Ograf::` helpers the walk uses (`src/Common/OgrafLibrary.h`,
-//! `src/Common/OgrafManifest.h`, wave-1 item 2), with the checks of
-//! `tools/test-ograflibrary.cpp`. It moves there at merge.
+//! [`rules`] re-exports the policy from `caspar_common::ograf_library` and the
+//! two `Ograf::` helpers the walk uses from `caspar_common::ograf_manifest`.
 
 use std::collections::VecDeque;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::deps::{DeviceModel, OgrafManifest};
-use crate::qt::contains_case_insensitive;
 use crate::rows::{Row, TEMPLATE_ICON};
+use crate::view_model::{DeviceModel, OgrafManifest};
+use qtcompat::string::contains_case_insensitive;
 
+/// The policy the walk follows, from `caspar-common`
+/// (`src/Common/OgrafLibrary.h` and the two `Ograf::` helpers in
+/// `src/Common/OgrafManifest.h`). Their checks are `caspar-common`'s.
 pub mod rules {
-    /// `OgrafLibrary::maxDepth()`.
-    pub fn max_depth() -> usize {
-        2
-    }
-
-    /// `OgrafLibrary::maxGraphics()`.
-    pub fn max_graphics() -> usize {
-        500
-    }
-
-    /// `OgrafLibrary::isIgnoredDirectory`.
-    pub fn is_ignored_directory(name: &str) -> bool {
-        let lower = name.to_lowercase();
-        matches!(
-            lower.as_str(),
-            "node_modules"
-                | ".git"
-                | ".svn"
-                | "lib"
-                | "libs"
-                | "assets"
-                | "fonts"
-                | "images"
-                | "img"
-        ) || lower.starts_with('.')
-    }
-
-    const SUFFIX: &str = ".ograf.json";
-
-    fn ends_with_suffix(text: &str) -> bool {
-        text.len() >= SUFFIX.len()
-            && text.is_char_boundary(text.len() - SUFFIX.len())
-            && text[text.len() - SUFFIX.len()..].eq_ignore_ascii_case(SUFFIX)
-    }
-
-    /// `OgrafLibrary::itemNameFor`.
-    pub fn item_name_for(relative_manifest_path: &str) -> String {
-        let mut path = relative_manifest_path.replace('\\', "/");
-        while path.starts_with('/') {
-            path.remove(0);
-        }
-        if ends_with_suffix(&path) {
-            path.truncate(path.len() - SUFFIX.len());
-        }
-        path
-    }
-
-    /// `OgrafLibrary::displayNameFor`.
-    pub fn display_name_for(manifest_name: &str, relative_manifest_path: &str) -> String {
-        let trimmed = manifest_name.trim();
-        if !trimmed.is_empty() {
-            return trimmed.to_string();
-        }
-        let item_name = item_name_for(relative_manifest_path);
-        match item_name.rfind('/') {
-            Some(slash) => item_name[slash + 1..].to_string(),
-            None => item_name,
-        }
-    }
-
-    /// `Ograf::isEnabledIn`.
-    pub fn is_enabled_in(setting_value: &str) -> bool {
-        setting_value.trim() == "true"
-    }
-
-    /// `Ograf::isManifestFileName`.
-    pub fn is_manifest_file_name(file_name: &str) -> bool {
-        ends_with_suffix(file_name) && file_name.encode_utf16().count() > SUFFIX.len()
-    }
-
-    // tools/test-ograflibrary.cpp
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        #[test]
-        fn the_name_is_what_the_resolver_will_look_up() {
-            assert_eq!(
-                item_name_for("l3rd.ograf.json"),
-                "l3rd",
-                "a manifest at the root becomes its bare name"
-            );
-            assert_eq!(
-                item_name_for("SEVILLE/l3rd.ograf.json"),
-                "SEVILLE/l3rd",
-                "a manifest in a folder keeps the folder"
-            );
-            assert_eq!(
-                item_name_for("a/b/scoreboard.ograf.json"),
-                "a/b/scoreboard",
-                "and keeps every folder above it"
-            );
-        }
-
-        #[test]
-        fn the_name_survives_how_the_path_arrives() {
-            assert_eq!(
-                item_name_for("SEVILLE\\l3rd.ograf.json"),
-                "SEVILLE/l3rd",
-                "a backslash separator is normalised"
-            );
-            assert_eq!(
-                item_name_for("/l3rd.ograf.json"),
-                "l3rd",
-                "a leading separator is dropped"
-            );
-            assert_eq!(
-                item_name_for("///l3rd.ograf.json"),
-                "l3rd",
-                "and so are several"
-            );
-            assert_eq!(
-                item_name_for("L3RD.OGRAF.JSON"),
-                "L3RD",
-                "an upper-case suffix is still a suffix"
-            );
-        }
-
-        #[test]
-        fn the_library_shows_the_graphics_own_name() {
-            assert_eq!(
-                display_name_for("Lower 3rd - Name", "SEVILLE/l3rd.ograf.json"),
-                "Lower 3rd - Name",
-                "the manifest name is preferred"
-            );
-            assert_eq!(
-                display_name_for("", "SEVILLE/l3rd.ograf.json"),
-                "l3rd",
-                "with no name, the leaf of the path stands in"
-            );
-            assert_eq!(
-                display_name_for("   ", "SEVILLE/l3rd.ograf.json"),
-                "l3rd",
-                "and a name of only spaces is no name"
-            );
-            assert_eq!(
-                display_name_for("", "l3rd.ograf.json"),
-                "l3rd",
-                "a manifest at the root falls back to itself"
-            );
-        }
-
-        #[test]
-        fn things_inside_a_graphic_are_not_other_graphics() {
-            for name in [
-                "node_modules",
-                "lib",
-                "libs",
-                "assets",
-                "fonts",
-                "images",
-                "img",
-                ".git",
-                ".svn",
-            ] {
-                assert!(
-                    is_ignored_directory(name),
-                    "\"{name}\" is not descended into"
-                );
-            }
-            assert!(is_ignored_directory("Node_Modules"), "case does not matter");
-            assert!(is_ignored_directory("LIB"), "in either direction");
-            assert!(is_ignored_directory(".vscode"), "a dot folder is skipped");
-            assert!(
-                !is_ignored_directory("SEVILLE"),
-                "an ordinary folder is entered"
-            );
-            assert!(
-                !is_ignored_directory("lower-thirds"),
-                "and so is a plausible one"
-            );
-            assert!(
-                !is_ignored_directory("library"),
-                "a name merely starting with lib is not lib"
-            );
-        }
-
-        #[test]
-        fn the_walk_is_capped() {
-            assert!(
-                max_depth() >= 2,
-                "deep enough to find a graphic in its own folder"
-            );
-            assert!(max_depth() <= 4, "shallow enough not to walk an asset tree");
-            assert!(max_graphics() >= 100, "room for a real estate of graphics");
-            assert!(
-                max_graphics() <= 5000,
-                "but a ceiling, so a wrong folder cannot fill the Library"
-            );
-        }
-
-        #[test]
-        fn a_name_and_a_path_round_trip_together() {
-            let cases = [
-                ("l3rd.ograf.json", "Lower 3rd", "l3rd"),
-                ("SEVILLE/l3rd.ograf.json", "Lower 3rd", "SEVILLE/l3rd"),
-                ("SEVILLE/l3rd.ograf.json", "", "SEVILLE/l3rd"),
-                (
-                    "scoreboard/manifest.ograf.json",
-                    "Scoreboard",
-                    "scoreboard/manifest",
-                ),
-            ];
-            for (path, manifest_name, item) in cases {
-                assert_eq!(
-                    item_name_for(path),
-                    item,
-                    "\"{path}\" resolves to \"{item}\""
-                );
-                assert!(
-                    !display_name_for(manifest_name, path).is_empty(),
-                    "\"{path}\" has something to show"
-                );
-            }
-        }
-
-        #[test]
-        fn a_manifest_is_known_by_its_name() {
-            assert!(is_manifest_file_name("l3rd.ograf.json"));
-            assert!(is_manifest_file_name("L3RD.OGRAF.JSON"));
-            assert!(!is_manifest_file_name(".ograf.json"));
-            assert!(!is_manifest_file_name("l3rd.json"));
-        }
-    }
+    pub use caspar_common::ograf_library::{
+        display_name_for, is_ignored_directory, item_name_for, max_depth, max_graphics,
+    };
+    pub use caspar_common::ograf_manifest::{is_enabled_in, is_manifest_file_name};
 }
 
 /// A directory listing the way `QDir::entryList(..., QDir::Name)` gives it:
@@ -304,7 +85,7 @@ pub fn ograf_rows(
         let mut queue: VecDeque<(PathBuf, usize)> = VecDeque::new();
         queue.push_back((template_path.clone(), 0));
 
-        while rows.len() < rules::max_graphics() {
+        while (rows.len() as i64) < i64::from(rules::max_graphics()) {
             let Some((directory, depth)) = queue.pop_front() else {
                 break;
             };
@@ -356,12 +137,12 @@ pub fn ograf_rows(
                     tooltip: Some(tooltip),
                 });
 
-                if rows.len() >= rules::max_graphics() {
+                if rows.len() as i64 >= i64::from(rules::max_graphics()) {
                     break;
                 }
             }
 
-            if depth + 1 >= rules::max_depth() {
+            if depth as i64 + 1 >= i64::from(rules::max_depth()) {
                 continue;
             }
 
@@ -439,6 +220,7 @@ mod tests {
         }
     }
 
+    // difference: panel-library/ograf-walk-s-rules-caspar-common
     #[test]
     fn graphics_one_level_down_are_found_and_named_for_the_resolver() {
         let folder = Folder::new("found");
@@ -471,6 +253,7 @@ mod tests {
         assert_eq!(rows[0].tooltip.as_deref(), Some("OGraf graphic: plain"));
     }
 
+    // difference: panel-library/ograf-walk-s-rules-caspar-common
     #[test]
     fn the_walk_stops_at_the_depth_and_skips_asset_folders() {
         let folder = Folder::new("depth");

@@ -1,0 +1,16 @@
+[package]
+name = "caspar-panel-action"
+description = "The Action panel: the hidden \"Actions\" tile list under the rundown"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+
+[dependencies]
+caspar-common = { path = "../caspar-common", features = ["egui"] }
+egui = { workspace = true }
+
+[dev-dependencies]
+eframe = { workspace = true }

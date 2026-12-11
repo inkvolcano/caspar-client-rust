@@ -8,7 +8,7 @@
 
 use crate::effect::Effect;
 use crate::item::{ItemKind, RundownCommand};
-use crate::playout::{ActionSource, PlayoutType};
+use crate::playout::{ActionSource, PlayoutType, PlayoutTypeExt};
 use crate::rundown::Rundown;
 use crate::tree::ItemId;
 
@@ -46,6 +46,11 @@ pub struct AutoPlayQueue {
     pub pending_end_of_clip: bool,
     /// The chain continues with the next top level row when it runs out.
     pub is_top_level_chain: bool,
+    /// The chain was started with the preview redirect (PVW): every row it
+    /// hands over to plays on the preview channel too. The original sets the
+    /// channel override on the first row only, so the rest went to program
+    /// (C++ known issue 73).
+    pub preview: bool,
 }
 
 impl<C: RundownCommand> Rundown<C> {
@@ -235,6 +240,22 @@ impl<C: RundownCommand> Rundown<C> {
             self.effects.push(Effect::status(format!(
                 "PVW: no preview channel on '{device}'"
             )));
+        }
+    }
+
+    /// A row an auto-play chain hands over to: on the preview channel when
+    /// the chain was started with the preview redirect, else on its own
+    /// channel (`AutoPlayQueue::preview`). No status line: the chain's first
+    /// row wrote one.
+    fn carry_preview(&mut self, host: &dyn Host, id: ItemId, preview: bool) {
+        if !preview {
+            self.tree.command_mut(id).clear_channel_override();
+            return;
+        }
+        let device = self.tree.item(id).device_name.clone();
+        let channel = host.preview_channel(&device);
+        if channel > 0 {
+            self.tree.command_mut(id).set_channel_override(channel);
         }
     }
 
@@ -454,6 +475,23 @@ impl<C: RundownCommand> Rundown<C> {
         item: Option<ItemId>,
         preview_active: bool,
     ) -> bool {
+        // A fresh press follows no gateway yet. Cleared here rather than
+        // only popped on the way out, so a panic caught above while a
+        // gateway was followed does not leave it marked as a loop.
+        self.following_gateways.clear();
+        self.execute_command_following(host, playout, source, item, preview_active)
+    }
+
+    /// [`Rundown::execute_command`] reached through a command gateway: the
+    /// gateways followed so far are kept.
+    pub(crate) fn execute_command_following(
+        &mut self,
+        host: &dyn Host,
+        playout: PlayoutType,
+        source: ActionSource,
+        item: Option<ItemId>,
+        preview_active: bool,
+    ) -> bool {
         let Some(mut current) = item.or(self.current).filter(|&id| self.tree.contains(id)) else {
             return true;
         };
@@ -634,6 +672,7 @@ impl<C: RundownCommand> Rundown<C> {
                         group: Some(group),
                         pending_end_of_clip: false,
                         is_top_level_chain: false,
+                        preview: preview_active,
                     });
                 }
             }
@@ -645,6 +684,7 @@ impl<C: RundownCommand> Rundown<C> {
                 group: None,
                 pending_end_of_clip: false,
                 is_top_level_chain: true,
+                preview: preview_active,
             });
             self.set_current_auto_play(Some(current));
         }
@@ -731,6 +771,7 @@ impl<C: RundownCommand> Rundown<C> {
                 group: Some(group),
                 pending_end_of_clip: false,
                 is_top_level_chain: self.tree.parent(group).is_none(),
+                preview: preview_active,
             });
         }
     }
@@ -881,7 +922,9 @@ impl<C: RundownCommand> Rundown<C> {
             if !self.tree.is_group(front) {
                 break;
             }
+            let preview = self.queues[index].preview;
             for inner in self.tree.children(Some(front)).to_vec() {
+                self.carry_preview(host, inner, preview);
                 self.effects.push(Effect::Execute {
                     item: inner,
                     playout: PlayoutType::Play,
@@ -901,6 +944,8 @@ impl<C: RundownCommand> Rundown<C> {
             } else {
                 PlayoutType::Play
             };
+            let preview = self.queues[index].preview;
+            self.carry_preview(host, next, preview);
             self.effects.push(Effect::Execute {
                 item: next,
                 playout,
@@ -926,6 +971,7 @@ impl<C: RundownCommand> Rundown<C> {
     /// An entrance replaces the queue with what follows its exit. Returns
     /// false when the exit is in another rundown and the queue is gone.
     fn pass_gateways(&mut self, host: &dyn Host, index: usize) -> bool {
+        let mut passed = Vec::new();
         while let Some(&front) = self.queues[index].queue.first() {
             if self.kind(front) != ItemKind::AutoPlayGateway {
                 break;
@@ -938,6 +984,15 @@ impl<C: RundownCommand> Rundown<C> {
                 self.queues[index].queue.remove(0);
                 continue;
             }
+            // Entrances that lead to each other round in a circle, with the
+            // rows between jumped over each time, would loop here for ever
+            // and freeze the window. An entrance met again in one hand-over
+            // is skipped, as an entrance whose exit is just above it is.
+            if passed.contains(&front) {
+                self.queues[index].queue.remove(0);
+                continue;
+            }
+            passed.push(front);
 
             let selected = props
                 .effective_exit_label(host.time_of_day_ms())
@@ -1025,6 +1080,8 @@ impl<C: RundownCommand> Rundown<C> {
             if collapsed_inner_group {
                 if is_first {
                     for inner in self.tree.children(Some(row)).to_vec() {
+                        let preview = self.queues[index].preview;
+                        self.carry_preview(host, inner, preview);
                         self.effects.push(Effect::Execute {
                             item: inner,
                             playout: PlayoutType::Play,
@@ -1050,6 +1107,8 @@ impl<C: RundownCommand> Rundown<C> {
                     } else {
                         PlayoutType::Play
                     };
+                    let preview = self.queues[index].preview;
+                    self.carry_preview(host, row, preview);
                     self.effects.push(Effect::Execute { item: row, playout });
                     self.set_current_auto_play(Some(row));
                     self.fire_auto_play_activity(host, row);

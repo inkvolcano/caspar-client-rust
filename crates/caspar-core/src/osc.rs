@@ -21,8 +21,8 @@ use std::time::Duration;
 use caspar_osc::{ListenerHandle, OscEvent, OscSender, OscSubscriptionRegistry};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
-use crate::deps::{OscControlListener, OscFactory, OscMonitorListener, OscWebSocketListener};
-use crate::qt::lock;
+use crate::interfaces::{OscControlListener, OscFactory, OscMonitorListener, OscWebSocketListener};
+use crate::sync::lock;
 
 /// A port as the socket calls take it. The setting is `toInt()` of free
 /// text; oscpack's `Bind` and `QWebSocketServer::listen` both keep its low 16
@@ -205,6 +205,8 @@ impl OscDispatcher {
     pub async fn run(mut self) {
         while let Some(event) = self.queue.recv().await {
             self.registry.dispatch(&event.path, &event.arguments);
+            // The subscribers' queues are read on the window's thread.
+            crate::wake::wake();
         }
     }
 

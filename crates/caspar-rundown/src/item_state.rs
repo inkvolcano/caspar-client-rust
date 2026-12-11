@@ -17,6 +17,7 @@ pub struct MovieReport {
 }
 
 impl MovieReport {
+    /// Whether any.
     pub fn any(self) -> bool {
         self.started || self.ending
     }
@@ -32,6 +33,7 @@ pub struct MovieAutoPlay {
 }
 
 impl MovieAutoPlay {
+    /// Creates a `MovieAutoPlay` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -70,6 +72,7 @@ impl MovieAutoPlay {
         self.fire_at_end_of_clip = true;
     }
 
+    /// Whether waits for end of clip.
     pub fn waits_for_end_of_clip(&self) -> bool {
         self.fire_at_end_of_clip
     }
@@ -126,6 +129,7 @@ pub struct StillAutoPlay {
 }
 
 impl StillAutoPlay {
+    /// Creates a `StillAutoPlay` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -160,6 +164,32 @@ mod tests {
     use super::*;
 
     const FPS: f64 = 25.0;
+
+    #[test]
+    fn a_report_is_anything_when_either_part_is() {
+        let report = |started, ending| MovieReport { started, ending }.any();
+        assert!(!report(false, false));
+        assert!(report(true, false));
+        assert!(report(false, true));
+        assert!(report(true, true));
+    }
+
+    #[test]
+    fn a_clear_disarms_the_start_but_not_the_end_request() {
+        let mut movie = MovieAutoPlay::new();
+        movie.started(true);
+        movie.cleared();
+        assert!(!movie.osc_update(0.5, 10.0, FPS, 9.5).started);
+        assert!(!movie.waits_for_end_of_clip());
+        movie.request_end_of_clip();
+        assert!(movie.waits_for_end_of_clip());
+        movie.cleared();
+        assert!(movie.waits_for_end_of_clip());
+        // The end is not reported in the first second, even at the end.
+        assert!(!movie.osc_update(1.0, 1.04, FPS, 0.04).ending);
+        assert!(movie.osc_update(1.01, 1.05, FPS, 0.04).ending);
+        assert!(!movie.waits_for_end_of_clip());
+    }
 
     #[test]
     fn a_movie_without_auto_play_reports_nothing() {

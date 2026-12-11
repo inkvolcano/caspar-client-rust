@@ -11,14 +11,14 @@
 //! still ticked. Nothing is written until the list has been seen, because the
 //! far end of this is a machine that may be on air.
 
-use crate::deps::{sha1_hex, template_root};
 use crate::http::{Http, Request};
+use crate::job::sha1_hex;
 use crate::job::{self, PushJob, State};
-use crate::qjson;
 use crate::settings::{Saved, Store, TargetRow};
 use crate::target::{relay_query, PushTarget};
 use base64::Engine;
-use serde_json::{Map, Value};
+use caspar_common::qt_json::{self, Json, JsonObject, JsonValue};
+use caspar_common::template_root;
 use std::collections::VecDeque;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
@@ -31,22 +31,33 @@ pub const MAXIMUM_ATTEMPTS: u32 = 2;
 /// The log keeps this many lines, as `setMaximumBlockCount(4000)`.
 pub const LOG_LINES: usize = 4000;
 
+/// The em dash used in log lines.
 pub const EM_DASH: &str = "\u{2014}";
+/// The arrow used in log lines.
 pub const ARROW: &str = "\u{2192}";
 
 /// The colours the original paints rows with.
 pub mod colour {
+    /// A colour as (red, green, blue).
     pub type Rgb = (u8, u8, u8);
+    /// Rows that will not be sent.
     pub const DIM: Rgb = (140, 140, 140);
+    /// A file the far end does not have.
     pub const NEW: Rgb = (110, 170, 110);
+    /// A file the far end has a different copy of.
     pub const CHANGED: Rgb = (215, 175, 90);
+    /// A file only the far end has.
     pub const EXTRA: Rgb = (130, 160, 210);
+    /// A file that failed to send.
     pub const FAILED: Rgb = (215, 110, 110);
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// One pack in the packs list.
 pub struct PackItem {
+    /// The pack's folder name.
     pub name: String,
+    /// Whether it is ticked to compare and push.
     pub ticked: bool,
 }
 
@@ -54,6 +65,7 @@ pub struct PackItem {
 /// twice, so a row's index is its job.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileRow {
+    /// Whether the file is ticked to send.
     pub send: bool,
     /// Columns 1 to 5 greyed: a row that will not be sent.
     pub dimmed: bool,
@@ -64,34 +76,67 @@ pub struct FileRow {
 /// What a worker reports back.
 #[derive(Debug)]
 pub enum Event {
+    /// A line for the log.
     Log(String),
+    /// Comparing finished with these jobs.
     Compared(Vec<PushJob>),
-    Attempt { index: usize, attempts: u32 },
-    Sent { index: usize, ok: bool },
-    Cleared { index: usize, ok: bool },
+    /// A job is being sent again.
+    Attempt {
+        /// The job's index.
+        index: usize,
+        /// Its attempt count now.
+        attempts: u32,
+    },
+    /// A job finished sending.
+    Sent {
+        /// The job's index.
+        index: usize,
+        /// Whether it arrived.
+        ok: bool,
+    },
+    /// A file at the far end was deleted, or could not be.
+    Cleared {
+        /// The job's index.
+        index: usize,
+        /// Whether it was deleted.
+        ok: bool,
+    },
+    /// The worker finished.
     Idle,
 }
 
 /// The question Clear asks before it destroys anything.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemovalQuestion {
+    /// The rows (indexes into the results) to delete.
     pub rows: Vec<usize>,
+    /// The dialog title.
     pub title: String,
+    /// The question.
     pub text: String,
 }
 
+/// The Template Push window (`PushWindow`): its state and actions, without the widgets.
 pub struct PushWindow {
+    /// The templates folder.
     pub source: String,
     /// The packs found, or why there are none.
     pub packs: Vec<PackItem>,
+    /// Why [`packs`](Self::packs) is empty, when the folder cannot be used.
     pub pack_problem: Option<String>,
+    /// The clients table.
     pub targets: Vec<TargetRow>,
+    /// The selected row of the clients table.
     pub current_target: Option<usize>,
 
+    /// What the last Compare found, then what pushing did, one job per file.
     pub results: Vec<PushJob>,
+    /// The file list, one row per job.
     pub rows: Vec<FileRow>,
+    /// The log, at most [`LOG_LINES`] lines.
     pub log: VecDeque<String>,
 
+    /// A compare, push or clear is running.
     pub busy: bool,
     /// Whether the last Compare found anything that exists only at the far end.
     pub has_extras: bool,
@@ -114,6 +159,7 @@ pub struct PushWindow {
 }
 
 impl PushWindow {
+    /// A window reading and writing its state in `store` and talking over `http`.
     pub fn new(store: Box<dyn Store>, http: Arc<dyn Http>) -> Self {
         let (events_in, events) = channel();
         let mut window = Self {
@@ -142,6 +188,7 @@ impl PushWindow {
         window
     }
 
+    /// The HTTP client the workers use.
     pub fn http(&self) -> Arc<dyn Http> {
         self.http.clone()
     }
@@ -157,6 +204,7 @@ impl PushWindow {
         }
     }
 
+    /// Saves the templates folder and the clients table.
     pub fn save_settings(&self) {
         self.store.save(&Saved {
             source: self.source.trim().to_string(),
@@ -164,10 +212,12 @@ impl PushWindow {
         });
     }
 
+    /// Adds an empty row to the clients table.
     pub fn add_target(&mut self) {
         self.targets.push(TargetRow::fresh());
     }
 
+    /// Removes the selected row of the clients table.
     pub fn remove_target(&mut self) {
         if let Some(row) = self.current_target {
             if row < self.targets.len() {
@@ -196,6 +246,7 @@ impl PushWindow {
 
     // ---- what is here ----
 
+    /// Lists the packs in the templates folder again, keeping the ticks of the ones still there.
     pub fn refresh_packs(&mut self) {
         let ticked = self.checked_packs();
         self.packs.clear();
@@ -217,6 +268,7 @@ impl PushWindow {
             .collect();
     }
 
+    /// The names of the ticked packs.
     pub fn checked_packs(&self) -> Vec<String> {
         self.packs
             .iter()
@@ -230,6 +282,7 @@ impl PushWindow {
         self.packs.iter().map(|p| p.name.clone()).collect()
     }
 
+    /// The ticked clients that parse as targets.
     pub fn checked_targets(&self) -> Vec<PushTarget> {
         self.targets
             .iter()
@@ -248,6 +301,7 @@ impl PushWindow {
 
     // ---- the log ----
 
+    /// Adds a line to the log, dropping the oldest past [`LOG_LINES`].
     pub fn log_line(&mut self, line: impl Into<String>) {
         let line = line.into();
         // appendPlainText: one block per line of the text.
@@ -259,10 +313,12 @@ impl PushWindow {
         }
     }
 
+    /// Empties the log.
     pub fn clear_log(&mut self) {
         self.log.clear();
     }
 
+    /// The log as one text, a line per entry.
     pub fn log_text(&self) -> String {
         self.log.iter().cloned().collect::<Vec<_>>().join("\n")
     }
@@ -362,6 +418,7 @@ impl PushWindow {
 
     // ---- compare ----
 
+    /// Compares the ticked packs with each ticked target on a worker thread.
     pub fn start_compare(&mut self) {
         if self.busy {
             return;
@@ -475,12 +532,14 @@ impl PushWindow {
         }
     }
 
+    /// Ticks every file.
     pub fn tick_all(&mut self) {
         for row in &mut self.rows {
             row.send = true;
         }
     }
 
+    /// Unticks every file.
     pub fn tick_none(&mut self) {
         for row in &mut self.rows {
             row.send = false;
@@ -489,6 +548,7 @@ impl PushWindow {
 
     // ---- push ----
 
+    /// Sends the ticked files that differ, on a worker thread.
     pub fn start_push(&mut self) {
         if self.busy {
             return;
@@ -621,6 +681,7 @@ impl PushWindow {
         });
     }
 
+    /// The answer to the removal question: yes deletes the files at the far end.
     pub fn answer_removal(&mut self, yes: bool) {
         let Some(question) = self.removal_question.take() else {
             return;
@@ -735,7 +796,7 @@ pub fn compare_pair(
         return Vec::new();
     }
 
-    let answer = qjson::object(&reply.body);
+    let answer = qt_json::parse_object(&reply.body);
 
     // A QMap: sorted, and a repeated path keeps its last digest.
     let mut remote: Vec<(String, String)> = Vec::new();
@@ -748,7 +809,7 @@ pub fn compare_pair(
     };
 
     if target.github {
-        if qjson::boolean(&answer, "truncated", false) {
+        if answer.get("truncated").bool_or(false) {
             // A truncated tree looks exactly like a repository missing files.
             log(format!(
                 "  {} {EM_DASH} the repository is too large for one tree listing",
@@ -758,20 +819,23 @@ pub fn compare_pair(
         }
 
         let prefix = format!("{pack}/");
-        for value in qjson::array(&answer, "tree") {
-            let entry = qjson::as_object(value);
-            if qjson::string(&entry, "type") != "blob" {
+        for value in answer.get("tree").items() {
+            let entry = value.object_or_empty();
+            if entry.get("type").str() != "blob" {
                 continue;
             }
-            let full = qjson::string(&entry, "path");
+            let full = entry.get("path").str().to_string();
             if let Some(relative) = full.strip_prefix(&prefix) {
-                insert(relative.to_string(), qjson::string(&entry, "sha"));
+                insert(relative.to_string(), entry.get("sha").str().to_string());
             }
         }
     } else {
-        for value in qjson::array(&answer, "files") {
-            let entry = qjson::as_object(value);
-            insert(qjson::string(&entry, "path"), qjson::string(&entry, "sha1"));
+        for value in answer.get("files").items() {
+            let entry = value.object_or_empty();
+            insert(
+                entry.get("path").str().to_string(),
+                entry.get("sha1").str().to_string(),
+            );
         }
     }
     remote.sort_by(|a, b| job::qt_cmp(&a.0, &b.0));
@@ -851,10 +915,10 @@ pub fn upload_request(job: &PushJob, payload: &[u8]) -> Request {
 
     if job.target.github {
         // A commit, not a file write. The sha names the copy being replaced.
-        let mut commit = Map::new();
+        let mut commit = JsonObject::new();
         commit.insert(
-            "message".into(),
-            Value::String(format!(
+            "message",
+            Json::from(format!(
                 "{} {}/{}",
                 if job.state == State::New {
                     "Add"
@@ -866,18 +930,18 @@ pub fn upload_request(job: &PushJob, payload: &[u8]) -> Request {
             )),
         );
         commit.insert(
-            "content".into(),
-            Value::String(base64::engine::general_purpose::STANDARD.encode(payload)),
+            "content",
+            Json::from(base64::engine::general_purpose::STANDARD.encode(payload)),
         );
         if !job.remote_id.is_empty() {
-            commit.insert("sha".into(), Value::String(job.remote_id.clone()));
+            commit.insert("sha", Json::from(job.remote_id.as_str()));
         }
         if !job.target.branch.is_empty() {
-            commit.insert("branch".into(), Value::String(job.target.branch.clone()));
+            commit.insert("branch", Json::from(job.target.branch.as_str()));
         }
         return request.with_body(
             "application/json",
-            qjson::compact(&Value::Object(commit)).into_bytes(),
+            qt_json::to_compact(&Json::Object(commit)).into_bytes(),
         );
     }
 
@@ -899,20 +963,20 @@ pub fn removal_request(job: &PushJob) -> Request {
     let url = job.target.remove_url(&job.pack, &job.relative_path);
 
     if job.target.github {
-        let mut commit = Map::new();
+        let mut commit = JsonObject::new();
         commit.insert(
-            "message".into(),
-            Value::String(format!("Remove {}/{}", job.pack, job.relative_path)),
+            "message",
+            Json::from(format!("Remove {}/{}", job.pack, job.relative_path)),
         );
-        commit.insert("sha".into(), Value::String(job.remote_id.clone()));
+        commit.insert("sha", Json::from(job.remote_id.as_str()));
         if !job.target.branch.is_empty() {
-            commit.insert("branch".into(), Value::String(job.target.branch.clone()));
+            commit.insert("branch", Json::from(job.target.branch.as_str()));
         }
         return Request::new("DELETE", url)
             .authorised(&job.target)
             .with_body(
                 "application/json",
-                qjson::compact(&Value::Object(commit)).into_bytes(),
+                qt_json::to_compact(&Json::Object(commit)).into_bytes(),
             );
     }
 
@@ -979,12 +1043,12 @@ fn send_one(
         }
 
         if !ok {
-            let failure = qjson::object(&reply.body);
+            let failure = qt_json::parse_object(&reply.body);
 
             // A relay says "error"; GitHub says "message".
-            let mut reason = qjson::string(&failure, "error");
+            let mut reason = failure.get("error").str().to_string();
             if reason.is_empty() {
-                reason = qjson::string(&failure, "message");
+                reason = failure.get("message").str().to_string();
             }
             if status == 409 && job.target.github {
                 reason = "the repository changed since Compare; run Compare again".to_string();
@@ -1016,7 +1080,10 @@ fn clear_one(http: &dyn Http, job: &PushJob, log: &mut dyn FnMut(String)) -> boo
     // 404 means it is already gone, which is the state that was wanted.
     let ok = reply.status == 200 || reply.status == 404;
     if !ok {
-        let reason = qjson::string(&qjson::object(&reply.body), "error");
+        let reason = qt_json::parse_object(&reply.body)
+            .get("error")
+            .str()
+            .to_string();
         log(format!(
             "  could not clear {} {EM_DASH} {}",
             job.relative_path,
@@ -1036,16 +1103,16 @@ pub fn identify(http: &dyn Http, target: &PushTarget, log: &mut dyn FnMut(String
     let status = reply.status;
 
     if status == 200 {
-        let info = qjson::object(&reply.body);
+        let info = qt_json::parse_object(&reply.body);
 
         if target.github {
             // Saying so loudly: templates in a public repository are readable by anyone.
             log(format!(
                 "  {} {ARROW} {}, default branch {}, {}",
                 target.label(),
-                qjson::string(&info, "full_name"),
-                qjson::string(&info, "default_branch"),
-                if qjson::boolean(&info, "private", false) {
+                info.get("full_name").str(),
+                info.get("default_branch").str(),
+                if info.get("private").bool_or(false) {
                     "private".to_string()
                 } else {
                     format!("PUBLIC {EM_DASH} anyone can read these templates")
@@ -1057,12 +1124,12 @@ pub fn identify(http: &dyn Http, target: &PushTarget, log: &mut dyn FnMut(String
         if target.relay {
             // A relay that answers but will not take an upload means the download
             // token was pasted here.
-            let can_upload = qjson::boolean(&info, "canUpload", false);
+            let can_upload = info.get("canUpload").bool_or(false);
             log(format!(
                 "  {} {ARROW} \"{}\", {} pack(s), upload {}",
                 target.label(),
-                qjson::string(&info, "relay"),
-                qjson::int(&info, "packs"),
+                info.get("relay").str(),
+                i64::from(info.get("packs").int_or(0)),
                 if can_upload {
                     "allowed"
                 } else {
@@ -1078,10 +1145,10 @@ pub fn identify(http: &dyn Http, target: &PushTarget, log: &mut dyn FnMut(String
         log(format!(
             "  {} {ARROW} {} on {}, {} pack(s) in {}",
             target.label(),
-            qjson::string(&info, "host"),
-            qjson::string(&info, "os"),
-            qjson::int(&info, "packs"),
-            qjson::string(&info, "templatesRoot")
+            info.get("host").str(),
+            info.get("os").str(),
+            i64::from(info.get("packs").int_or(0)),
+            info.get("templatesRoot").str()
         ));
         return;
     }
@@ -1173,17 +1240,19 @@ pub fn ago(iso: &str, now: chrono::DateTime<chrono::Utc>) -> String {
 }
 
 /// One machine of a relay's `clients` answer, as the log shows it.
-pub fn describe_client(client: &Map<String, Value>, now: chrono::DateTime<chrono::Utc>) -> String {
-    let seen = ago(&qjson::string(client, "seenAt"), now);
-    let changed = ago(&qjson::string(client, "changedAt"), now);
+pub fn describe_client(client: &JsonObject, now: chrono::DateTime<chrono::Utc>) -> String {
+    let seen = ago(client.get("seenAt").str(), now);
+    let changed = ago(client.get("changedAt").str(), now);
 
     // Naming the packs rather than just saying "behind".
-    let behind: Vec<String> = qjson::array(client, "behind")
+    let behind: Vec<String> = client
+        .get("behind")
+        .items()
         .iter()
-        .map(qjson::as_string)
+        .map(|v| v.str().to_string())
         .collect();
 
-    let failed = qjson::int(client, "failed");
+    let failed = i64::from(client.get("failed").int_or(0));
 
     // Failures first. A client that could install nothing reports no packs.
     let mut state = if failed > 0 {
@@ -1194,14 +1263,14 @@ pub fn describe_client(client: &Map<String, Value>, now: chrono::DateTime<chrono
         format!("behind on {}", behind.join(", "))
     };
 
-    let result = qjson::string(client, "result");
+    let result = client.get("result").str().to_string();
     if !result.is_empty() && (failed > 0 || !behind.is_empty()) {
         state.push_str(&format!("  ({result})"));
     } else if !changed.is_empty() && changed != seen {
         state.push_str(&format!("  (updated {changed})"));
     }
 
-    let build = qjson::string(client, "build");
+    let build = client.get("build").str().to_string();
     let runs = if build.is_empty() {
         "-".to_string()
     } else {
@@ -1210,7 +1279,7 @@ pub fn describe_client(client: &Map<String, Value>, now: chrono::DateTime<chrono
 
     format!(
         "    {}  {}  {}  {}",
-        pad_right(&qjson::string(client, "host"), 22),
+        pad_right(client.get("host").str(), 22),
         pad_right(&runs, 6),
         pad_right(&seen, 10),
         state
@@ -1234,37 +1303,36 @@ pub fn describe_relay_clients(
         return;
     }
 
-    let clients = qjson::object(&reply.body);
-    let clients = qjson::array(&clients, "clients");
+    let clients = qt_json::parse_object(&reply.body);
+    let clients = clients.get("clients").items();
     if clients.is_empty() {
         log("    no client has checked in yet".to_string());
         return;
     }
 
     for value in clients {
-        log(describe_client(&qjson::as_object(value), now));
+        log(describe_client(&value.object_or_empty(), now));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn now() -> chrono::DateTime<chrono::Utc> {
         parse_iso("2026-12-10T12:00:00Z").unwrap()
     }
 
-    fn client(value: Value) -> Map<String, Value> {
-        qjson::as_object(&value)
+    fn client(text: &str) -> JsonObject {
+        qt_json::parse_object(text.as_bytes())
     }
 
     #[test]
     fn a_current_quiet_venue_says_when_it_last_took_anything() {
         let line = describe_client(
             &client(
-                json!({"host": "VENUE-1", "build": "412", "seenAt": "2026-12-10T11:59:30Z",
-                           "changedAt": "2026-12-08T12:00:00Z", "behind": []}),
+                r#"{"host": "VENUE-1", "build": "412", "seenAt": "2026-12-10T11:59:30Z",
+                           "changedAt": "2026-12-08T12:00:00Z", "behind": []}"#,
             ),
             now(),
         );
@@ -1278,8 +1346,8 @@ mod tests {
     fn failures_come_first_and_quote_the_reason() {
         let line = describe_client(
             &client(
-                json!({"host": "V", "seenAt": "2026-12-10T10:00:00Z", "failed": 2,
-                           "behind": ["SEVILLE"], "result": "disk full"}),
+                r#"{"host": "V", "seenAt": "2026-12-10T10:00:00Z", "failed": 2,
+                           "behind": ["SEVILLE"], "result": "disk full"}"#,
             ),
             now(),
         );
@@ -1295,7 +1363,7 @@ mod tests {
     #[test]
     fn behind_names_the_packs() {
         let line = describe_client(
-            &client(json!({"host": "V", "seenAt": "2026-12-10T11:30:00Z", "behind": ["A", "B"]})),
+            &client(r#"{"host": "V", "seenAt": "2026-12-10T11:30:00Z", "behind": ["A", "B"]}"#),
             now(),
         );
         assert!(line.ends_with("30m ago     behind on A, B"), "{line}");
@@ -1303,7 +1371,7 @@ mod tests {
 
     #[test]
     fn an_older_relay_sends_no_times() {
-        let line = describe_client(&client(json!({"host": "V"})), now());
+        let line = describe_client(&client(r#"{"host": "V"}"#), now());
         assert_eq!(
             line,
             format!(

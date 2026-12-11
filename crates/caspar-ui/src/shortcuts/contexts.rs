@@ -12,25 +12,38 @@ use super::keys::{key, Combo, Mods};
 /// `RundownTreeBaseWidget::keyPressEvent`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RundownTreeKey {
+    /// Insert.
     ApplyRepositoryChanges,
+    /// Ctrl+C.
     Copy,
+    /// Delete.
     Remove,
+    /// Ctrl+Shift+D.
     Duplicate,
+    /// Ctrl+D.
     ToggleDisable,
+    /// Ctrl+Shift+V.
     PasteAsLinkedClones,
     /// Ctrl+V: pastes, as a move when the last copy was a Ctrl+X.
     Paste,
+    /// Ctrl+G.
     Group,
+    /// Ctrl+U.
     Ungroup,
     /// Ctrl+X: copy, remember it was a cut, remove.
     Cut,
+    /// Ctrl+Up.
     MoveUp,
+    /// Ctrl+Down.
     MoveDown,
+    /// Ctrl+Left.
     MoveOutOfGroup,
+    /// Ctrl+Right.
     MoveIntoGroup,
     /// Left / Right on their own: fold or unfold the current group, then the
     /// tree's own handling (moving the current row).
     Collapse,
+    /// Right on a group.
     Expand,
 }
 
@@ -79,14 +92,21 @@ pub fn rundown_tree(combo: Combo, locked: bool) -> Option<RundownTreeKey> {
 /// `InspectorHttpPostWidget` event filters, identical).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InspectorTableKey {
+    /// Delete.
     RemoveRow,
+    /// Shift+Enter.
     EditRow,
+    /// Enter.
     AddRow,
+    /// Ctrl+D.
     Duplicate,
+    /// Ctrl+C.
     Copy,
+    /// Ctrl+V.
     Paste,
 }
 
+/// What `combo` does in an Inspector data table.
 pub fn inspector_table(combo: Combo) -> Option<InspectorTableKey> {
     use InspectorTableKey::*;
     let enter = combo.key == key::RETURN || combo.key == key::ENTER;
@@ -178,12 +198,6 @@ pub fn legacy_key_for(command: Command) -> Option<Combo> {
     })
 }
 
-/// `DurationWidget::executePlayoutCommand`: the keys that reset the duration
-/// bar (Stop, Clear, Clear Video Layer, Clear Channel).
-pub fn duration_resets(k: i32) -> bool {
-    matches!(k, key::F1 | key::F10 | key::F11 | key::F12)
-}
-
 /// `RundownWidget::eventFilter`: in split view, Left or Right pressed twice
 /// within 400 ms moves the selection to the other pane, and the second press
 /// is eaten. Any other key starts over.
@@ -192,6 +206,7 @@ pub struct DoubleTap {
     last: Option<(i32, u64)>,
 }
 
+/// Two taps of the same key within this many milliseconds are a double tap.
 pub const DOUBLE_TAP_MS: u64 = 400;
 
 impl DoubleTap {

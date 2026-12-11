@@ -16,16 +16,21 @@
 
 use std::cmp::Ordering;
 
-use crate::qt_extra::trimmed;
+use qtcompat::string::trimmed;
 
+/// Where reference stills are captured from, as set in the settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Setting {
+    /// NDI when it can be used, the server otherwise.
     #[default]
     Automatic,
+    /// Always from the channel's NDI output.
     Ndi,
+    /// Always a still the server writes to its media folder.
     Server,
 }
 
+/// The setting stored as `text` (`ndi`, `server`, anything else is automatic).
 pub fn setting_from(text: &str) -> Setting {
     match text {
         "ndi" => Setting::Ndi,
@@ -34,6 +39,7 @@ pub fn setting_from(text: &str) -> Setting {
     }
 }
 
+/// The text a setting is stored as.
 pub fn setting_text(setting: Setting) -> &'static str {
     match setting {
         Setting::Ndi => "ndi",
@@ -45,7 +51,9 @@ pub fn setting_text(setting: Setting) -> &'static str {
 /// What is known about one channel when the button is pressed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Situation {
+    /// Channel on the server.
     pub channel: i32,
+    /// Server name.
     pub server: String,
     /// The server's casparcg.config could be read.
     pub config_read: bool,
@@ -61,21 +69,28 @@ pub struct Situation {
     pub media_folder_set: bool,
 }
 
+/// How a capture is made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Route {
+    /// It cannot be made.
     #[default]
     None,
+    /// From the channel's NDI output.
     Ndi,
+    /// By the server, as a still in its media folder.
     Server,
 }
 
+/// How a capture will be made, or why it cannot.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Plan {
+    /// The route taken.
     pub route: Route,
     /// When `Route::None`: what is missing.
     pub why: String,
 }
 
+/// Why the NDI route cannot be used, or empty when it can.
 pub fn ndi_problem(s: &Situation) -> String {
     if !s.config_read {
         return format!(
@@ -105,6 +120,7 @@ pub fn ndi_problem(s: &Situation) -> String {
     String::new()
 }
 
+/// Why the server route cannot be used, or empty when it can.
 pub fn server_problem(s: &Situation) -> String {
     if s.media_folder_set {
         String::new()
@@ -116,6 +132,7 @@ pub fn server_problem(s: &Situation) -> String {
     }
 }
 
+/// The route for `setting` in situation `s`.
 pub fn plan(setting: Setting, s: &Situation) -> Plan {
     let ndi = ndi_problem(s);
     let server = server_problem(s);
@@ -185,7 +202,7 @@ fn is_unnamed_output(inside: &str) -> bool {
 
 /// The discovered source that is a channel's NDI output. NDI names a source
 /// "MACHINE (name)"; the output's `<name>` is the part in brackets. An output
-/// without a name is called "CasparCG" or "CasparCG <n>" by the server, which
+/// without a name is called `CasparCG` or `CasparCG <n>` by the server, which
 /// is only used when exactly one such source is out there.
 pub fn find_source(sources: &[String], ndi_name: &str) -> String {
     let mut unnamed: Vec<&String> = Vec::new();
@@ -213,6 +230,7 @@ pub fn still_name(stamp: i64) -> String {
     format!("casparcg-client-reference-{stamp}")
 }
 
+/// The AMCP still command line.
 pub fn still_command(channel: i32, name: &str) -> String {
     format!("ADD {channel} IMAGE {name}")
 }

@@ -12,8 +12,9 @@
 //!   never connected to anything would otherwise flag every single row, which
 //!   teaches the operator to ignore the warning.
 
-use crate::qt_extra::trimmed;
+use qtcompat::string::trimmed;
 
+/// Whether the media an item names is there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
     /// The item does not point at a file.
@@ -78,6 +79,7 @@ pub fn disk_decides(evidence: &Evidence) -> bool {
     !evidence.in_library
 }
 
+/// Whether the media named `name` of an item of type `kind` is there, judged on `evidence`.
 pub fn verdict_for(kind: &str, name: &str, evidence: &Evidence) -> Verdict {
     if !type_uses_media(kind) {
         return Verdict::NotApplicable;

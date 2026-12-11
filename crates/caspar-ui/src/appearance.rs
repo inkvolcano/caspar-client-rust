@@ -5,14 +5,19 @@
 //! the part that matters, *which colour wins for which panel header*, is ported
 //! as [`Appearance::header`] and the shell paints with the answer.
 
-use crate::color::{self, Rgba};
+use crate::color::Rgba;
 use crate::config::Config;
+use qtcompat::color::{from_string, from_style_sheet};
 
 /// `Global.h`, namespace `ChannelColor`: the defaults of the channel hue wheel.
 pub mod channel_color {
+    /// Golden angle between channel hues, in degrees.
     pub const DEFAULT_ANGLE: f64 = 137.508;
+    /// Hue of channel 0, in degrees.
     pub const DEFAULT_OFFSET: f64 = 120.0;
+    /// Badge saturation.
     pub const DEFAULT_SATURATION: f64 = 0.65;
+    /// Badge lightness.
     pub const DEFAULT_LIGHTNESS: f64 = 0.30;
 }
 
@@ -36,8 +41,11 @@ pub const HEADER_PANELS: [&str; 11] = [
 /// Line, block and text of one panel's header, as stored (`#AARRGGBB` or empty).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct HeaderStrings {
+    /// The line under the tab bar.
     pub line: String,
+    /// The selected tab's fill.
     pub block: String,
+    /// The selected tab's text.
     pub text: String,
 }
 
@@ -62,27 +70,44 @@ pub enum HeaderOwner<'a> {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+/// Settings > Appearance, as stored (`AppearanceSettings`).
 pub struct Appearance {
+    /// The PVW button's colour.
     pub pvw_button: String,
+    /// The STEP button's colour.
     pub step_button: String,
+    /// The preview border's colour.
     pub preview_border: String,
+    /// The autostep highlight's colour.
     pub autostep_highlight: String,
+    /// The active indicator's colour.
     pub active_indicator: String,
+    /// The Library's section line colour.
     pub library_section_line: String,
 
+    /// Every panel header's colours.
     pub master: HeaderStrings,
+    /// The rundown tabs' header colours.
     pub rundown: HeaderStrings,
+    /// Whether panels have their own header colours.
     pub customize_headers: bool,
     /// Per panel, in [`HEADER_PANELS`] order.
     pub overrides: Vec<(String, HeaderStrings)>,
 
+    /// The first clock's colour.
     pub clock_color1: String,
+    /// The second clock's colour.
     pub clock_color2: String,
+    /// The clocks' shadow colour.
     pub clock_shadow: String,
 
+    /// Degrees between channel hues.
     pub channel_angle: f64,
+    /// Hue of channel 0.
     pub channel_offset: f64,
+    /// Channel badge saturation.
     pub channel_saturation: f64,
+    /// Channel badge lightness.
     pub channel_lightness: f64,
 }
 
@@ -160,7 +185,7 @@ impl Appearance {
             specific
                 .filter(|s| !s.is_empty())
                 .or(Some(master).filter(|s| !s.is_empty()))
-                .and_then(|s| color::parse(s))
+                .and_then(|s| from_style_sheet(s))
         };
         HeaderColors {
             line: pick(specific.map(|h| &h.line), &self.master.line),
@@ -169,10 +194,22 @@ impl Appearance {
         }
     }
 
+    /// Whether panel `id`'s selected-tab fill comes from its own
+    /// `#tabWidget… QTabBar::tab:selected` rule (Customize widget headers,
+    /// a block colour set for it) rather than the master rule. Only that
+    /// one beats a panel's own transparent tab rule (`#tabWidgetLibrary
+    /// QTabBar::tab` in Flat): an id selector outranks the master's.
+    pub fn block_is_panels_own(&self, id: &str) -> bool {
+        self.customize_headers
+            && self
+                .override_for(id)
+                .is_some_and(|h| from_style_sheet(&h.block).is_some())
+    }
+
     /// `MainWindow::updatePreviewBorder`: the stored colour, or the yellow the
     /// client has always used.
     pub fn preview_border_color(&self) -> Rgba {
-        color::parse(&self.preview_border).unwrap_or(Rgba::new(230, 200, 40, 220))
+        from_string(&self.preview_border).unwrap_or(Rgba::new(230, 200, 40, 220))
     }
 
     /// `ChannelColor::hue(channel)`, degrees in [0, 360).
