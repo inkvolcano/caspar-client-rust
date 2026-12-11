@@ -660,7 +660,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     /// `mediaChanged`: Audio, Images and Videos rebuilt.
     ///
     /// With a big library (a [`crate::view_model::MediaReader`] that holds
-    /// [`BACKGROUND_FROM`](crate::view_model::MediaReader::BACKGROUND_FROM)
+    /// `MediaReader::BACKGROUND_FROM`
     /// rows or more) the read, the sort and the rows are made on another
     /// thread and the lists change when they are ready
     /// ([`LibraryPanel::poll_media`]); until then the old rows stay. A read

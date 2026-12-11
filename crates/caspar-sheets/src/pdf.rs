@@ -3,7 +3,7 @@
 //! original printed a `QTextDocument` through `QPdfWriter`; this draws the
 //! same table itself (see DIFFERENCES.md). Characters WinAnsi lacks are
 //! drawn with a system TrueType face that has them, embedded as a subset
-//! ([`crate::pdf_font`]), as `QPdfWriter` embeds the fonts it falls back to.
+//! (`pdf_font`), as `QPdfWriter` embeds the fonts it falls back to.
 
 use crate::pdf_font::{self, Face};
 use crate::pdf_metrics::{HELVETICA, HELVETICA_BOLD};

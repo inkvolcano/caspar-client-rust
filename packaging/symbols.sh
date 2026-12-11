@@ -83,7 +83,8 @@ case "$PLATFORM" in
         if [ -d "$BINARY.dSYM" ]; then
             # split-debuginfo=packed: rustc ran dsymutil itself, at link
             # time, while the object files it read still existed.
-            cp -R "$BINARY.dSYM" "$DSYM"
+            # -L: cargo may have uplifted it as a link to the one in deps/.
+            cp -RL "$BINARY.dSYM" "$DSYM"
         else
             # From the checkout: reproducible-env.sh links with -oso_prefix,
             # so the binary names its object files relative to it.
