@@ -34,6 +34,23 @@
   tick, on it, so a ticked box looks empty (C++ known issue 98). Here the tick
   is drawn in the theme's text colour and reads on the box in every theme.
   nick chose this on 2026-12-10 (item 391). <!-- difference: ui/light-check-box-tick-shows -->
+- **egui's own disabled widgets are faded, not restyled.** Qt paints a
+  disabled control with its `:disabled` rules: a transparent fill, the same
+  border and `QWidget:disabled { color }` text. egui fades a disabled widget
+  as a whole, so the port sets the fade (`Palette::disabled_alpha`) so that
+  text on the window comes out at exactly the disabled grey (128 on Flat and
+  Curve, 160 on Light); its fill and border fade a little too. The Qt-style
+  controls (`caspar_widgets`: push buttons, check boxes, combo and spin
+  boxes) take the fade off and paint Qt's disabled look exactly (item 410,
+  `theme/states.rs`). <!-- difference: ui/egui-disabled-widgets-faded -->
+- **egui's own widgets show the pressed look on a focused widget while a
+  mouse button is held elsewhere.** egui draws a widget `active` both while
+  it is held and while it has keyboard focus; Qt shows `:pressed` for the
+  press only and nothing for focus. `active` is therefore the normal look,
+  and while a mouse button is down the `:pressed` look (`theme::follow_press`),
+  so a held button looks as Qt's; for that moment a focused egui widget
+  elsewhere shows it too. Under high contrast a focused egui widget is
+  outlined in the highlight, as Windows draws focus. <!-- difference: ui/egui-active-press-and-focus -->
 - **The dock tab bar grows with the font size.** 22 px at the 12 px default
   (24 in Curve, 26 for Curve's HTTP log), as the original; at other sizes
   Qt's font height or the tab's `min-height`, whichever is more, plus the

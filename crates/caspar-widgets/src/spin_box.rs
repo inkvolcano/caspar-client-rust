@@ -642,7 +642,7 @@ impl Widget for SpinBox<'_> {
         };
         // Paint the frame first, so the text edit draws over it.
         if ui.is_rect_visible(rect) {
-            let painter = ui.painter();
+            let painter = &crate::style::qt_painter(ui);
             let background = if enabled {
                 s.spin.background
             } else {
@@ -829,6 +829,12 @@ pub(crate) fn put_edit(ui: &mut Ui, rect: Rect, edit: egui::TextEdit<'_>) -> Res
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
     child.spacing_mut().interact_size = rect.size();
+    if !child.is_enabled() {
+        // As QLineEdit:disabled: grey text, not a faded field.
+        let opacity = crate::style::unfaded_opacity(&child);
+        child.set_opacity(opacity);
+        child.visuals_mut().override_text_color = Some(crate::style::style(ui.ctx()).disabled_text);
+    }
     child.add_sized(rect.size(), edit)
 }
 
