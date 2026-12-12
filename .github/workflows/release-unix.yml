@@ -365,7 +365,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: tests/smoke
+          # detach.sh unmounts the dmg after the smoke test.
+          sparse-checkout: |
+            tests/smoke
+            packaging/macos/detach.sh
       - uses: actions/download-artifact@v8
         with:
           name: release-macos-${{ matrix.arch }}
