@@ -739,10 +739,18 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             // gives way before the field drops under 40 px.
             ui.spacing_mut().item_spacing.x = 4.0;
             let rest = ui.available_width() - DEVICE_FILTER_WIDTH - 8.0;
-            let sort_hint = caspar_common::qt_grid::combo_width(
-                ui,
-                SortBy::ALL.iter().map(|sort| sort.label()),
-            );
+            let font_size = egui::TextStyle::Body.resolve(ui.style()).size;
+            let sort_hint = match self.sort_hint {
+                Some((size, hint)) if size == font_size => hint,
+                _ => {
+                    let hint = caspar_common::qt_grid::combo_width(
+                        ui,
+                        SortBy::ALL.iter().map(|sort| sort.label()),
+                    );
+                    self.sort_hint = Some((font_size, hint));
+                    hint
+                }
+            };
             let width = (rest - sort_hint).max(40.0);
             let sort_width = (rest - width).clamp(50.0, sort_hint);
             // clearButtonEnabled: the clear button sits inside the field. It
