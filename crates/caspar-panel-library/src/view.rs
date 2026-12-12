@@ -734,8 +734,17 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
 
     fn filter_row_ui(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            let reserved = DEVICE_FILTER_WIDTH + 130.0 + ui.spacing().item_spacing.x * 2.0;
-            let width = (ui.available_width() - reserved).max(60.0);
+            // filterRow: spacing 4, the field Expanding, the device filter
+            // fixed at 90; the sort combo asks for its widest entry and
+            // gives way before the field drops under 40 px.
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let rest = ui.available_width() - DEVICE_FILTER_WIDTH - 8.0;
+            let sort_hint = caspar_common::qt_grid::combo_width(
+                ui,
+                SortBy::ALL.iter().map(|sort| sort.label()),
+            );
+            let width = (rest - sort_hint).max(40.0);
+            let sort_width = (rest - width).clamp(50.0, sort_hint);
             // clearButtonEnabled: the clear button sits inside the field. It
             // only empties the box; as in the original, the lists change
             // when Enter is pressed.
@@ -780,7 +789,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 }
             }
             let sort_response = egui::ComboBox::from_id_salt("caspar-library-sort")
-                .width(130.0)
+                .width(sort_width)
                 .selected_text(sort.label())
                 .show_ui(ui, |ui| {
                     for option in SortBy::ALL {
