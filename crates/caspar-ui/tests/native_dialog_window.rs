@@ -193,6 +193,8 @@ fn main() {
         viewport: egui::ViewportBuilder::default()
             .with_title("main")
             .with_inner_size([400.0, 300.0]),
+        // The client draws with glow; wgpu finds no surface under Xvfb.
+        renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
     eframe::run_native(
