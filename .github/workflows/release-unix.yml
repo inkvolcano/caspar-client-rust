@@ -327,7 +327,13 @@ jobs:
           else
             # What a venue machine has for the AppImage, which carries only
             # the client (docs/releasing.md): WebKitGTK 4.1, ALSA, GL.
-            sudo apt-get install -y -q $(sed -n 's/^#apt: //p' packaging/linux/appimage-runtime.txt)
+            pkgs=$(sed -n 's/^#apt: //p' packaging/linux/appimage-runtime.txt)
+            # Ubuntu 24.04 and later ship ALSA as libasound2t64 (libasound2
+            # is only a virtual package there, which apt will not install).
+            if apt-cache policy libasound2t64 | grep -q 'Candidate: [0-9]'; then
+              pkgs=$(echo "$pkgs" | sed -E 's/(^| )libasound2( |$)/\1libasound2t64\2/')
+            fi
+            sudo apt-get install -y -q $pkgs
             chmod +x dist/*.AppImage
             echo "client=$(ls "$PWD"/dist/*.AppImage)" >> "$GITHUB_OUTPUT"
           fi
