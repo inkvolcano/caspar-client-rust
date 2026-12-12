@@ -57,6 +57,121 @@ const BOLD_FAMILY: &str = "OpenSans-Bold";
 
 /// `addSection`'s title and line, outside a rows grid: some space first
 /// (`space`), the title in bold, and the blue line across the page.
+/// `makePage`'s grid columns: column 0 at least 170 px and as wide as its
+/// widest label, columns 1-3 sharing the rest (stretch 1 each, 8 px apart).
+/// Qt's `qGeomCalc` can give column 1 more when a widget in it asks for more
+/// than its share (the Panels page's 211 px); that is not modelled.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct RowColumns {
+    /// Column 1, where combo boxes, spin boxes and sliders sit.
+    editor: f32,
+    /// Columns 1-2 and the gap between them (`addWidget(w, row, 1, 1, 2)`).
+    pair: f32,
+    /// Columns 1-3 and the gaps between them (`addWidget(w, row, 1, 1, 3)`).
+    span: f32,
+}
+
+impl Default for RowColumns {
+    fn default() -> Self {
+        RowColumns {
+            editor: 188.0,
+            pair: 384.0,
+            span: 580.0,
+        }
+    }
+}
+
+impl RowColumns {
+    fn measure(ui: &Ui, rows: &[&'static Row]) -> Self {
+        let labelled = |r: &&&'static Row| {
+            !matches!(r.kind, Kind::Group | Kind::Check { .. } | Kind::Label)
+                && !matches!(r.id, "KeepAwake" | "LiveRunSheet" | "ServerReleaseNotice")
+        };
+        let label = rows
+            .iter()
+            .filter(labelled)
+            .map(|r| caspar_common::qt_grid::text_width(ui, &SettingsDialog::label_text(r)))
+            .fold(170.0, f32::max);
+        Self::for_width(ui.available_width(), label)
+    }
+
+    fn for_width(width: f32, label: f32) -> Self {
+        let gap = 8.0;
+        let shares = caspar_common::group_box::shares(width - label - gap, 3, gap);
+        RowColumns {
+            editor: shares[0],
+            pair: shares[0] + gap + shares[1],
+            span: shares.iter().sum::<f32>() + gap * 2.0,
+        }
+    }
+}
+
+fn fill_right_id() -> egui::Id {
+    egui::Id::unique("settings-group-fill-right")
+}
+
+/// From the cursor to the right edge of the group box being drawn
+/// ([`SettingsDialog::group`]), or `fallback` outside one.
+fn fill_width(ui: &Ui, fallback: f32) -> f32 {
+    ui.data(|d| d.get_temp::<f32>(fill_right_id()))
+        .map_or(fallback, |right| (right - ui.cursor().left()).max(60.0))
+}
+
+/// A hotkey's `QKeySequenceEdit`: a line edit `size` big showing the key
+/// from its left edge, or its "Press shortcut" placeholder; a click starts
+/// capturing.
+fn hotkey_field(ui: &mut Ui, size: egui::Vec2, text: &str, capturing: bool) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
+    if ui.is_rect_visible(rect) {
+        let look = if capturing || response.has_focus() {
+            ui.visuals().widgets.active
+        } else if response.hovered() {
+            ui.visuals().widgets.hovered
+        } else {
+            ui.visuals().widgets.inactive
+        };
+        ui.painter().rect(
+            rect,
+            0.0,
+            ui.visuals().extreme_bg_color,
+            look.bg_stroke,
+            egui::StrokeKind::Inside,
+        );
+        let (shown, colour) = if text.is_empty() {
+            ("Press shortcut", ui.visuals().weak_text_color())
+        } else {
+            (text, ui.visuals().text_color())
+        };
+        let galley = ui.painter().layout_no_wrap(
+            shown.to_owned(),
+            egui::TextStyle::Body.resolve(ui.style()),
+            colour,
+        );
+        let pos = egui::pos2(rect.left() + 4.0, rect.center().y - galley.size().y / 2.0);
+        ui.painter().galley(pos, galley, colour);
+    }
+    response
+}
+
+/// The width SettingsDialog.ui gives a Control page's editor (its widgets
+/// are placed by absolute geometry, no layout).
+fn ui_form_width(id: &str) -> Option<f32> {
+    Some(match id {
+        "OscMonitorPort" | "OscControlPort" | "OscWebSocketPort" => 113.0,
+        "GpiSerialPort" | "GpiBaudRate" => GPI_FIELD_WIDTH,
+        "LogLevel" | "StreamPort" => 120.0,
+        "StreamQuality" | "NetworkCache" => 81.0,
+        "StreamParameters" | "t.try" => 434.0,
+        _ => return None,
+    })
+}
+
+/// SettingsDialog.ui's GPI combo boxes and serial port field.
+const GPI_FIELD_WIDTH: f32 = 131.0;
+/// SettingsDialog.ui's GPI output pulse length spin boxes.
+const GPI_PULSE_WIDTH: f32 = 81.0;
+
 fn group_heading(ui: &mut Ui, title: &str, space: bool) {
     if space {
         ui.add_space(12.0);
@@ -799,6 +914,10 @@ pub struct SettingsDialog {
     /// index, the first one when the dialog opens).
     stream_preset: usize,
     font_size: i32,
+    /// The catalogue page's grid columns this frame, as `makePage`'s
+    /// QGridLayout gives them: the editor column's width and the width of
+    /// columns 1-3 together (what a row spanning them fills).
+    columns: RowColumns,
     sliders: BTreeMap<&'static str, i32>,
     hotkey_capture: Option<String>,
     gpi: Vec<GpiPortModel>,
@@ -887,6 +1006,7 @@ impl SettingsDialog {
             texts,
             stream_preset: 0,
             font_size,
+            columns: RowColumns::default(),
             sliders,
             hotkey_capture: None,
             gpi: backend.gpi_ports(),
@@ -1434,7 +1554,16 @@ impl SettingsDialog {
                             }
                         }
                     });
-                    ui.separator();
+                    // The QTabWidget's 22 px tab bar with the pane's top line
+                    // under it; the page starts right below (it was a
+                    // separator's height lower, 16 px, than the C++ page).
+                    let line = top + 22.0;
+                    ui.painter().hline(
+                        ui.max_rect().x_range(),
+                        line - 0.5,
+                        ui.visuals().widgets.noninteractive.bg_stroke,
+                    );
+                    ui.add_space(line - ui.cursor().top());
                 }
                 // The part tabs take their row out of the page's height.
                 let used = ui.cursor().top() - top;
@@ -1572,6 +1701,8 @@ impl SettingsDialog {
         // makePage's QGridLayout: 8 px between rows and columns, the label
         // column at least 170 px, the editor columns sharing the rest (188 px
         // each in the 1000 px dialog).
+        self.columns = RowColumns::measure(ui, &rows);
+        let columns = self.columns;
         egui::Grid::new(("rows", part))
             .num_columns(2)
             .spacing([8.0, 8.0])
@@ -1579,9 +1710,9 @@ impl SettingsDialog {
             // Rows as high as what is in them (the section line is 1 px).
             .min_row_height(1.0)
             .show(ui, |ui| {
-                // The original's combo boxes fill their 188 px column; egui's
-                // shrink to their text.
-                ui.spacing_mut().combo_width = 188.0;
+                // The original's combo boxes and spin boxes fill their
+                // column; egui's shrink to their text.
+                ui.spacing_mut().combo_width = columns.editor;
                 let mut first = true;
                 for row in rows {
                     let disabled = part == "Preview"
@@ -1714,6 +1845,25 @@ impl SettingsDialog {
     }
 
     fn row_editor(&mut self, ui: &mut Ui, env: &mut Env, row: &'static Row) {
+        // The Control pages come from SettingsDialog.ui, whose widgets have
+        // fixed geometry: those keep the .ui's width, not a grid column's.
+        let Some(width) = ui_form_width(row.id) else {
+            return self.row_editor_inner(ui, env, row);
+        };
+        let columns = self.columns;
+        self.columns = RowColumns {
+            editor: width,
+            pair: width,
+            span: width,
+        };
+        ui.scope(|ui| {
+            ui.spacing_mut().combo_width = width;
+            self.row_editor_inner(ui, env, row);
+        });
+        self.columns = columns;
+    }
+
+    fn row_editor_inner(&mut self, ui: &mut Ui, env: &mut Env, row: &'static Row) {
         match row.kind {
             Kind::Group => {}
             Kind::Label => {
@@ -1772,6 +1922,7 @@ impl SettingsDialog {
                 // on its own (autoSynchronizeChanged).
                 let enabled = row.id != "RefreshLibraryInterval"
                     || env.backend.config("AutoRefreshLibrary") == "true";
+                let columns = self.columns;
                 let spin = |value: &mut i32, ui: &mut Ui| {
                     let spin = SpinBox::new(value).range(min..=max).step(f64::from(step));
                     if beside {
@@ -1782,7 +1933,9 @@ impl SettingsDialog {
                         })
                         .inner
                     } else {
-                        ui.add_enabled(enabled, spin.suffix(suffix))
+                        // `setSizePolicy(Expanding, Fixed)`: as wide as
+                        // the column.
+                        ui.add_enabled(enabled, spin.suffix(suffix).width(columns.editor))
                     }
                 };
                 if row.id == "FontSize" {
@@ -1813,7 +1966,9 @@ impl SettingsDialog {
                         .range(min..=max)
                         .step(0.5)
                         .decimals(1)
-                        .suffix(suffix),
+                        .suffix(suffix)
+                        // `setSizePolicy(Expanding, Fixed)`.
+                        .width(self.columns.editor),
                 );
                 // `setSingleStep(0.5)` (SettingsDialog.cpp addDoubleSetting);
                 // the SpinBox's field menu steps by it too.
@@ -1832,7 +1987,13 @@ impl SettingsDialog {
                 let response = ui.add(
                     caspar_common::text_field::TextField::singleline(&mut text)
                         .hint_text(placeholder)
-                        .desired_width(320.0),
+                        // addTextSetting puts the field over columns 1-3;
+                        // the port fields sit in column 1 alone.
+                        .desired_width(if row.id.ends_with("Port") {
+                            self.columns.editor
+                        } else {
+                            self.columns.span
+                        }),
                 );
                 if response.changed() {
                     self.texts.insert(row.id.to_string(), text.clone());
@@ -1868,7 +2029,14 @@ impl SettingsDialog {
                 let stored = env.backend.config(row.id);
                 let mut index = combo_index(items, &stored, row.tag);
                 let before = index;
+                // `comboReferenceSource` is laid over columns 1-3.
+                let width = if row.id == "ReferencePictureSource" {
+                    self.columns.span
+                } else {
+                    self.columns.editor
+                };
                 caspar_widgets::ComboBox::from_id_salt(row.id)
+                    .width(width)
                     .show_index(ui, &mut index, items.len(), |i| items[i].0)
                     .qt_tooltip(self.styled(env, row, String::new()).1);
                 if index != before {
@@ -1890,7 +2058,8 @@ impl SettingsDialog {
                     // is filled blue up to the handle. In the themes the
                     // groove was the window's own colour, so only the handle
                     // showed.
-                    ui.spacing_mut().slider_width = 180.0;
+                    // addSliderRow: the QSlider fills column 1.
+                    ui.spacing_mut().slider_width = self.columns.editor;
                     ui.visuals_mut().slider_trailing_fill = true;
                     ui.visuals_mut().widgets.inactive.bg_fill = Color32::from_gray(90);
                     if ui
@@ -1985,6 +2154,8 @@ impl SettingsDialog {
                 );
                 let before = index;
                 caspar_widgets::ComboBox::from_id_salt("WebServerAddress")
+                    // `addWidget(listen, row, 1, 1, 2)`.
+                    .width(self.columns.pair)
                     .show_index(ui, &mut index, items.len(), |i| items[i].0.as_str())
                     .qt_tooltip(catalog::tip(row));
                 if index != before {
@@ -2025,7 +2196,8 @@ impl SettingsDialog {
                 let mut chosen = None;
                 caspar_widgets::ComboBox::from_id_salt(row.id)
                     .selected_text(shown)
-                    .width(260.0)
+                    // `addWidget(comboBoxTimezone, row, 1, 1, 2)`.
+                    .width(self.columns.pair)
                     .show_ui(ui, |ui| {
                         for (text, data) in session::time_zone_choices(specials, chrono::Utc::now())
                         {
@@ -2095,7 +2267,14 @@ impl SettingsDialog {
             "StreamQuality" => {
                 let stored = qtcompat::to_int(&env.backend.config("StreamQuality")).unwrap_or(0);
                 let mut quality = (100 - stored).clamp(0, 100);
-                if ui.add(SpinBox::new(&mut quality).range(0..=100)).changed() {
+                if ui
+                    .add(
+                        SpinBox::new(&mut quality)
+                            .range(0..=100)
+                            .width(self.columns.editor),
+                    )
+                    .changed()
+                {
                     self.write(env, "StreamQuality", &(100 - quality).to_string());
                 }
             }
@@ -2110,7 +2289,7 @@ impl SettingsDialog {
                     .unwrap_or_default();
                 caspar_widgets::ComboBox::from_id_salt("stream preset")
                     .selected_text(shown)
-                    .width(300.0)
+                    .width(self.columns.span)
                     .show_ui(ui, |ui| {
                         for (index, (name, parameters, note)) in presets.iter().enumerate() {
                             if ui
@@ -2182,13 +2361,26 @@ impl SettingsDialog {
                 self.capture_hotkey(env, &key, k, modifiers);
             }
         }
+        // setupHotkeyTab's QGridLayout: the actions' column as wide as its
+        // widest name, the two key fields sharing the rest (6 px apart, 22 px
+        // high, rows 6 px apart), bold headers.
+        let actions = catalog::HOTKEYS
+            .iter()
+            .map(|(shown, _, _)| caspar_common::qt_grid::text_width(ui, shown))
+            .fold(caspar_common::qt_grid::text_width(ui, "Action"), f32::max);
+        let gap = caspar_common::dialog::QT_LAYOUT_SPACING;
+        let field = ((ui.available_width() - actions - gap * 2.0) / 2.0)
+            .floor()
+            .max(120.0);
+        let bold = bold_font(ui);
         egui::Grid::new("hotkeys")
             .num_columns(3)
-            .spacing([12.0, 4.0])
+            .spacing([gap, gap])
+            .min_col_width(actions)
             .show(ui, |ui| {
-                ui.label(RichText::new("Action").strong());
-                ui.label(RichText::new("Primary Hotkey").strong());
-                ui.label(RichText::new("Alternative Hotkey").strong());
+                ui.label(RichText::new("Action").font(bold.clone()));
+                ui.label(RichText::new("Primary Hotkey").font(bold.clone()));
+                ui.label(RichText::new("Alternative Hotkey").font(bold.clone()));
                 ui.end_row();
                 for (shown, suffix, _) in catalog::HOTKEYS {
                     ui.label(*shown);
@@ -2208,12 +2400,7 @@ impl SettingsDialog {
                         } else {
                             format!("{shown} {which}: {text}")
                         };
-                        if ui
-                            .add(
-                                egui::Button::new(text)
-                                    .min_size(egui::vec2(140.0, 0.0))
-                                    .selected(capturing),
-                            )
+                        if hotkey_field(ui, egui::vec2(field, 22.0), &text, capturing)
                             .accessible_name(name)
                             .clicked()
                         {
@@ -2223,7 +2410,10 @@ impl SettingsDialog {
                     ui.end_row();
                 }
             });
-        if ui.button("Restore Defaults").clicked() {
+        // `mainLayout->addWidget(restoreButton)`: across the page.
+        let restore =
+            egui::Button::new("Restore Defaults").min_size(egui::vec2(ui.available_width(), 23.0));
+        if ui.add(restore).clicked() {
             self.restore_default_hotkeys(env);
         }
         ui.add_space(8.0);
@@ -2426,6 +2616,7 @@ impl SettingsDialog {
                 // original's form places them.
                 caspar_widgets::ComboBox::from_id_salt(("gpi action", i))
                     .selected_text(GPI_ACTIONS[action])
+                    .width(GPI_FIELD_WIDTH)
                     .show_ui(ui, |ui| {
                         for (n, a) in GPI_ACTIONS.iter().enumerate() {
                             ui.selectable_value(&mut action, n, *a);
@@ -2435,6 +2626,7 @@ impl SettingsDialog {
                     .accessible_name(format!("GPI Input {} Action", i + 1));
                 caspar_widgets::ComboBox::from_id_salt(("gpi edge", i))
                     .selected_text(EDGES[edge])
+                    .width(GPI_FIELD_WIDTH)
                     .show_ui(ui, |ui| {
                         for (n, e) in EDGES.iter().enumerate() {
                             ui.selectable_value(&mut edge, n, *e);
@@ -2457,6 +2649,7 @@ impl SettingsDialog {
                     let mut pulse = port.pulse_length_millis;
                     caspar_widgets::ComboBox::from_id_salt(("gpo edge", i))
                         .selected_text(EDGES[edge])
+                        .width(GPI_FIELD_WIDTH)
                         .show_ui(ui, |ui| {
                             for (n, e) in EDGES.iter().enumerate() {
                                 ui.selectable_value(&mut edge, n, *e);
@@ -2464,7 +2657,11 @@ impl SettingsDialog {
                         });
                     ui.horizontal(|ui| {
                         ui.label("Pulse Length:");
-                        ui.add(SpinBox::new(&mut pulse).range(1..=10000));
+                        ui.add(
+                            SpinBox::new(&mut pulse)
+                                .range(1..=10000)
+                                .width(GPI_PULSE_WIDTH),
+                        );
                         ui.label("milliseconds");
                     });
                     self.set_gpo(env, i, edge == 0, pulse);
@@ -2474,7 +2671,12 @@ impl SettingsDialog {
     }
 
     fn layout_ui(&mut self, ui: &mut Ui, env: &mut Env) {
-        ui.label(RichText::new("Saved Layouts").strong());
+        // The tab's `QVBoxLayout`: the saved-layouts box, the editor, the
+        // Panel Sizing box and the two check boxes, 6 px apart, each as wide
+        // as the page. The tab is built in code, so its layout has the
+        // style's 9 px margins, not the .ui pages' 10.
+        ui.spacing_mut().item_spacing.y = caspar_common::dialog::QT_LAYOUT_SPACING;
+        ui.add_space(-1.0);
         if self.layout_bar.ui(ui, env.backend, env.rules, env.services) {
             self.layout_editor.load(env.backend, env.panels);
             self.ok_fields.panel_sizes = panel_sizing(env.backend, env.panels);
@@ -2484,38 +2686,50 @@ impl SettingsDialog {
             );
             env.services.fire_rebuild_layout();
         }
-        ui.separator();
-        ui.label("Column Order (drag to reorder):");
         self.layout_editor.ui(ui, env.panels);
-        ui.label(
-            RichText::new("Drag widgets between panels. Changes apply on restart.")
-                .color(HELP_COLOR),
-        );
-        ui.separator();
-        ui.label(RichText::new("Panel Sizing").strong());
-        egui::Grid::new("panel sizing")
-            .num_columns(2)
-            .show(ui, |ui| {
-                ui.label("Panel");
-                ui.label("Size Mode");
-                ui.end_row();
-                for (id, name, mode) in self.ok_fields.panel_sizes.iter_mut() {
-                    ui.label(name.as_str());
-                    let mut index = catalog::SIZE_MODES
-                        .iter()
-                        .position(|(_, d)| d == mode)
-                        .unwrap_or(0);
-                    caspar_widgets::ComboBox::from_id_salt(("size", id.as_str()))
-                        .selected_text(catalog::SIZE_MODES[index].0)
-                        .show_ui(ui, |ui| {
-                            for (n, (shown, _)) in catalog::SIZE_MODES.iter().enumerate() {
-                                ui.selectable_value(&mut index, n, *shown);
-                            }
+        // `panelSizingGroup`: a QGridLayout spaced out (margins 10, 18, 10,
+        // 10; 8 px apart) whose two columns share the box, the combo boxes
+        // filling theirs.
+        let sizes = &mut self.ok_fields.panel_sizes;
+        caspar_common::group_box::group_box(
+            ui,
+            "Panel Sizing",
+            caspar_common::group_box::SPACED_OUT_MARGINS,
+            |ui| {
+                use caspar_common::qt_grid::{Col, QtGrid};
+                let mut grid =
+                    QtGrid::with_spacing(ui, &[Col::Fill, Col::Fill], egui::vec2(8.0, 8.0));
+                let line = caspar_common::dialog::qt_line_height(ui);
+                grid.row(ui, line, |r| {
+                    r.label(0, "Panel", egui::Align::Min);
+                    r.label(1, "Size Mode", egui::Align::Min);
+                });
+                for (id, name, mode) in sizes.iter_mut() {
+                    grid.row(ui, 22.0, |r| {
+                        r.label(0, name.as_str(), egui::Align::Min);
+                        let width = r.rect(1, 1).width();
+                        r.cell(1, 1, |ui| {
+                            let mut index = catalog::SIZE_MODES
+                                .iter()
+                                .position(|(_, d)| d == mode)
+                                .unwrap_or(0);
+                            caspar_widgets::ComboBox::from_id_salt(("size", id.as_str()))
+                                .selected_text(catalog::SIZE_MODES[index].0)
+                                .width(width)
+                                .show_ui(ui, |ui| {
+                                    for (n, (shown, _)) in catalog::SIZE_MODES.iter().enumerate() {
+                                        ui.selectable_value(&mut index, n, *shown);
+                                    }
+                                })
+                                .response
+                                .accessible_name(format!("{name} Size Mode"));
+                            *mode = catalog::SIZE_MODES[index].1.to_string();
                         });
-                    *mode = catalog::SIZE_MODES[index].1.to_string();
-                    ui.end_row();
+                    });
                 }
-            });
+                grid.finish(ui);
+            },
+        );
         let mut empty = self
             .ok_fields
             .check
@@ -2546,36 +2760,67 @@ impl SettingsDialog {
     }
 
     fn simple_ui(&mut self, ui: &mut Ui, env: &mut Env) {
+        // smVBox: the note, the saved-layouts box, the editor and the Button
+        // Grid box, 6 px apart. The tab is built in code: the style's 9 px
+        // margins.
+        ui.spacing_mut().item_spacing.y = caspar_common::dialog::QT_LAYOUT_SPACING;
+        ui.add_space(-1.0);
         ui.label(catalog::row("m.intro").label);
         if self.simple_bar.ui(ui, env.backend, env.rules, env.services) {
             self.simple_editor.load(env.backend, env.panels);
             env.services.fire_rebuild_layout();
         }
-        self.simple_editor.ui(ui, env.panels);
-        ui.separator();
-        ui.label(RichText::new("Button Grid").strong());
-        ui.horizontal(|ui| {
-            for key in ["SimpleModeShowPlayStop", "SimpleModeShowPreview"] {
-                let row = catalog::row(key);
-                let mut on = self.ok_fields.check.get(key).copied().unwrap_or(true);
-                let mut response = caspar_widgets::checkbox(ui, &mut on, row.label);
-                if !catalog::tip(row).is_empty() {
-                    response = response.qt_tooltip(catalog::tip(row));
-                }
-                if response.changed() {
-                    self.ok_fields.check.insert(key, on);
-                }
-            }
-        });
+        // The editor is added with stretch 1: its lists take what the page
+        // has left above the Button Grid box (60 px and 6 px of spacing) and
+        // the page's bottom margin.
+        let height = ui.available_height() - 60.0 - 6.0 - 10.0;
+        self.simple_editor.ui_filling(ui, env.panels, height);
+        // `smButtonsGroup`: a QHBoxLayout spaced out (margins 10, 18, 10,
+        // 10; 8 px apart), the two check boxes then a stretch.
+        let checks = &mut self.ok_fields.check;
+        caspar_common::group_box::group_box(
+            ui,
+            "Button Grid",
+            caspar_common::group_box::SPACED_OUT_MARGINS,
+            |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    for key in ["SimpleModeShowPlayStop", "SimpleModeShowPreview"] {
+                        let row = catalog::row(key);
+                        let mut on = checks.get(key).copied().unwrap_or(true);
+                        let mut response = caspar_widgets::checkbox(ui, &mut on, row.label);
+                        if !catalog::tip(row).is_empty() {
+                            response = response.qt_tooltip(catalog::tip(row));
+                        }
+                        if response.changed() {
+                            checks.insert(key, on);
+                        }
+                    }
+                });
+            },
+        );
     }
 
     fn ok_text(&mut self, ui: &mut Ui, key: &'static str, placeholder: &str) {
         let row = catalog::ROWS.iter().find(|r| r.id == key);
         let text = self.ok_fields.text.entry(key).or_default();
+        // A line edit in a group's grid stretches to the group's right edge;
+        // GitHub API sits mid-row at the .ui width, the token leaves room for
+        // Generate after it.
+        let width = match key {
+            "RelayGitHubApi" => 113.0,
+            "TemplatePushToken" => {
+                fill_width(ui, 340.0)
+                    - caspar_common::qt_grid::text_width(ui, "Generate")
+                    - 22.0
+                    - 8.0
+            }
+            _ => fill_width(ui, 340.0),
+        };
         let mut response = ui.add(
             caspar_common::text_field::TextField::singleline(text)
                 .hint_text(placeholder)
-                .desired_width(340.0),
+                .desired_width(width),
         );
         if let Some(row) = row {
             if !catalog::tip(row).is_empty() {
@@ -2615,13 +2860,24 @@ impl SettingsDialog {
         }
     }
 
+    /// A `QGroupBox` with `spaceOutGroup`'s layout (margins 10, 18, 10, 10;
+    /// 8 px apart): no frame, its title over the top edge, and its line edits
+    /// reaching its right edge ([`fill_width`]), as the C++ grids stretch
+    /// them.
     fn group(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
         ui.add_space(6.0);
-        ui.label(RichText::new(title).strong());
-        egui::Frame::group(ui.style()).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            add(ui)
-        });
+        caspar_common::group_box::group_box(
+            ui,
+            title,
+            caspar_common::group_box::SPACED_OUT_MARGINS,
+            |ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+                let right = ui.max_rect().right();
+                ui.data_mut(|d| d.insert_temp(fill_right_id(), right));
+                add(ui);
+                ui.data_mut(|d| d.remove::<f32>(fill_right_id()));
+            },
+        );
     }
 
     fn sheets_ui(&mut self, ui: &mut Ui, env: &mut Env) {
@@ -2997,7 +3253,9 @@ impl SettingsDialog {
                 ui.label("Update source:");
                 caspar_widgets::ComboBox::from_id_salt("UpdateSource")
                     .selected_text(self.ok_fields.update_source.clone())
-                    .width(300.0)
+                    // `addWidget(comboUpdateSource, 0, 1, 1, 2)`: to the
+                    // group's edge.
+                    .width(fill_width(ui, 300.0))
                     .show_ui(ui, |ui| {
                         for source in &sources {
                             ui.selectable_value(

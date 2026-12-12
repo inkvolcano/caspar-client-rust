@@ -60,6 +60,33 @@ Connection button and the Save Preset picture are the original PNGs; the
 OSC page no longer shows "Add OSC Output" and "Remove OSC Output" as two
 stray label rows above the list. All views re-captured.
 
+## Widgets fill their boxes like Qt's (fill sweep)
+
+nick saw the Layout page's panel lists sized to their text inside wider
+group boxes. Every Settings page, the Settings child dialogs, the dialogs
+harness (`tests/visual/dialogs`) and the main window (`tests/visual/sweep`,
+`window`) were then compared widget by widget from the geometry dumps, and
+everything Qt stretches now stretches. Before and after pictures:
+[fill/](fill/).
+
+| Where | Before | Now (as the C++ client) |
+|---|---|---|
+| Layout | Lists as wide as their text; column strip as wide as its entries; group boxes as wide as their list | `caspar_common::group_box`: Qt's group box inset (margin 4 + padding 2 + border 1, no frame drawn), the boxes share the row as `qGeomCalc` does (`group_box::shares`), lists fill them, 102 px high; column strip full width; Saved Layouts combo and Panel Sizing combos fill their columns |
+| Pages with part tabs | Page 16 px too low | The page starts 22 px under the tab row |
+| makePage grids (General, Rundown, Preview, Audio, Look, Panels, Servers) | Spin boxes, combos and fields at their own width | `RowColumns`: column 0 at least 170, columns 1-3 share the rest 8 px apart; spin boxes fill column 1, text settings span columns 1-3, Timezone and Web Server Address span 1-2 |
+| Control (OSC, GPI, Live Stream) | Narrow fields | The `.ui` widths (GPI combos/port 131, pulse 81, OSC ports 113, Log Level/Port 120, Quality/Network Cache 81, Parameters 434) |
+| Sharing (Sheets, Templates) | Fields at their own width | Group boxes span the page; fields run to its right edge |
+| Hotkeys | Key boxes centred and narrow | Two equal columns filling the page, "Press shortcut" placeholder, full-width Restore Defaults |
+| Server Config | Tree and form at their content size | Tree and form fill a 4:1 split over Problems / "File as it will be saved" tabs; form fields fill their group |
+| Import CasparCG Servers | Tree as tall as its rows | Tree fills the dialog over OK, Name 150 px |
+| Server Download | Lists as tall as their rows | Builds and notes share the height 3:2, the install path runs to Choose... |
+| Library panel filter row | "Filter the Library" squeezed to 60 px by a 130 px sort combo | Spacing 4 as `filterRow`; the field takes what the device filter (90) and the sort combo (its widest entry) leave |
+
+Left (small): the Panels page's column 1 is 183 px against Qt's 211 (Qt's
+column hint from the widest spin box is not modelled); Look's sliders 188
+against 244; the Control pages keep egui's grid positions, only the widths
+are the `.ui`'s; Hotkeys has no inner scroll frame.
+
 ## Accepted differences
 
 These are egui's look, or a different control that does the same job; they
@@ -79,8 +106,6 @@ are left as they are.
   Import at its right edge) runs across the page; the original's list is
   530 px wide with a scroll bar. The Add, Remove and Import buttons are the
   original's pictures since item 362, as are the OSC output list's.
-- **Hotkeys**: the key boxes are centred and narrower, and an empty one is
-  blank instead of saying "Press shortcut".
 - **Look**: colour swatches with transparency show egui's checkerboard (the
   original draws the colour over the dialog); there is no "..." button, the
   swatch itself opens the colour picker. Header colours are in one row per
@@ -94,8 +119,7 @@ are left as they are.
 - **Save Preset** (added in item 362): `Preset.png` left of Name as in the
   original; egui's title bar and the window's minimum width make it 340x123
   against 290x98.
-- **Server Config**: Problems and "File as it will be saved" are collapsing
-  sections instead of tabs; the tree has no expand arrows and its headings
+- **Server Config**: the tree has no expand arrows and its headings
   are not bold; there is no splitter handle.
 
 ## Values, re-captured after the services merged (item 236)
