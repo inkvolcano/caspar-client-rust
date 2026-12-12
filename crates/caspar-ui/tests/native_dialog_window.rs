@@ -193,8 +193,13 @@ fn main() {
         viewport: egui::ViewportBuilder::default()
             .with_title("main")
             .with_inner_size([400.0, 300.0]),
-        // The client draws with glow; wgpu finds no surface under Xvfb.
-        renderer: eframe::Renderer::Glow,
+        // Under Xvfb wgpu finds no surface; glow draws there. Elsewhere
+        // keep eframe's default (on macOS glow opens no second window).
+        renderer: if cfg!(all(unix, not(target_os = "macos"))) {
+            eframe::Renderer::Glow
+        } else {
+            eframe::Renderer::default()
+        },
         ..Default::default()
     };
     eframe::run_native(
