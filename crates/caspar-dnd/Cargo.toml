@@ -30,7 +30,7 @@ windows = { version = "0.62", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 # `#[implement]` expands to paths in windows-core.
-windows-core = "0.62"
+windows-core = "0.100"
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 x11rb = { version = "0.14", default-features = false }
