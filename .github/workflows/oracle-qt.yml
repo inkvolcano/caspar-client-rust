@@ -49,7 +49,9 @@ jobs:
   oracles:
     name: oracles (${{ matrix.qt }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Every oracle, run-oracles.sh's whole list: 53 minutes on 2026-12-18,
+    # cut off at 60 the nights after as oracles were added.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:

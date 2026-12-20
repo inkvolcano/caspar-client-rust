@@ -89,6 +89,23 @@ easy to mistake for flakes.
 | release-windows "Updater end to end" `cpp_install_to_rust_and_back` with the real package | Windows | 12 of 12 since it was added at 06:39 | `timed out waiting for the Rust client to be put in place`: the install script never replaced the exe. | **Open.** No Windows run of this step has finished since 06:58 (queue), so whether later commits (b2e47e8, 631c5de) fixed it is unknown. The install script's console is not captured; when this goes red again, the next step is to log `apply-update.cmd`'s output and the staging folder on timeout. A `pause` in the script's failure branches would hang without a console, which fits a timeout. |
 | Oracle suites (cmd.exe), release-unix FFmpeg/AppImage, Fuzz, Coverage compile errors, Oracle nightly `the_server_answers_as_the_original` | various | 3-10 each | Code on one branch | Fixed on those branches. |
 
+## Nightlies red on unchanged main (2026-12-14 to 12-20)
+
+Nothing was merged after 2026-12-11, yet the scheduled runs on main went red
+every night. None was a bug in the client.
+
+| Workflow: test or step | Seen | Cause | Fix |
+| --- | --- | --- | --- |
+| Fuzz: `qurl` "to_qstring does not round-trip" | 12-14 to 12-20 | An IPv6 zone id holding `]`, then `%3A`: the shown URL has a `:` after the `]` that reads back as a bad port. Qt 6.4.2 does exactly the same (`ep://[::1%25a]%3A9]`). | The target no longer asks those URLs to round-trip; `qtcompat` test `a_zone_id_with_a_bracket_does_not_round_trip_as_in_qt`. |
+| Fuzz: `preset_import` export/import | 12-20 | A file starting with three byte order marks: reading drops two (text-mode `QFile`, then `fromUtf8`), writing adds none, so the third is lost on the way back, as in the original. | The check skips a preset that still starts with U+FEFF. |
+| Autoplay timeline: `random_restarts_match_the_oracle` | 1 to 3 of 2,000 cases a night | A command a *timer* sent at the very millisecond a server dropped: the replay threw it away with the operator's commands of that moment, but the original wrote it while its event loop ran up to the moment, so the server got it. | The replay keeps what the timers sent before the moment's steps. |
+| Concurrency: `undo_all_returns_the_original_bytes_and_redo_all_the_final` | every night | "Too many local rejects": `recorded_op`'s filter used up proptest's default 65,536 rejects at about 10,000 of the nightly's 20,000 cases. | `max_local_rejects` scales with the case count. |
+| Performance gates: `frame_allocs_idle` | 4 of 5 nights | The same commit measured 6,164 to 6,265 allocations a frame on different runners; the budget was 6,200. | Budget 6,400 (nick's decision). |
+| Performance gates: "Record in perf-history" | every night | `git rm -rq .` in a fresh orphan branch refuses the staged files, so perf-history was never made and no run had history to compare with. | `git rm -rqf .`. |
+| Stress: input latency p95 | 12-14, 12-20 | Search 51 ms, collapse 56 ms, replace 278 ms on a busy runner; the nights between passed on the same commit. | A run over budget is run again; only a second one over budget fails. |
+| Oracle nightly | every night | Cut off at its 180-minute limit; and six oracles failed on missing packages or files (openbox, AT-SPI, Qt WebEngine, `dst_triggers/cases.txt`, `import_devices/build.sh` not executable) or on the runner's fonts (`context_menu_keys`). | Limit 340 minutes, the packages installed, the cases unpacked from the golden folder, the probe run with DejaVu only. |
+| Oracle Qt 6.5.3 | every night | Cut off at 60 minutes; on 12-18, when it finished, `shortcuts` and `text_fields` came out differently under Qt 6.5.3. | Limit 120 minutes. The Qt 6.5.3 differences are real findings and still fail the compare job. |
+
 ## How this was collected
 
 ```sh

@@ -26,7 +26,10 @@ HOME=$(mktemp -d) xvfb-run -s "-screen 0 1920x1080x24" \
 ```
 
 The nightly `Stress` workflow (`.github/workflows/stress.yml`) runs exactly
-this and puts the table on the job summary.
+this and puts the table on the job summary. A run over budget is run once
+more on the same build and fails only if it is over again: on a busy shared
+runner a phase can land a few ms over its p95 budget with no change in the
+code.
 
 Both clients against the same show, measured the same way from outside
 (needs the C++ client built, see `venue-acceptance`, plus `xdotool`,
