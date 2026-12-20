@@ -104,6 +104,7 @@ every night. None was a bug in the client.
 | Performance gates: "Record in perf-history" | every night | `git rm -rq .` in a fresh orphan branch refuses the staged files, so perf-history was never made and no run had history to compare with. | `git rm -rqf .`. |
 | Stress: input latency p95 | 12-14, 12-20 | Search 51 ms, collapse 56 ms, replace 278 ms on a busy runner; the nights between passed on the same commit. | A run over budget is run again; only a second one over budget fails. |
 | Oracle nightly | every night | Cut off at its 180-minute limit; and six oracles failed on missing packages or files (openbox, AT-SPI, Qt WebEngine, `dst_triggers/cases.txt`, `import_devices/build.sh` not executable) or on the runner's fonts (`context_menu_keys`). | Limit 340 minutes, the packages installed, the cases unpacked from the golden folder, the probe run with DejaVu only. |
+| Settings differential: native (Windows) | 12-16 (weekly) | `windows-latest` became Visual Studio 2026, whose STL dropped the `stdext` checked iterators Qt 6.5.3 uses: `qvarlengtharray.h` error C3861. | Runs on `windows-2025` (Visual Studio 2022). |
 | Oracle Qt 6.5.3 | every night | Cut off at 60 minutes; on 12-18, when it finished, `shortcuts` and `text_fields` came out differently under Qt 6.5.3. | Limit 120 minutes. The Qt 6.5.3 differences are real findings and still fail the compare job. |
 
 ## How this was collected
