@@ -127,6 +127,9 @@ jobs:
         id: oracles
         env:
           CASPARCG_CLIENT: ${{ github.workspace }}/${{ env.CLIENT }}
+          # No oracle here takes over 10 minutes; web's HTTP oracle hung on
+          # Qt 6.5.3 for 80 (2026-12-20). Twenty minutes each.
+          ORACLE_TIMEOUT: "1200"
         run: |
           out="target/qt-compare/${{ matrix.qt }}"
           mkdir -p "$out"

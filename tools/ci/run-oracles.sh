@@ -93,13 +93,25 @@ fi
 CLIENT="$SCRATCH"
 export CASPARCG_CLIENT="$CLIENT"
 
+# One oracle may take this long (ORACLE_TIMEOUT seconds, default an hour;
+# the slowest, playout_window, takes about 40 minutes). A hung one (web's HTTP
+# oracle on Qt 6.5.3, 2026-12-20) then fails by name instead of using up the
+# job's time limit, and the oracles after it still run.
+ORACLE_TIMEOUT="${ORACLE_TIMEOUT:-3600}"
+
 run() {
     local name="$1"; shift
     local log="$LOGS/$name.log"
     local start=$SECONDS
+    local status=0
     echo "::group::oracle $name"
-    if "$@" > >(tee "$log") 2>&1; then
+    timeout --kill-after=30 "$ORACLE_TIMEOUT" "$@" > >(tee "$log") 2>&1 || status=$?
+    if [ "$status" = 0 ]; then
         rows+=("| \`$name\` | ok | $((SECONDS - start)) s |")
+    elif [ "$status" = 124 ] || [ "$status" = 137 ]; then
+        rows+=("| \`$name\` | **timed out** | $((SECONDS - start)) s |")
+        failed+=("$name")
+        echo "::error title=oracle $name timed out::stopped after $ORACLE_TIMEOUT s; see $log"
     else
         rows+=("| \`$name\` | **failed** | $((SECONDS - start)) s |")
         failed+=("$name")
