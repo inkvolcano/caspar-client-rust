@@ -30,5 +30,9 @@ cat > "$OUT/fonts.conf" <<EOF
 EOF
 FONTCONFIG_FILE="$OUT/fonts.conf" QT_QPA_PLATFORM=offscreen "$OUT/context_menu_keys" 2>&1 \
     | grep -v -E "QStandardPaths|This plugin" > "$OUT/out.txt"
-diff -u "$HERE/expected.txt" "$OUT/out.txt"
+# Even with only DejaVu, the plain text edit's cursor (and so its menu) sits
+# at y 11 here and y 12 on the CI runner (2026-12-20), with every other line
+# the same: compare that one coordinate as "1x".
+plain() { sed -E 's/^(plain text edit: menu at 5,)1[12] /\11x /' "$1"; }
+diff -u <(plain "$HERE/expected.txt") <(plain "$OUT/out.txt")
 echo "context_menu_keys oracle matches"

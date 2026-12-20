@@ -132,6 +132,16 @@ for script in "$ROOT"/oracle/*/build.sh; do
         perf) continue ;;
     esac
     case "$name" in
+        # Needs Qt WebEngine, and with qt6-webengine-dev installed the client's
+        # CMake builds PreviewWidget against it, which the CMake oracles
+        # (settings_window, tables, tooltips, ...) do not link: the nightly
+        # leaves WebEngine out, so this one is listed as skipped there.
+        template_view)
+            if ! pkg-config --exists Qt6WebEngineWidgets; then
+                rows+=("| \`$name\` | skipped (no Qt WebEngine) | 0 s |")
+                continue
+            fi
+            run "$name" "$script" "$CLIENT" ;;
         # Also N fresh random call sequences live against the C++ manager
         # (crates/caspar-db/tests/differential.rs live_random_sequences).
         db_differential) run "$name" "$script" "$CLIENT" "${DB_DIFF_LIVE:-100}" ;;
