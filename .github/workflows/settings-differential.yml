@@ -97,10 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # windows-latest moved to Visual Studio 2026, whose STL no longer has
-        # the stdext checked iterators Qt 6.5.3's qvarlengtharray.h uses
-        # (error C3861 'stdext'); windows-2025 keeps Visual Studio 2022.
-        os: [windows-2025, macos-latest]
+        os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:

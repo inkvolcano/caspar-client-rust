@@ -13,5 +13,9 @@ find_package(Qt6 REQUIRED COMPONENTS Core)
 add_executable(settings_differential ${CMAKE_CURRENT_LIST_DIR}/differential.cpp)
 target_link_libraries(settings_differential PRIVATE Qt6::Core)
 if(MSVC)
-    target_compile_options(settings_differential PRIVATE /utf-8 /Zc:__cplusplus /permissive-)
+    # Visual Studio 2026 (the windows runners since December 2026) dropped
+    # stdext::make_checked_array_iterator, which Qt 6.5.3's headers still
+    # call; msvc_stdext.h puts back plain-pointer stand-ins.
+    target_compile_options(settings_differential PRIVATE /utf-8 /Zc:__cplusplus /permissive-
+        "/FI${CMAKE_CURRENT_LIST_DIR}/msvc_stdext.h")
 endif()
