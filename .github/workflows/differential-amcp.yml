@@ -22,6 +22,7 @@ on:
       - "oracle/playout/**"
       - "oracle/playout-control/**"
       - "oracle/differential_amcp/**"
+      - "oracle/decided_fixes/**"
       - "Cargo.lock"
       - ".github/workflows/differential-amcp.yml"
   pull_request:
@@ -35,6 +36,7 @@ on:
       - "oracle/playout/**"
       - "oracle/playout-control/**"
       - "oracle/differential_amcp/**"
+      - "oracle/decided_fixes/**"
       - "Cargo.lock"
       - ".github/workflows/differential-amcp.yml"
   schedule:
@@ -80,6 +82,11 @@ jobs:
           ref: ${{ steps.pin.outputs.commit }}
           path: original
           token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
+
+      # nick's "fix both" decisions (oracle/decided_fixes): the C++ client is
+      # compared as it will be once they land there, as every oracle is.
+      - name: Apply the decided C++ fixes
+        run: python3 oracle/decided_fixes/apply.py original
 
       - name: Install Qt 6 and Boost
         run: |

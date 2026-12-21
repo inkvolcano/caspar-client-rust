@@ -488,11 +488,8 @@ fn fill_and_perspective_send_mipmap_first() {
         ]
     );
     assert_eq!(
-        show(&fill.execute(Stop, &ctx(&t)))[1..3],
-        [
-            "main: MIXER 1-10 MIPMAP 0",
-            "main: MIXER 1-10 FILL 0 0 1 1 "
-        ]
+        show(&fill.execute(Stop, &ctx(&t)))[1..2],
+        ["main: MIXER 1-10 FILL 0 0 1 1 "]
     );
     let perspective = perspective::PerspectiveItem {
         base: base(),
@@ -511,11 +508,8 @@ fn fill_and_perspective_send_mipmap_first() {
         use_mipmap: false,
     };
     assert_eq!(
-        show(&perspective.execute(Stop, &ctx(&t)))[1..3],
-        [
-            "main: MIXER 1-10 MIPMAP 0",
-            "main: MIXER 1-10 PERSPECTIVE 0 0 1 0 1 1 0 1 "
-        ]
+        show(&perspective.execute(Stop, &ctx(&t)))[1..2],
+        ["main: MIXER 1-10 PERSPECTIVE 0 0 1 0 1 1 0 1 "]
     );
 }
 
