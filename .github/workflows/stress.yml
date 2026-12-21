@@ -39,13 +39,30 @@ jobs:
       - name: Build
         run: cargo build --release --locked -p caspar-ui --example stress_show
 
+      # A shared 4-core runner carrying eight fake servers at 56,000 OSC
+      # messages/s puts the odd phase a few ms over its p95 budget on a busy
+      # night (2026-12-14 and 12-20: search 51 ms, collapse 56 ms, replace
+      # 278 ms; the same commit passed on the nights between). A second run
+      # on the same build tells that from a regression: only a phase over
+      # its budget twice fails. Both reports go on the job summary.
       - name: Stress the window
         run: |
           mkdir -p stress
-          export HOME="$(mktemp -d)"
-          xvfb-run -a -s "-screen 0 1920x1080x24" \
-            target/release/examples/stress_show \
-            --seconds "${{ inputs.seconds || '12' }}" --out stress/report.md --budget
+          stress() {
+            HOME="$(mktemp -d)" xvfb-run -a -s "-screen 0 1920x1080x24" \
+              target/release/examples/stress_show \
+              --seconds "${{ inputs.seconds || '12' }}" --out "$1" --budget
+          }
+          rc=0
+          stress stress/report.md || rc=$?
+          # Exit 1 is "over budget"; anything else (a panic) fails at once.
+          if [ "$rc" = 1 ]; then
+            echo "::warning::Over budget in the first run; running the stress show again."
+            mv stress/report.md stress/report-first.md
+            stress stress/report.md
+          elif [ "$rc" != 0 ]; then
+            exit "$rc"
+          fi
 
       - name: Recover all ten tabs after kill -9
         if: always()
@@ -63,6 +80,11 @@ jobs:
       - name: Job summary
         if: always()
         run: |
+          if [ -f stress/report-first.md ]; then
+            echo "### First run (over budget, run again)" >> "$GITHUB_STEP_SUMMARY"
+            cat stress/report-first.md >> "$GITHUB_STEP_SUMMARY" || true
+            echo "### Second run" >> "$GITHUB_STEP_SUMMARY"
+          fi
           cat stress/report.md >> "$GITHUB_STEP_SUMMARY" || true
           cat stress/recovery.txt >> "$GITHUB_STEP_SUMMARY" || true
 

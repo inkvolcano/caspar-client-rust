@@ -15,10 +15,16 @@ use libfuzzer_sys::fuzz_target;
 fuzz_target!(|data: &[u8]| {
     if let Some(preset) = rundown_file::import_preset(data) {
         assert!(!preset.contains('\r'), "text mode keeps no carriage return");
-        assert_eq!(
-            rundown_file::import_preset(&rundown_file::export_preset(&preset)).as_deref(),
-            Some(preset.as_str())
-        );
+        // Reading drops up to two leading byte order marks (QFile in text
+        // mode, then `QString::fromUtf8`) and writing adds none, so a preset
+        // that still starts with one after that loses it on the way back, as
+        // in the original.
+        if !preset.starts_with('\u{FEFF}') {
+            assert_eq!(
+                rundown_file::import_preset(&rundown_file::export_preset(&preset)).as_deref(),
+                Some(preset.as_str())
+            );
+        }
         let dropped = rundown_file::paste(&preset, false, &mut HashSet::new());
         if dropped.error.is_none() {
             let copied = rundown_xml::copy_items(&dropped.items);

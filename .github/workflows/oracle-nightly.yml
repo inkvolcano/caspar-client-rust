@@ -38,13 +38,20 @@ env:
   ORIGINAL_REF: ${{ inputs.original_ref || 'main' }}
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
+  # Full debug info for the whole workspace's tests, after hours of CMake
+  # builds, filled the runner's disk: `ld` died with a bus error linking the
+  # last test binaries (2026-12-20). Line tables are enough for a backtrace.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
   oracles:
     runs-on: ubuntu-24.04
     # The CMake builds of the whole client (smoke, visual_*, *_window) and
-    # the release build of the Rust client (smoke_rust) are most of it.
-    timeout-minutes: 180
+    # the release build of the Rust client (smoke_rust) are most of it, with
+    # playout_window and wire over half an hour each: 180 minutes cut the run
+    # off before its last oracles every night from 2026-12-15. GitHub's limit
+    # for a hosted job is 360.
+    timeout-minutes: 340
     steps:
       - uses: actions/checkout@v7
 
@@ -60,6 +67,13 @@ jobs:
           fetch-depth: 0
           # As in oracle.yml: a read token for the original when it is private.
           token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
+
+      # About 30 GB the runner image carries and no oracle uses.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
 
       - name: Install the oracles' dependencies
         run: |
@@ -77,7 +91,11 @@ jobs:
             libvlc-dev libvlccore-dev \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
             xdotool imagemagick faketime qt6-base-private-dev \
-            tcpdump strace
+            tcpdump strace \
+            openbox dbus dbus-x11 at-spi2-core python3-pyatspi
+          # Not qt6-webengine-dev: with it the client's CMake builds
+          # PreviewWidget on WebEngine and three CMake oracles stop linking
+          # (2026-12-20); template_view is skipped instead (run-oracles.sh).
 
       # The oracles call cargo (the differential and reverse ones, smoke_rust),
       # so the toolchain and cache come first.
