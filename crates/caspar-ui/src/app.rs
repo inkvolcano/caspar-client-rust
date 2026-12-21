@@ -4473,16 +4473,22 @@ mod window_prompt_tests {
         // of a QMenuBar). Qt's focus widget stays the rundown meanwhile (the
         // bar grabs the keys, not the focus); egui keeps that grab as the
         // title's focus, and the bar gives the keys back to the rundown.
-        assert!(
-            matches!(app.menu_keys.mode(), crate::menu_keys::Mode::Bar(_)),
-            "the bar has the keys"
-        );
-        let qt_focus = match app.menu_keys.return_focus() {
-            Some(id) if id == rundown => "rundown",
-            Some(_) => "other",
-            None => "none",
-        };
-        check("menu-esc", qt_focus);
+        // macOS has no such mode: the rundown has the keys at once.
+        if cfg!(target_os = "macos") {
+            assert_eq!(app.menu_keys.mode(), crate::menu_keys::Mode::Off);
+            check("menu-esc", name(&ctx));
+        } else {
+            assert!(
+                matches!(app.menu_keys.mode(), crate::menu_keys::Mode::Bar(_)),
+                "the bar has the keys"
+            );
+            let qt_focus = match app.menu_keys.return_focus() {
+                Some(id) if id == rundown => "rundown",
+                Some(_) => "other",
+                None => "none",
+            };
+            check("menu-esc", qt_focus);
+        }
 
         frame_with(&ctx, &mut app, key(egui::Key::F2));
         frame_with(&ctx, &mut app, Vec::new());
@@ -5882,8 +5888,10 @@ mod rundown_menu_open_recent_tests {
             win.find("About CasparCG Client...").is_none(),
             "Esc shut it"
         );
-        assert!(
+        // macOS has no keyboard mode for the bar.
+        assert_eq!(
             matches!(win.app.menu_keys.mode(), crate::menu_keys::Mode::Bar(_)),
+            !cfg!(target_os = "macos"),
             "{:?}",
             win.app.menu_keys.mode()
         );

@@ -34,3 +34,18 @@ retries = 0
 failure-output = "immediate-final"
 status-level = "fail"
 final-status-level = "slow"
+
+# Tests that hold what a server reads against the clock (sent within 100 to
+# 250 ms of when it was due, or a reconnect on time). They run alone, first: on
+# a busy runner another test's burst of work held them up for longer than that.
+[[profile.ci.overrides]]
+filter = """
+  (package(caspar-onair) & (binary(end_to_end) | binary(recovery_onair)))
+| (package(caspar-ui) & binary(panel_panic_during_autoplay))
+| (package(caspar-ui) & binary(onair_host) & test(=a_file_dialog_left_open_does_not_move_a_timer))
+| (package(caspar-e2e) & binary(server_restart))
+| (package(caspar-resilience) & binary(client))
+| (package(caspar-leaks) & binary(reconnect_drops))
+"""
+threads-required = "num-test-threads"
+priority = 100

@@ -56,6 +56,21 @@ impl log::Log for Capture {
     fn flush(&self) {}
 }
 
+/// How much longer than asked a 100 ms sleep takes here. macOS stretches the
+/// sleeps SQLite's busy handler is made of (its 5 s took over 7 on the CI
+/// runners); the busy timeout counts what was asked for, so the time the file
+/// is held must stretch as well.
+fn stretch() -> f64 {
+    if !cfg!(target_os = "macos") {
+        return 1.0;
+    }
+    let began = Instant::now();
+    for _ in 0..10 {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    began.elapsed().as_secs_f64().max(1.0)
+}
+
 /// Another program holding the file for a while.
 fn hold(path: &Path, kind: &str, seconds: f64) -> JoinHandle<()> {
     let path = path.to_path_buf();
@@ -86,6 +101,7 @@ fn play(path: &Path) -> Vec<String> {
     log::set_max_level(log::LevelFilter::Warn);
     let mut clients: HashMap<String, Database> = HashMap::new();
     let mut holder = None;
+    let stretch = stretch();
     let mut out = Vec::new();
     for line in read("scenario.txt").lines() {
         if line.trim().is_empty() || line.starts_with('#') {
@@ -139,7 +155,11 @@ fn play(path: &Path) -> Vec<String> {
                 }
             }
             "hold" => {
-                holder = Some(hold(path, words[1], words[2].parse().unwrap()));
+                holder = Some(hold(
+                    path,
+                    words[1],
+                    words[2].parse::<f64>().unwrap() * stretch,
+                ));
                 out.push(line.to_string());
             }
             "wait" => {
@@ -177,7 +197,13 @@ fn step<'a>(transcript: &'a [String], head: &str) -> &'a [String] {
 fn two_rust_clients_play_the_scenario_as_two_rust_processes() {
     let dir = tempfile::tempdir().unwrap();
     let played = play(&dir.path().join("Database.s3db"));
-    assert_eq!(played, golden("rust-rust.txt"));
+    // How long the writes waited is only as good as macOS's sleeps.
+    let timed = |t: Vec<String>| -> Vec<String> {
+        t.into_iter()
+            .filter(|l| !cfg!(target_os = "macos") || !l.starts_with("  (waited "))
+            .collect()
+    };
+    assert_eq!(timed(played), timed(golden("rust-rust.txt")));
 }
 
 #[test]

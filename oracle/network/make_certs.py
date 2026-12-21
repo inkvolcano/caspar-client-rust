@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Writes the fixed test certificates of crates/qtcompat/tests/data/tls.
 
-Run once; the files are committed. Dates are fixed so the expired and
-not-yet-valid cases stay that way (until 2090).
+  make_certs.py <folder> [year]
+
+The committed files are the ones of year 2025; the Rust tests hold their clock
+in that year (`qtcompat::network::testing`). `run.sh` writes a fresh set of the
+current year for Qt, which reads the real clock. Leaves are valid for two years:
+macOS refuses a server certificate valid for more than 825 days.
 """
 import datetime as dt, os, sys
 from cryptography import x509
@@ -11,6 +15,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
 out = sys.argv[1]
+year = int(sys.argv[2]) if len(sys.argv) > 2 else 2025
 def key():
     return ec.generate_private_key(ec.SECP256R1())
 def save(name, cert, k):
@@ -22,7 +27,7 @@ def ca(name):
     k = key()
     n = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
     c = (x509.CertificateBuilder().subject_name(n).issuer_name(n).public_key(k.public_key())
-         .serial_number(x509.random_serial_number()).not_valid_before(d(2025)).not_valid_after(d(2090))
+         .serial_number(x509.random_serial_number()).not_valid_before(d(year)).not_valid_after(d(2090))
          .add_extension(x509.BasicConstraints(ca=True, path_length=None), True)
          .add_extension(x509.KeyUsage(False, False, False, False, False, True, True, False, False), True)
          .sign(k, hashes.SHA256()))
@@ -43,12 +48,12 @@ trusted, trusted_key = ca("Caspar Test Trusted CA")
 save("trusted-ca", trusted, trusted_key)
 untrusted, untrusted_key = ca("Caspar Test Untrusted CA")
 save("untrusted-ca", untrusted, untrusted_key)
-leaf("good", trusted, trusted_key, ["localhost"], 2025, 2090)
+leaf("good", trusted, trusted_key, ["localhost"], year, year + 2)
 leaf("expired", trusted, trusted_key, ["localhost"], 2020, 2021)
-leaf("not-yet-valid", trusted, trusted_key, ["localhost"], 2089, 2090)
-leaf("wrong-host", trusted, trusted_key, ["example.org"], 2025, 2090)
-leaf("self-signed", None, None, ["localhost"], 2025, 2090)
-c = leaf("untrusted", untrusted, untrusted_key, ["localhost"], 2025, 2090)
+leaf("not-yet-valid", trusted, trusted_key, ["localhost"], year + 4, year + 5)
+leaf("wrong-host", trusted, trusted_key, ["example.org"], year, year + 2)
+leaf("self-signed", None, None, ["localhost"], year, year + 2)
+c = leaf("untrusted", untrusted, untrusted_key, ["localhost"], year, year + 2)
 leaf("untrusted-expired", untrusted, untrusted_key, ["localhost"], 2020, 2021)
 # The same leaf, sent with its (untrusted) root.
 open(os.path.join(out, "untrusted-chain.crt"), "wb").write(

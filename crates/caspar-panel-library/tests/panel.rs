@@ -685,12 +685,19 @@ fn media_tree_keys_select_as_qt_does() {
     panel.key(page, &Key::Down, Mods::SHIFT, 0.0);
     assert_eq!(panel.tree(page).selection(), [0, 1]);
     panel.key(page, &Key::Down, Mods::CTRL, 0.0);
-    assert_eq!(panel.tree(page).current(), Some(2));
-    assert_eq!(panel.tree(page).selection(), [0, 1], "Ctrl moves alone");
-    panel.key(page, &Key::Space, Mods::CTRL, 0.0);
-    assert_eq!(panel.tree(page).selection(), [0, 1, 2]);
-    panel.key(page, &Key::Space, Mods::CTRL, 0.0);
-    assert_eq!(panel.tree(page).selection(), [0, 1]);
+    if cfg!(target_os = "macos") {
+        // SH_ItemView_MovementWithoutUpdatingSelection is off in that style:
+        // the arrow does nothing with Ctrl (Cmd) held.
+        assert_eq!(panel.tree(page).current(), Some(1));
+        assert_eq!(panel.tree(page).selection(), [0, 1]);
+    } else {
+        assert_eq!(panel.tree(page).current(), Some(2));
+        assert_eq!(panel.tree(page).selection(), [0, 1], "Ctrl moves alone");
+        panel.key(page, &Key::Space, Mods::CTRL, 0.0);
+        assert_eq!(panel.tree(page).selection(), [0, 1, 2]);
+        panel.key(page, &Key::Space, Mods::CTRL, 0.0);
+        assert_eq!(panel.tree(page).selection(), [0, 1]);
+    }
     panel.key(page, &Key::Home, Mods::NONE, 0.0);
     assert_eq!(panel.tree(page).selection(), [0]);
     panel.key(page, &Key::SelectAll, Mods::CTRL, 0.0);
@@ -716,7 +723,7 @@ fn media_tree_keys_select_as_qt_does() {
 /// The Tools tree's categories open and close by the keyboard as a
 /// `QTreeWidget`'s top-level items do: Left closes (then goes nowhere), Right
 /// opens and then steps into the first tool, `-` and `+` too; Left on a tool
-/// goes to its category.
+/// goes to its category. The macOS style's arrows only open and close.
 #[test]
 fn tools_categories_open_and_close_by_keys() {
     use caspar_common::item_view::{Key, Mods};
@@ -734,9 +741,13 @@ fn tools_categories_open_and_close_by_keys() {
     panel.key(page, &Key::Right, Mods::NONE, 0.0);
     assert!(panel.tree(page).is_expanded(0));
     panel.key(page, &Key::Right, Mods::NONE, 0.0);
-    assert_eq!(panel.tree(page).current(), Some(1), "into the first tool");
-    panel.key(page, &Key::Left, Mods::NONE, 0.0);
-    assert_eq!(panel.tree(page).current(), Some(0), "back to the category");
+    if cfg!(target_os = "macos") {
+        assert_eq!(panel.tree(page).current(), Some(0), "stays");
+    } else {
+        assert_eq!(panel.tree(page).current(), Some(1), "into the first tool");
+        panel.key(page, &Key::Left, Mods::NONE, 0.0);
+        assert_eq!(panel.tree(page).current(), Some(0), "back to the category");
+    }
     panel.key(page, &Key::Text("-".into()), Mods::NONE, 5.0);
     assert!(!panel.tree(page).is_expanded(0));
     panel.key(page, &Key::Down, Mods::NONE, 5.0);
