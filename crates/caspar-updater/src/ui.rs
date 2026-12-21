@@ -587,61 +587,134 @@ impl ServerDownloadDialog {
                 .selectable(true),
         );
 
+        // The dialog's QVBoxLayout gives the builds tree and the notes the
+        // height the rest leaves, 3:2 (`addWidget(treeBuilds, 3)`,
+        // `addWidget(textNotes, 2)`); both are framed views as wide as the
+        // dialog. Below them: the check box, the three option rows (22 + 18 +
+        // 18 px), what was said, and the button row.
+        let spacing = caspar_common::dialog::QT_LAYOUT_SPACING;
+        let line = caspar_common::dialog::qt_line_height(ui);
+        let said_lines = self.download.said.text.lines().count() as f32;
+        let below = 18.0
+            + (22.0 + 18.0 + 18.0 + 2.0 * spacing)
+            + said_lines * line
+            + if busy { 18.0 + spacing } else { 0.0 }
+            + 23.0
+            + spacing * 4.0;
+        let views = (ui.available_height() - below - spacing * 2.0).max(120.0);
+        let tree_height = (views * 3.0 / 5.0).round();
+        let notes_height = views - tree_height;
+        let width = ui.available_width();
+        let frame = |ui: &mut egui::Ui, height: f32, add: &mut dyn FnMut(&mut egui::Ui)| {
+            let rest = ui.visuals().widgets.inactive;
+            egui::Frame::new()
+                .inner_margin(1.0)
+                .fill(ui.visuals().extreme_bg_color)
+                .stroke(rest.bg_stroke)
+                .show(ui, |ui| {
+                    ui.set_width(width - 2.0);
+                    ui.set_height(height - 2.0);
+                    add(ui);
+                })
+                .response
+        };
         // The builds are one QTreeWidget, one Tab stop with the focus on open: its rows take
-        // clicks but not the focus.
-        let builds = egui::ScrollArea::vertical()
-            .id_salt("server-builds")
-            .max_height(260.0)
-            .show_qt(ui, |ui| {
-                egui::Grid::new("server-build-grid")
-                    .num_columns(3)
-                    .striped(true)
-                    .show(ui, |ui| {
-                        ui.strong("Build");
-                        ui.strong("Published");
-                        ui.strong("Size");
-                        ui.end_row();
-                        let mut chosen = None;
-                        for row in self.download.rows() {
-                            match row {
-                                Row::Heading(text) => {
-                                    ui.strong(text);
-                                    ui.end_row();
-                                }
-                                Row::Build {
-                                    index,
-                                    title,
-                                    published,
-                                    size,
-                                } => {
-                                    let selected = self.download.chosen == Some(index);
-                                    if ui
-                                        .add_enabled(
-                                            !busy,
-                                            egui::Button::selectable(
-                                                selected,
-                                                format!("    {title}"),
-                                            )
-                                            .sense(egui::Sense::CLICK),
-                                        )
-                                        .clicked()
-                                    {
-                                        chosen = Some(index);
+        // clicks but not the focus. Build stretches; Published and Size fit their text.
+        let mut builds_rect = egui::Rect::NOTHING;
+        frame(ui, tree_height, &mut |ui| {
+            let builds = egui::ScrollArea::vertical()
+                .id_salt("server-builds")
+                .auto_shrink([false, false])
+                .max_height(tree_height - 2.0)
+                .show_qt(ui, |ui| {
+                    let fit = |ui: &egui::Ui, texts: &mut dyn Iterator<Item = String>| {
+                        texts
+                            .map(|t| caspar_common::qt_grid::text_width(ui, &t) + 12.0)
+                            .fold(0.0, f32::max)
+                    };
+                    let rows = self.download.rows();
+                    let published = fit(
+                        ui,
+                        &mut std::iter::once("Published".to_string()).chain(
+                            rows.iter().filter_map(|r| match r {
+                                Row::Build { published, .. } => Some(published.to_string()),
+                                Row::Heading(_) => None,
+                            }),
+                        ),
+                    );
+                    let size = fit(
+                        ui,
+                        &mut std::iter::once("Size".to_string()).chain(rows.iter().filter_map(
+                            |r| match r {
+                                Row::Build { size, .. } => Some(size.to_string()),
+                                Row::Heading(_) => None,
+                            },
+                        )),
+                    );
+                    let build = (ui.available_width() - published - size).max(80.0);
+                    egui::Grid::new("server-build-grid")
+                        .num_columns(3)
+                        .striped(true)
+                        .spacing([0.0, 0.0])
+                        .min_row_height(line)
+                        .show(ui, |ui| {
+                            for (text, w) in
+                                [("Build", build), ("Published", published), ("Size", size)]
+                            {
+                                // Qt header sections: text left, 5 px in.
+                                let (rect, _) = ui
+                                    .allocate_exact_size(egui::vec2(w, 23.0), egui::Sense::hover());
+                                let label_ui = &mut ui.new_child(
+                                    egui::UiBuilder::new()
+                                        .max_rect(rect.shrink2(egui::vec2(5.0, 0.0)))
+                                        .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                                );
+                                label_ui.label(text);
+                            }
+                            ui.end_row();
+                            let mut chosen = None;
+                            for row in rows {
+                                match row {
+                                    Row::Heading(text) => {
+                                        ui.strong(text);
+                                        ui.end_row();
                                     }
-                                    ui.label(published);
-                                    ui.label(size);
-                                    ui.end_row();
+                                    Row::Build {
+                                        index,
+                                        title,
+                                        published,
+                                        size,
+                                    } => {
+                                        let selected = self.download.chosen == Some(index);
+                                        if ui
+                                            .add_enabled(
+                                                !busy,
+                                                egui::Button::selectable(
+                                                    selected,
+                                                    format!("    {title}"),
+                                                )
+                                                .sense(egui::Sense::CLICK),
+                                            )
+                                            .clicked()
+                                        {
+                                            chosen = Some(index);
+                                        }
+                                        ui.label(published);
+                                        ui.label(size);
+                                        ui.end_row();
+                                    }
                                 }
                             }
-                        }
-                        if let Some(index) = chosen {
-                            self.notes = self.download.choose(Some(index));
-                        }
-                    });
-            });
+                            if let Some(index) = chosen {
+                                self.notes = self.download.choose(Some(index));
+                            }
+                        });
+                });
+            builds_rect = builds.inner_rect;
+        });
         caspar_common::os_window::focus_on_open(caspar_common::focus::tab_stop(
             ui,
-            builds.inner_rect,
+            builds_rect,
             ui.scope_id().with("server-builds-tree"),
             "Builds",
         ));
@@ -658,36 +731,65 @@ impl ServerDownloadDialog {
 
         // The release notes are a read-only QTextEdit: a Tab stop.
         let doc = self.notes_doc.get(&self.notes);
-        let notes = egui::ScrollArea::vertical()
-            .id_salt("server-notes")
-            .max_height(160.0)
-            .show_qt(ui, |ui| caspar_common::markdown::show(ui, doc));
+        let mut notes_rect = egui::Rect::NOTHING;
+        frame(ui, notes_height, &mut |ui| {
+            let notes = egui::ScrollArea::vertical()
+                .id_salt("server-notes")
+                .auto_shrink([false, false])
+                .max_height(notes_height - 2.0)
+                .show_qt(ui, |ui| caspar_common::markdown::show(ui, doc));
+            notes_rect = notes.inner_rect;
+        });
         caspar_common::focus::tab_stop(
             ui,
-            notes.inner_rect,
+            notes_rect,
             ui.scope_id().with("server-notes-text"),
             "Release notes",
         );
 
         ui.add_enabled_ui(!busy, |ui| {
-            ui.horizontal(|ui| {
+            // The options QGridLayout: the label, the field stretching, then
+            // Choose...; the check boxes under the field.
+            let field_x = ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = spacing;
                 ui.label("Install into");
-                ui.add(caspar_common::text_field::TextField::singleline(&mut self.download.parent_folder))
-                    .qt_tooltip("Each build gets a new folder of its own inside this one. Nothing in it is replaced.");
-                if ui.button("Choose...").clicked() {
+                let x = ui.cursor().left();
+                let choose = caspar_common::dialog::push_button(ui, "Choose...");
+                let choose_width = caspar_common::dialog::push_button_size(
+                    ui,
+                    "Choose...",
+                    egui::vec2(75.0, 23.0),
+                    caspar_common::dialog::PushKind::Plain,
+                )
+                .x;
+                ui.add(
+                    caspar_common::text_field::TextField::singleline(&mut self.download.parent_folder)
+                        .desired_width(ui.available_width() - choose_width - spacing),
+                )
+                .qt_tooltip("Each build gets a new folder of its own inside this one. Nothing in it is replaced.");
+                if ui.add(choose).clicked() {
                     self.choose_parent = true;
                 }
-            });
+                x
+            })
+            .inner;
+            let indent = field_x - ui.cursor().left();
             let has_config = self.download.has_config();
             let tooltip = self.download.keep_config_tooltip();
-            ui.add_enabled(
-                has_config,
-                egui::Checkbox::new(&mut self.download.keep_config, "Keep this server's casparcg.config (a dated backup is written beside it first)"),
-            )
-            .qt_tooltip(tooltip);
+            ui.horizontal(|ui| {
+                ui.add_space(indent);
+                ui.add_enabled(
+                    has_config,
+                    egui::Checkbox::new(&mut self.download.keep_config, "Keep this server's casparcg.config (a dated backup is written beside it first)"),
+                )
+                .qt_tooltip(tooltip);
+            });
             let point = format!("Point '{}' at the new folder when it is installed", self.download.device_name);
-            ui.checkbox(&mut self.download.point_server, point)
-                .qt_tooltip("Changes the server folder in Settings \u{2192} Servers. The running server is not stopped: that is asked separately.");
+            ui.horizontal(|ui| {
+                ui.add_space(indent);
+                ui.checkbox(&mut self.download.point_server, point)
+                    .qt_tooltip("Changes the server folder in Settings \u{2192} Servers. The running server is not stopped: that is asked separately.");
+            });
         });
 
         if busy {

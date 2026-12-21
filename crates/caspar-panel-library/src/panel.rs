@@ -334,6 +334,9 @@ pub struct LibraryPanel<V: LibraryViewModel> {
     pub(crate) tree_rect: egui::Rect,
     /// The sort combo's widget id, to keep it out of the Tab order.
     pub(crate) sort_combo_id: Option<egui::Id>,
+    /// The sort combo's width hint and the font size it was measured at
+    /// (measured once, not every frame).
+    pub(crate) sort_hint: Option<(f32, f32)>,
     /// Colours from the host's theme.
     pub(crate) style: crate::style::LibraryStyle,
     /// Whether the panel draws its own `tabWidgetLibrary` tab bar, with
@@ -404,6 +407,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             focus: None,
             tree_rect: egui::Rect::NOTHING,
             sort_combo_id: None,
+            sort_hint: None,
             style: crate::style::LibraryStyle::default(),
             own_header: true,
             loaded: false,

@@ -4,6 +4,7 @@
 //! Source: src/Widgets/LayoutEditorWidget.{h,cpp}, LayoutPresetBar.{h,cpp}.
 
 use caspar_common::cursor::QtCursor;
+use caspar_common::qt_chrome::QtScrollArea as _;
 use caspar_common::tool_tip::QtToolTip;
 use std::collections::BTreeMap;
 
@@ -299,59 +300,95 @@ impl LayoutEditor {
         }
     }
 
-    /// Draws the editor.
+    /// Draws the editor: `LayoutEditorWidget`'s `QVBoxLayout` (no margins,
+    /// 6 px apart) as wide as `ui` has room for. The column strip is a
+    /// 40 px `QListWidget` across the whole width, the lists' group boxes
+    /// share the width equally and each list fills its box, as in C++.
     pub fn ui(&mut self, ui: &mut Ui, catalog: &dyn PanelCatalog) {
+        ui.scope(|ui| self.editor_ui(ui, catalog, LIST_HEIGHT));
+    }
+
+    /// Draws the editor taking `height` pixels, its lists growing to fill
+    /// them (the Simple Mode tab adds it with stretch 1); never shorter than
+    /// [`LayoutEditor::ui`] draws it.
+    pub fn ui_filling(&mut self, ui: &mut Ui, catalog: &dyn PanelCatalog, height: f32) {
+        // The label, the strip and the bottom row, 6 px apart, and the group
+        // boxes' 16 px above and below each list.
+        let fixed = 17.0 + 40.0 + 23.0 + 3.0 * caspar_common::dialog::QT_LAYOUT_SPACING + 32.0;
+        let list = (height - fixed).floor().max(LIST_HEIGHT);
+        ui.scope(|ui| self.editor_ui(ui, catalog, list));
+    }
+
+    fn editor_ui(&mut self, ui: &mut Ui, catalog: &dyn PanelCatalog, list_height: f32) {
+        let spacing = caspar_common::dialog::QT_LAYOUT_SPACING;
+        ui.spacing_mut().item_spacing.y = spacing;
+        let width = ui.available_width();
         ui.label("Column Order (drag to reorder):");
         let mut column_move = None;
         let mut column_nudge = None;
         let mut keyboard_hint = false;
         let count = self.columns.len();
-        ui.horizontal(|ui| {
-            for (i, column) in self.columns.iter().enumerate() {
-                // Keyed by the column, not its place, so focus follows a move.
-                let id = egui::Id::unique(("layout-editor-column", &self.key_prefix, column));
-                // `QListWidget::startDrag`: the column stays in the list and
-                // its picture follows the cursor where it was grabbed.
-                let response = caspar_common::drag_look::list_drag_source(
-                    ui,
-                    id,
-                    || ColumnDrag(i),
-                    |ui| {
-                        ui.add(
-                            egui::Button::new(column_display_name(column))
-                                .sense(egui::Sense::hover()),
-                        );
-                    },
-                );
-                // The drag handle is read out as the column it carries.
-                response.widget_info(|| {
-                    egui::WidgetInfo::labeled(
-                        egui::accesskit::Role::ListItem,
-                        true,
-                        column_display_name(column),
-                    )
-                });
-                movable_entry(ui, &response, i, count, "Alt+Left and Alt+Right move it.");
-                if response.has_focus() {
-                    keyboard_hint = true;
-                    if let Some(step) = nudge_from_keys(ui, true) {
-                        column_nudge = Some((column.clone(), step));
-                    }
-                }
-                // A QListWidget row keeps the arrow (egui's drag source
-                // shows a hand); a drag over the list moves
-                // (setDefaultDropAction(Qt::MoveAction)).
-                if response.hovered() && !response.dragged() {
-                    QtCursor::Arrow.set(ui.ctx());
-                }
-                if response.dnd_hover_payload::<ColumnDrag>().is_some() {
-                    caspar_common::cursor::drop_here(ui.ctx(), QtCursor::DragMove);
-                }
-                if let Some(payload) = response.dnd_release_payload::<ColumnDrag>() {
-                    column_move = Some((payload.0, i));
+        // `columnOrderList`: setFixedHeight(40), flow LeftToRight,
+        // setSpacing(4). Each entry is its text + 6 px, 8 px apart, 30 px
+        // high in the middle of the box, from 1 px inside the frame.
+        let (strip, _) = ui.allocate_exact_size(egui::vec2(width, 40.0), egui::Sense::hover());
+        let rest = ui.visuals().widgets.inactive;
+        ui.painter().rect(
+            strip,
+            0.0,
+            rest.bg_fill,
+            rest.bg_stroke,
+            egui::StrokeKind::Inside,
+        );
+        let mut x = strip.left() + 1.0;
+        for (i, column) in self.columns.iter().enumerate() {
+            let name = column_display_name(column);
+            let cell = egui::Rect::from_min_size(
+                egui::pos2(x, strip.top() + 5.0),
+                egui::vec2(caspar_common::qt_grid::text_width(ui, &name) + 6.0, 30.0),
+            );
+            x = cell.right() + 8.0;
+            // Keyed by the column, not its place, so focus follows a move.
+            let id = egui::Id::unique(("layout-editor-column", &self.key_prefix, column));
+            let mut child = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(cell)
+                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            );
+            // `QListWidget::startDrag`: the column stays in the list and
+            // its picture follows the cursor where it was grabbed.
+            let response = caspar_common::drag_look::list_drag_source(
+                &mut child,
+                id,
+                || ColumnDrag(i),
+                |ui| {
+                    list_entry(ui, cell.size(), &name);
+                },
+            );
+            // The drag handle is read out as the column it carries.
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::accesskit::Role::ListItem, true, name.clone())
+            });
+            movable_entry(ui, &response, i, count, "Alt+Left and Alt+Right move it.");
+            if response.has_focus() {
+                keyboard_hint = true;
+                if let Some(step) = nudge_from_keys(ui, true) {
+                    column_nudge = Some((column.clone(), step));
                 }
             }
-        });
+            // A QListWidget row keeps the arrow (egui's drag source
+            // shows a hand); a drag over the list moves
+            // (setDefaultDropAction(Qt::MoveAction)).
+            if response.hovered() && !response.dragged() {
+                QtCursor::Arrow.set(ui.ctx());
+            }
+            if response.dnd_hover_payload::<ColumnDrag>().is_some() {
+                caspar_common::cursor::drop_here(ui.ctx(), QtCursor::DragMove);
+            }
+            if let Some(payload) = response.dnd_release_payload::<ColumnDrag>() {
+                column_move = Some((payload.0, i));
+            }
+        }
         if let Some((from, to)) = column_move {
             self.move_column(from, to);
         }
@@ -361,45 +398,59 @@ impl LayoutEditor {
 
         let mut panel_move: Option<(String, Option<String>, usize)> = None;
         let mut panel_nudge: Option<(String, Nudge)> = None;
-        ui.horizontal_top(|ui| {
-            let columns: Vec<String> = self
-                .columns
-                .iter()
-                .filter(|c| c.as_str() != "mainwindow")
-                .cloned()
-                .collect();
-            for column in &columns {
-                let list = self.panels.get(column).cloned().unwrap_or_default();
-                let out = panel_list(
-                    ui,
-                    &column_display_name(column),
-                    &list,
-                    catalog,
-                    &self.key_prefix,
-                );
-                if let Some(drop) = out.dropped {
-                    panel_move = Some((drop.0, Some(column.clone()), drop.1));
-                }
-                keyboard_hint |= out.focused;
-                if out.nudge.is_some() {
-                    panel_nudge = out.nudge;
-                }
-            }
+        let columns: Vec<String> = self
+            .columns
+            .iter()
+            .filter(|c| c.as_str() != "mainwindow")
+            .cloned()
+            .collect();
+        // `panelListsLayout`: one group box per column and Hidden, equal
+        // shares of the width, 6 px apart.
+        let widths = caspar_common::group_box::shares(width, columns.len() + 1, spacing);
+        let top = ui.cursor().top();
+        let left = ui.cursor().left();
+        let mut x = left;
+        let mut bottom = top;
+        let mut lists: Vec<(String, Option<String>, Vec<String>)> = columns
+            .iter()
+            .map(|c| {
+                (
+                    column_display_name(c),
+                    Some(c.clone()),
+                    self.panels.get(c).cloned().unwrap_or_default(),
+                )
+            })
+            .collect();
+        lists.push(("Hidden".to_string(), None, self.hidden.clone()));
+        for ((title, column, list), w) in lists.iter().zip(widths) {
+            let rect = egui::Rect::from_min_size(egui::pos2(x, top), egui::vec2(w, 0.0));
+            x += w + spacing;
+            let mut child = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(rect)
+                    .layout(egui::Layout::top_down(egui::Align::Min)),
+            );
             let out = panel_list(
-                ui,
-                "Hidden",
-                &self.hidden.clone(),
+                &mut child,
+                title,
+                list,
                 catalog,
                 &self.key_prefix,
+                list_height,
             );
+            bottom = bottom.max(child.min_rect().bottom());
             if let Some(drop) = out.dropped {
-                panel_move = Some((drop.0, None, drop.1));
+                panel_move = Some((drop.0, column.clone(), drop.1));
             }
             keyboard_hint |= out.focused;
             if out.nudge.is_some() {
                 panel_nudge = out.nudge;
             }
-        });
+        }
+        ui.allocate_rect(
+            egui::Rect::from_min_max(egui::pos2(left, top), egui::pos2(left + width, bottom)),
+            egui::Sense::hover(),
+        );
         if let Some((id, to, index)) = panel_move {
             self.move_panel(&id, to.as_deref(), index);
         }
@@ -407,17 +458,70 @@ impl LayoutEditor {
             self.nudge_panel(&id, step);
         }
 
-        ui.horizontal(|ui| {
-            ui.label("Drag widgets between panels. Changes apply on restart.");
-            if ui.button("Reset Default").clicked() {
-                self.reset_defaults();
-            }
-        });
+        // `bottomRow`: the label, a stretch, Reset Default at the right.
+        let button = push_size(ui, "Reset Default");
+        let (row, _) = ui.allocate_exact_size(egui::vec2(width, button.y), egui::Sense::hover());
+        let mut label = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(row)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        label.label("Drag widgets between panels. Changes apply on restart.");
+        let reset =
+            egui::Rect::from_min_size(egui::pos2(row.right() - button.x, row.top()), button);
+        if ui
+            .put(
+                reset,
+                caspar_common::dialog::push_button(ui, "Reset Default"),
+            )
+            .clicked()
+        {
+            self.reset_defaults();
+        }
         // Only while an entry has focus, so the page looks as before otherwise.
         if keyboard_hint {
             ui.weak(KEYBOARD_HINT);
         }
     }
+}
+
+/// A plain `QPushButton`'s size under the theme (text + 22 px without one).
+fn push_size(ui: &Ui, text: &str) -> egui::Vec2 {
+    let size = caspar_common::dialog::push_button_size(
+        ui,
+        text,
+        egui::Vec2::ZERO,
+        caspar_common::dialog::PushKind::Plain,
+    );
+    if size.x >= 1.0 {
+        size
+    } else {
+        egui::vec2(caspar_common::qt_grid::text_width(ui, text) + 22.0, 23.0)
+    }
+}
+
+/// One `QListWidget` entry `size` big: its text 3 px in (Fusion's item text
+/// margin), centred, and the hover panel a list row gets under the pointer.
+fn list_entry(ui: &mut Ui, size: egui::Vec2, text: &str) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    if ui.is_rect_visible(rect) {
+        let look = caspar_common::qt_chrome::chrome(ui.ctx()).rows;
+        if response.hovered()
+            && look
+                .fill(caspar_common::qt_chrome::rows::ItemKind::List, false, true)
+                .is_some()
+        {
+            look.paint_focus(ui, rect);
+        }
+        let galley = ui.painter().layout_no_wrap(
+            text.to_owned(),
+            egui::TextStyle::Body.resolve(ui.style()),
+            ui.visuals().text_color(),
+        );
+        let pos = egui::pos2(rect.left() + 3.0, rect.center().y - galley.size().y / 2.0);
+        ui.painter().galley(pos, galley, ui.visuals().text_color());
+    }
+    response
 }
 
 /// Shown under the editor while one of its entries has keyboard focus.
@@ -493,65 +597,96 @@ struct ListOutput {
     nudge: Option<(String, Nudge)>,
 }
 
-/// Draws one column's list.
+/// `QListWidget`'s height in the Layout tab: 100 px of rows inside its
+/// 1 px frame (tests/visual/settings).
+const LIST_HEIGHT: f32 = 102.0;
+
+/// Draws one column's group box and its list, as wide as `ui`.
 fn panel_list(
     ui: &mut Ui,
     title: &str,
     ids: &[String],
     catalog: &dyn PanelCatalog,
     salt: &str,
+    list_height: f32,
 ) -> ListOutput {
     let mut out = ListOutput::default();
     let keys = format!(
         "In {title}. Alt+Up and Alt+Down move it, Alt+Left and Alt+Right to the next list."
     );
-    ui.group(|ui| {
-        ui.set_min_width(120.0);
-        ui.vertical(|ui| {
-            ui.strong(title);
+    // `new QGroupBox(name)` + a `QVBoxLayout` with the style's margins and the
+    // list in it: the list fills the box.
+    caspar_common::group_box::group_box(
+        ui,
+        title,
+        caspar_common::group_box::DEFAULT_LAYOUT_MARGINS,
+        |ui| {
             // The list box (a framed `QListWidget`), drawn as egui's drop
             // zone draws itself at rest; it takes drops without changing
             // colour.
             let rest = ui.visuals().widgets.inactive;
+            let width = ui.available_width();
             let zone = egui::Frame::default()
-                .inner_margin(4.0)
+                .inner_margin(1.0)
                 .fill(rest.bg_fill)
                 .stroke(rest.bg_stroke)
                 .show(ui, |ui| {
-                    ui.set_min_height(120.0);
-                    for (i, id) in ids.iter().enumerate() {
-                        // Keyed by the panel alone, so focus follows it to
-                        // another list.
-                        let response = caspar_common::drag_look::list_drag_source(
-                            ui,
-                            egui::Id::unique(("layout-editor-panel", salt, id)),
-                            || PanelDrag(id.clone()),
-                            |ui| {
-                                ui.label(catalog.display_name(id));
-                            },
-                        );
-                        // The drag handle is read out as the panel it carries.
-                        response.widget_info(|| {
-                            egui::WidgetInfo::labeled(
-                                egui::accesskit::Role::ListItem,
-                                true,
-                                catalog.display_name(id),
-                            )
-                        });
-                        if response.hovered() && !response.dragged() {
-                            QtCursor::Arrow.set(ui.ctx());
-                        }
-                        movable_entry(ui, &response, i, ids.len(), &keys);
-                        if response.has_focus() {
-                            out.focused = true;
-                            if let Some(step) = nudge_from_keys(ui, false) {
-                                out.nudge = Some((id.clone(), step));
+                    ui.set_width(width - 2.0);
+                    ui.set_height(list_height - 2.0);
+                    ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+                    // Rows past the box scroll, as the QListWidget's do.
+                    egui::ScrollArea::both()
+                        .id_salt(("layout-editor-list", salt, title))
+                        .auto_shrink([false, false])
+                        .max_height(list_height - 2.0)
+                        .show_qt(ui, |ui| {
+                            let row_width = ids
+                                .iter()
+                                .map(|id| {
+                                    caspar_common::qt_grid::text_width(
+                                        ui,
+                                        &catalog.display_name(id),
+                                    ) + 6.0
+                                })
+                                .fold(ui.available_width(), f32::max);
+                            let row_height =
+                                caspar_common::qt_chrome::chrome(ui.ctx()).rows.row_height;
+                            for (i, id) in ids.iter().enumerate() {
+                                // Keyed by the panel alone, so focus follows
+                                // it to another list.
+                                let name = catalog.display_name(id);
+                                let response = caspar_common::drag_look::list_drag_source(
+                                    ui,
+                                    egui::Id::unique(("layout-editor-panel", salt, id)),
+                                    || PanelDrag(id.clone()),
+                                    |ui| {
+                                        list_entry(ui, egui::vec2(row_width, row_height), &name);
+                                    },
+                                );
+                                // The drag handle is read out as the panel it
+                                // carries.
+                                response.widget_info(|| {
+                                    egui::WidgetInfo::labeled(
+                                        egui::accesskit::Role::ListItem,
+                                        true,
+                                        name.clone(),
+                                    )
+                                });
+                                if response.hovered() && !response.dragged() {
+                                    QtCursor::Arrow.set(ui.ctx());
+                                }
+                                movable_entry(ui, &response, i, ids.len(), &keys);
+                                if response.has_focus() {
+                                    out.focused = true;
+                                    if let Some(step) = nudge_from_keys(ui, false) {
+                                        out.nudge = Some((id.clone(), step));
+                                    }
+                                }
+                                if let Some(payload) = response.dnd_release_payload::<PanelDrag>() {
+                                    out.dropped = Some((payload.0.clone(), i));
+                                }
                             }
-                        }
-                        if let Some(payload) = response.dnd_release_payload::<PanelDrag>() {
-                            out.dropped = Some((payload.0.clone(), i));
-                        }
-                    }
+                        });
                 });
             let payload = zone.response.dnd_release_payload::<PanelDrag>();
             if zone.response.dnd_hover_payload::<PanelDrag>().is_some() {
@@ -560,8 +695,8 @@ fn panel_list(
             if let (Some(payload), None) = (payload, &out.dropped) {
                 out.dropped = Some((payload.0.clone(), ids.len()));
             }
-        });
-    });
+        },
+    );
     out
 }
 
@@ -828,66 +963,90 @@ impl LayoutPresetBar {
             }
         }
 
-        ui.group(|ui| {
-            ui.strong("Saved Layouts");
-            ui.horizontal(|ui| {
-                let shown = if self.presets.is_empty() {
-                    "(none saved yet)".to_string()
-                } else {
-                    self.selected_name()
-                };
-                caspar_widgets::ComboBox::from_id_salt(("presets", &self.scope))
-                    .selected_text(shown)
-                    .width(220.0)
-                    .show_ui(ui, |ui| {
-                        if self.presets.is_empty() {
-                            ui.selectable_value(&mut self.selected, -1, "(none saved yet)");
-                        }
-                        for preset in &self.presets {
-                            ui.selectable_value(&mut self.selected, preset.id, &preset.name);
-                        }
-                    })
-                    .response
-                    .qt_tooltip("Layouts you have saved for this mode.");
-                let has = self.has_selection();
-                if ui
-                    .add_enabled(has, egui::Button::new("Apply"))
-                    .qt_tooltip("Put the selected layout back.")
-                    .clicked()
-                {
-                    let outcome = self.apply(backend, rules, services);
-                    applied = outcome == BarOutcome::Applied;
-                    self.follow(outcome, None);
-                }
-                if ui
-                    .button("Save As...")
-                    .qt_tooltip("Save the current arrangement under a name.")
-                    .clicked()
-                {
-                    self.prompt = Some((
-                        Prompt::input("Save Layout", "Name this layout:", self.selected_name()),
-                        Waiting::SaveName,
-                    ));
-                }
-                if ui
-                    .add_enabled(has, egui::Button::new("Rename..."))
-                    .qt_tooltip("Rename the selected layout.")
-                    .clicked()
-                {
-                    self.prompt = Some((
-                        Prompt::input("Rename Layout", "New name:", self.selected_name()),
-                        Waiting::RenameName,
-                    ));
-                }
-                if ui
-                    .add_enabled(has, egui::Button::new("Delete"))
-                    .qt_tooltip("Delete the selected layout.")
-                    .clicked()
-                {
-                    self.prompt = Some((self.delete_question(), Waiting::Delete));
-                }
-            });
-        });
+        // `LayoutPresetBar` is a `QGroupBox` with a `QHBoxLayout` laid out by
+        // hand: margins (10, 18, 10, 10), 8 px apart, the combo box taking
+        // all the width the four buttons leave (`QSizePolicy::Expanding`,
+        // stretch 1).
+        caspar_common::group_box::group_box(
+            ui,
+            "Saved Layouts",
+            caspar_common::group_box::SPACED_OUT_MARGINS,
+            |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    let labels = ["Apply", "Save As...", "Rename...", "Delete"];
+                    let sizes = labels.map(|t| push_size(ui, t));
+                    let buttons: f32 = sizes.iter().map(|s| s.x).sum::<f32>() + 8.0 * 4.0;
+                    let combo_width = (ui.available_width() - buttons).max(67.0);
+                    let shown = if self.presets.is_empty() {
+                        "(none saved yet)".to_string()
+                    } else {
+                        self.selected_name()
+                    };
+                    caspar_widgets::ComboBox::from_id_salt(("presets", &self.scope))
+                        .selected_text(shown)
+                        .width(combo_width)
+                        .show_ui(ui, |ui| {
+                            if self.presets.is_empty() {
+                                ui.selectable_value(&mut self.selected, -1, "(none saved yet)");
+                            }
+                            for preset in &self.presets {
+                                ui.selectable_value(&mut self.selected, preset.id, &preset.name);
+                            }
+                        })
+                        .response
+                        .qt_tooltip("Layouts you have saved for this mode.");
+                    let has = self.has_selection();
+                    if ui
+                        .add_enabled(
+                            has,
+                            caspar_common::dialog::push_button(ui, "Apply").min_size(sizes[0]),
+                        )
+                        .qt_tooltip("Put the selected layout back.")
+                        .clicked()
+                    {
+                        let outcome = self.apply(backend, rules, services);
+                        applied = outcome == BarOutcome::Applied;
+                        self.follow(outcome, None);
+                    }
+                    if ui
+                        .add(
+                            caspar_common::dialog::push_button(ui, "Save As...").min_size(sizes[1]),
+                        )
+                        .qt_tooltip("Save the current arrangement under a name.")
+                        .clicked()
+                    {
+                        self.prompt = Some((
+                            Prompt::input("Save Layout", "Name this layout:", self.selected_name()),
+                            Waiting::SaveName,
+                        ));
+                    }
+                    if ui
+                        .add_enabled(
+                            has,
+                            caspar_common::dialog::push_button(ui, "Rename...").min_size(sizes[2]),
+                        )
+                        .qt_tooltip("Rename the selected layout.")
+                        .clicked()
+                    {
+                        self.prompt = Some((
+                            Prompt::input("Rename Layout", "New name:", self.selected_name()),
+                            Waiting::RenameName,
+                        ));
+                    }
+                    if ui
+                        .add_enabled(
+                            has,
+                            caspar_common::dialog::push_button(ui, "Delete").min_size(sizes[3]),
+                        )
+                        .qt_tooltip("Delete the selected layout.")
+                        .clicked()
+                    {
+                        self.prompt = Some((self.delete_question(), Waiting::Delete));
+                    }
+                });
+            },
+        );
         applied
     }
 

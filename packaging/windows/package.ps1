@@ -97,12 +97,20 @@ function New-ReproducibleZip([string] $Path, [string] $Destination, [switch] $Co
     $archive = [System.IO.Compression.ZipFile]::Open($Destination, [System.IO.Compression.ZipArchiveMode]::Create)
     try {
         foreach ($e in $sorted) {
-            if ($null -eq $e.File) {
-                $entry = $archive.CreateEntry($e.Name)
-            } else {
-                $entry = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $e.File, $e.Name, [System.IO.Compression.CompressionLevel]::Optimal)
-            }
+            # Set the time before anything is written: in Create mode .NET
+            # refuses to change an entry once it has been opened for writing
+            # (CreateEntryFromFile opens it, so its time cannot be set after).
+            $entry = $archive.CreateEntry($e.Name, [System.IO.Compression.CompressionLevel]::Optimal)
             $entry.LastWriteTime = $zipTime
+            if ($null -ne $e.File) {
+                $out = $entry.Open()
+                try {
+                    $in = [System.IO.File]::OpenRead($e.File)
+                    try { $in.CopyTo($out) } finally { $in.Dispose() }
+                } finally {
+                    $out.Dispose()
+                }
+            }
         }
     } finally {
         $archive.Dispose()
