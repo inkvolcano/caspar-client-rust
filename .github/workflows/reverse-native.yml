@@ -80,6 +80,11 @@ jobs:
           REVERSE_NATIVE_APP: ReverseTest-${{ github.run_id }}
           REVERSE_SETTINGS: ${{ github.workspace }}/oracle/reverse/build/native-out
         run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            # After msvc-dev-cmd, Git's /usr/bin/link comes first on bash's
+            # PATH and rustc would run it as the linker; name MSVC's.
+            export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER="$(cygpath -w "$(dirname "$(command -v cl)")")\\link.exe"
+          fi
           cargo test -p caspar-settings --test reverse write_native_push_settings -- --exact --ignored
 
       - name: Qt reads them
