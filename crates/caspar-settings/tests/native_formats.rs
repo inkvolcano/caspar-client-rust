@@ -225,7 +225,7 @@ fn mac_values_map_as_macvalue_and_qtvalue() {
     );
     assert_eq!(
         mac::from_plist(&plist::Value::Integer(5.into())),
-        Value::Int(5)
+        Value::LongLong(5)
     );
     assert_eq!(
         mac::from_plist(&plist::Value::Real(0.5)),
@@ -239,6 +239,16 @@ fn mac_values_map_as_macvalue_and_qtvalue() {
     assert_eq!(
         mac::from_plist(&plist::Value::Array(vec![plist::Value::Boolean(false)])),
         Value::List(vec![Value::Bool(false)])
+    );
+    // Inside a dictionary every array is a QVariantList.
+    let mut dict = plist::Dictionary::new();
+    dict.insert(
+        "k".into(),
+        plist::Value::Array(vec![plist::Value::String("a".into())]),
+    );
+    assert_eq!(
+        mac::from_plist(&plist::Value::Dictionary(dict)),
+        Value::Map([("k".into(), Value::List(vec!["a".into()]))].into())
     );
 }
 
@@ -403,13 +413,23 @@ fn native_store_round_trip() {
             s.value("list").map(|v| v.to_string_list()),
             Some(vec!["a".to_string(), "@b".to_string()])
         );
-        let mut keys = s.all_keys();
-        keys.sort();
+        // On macOS the keys every application shares are listed too, as Qt
+        // lists them.
+        let own = |s: &Settings| {
+            let mut keys = s.all_keys();
+            keys.retain(|k| {
+                !cfg!(target_os = "macos")
+                    || ["group/count", "list", "source", "targets"].contains(&k.as_str())
+            });
+            keys.sort();
+            keys
+        };
+        let keys = own(&s);
         assert_eq!(keys, vec!["group/count", "list", "source", "targets"]);
         for k in ["source", "targets", "list", "group"] {
             s.remove(k);
         }
         s.sync().unwrap();
-        assert!(s.all_keys().is_empty());
+        assert!(own(&s).is_empty());
     }
 }

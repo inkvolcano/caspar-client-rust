@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-615 entries: 518 of 529 behaviour entries have a test, 46 cannot be tested in CI, 40 are not behaviour.
+614 entries: 517 of 528 behaviour entries have a test, 46 cannot be tested in CI, 40 are not behaviour.
 
 ## caspar-amcp
 
@@ -572,11 +572,10 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `settings/ini-files-windows` [INI files on Windows.](../crates/caspar-settings/DIFFERENCES.md#L54) | [`ini_keys_are_case_sensitive_and_sorted_everywhere`](../crates/caspar-settings/tests/differences.rs#L11) |
 | `settings/null-empty-strings` [Null and empty strings.](../crates/caspar-settings/DIFFERENCES.md#L59) | [`an_empty_string_streams_as_a_null_qstring`](../crates/caspar-settings/tests/differences.rs#L68) |
 | `settings/dates` [Dates.](../crates/caspar-settings/DIFFERENCES.md#L62) | [`payloads_this_crate_does_not_decode_are_written_back_unchanged`](../crates/caspar-settings/tests/differences.rs#L93) |
-| `settings/integers-from-cfpreferences` [Integers from CFPreferences.](../crates/caspar-settings/DIFFERENCES.md#L65) | [`a_cfnumber_that_fits_an_int_reads_as_one`](../crates/caspar-settings/tests/differences.rs#L119) |
-| `settings/json-parsing` [JSON parsing](../crates/caspar-settings/DIFFERENCES.md#L68) | [`a_lone_surrogate_escape_reads_as_a_replacement_character`](../crates/caspar-settings/tests/differences.rs#L129) |
-| `settings/one-process-one-file-two-qsettings` [One process, one file, two `QSettings`.](../crates/caspar-settings/DIFFERENCES.md#L78) | [`a_second_settings_sees_what_the_file_says`](../crates/caspar-settings/tests/differences.rs#L140) |
-| `settings/datetime-types-crate-does-not-decode` [`@DateTime(...)` and types this crate does not decode.](../crates/caspar-settings/DIFFERENCES.md#L85) | [`payloads_this_crate_does_not_decode_are_written_back_unchanged`](../crates/caspar-settings/tests/differences.rs#L94) |
-| `settings/null-byte-arrays-inside-variant` [Null byte arrays inside `@Variant(...)`.](../crates/caspar-settings/DIFFERENCES.md#L92) | [`an_empty_byte_array_streams_with_length_zero`](../crates/caspar-settings/tests/differences.rs#L80) |
+| `settings/json-parsing` [JSON parsing](../crates/caspar-settings/DIFFERENCES.md#L65) | [`a_lone_surrogate_escape_reads_as_a_replacement_character`](../crates/caspar-settings/tests/differences.rs#L129) |
+| `settings/one-process-one-file-two-qsettings` [One process, one file, two `QSettings`.](../crates/caspar-settings/DIFFERENCES.md#L75) | [`a_second_settings_sees_what_the_file_says`](../crates/caspar-settings/tests/differences.rs#L140) |
+| `settings/datetime-types-crate-does-not-decode` [`@DateTime(...)` and types this crate does not decode.](../crates/caspar-settings/DIFFERENCES.md#L82) | [`payloads_this_crate_does_not_decode_are_written_back_unchanged`](../crates/caspar-settings/tests/differences.rs#L94) |
+| `settings/null-byte-arrays-inside-variant` [Null byte arrays inside `@Variant(...)`.](../crates/caspar-settings/DIFFERENCES.md#L89) | [`an_empty_byte_array_streams_with_length_zero`](../crates/caspar-settings/tests/differences.rs#L80) |
 
 ## caspar-sheets
 

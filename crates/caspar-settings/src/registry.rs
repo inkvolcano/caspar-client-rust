@@ -393,6 +393,37 @@ mod backend {
             }
         }
 
+        /// The subkeys themselves: a group whose last value was removed is
+        /// still a (now empty) registry key, and Qt lists it.
+        fn child_groups(&self) -> Vec<String> {
+            let mut groups: Vec<String> = Vec::new();
+            for (h, path) in &self.paths {
+                if let Ok(root) = hive(*h).open_subkey_with_flags(path, KEY_READ) {
+                    groups.extend(root.enum_keys().flatten().map(|name| escaped_key(&name)));
+                }
+            }
+            groups.sort_by(|a, b| qtcompat::compare_utf16(a, b));
+            groups.dedup();
+            groups
+        }
+
+        /// `QWinSettingsPrivate::clear`: every value and every subkey, the
+        /// empty ones included.
+        fn clear(&mut self) {
+            let (h, path) = &self.paths[0];
+            let Ok(root) = hive(*h).open_subkey_with_flags(path, KEY_READ | KEY_WRITE) else {
+                return;
+            };
+            let groups: Vec<String> = root.enum_keys().flatten().collect();
+            for group in groups {
+                let _ = root.delete_subkey_all(group);
+            }
+            let names: Vec<String> = root.enum_values().flatten().map(|(name, _)| name).collect();
+            for name in names {
+                let _ = root.delete_value(name);
+            }
+        }
+
         fn sync(&mut self) -> io::Result<()> {
             Ok(())
         }
