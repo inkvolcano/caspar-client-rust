@@ -12,7 +12,7 @@ use std::process::{Child, Command, ExitStatus};
 use std::time::{Duration, Instant};
 
 use x11rb::connection::Connection;
-use x11rb::protocol::xproto::{AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, Window};
+use x11rb::protocol::xproto::{AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, MapState, Window};
 use x11rb::rust_connection::RustConnection;
 
 fn display() -> bool {
@@ -55,7 +55,8 @@ fn wait_for(what: &str, timeout: Duration, mut done: impl FnMut() -> bool) {
     }
 }
 
-/// The top-level window whose `_NET_WM_PID` is `pid`.
+/// The window on screen whose `_NET_WM_PID` is `pid`. GTK (template previews)
+/// keeps windows of its own with the same pid, never shown.
 fn window_of(conn: &RustConnection, root: Window, pid: u32) -> Option<Window> {
     let pid_atom = conn
         .intern_atom(false, b"_NET_WM_PID")
@@ -70,7 +71,12 @@ fn window_of(conn: &RustConnection, root: Window, pid: u32) -> Option<Window> {
             .ok()?
             .reply()
             .ok()?;
-        if prop.value32().and_then(|mut v| v.next()) == Some(pid) {
+        let shown = conn
+            .get_window_attributes(window)
+            .ok()?
+            .reply()
+            .is_ok_and(|a| a.map_state == MapState::VIEWABLE);
+        if shown && prop.value32().and_then(|mut v| v.next()) == Some(pid) {
             return Some(window);
         }
         if let Some(found) = window_of(conn, window, pid) {
