@@ -1,3 +1,9 @@
+# No file's line endings are converted, on any platform: the tests compare
+# bytes with what the C++ client writes, and files built into the client
+# (help, release notes, SHORTCUTS.md) must be the same in every build. Git for
+# Windows would otherwise check everything out with CRLF (core.autocrlf).
+* -text
+
 # Golden files are compared byte for byte; never convert their line endings.
 **/tests/golden/** -text
 # Seed databases and golden hashes of caspar-db's compatibility test (oracle/db).
