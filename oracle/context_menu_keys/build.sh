@@ -30,9 +30,12 @@ cat > "$OUT/fonts.conf" <<EOF
 EOF
 FONTCONFIG_FILE="$OUT/fonts.conf" QT_QPA_PLATFORM=offscreen "$OUT/context_menu_keys" 2>&1 \
     | grep -v -E "QStandardPaths|This plugin" > "$OUT/out.txt"
-# Even with only DejaVu, the plain text edit's cursor (and so its menu) sits
-# at y 11 here and y 12 on the CI runner (2026-12-20), with every other line
-# the same: compare that one coordinate as "1x".
-plain() { sed -E 's/^(plain text edit: menu at 5,)1[12] /\11x /' "$1"; }
+# Even with only DejaVu the pixel figures move with the machine: this
+# container and the CI runner differ in row heights, tab widths and cursor
+# rects (2026-12-20), and none of them is what the Rust side takes from the
+# probe (the rules in docs/parity/context-menu-keys.md are). So every number
+# on a line with a position or size is compared as "N"; the entries, their
+# order and state and what each key does are compared exactly.
+plain() { sed -E '/ at |[Rr]ect|widget|bar /s/[0-9]+/N/g' "$1"; }
 diff -u <(plain "$HERE/expected.txt") <(plain "$OUT/out.txt")
 echo "context_menu_keys oracle matches"
