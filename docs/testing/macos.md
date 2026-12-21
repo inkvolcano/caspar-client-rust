@@ -3,7 +3,7 @@
 A checklist to run by hand before a release goes to venues on macOS. It keeps only what needs a
 person: a real install, real servers and hardware, and what a person sees and hears. Everything a
 test already checks is listed under *Automated, so not here* and is not repeated. Refreshed for the
-first Rust release (build 322, work item 251).
+first Rust release (build 323, work item 251).
 
 Plan about an hour. Tick each box, and for anything that fails write down what you did, the time, and
 attach the day's log from `~/.CasparCG/Client/Logs/`.

@@ -509,7 +509,7 @@ pub fn updater_version() -> (i32, i32, i32, i32) {
 }
 
 /// The first line of the bug report's about.txt (`MainWindow::collectBugReport`):
-/// `"CasparCG Client 2.3.1 build 322 (<commit>)"`.
+/// `"CasparCG Client 2.3.1 build 323 (<commit>)"`.
 pub fn version_line() -> String {
     format!(
         "CasparCG Client {}.{}.{} build {} ({})",
@@ -833,11 +833,12 @@ mod tests {
 
     #[test]
     fn version_matches_the_title() {
-        assert_eq!(updater_version(), (2, 3, 1, 322));
+        let build = version::DEV_BUILD_ID;
+        assert_eq!(updater_version(), (2, 3, 1, build.parse().unwrap()));
         assert_eq!(
             version_line(),
             format!(
-                "CasparCG Client 2.3.1 build 322 ({})",
+                "CasparCG Client 2.3.1 build {build} ({})",
                 version::BUILD_VERSION
             )
         );
