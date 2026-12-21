@@ -1,0 +1,50 @@
+# name [menu=<title>] [item=<entry>] [keys=<keys>] [hover=<button>] [inactive=1] [again=1]
+#
+# One start of each client per theme; the scenes run in this order in that
+# start, each from the plain window (driver.py closes what a scene opened:
+# Escape twice, then the close button of any window left beside the main one).
+#
+# menu= presses a menu title, item= then an entry, both found by name with the
+#   Accessibility API, in the native menu bar or in the window. Names separated
+#   by | are alternatives, tried in order: Qt moves About, Settings and Quit
+#   to the application menu on macOS and renames some (Preferences...).
+# keys= presses keys together: Cmd, Ctrl, Shift, Alt, a letter or digit,
+#   Comma, Backslash, F1-F12, Escape, Enter, Home, End.
+# hover= rests the pointer on a title bar button (close, minimize, zoom), so
+#   the traffic lights show their symbols.
+# inactive=1 makes another application frontmost first (Finder).
+# again=1 repeats the scene's press after the picture (to leave full screen).
+#
+# Export Preset... is left out: both clients keep it disabled until a preset
+# is the current item on the Library's Preset page, and the fixture has none.
+#
+# The whole main display is grabbed: the native menu bar, the window, its
+# title bar and buttons, menus and native panels wherever they open.
+window
+window-inactive inactive=1
+title-buttons hover=close
+menu-app menu=CasparCG Client|casparcg-client
+menu-File menu=File
+menu-Edit menu=Edit
+menu-View menu=View
+menu-Library menu=Library
+menu-Rundown menu=Rundown
+menu-Playout menu=Playout
+menu-Other menu=Other
+menu-Help menu=Help
+dialog-Settings keys=Cmd+Comma
+dialog-About menu=Help item=About CasparCG Client...|About CasparCG Client|About casparcg-client
+dialog-WhatsNew menu=Help item=What's New...
+dialog-ShowLog menu=Help item=Show Log...
+dialog-CheckForUpdates menu=Help item=Check for Updates...
+dialog-FindReplace keys=Cmd+Shift+F
+dialog-OpenRundown keys=Cmd+O
+dialog-OpenFromRepository keys=Cmd+Shift+O
+dialog-SaveAs keys=Cmd+Shift+S
+dialog-ImportPreset menu=File item=Import Preset...
+dialog-RundownVersions menu=File item=Rundown Versions...
+dialog-ExportRunSheet menu=File item=Export Run Sheet...
+dialog-ExportAsRunLog menu=File item=Export As-Run Log...
+dialog-CheckBeforeGoingLive menu=Rundown item=Check Before Going Live...
+dialog-PresenterView menu=Rundown item=Presenter View On A Channel...
+fullscreen menu=View item=Toggle Fullscreen again=1
