@@ -45,6 +45,8 @@ pub mod frozen_rules;
 pub mod geometry_dump;
 pub mod git_blob_sha;
 pub mod global;
+#[cfg(feature = "egui")]
+pub mod group_box;
 pub mod hotkey_release;
 #[cfg(feature = "egui")]
 pub mod images;

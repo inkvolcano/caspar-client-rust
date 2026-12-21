@@ -740,11 +740,22 @@ pub fn set_levels_tween(
     )
 }
 
-fn mipmap(channel: i32, videolayer: i32, use_mipmap: bool) -> String {
-    format!("MIXER {channel}-{videolayer} MIPMAP {}", bit(use_mipmap))
+/// `MIXER MIPMAP 1` ahead of FILL and PERSPECTIVE, only when the item asks
+/// for mipmapping. The original sent `MIPMAP 0` every time, which CasparCG
+/// 2.2 and later reject (`400 ERROR`); nick decided to fix both clients
+/// (2026-12-11), so an item without Use Mipmap sends FILL or PERSPECTIVE
+/// alone.
+fn with_mipmap(channel: i32, videolayer: i32, use_mipmap: bool, command: String) -> Vec<String> {
+    let mut out = Vec::with_capacity(2);
+    if use_mipmap {
+        out.push(format!("MIXER {channel}-{videolayer} MIPMAP 1"));
+    }
+    out.push(command);
+    out
 }
 
-/// FILL and PERSPECTIVE send MIPMAP first, so the original sends two messages.
+/// FILL and PERSPECTIVE send MIPMAP first when mipmapping is on, so they
+/// are one or two messages.
 #[allow(clippy::too_many_arguments)]
 pub fn set_fill(
     channel: i32,
@@ -755,9 +766,11 @@ pub fn set_fill(
     scale_y: f32,
     defer_: bool,
     use_mipmap: bool,
-) -> [String; 2] {
-    [
-        mipmap(channel, videolayer, use_mipmap),
+) -> Vec<String> {
+    with_mipmap(
+        channel,
+        videolayer,
+        use_mipmap,
         format!(
             "MIXER {channel}-{videolayer} FILL {} {} {} {} {}",
             g(position_x),
@@ -766,7 +779,7 @@ pub fn set_fill(
             g(scale_y),
             defer(defer_)
         ),
-    ]
+    )
 }
 
 /// `CasparDevice::setFill`, tweened over a duration with an easing: sends `MIXER <channel>-<videolayer> FILL … … … … <duration> <easing> …`.
@@ -782,9 +795,11 @@ pub fn set_fill_tween(
     easing: &str,
     defer_: bool,
     use_mipmap: bool,
-) -> [String; 2] {
-    [
-        mipmap(channel, videolayer, use_mipmap),
+) -> Vec<String> {
+    with_mipmap(
+        channel,
+        videolayer,
+        use_mipmap,
         format!(
             "MIXER {channel}-{videolayer} FILL {} {} {} {} {duration} {easing} {}",
             g(position_x),
@@ -793,7 +808,7 @@ pub fn set_fill_tween(
             g(scale_y),
             defer(defer_)
         ),
-    ]
+    )
 }
 
 /// CLIP and CROP share a shape: four values, optionally tweened.
@@ -892,15 +907,17 @@ pub fn set_perspective(
     corners: Corners,
     defer_: bool,
     use_mipmap: bool,
-) -> [String; 2] {
-    [
-        mipmap(channel, videolayer, use_mipmap),
+) -> Vec<String> {
+    with_mipmap(
+        channel,
+        videolayer,
+        use_mipmap,
         format!(
             "MIXER {channel}-{videolayer} PERSPECTIVE {} {}",
             corners.text(),
             defer(defer_)
         ),
-    ]
+    )
 }
 
 /// `CasparDevice::setPerspective`, tweened over a duration with an easing: sends `MIXER <channel>-<videolayer> PERSPECTIVE … <duration> <easing> …`.
@@ -912,15 +929,17 @@ pub fn set_perspective_tween(
     easing: &str,
     defer_: bool,
     use_mipmap: bool,
-) -> [String; 2] {
-    [
-        mipmap(channel, videolayer, use_mipmap),
+) -> Vec<String> {
+    with_mipmap(
+        channel,
+        videolayer,
+        use_mipmap,
         format!(
             "MIXER {channel}-{videolayer} PERSPECTIVE {} {duration} {easing} {}",
             corners.text(),
             defer(defer_)
         ),
-    ]
+    )
 }
 
 /// `CasparDevice::setAnchor`: sends `MIXER <channel>-<videolayer> ANCHOR … … …`.

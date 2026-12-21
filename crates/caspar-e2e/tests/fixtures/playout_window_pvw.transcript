@@ -250,41 +250,28 @@ REMOVE 2-34448 FILE
 shadow: REMOVE 2-34448 FILE
 == select 8
 == key F3
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1 0 Linear
-shadow: MIXER 2-18 MIPMAP 0
 shadow: MIXER 2-18 FILL 0 0 1 1 0 Linear
 == key F2
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1 0 Linear
-shadow: MIXER 2-18 MIPMAP 0
 shadow: MIXER 2-18 FILL 0 0 1 1 0 Linear
 == key F4
 == key F4
 == key F5
 == key F6
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1 0 Linear
-shadow: MIXER 2-18 MIPMAP 0
 shadow: MIXER 2-18 FILL 0 0 1 1 0 Linear
 == key F7
 == key F8
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1 0 Linear
 == key F1
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1
-shadow: MIXER 2-18 MIPMAP 0
 shadow: MIXER 2-18 FILL 0 0 1 1
 == key shift+F2
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1 0 Linear
-shadow: MIXER 2-18 MIPMAP 0
 shadow: MIXER 2-18 FILL 0 0 1 1 0 Linear
 == key F10
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1
-shadow: MIXER 2-18 MIPMAP 0
 shadow: MIXER 2-18 FILL 0 0 1 1
 == key F11
 MIXER 2-18 CLEAR
@@ -935,41 +922,28 @@ shadow: CLEAR 2
 shadow: MIXER 2 CLEAR
 == select 30
 == key F3
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
-shadow: MIXER 2-40 MIPMAP 0
 shadow: MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
 == key F2
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
-shadow: MIXER 2-40 MIPMAP 0
 shadow: MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
 == key F4
 == key F4
 == key F5
 == key F6
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
-shadow: MIXER 2-40 MIPMAP 0
 shadow: MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
 == key F7
 == key F8
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
 == key F1
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1
-shadow: MIXER 2-40 MIPMAP 0
 shadow: MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1
 == key shift+F2
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
-shadow: MIXER 2-40 MIPMAP 0
 shadow: MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
 == key F10
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1
-shadow: MIXER 2-40 MIPMAP 0
 shadow: MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1
 == key F11
 MIXER 2-40 CLEAR
@@ -1608,41 +1582,28 @@ REMOVE 2-34448 FILE
 shadow: REMOVE 2-34448 FILE
 == select 8
 == pulse 4
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1 0 Linear
-shadow: MIXER 2-18 MIPMAP 0
 shadow: MIXER 2-18 FILL 0 0 1 1 0 Linear
 == pulse 1
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1 0 Linear
-shadow: MIXER 2-18 MIPMAP 0
 shadow: MIXER 2-18 FILL 0 0 1 1 0 Linear
 == pulse 3
 == pulse 3
 == pulse 5
 == pulse 6
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1 0 Linear
-shadow: MIXER 2-18 MIPMAP 0
 shadow: MIXER 2-18 FILL 0 0 1 1 0 Linear
 == pulse 7
 == pulse 8
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1 0 Linear
 == pulse 0
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1
-shadow: MIXER 2-18 MIPMAP 0
 shadow: MIXER 2-18 FILL 0 0 1 1
 == pulse 2
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1 0 Linear
-shadow: MIXER 2-18 MIPMAP 0
 shadow: MIXER 2-18 FILL 0 0 1 1 0 Linear
 == pulse 9
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1
-shadow: MIXER 2-18 MIPMAP 0
 shadow: MIXER 2-18 FILL 0 0 1 1
 == pulse 10
 MIXER 2-18 CLEAR
@@ -2293,41 +2254,28 @@ shadow: CLEAR 2
 shadow: MIXER 2 CLEAR
 == select 30
 == pulse 4
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
-shadow: MIXER 2-40 MIPMAP 0
 shadow: MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
 == pulse 1
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
-shadow: MIXER 2-40 MIPMAP 0
 shadow: MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
 == pulse 3
 == pulse 3
 == pulse 5
 == pulse 6
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
-shadow: MIXER 2-40 MIPMAP 0
 shadow: MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
 == pulse 7
 == pulse 8
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
 == pulse 0
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1
-shadow: MIXER 2-40 MIPMAP 0
 shadow: MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1
 == pulse 2
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
-shadow: MIXER 2-40 MIPMAP 0
 shadow: MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
 == pulse 9
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1
-shadow: MIXER 2-40 MIPMAP 0
 shadow: MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1
 == pulse 10
 MIXER 2-40 CLEAR
@@ -2966,41 +2914,28 @@ REMOVE 2-34448 FILE
 shadow: REMOVE 2-34448 FILE
 == select 8
 == osc /control/load 1
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1 0 Linear
-shadow: MIXER 2-18 MIPMAP 0
 shadow: MIXER 2-18 FILL 0 0 1 1 0 Linear
 == osc /control/play 1
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1 0 Linear
-shadow: MIXER 2-18 MIPMAP 0
 shadow: MIXER 2-18 FILL 0 0 1 1 0 Linear
 == osc /control/pause 1
 == osc /control/pause 1
 == osc /control/next 1
 == osc /control/update 1
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1 0 Linear
-shadow: MIXER 2-18 MIPMAP 0
 shadow: MIXER 2-18 FILL 0 0 1 1 0 Linear
 == osc /control/invoke 1
 == osc /control/preview 1
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1 0 Linear
 == osc /control/stop 1
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1
-shadow: MIXER 2-18 MIPMAP 0
 shadow: MIXER 2-18 FILL 0 0 1 1
 == osc /control/playnow 1
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1 0 Linear
-shadow: MIXER 2-18 MIPMAP 0
 shadow: MIXER 2-18 FILL 0 0 1 1 0 Linear
 == osc /control/clear 1
-MIXER 2-18 MIPMAP 0
 MIXER 2-18 FILL 0 0 1 1
-shadow: MIXER 2-18 MIPMAP 0
 shadow: MIXER 2-18 FILL 0 0 1 1
 == osc /control/clearvideolayer 1
 MIXER 2-18 CLEAR
@@ -3651,41 +3586,28 @@ shadow: CLEAR 2
 shadow: MIXER 2 CLEAR
 == select 30
 == osc /control/load 1
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
-shadow: MIXER 2-40 MIPMAP 0
 shadow: MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
 == osc /control/play 1
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
-shadow: MIXER 2-40 MIPMAP 0
 shadow: MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
 == osc /control/pause 1
 == osc /control/pause 1
 == osc /control/next 1
 == osc /control/update 1
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
-shadow: MIXER 2-40 MIPMAP 0
 shadow: MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
 == osc /control/invoke 1
 == osc /control/preview 1
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
 == osc /control/stop 1
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1
-shadow: MIXER 2-40 MIPMAP 0
 shadow: MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1
 == osc /control/playnow 1
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
-shadow: MIXER 2-40 MIPMAP 0
 shadow: MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1 0 Linear
 == osc /control/clear 1
-MIXER 2-40 MIPMAP 0
 MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1
-shadow: MIXER 2-40 MIPMAP 0
 shadow: MIXER 2-40 PERSPECTIVE 0 0 1 0 1 1 0 1
 == osc /control/clearvideolayer 1
 MIXER 2-40 CLEAR

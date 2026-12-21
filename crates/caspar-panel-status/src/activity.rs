@@ -753,6 +753,15 @@ impl ActivityPanel {
     }
 }
 
+/// Where a progress bar `width` pixels wide heads for, as a fraction:
+/// `ActivityPanelWidget::updatePlaybackProgress` sets the bar's range to its
+/// width and rounds the target to a pixel (`qRound`, halves away from zero),
+/// so the fill only moves, and is only drawn again, when it shifts a pixel.
+fn pixel_target(progress: f32, width: f32) -> f32 {
+    let width = width.max(1.0).floor();
+    (progress.clamp(0.0, 1.0) * width).round() / width
+}
+
 fn badge(ui: &mut egui::Ui, text: &str, fill: Color32, size: f32, height: f32, radius: u8) {
     egui::Frame::new()
         .fill(fill)
@@ -894,9 +903,14 @@ fn draw_entry(ui: &mut egui::Ui, key: &str, entry: &Entry, big: bool, now: i64) 
                 egui::vec2(ui.available_width(), height),
                 egui::Sense::hover(),
             );
+            // The bar heads for whole pixels, as ActivityPanelWidget's does
+            // (its range is the bar's width): the 200 ms animation runs only
+            // when the fill really moves, not on every OSC report. Heading for
+            // the exact fraction kept it animating, so the window drew at full
+            // rate for as long as anything played.
             let fraction = ui.ctx().animate_value_with_time(
                 ui.scope_id().with(("activity-progress", key)),
-                entry.progress,
+                pixel_target(entry.progress, rect.width()),
                 0.2,
             );
             let mut painter = ui.painter_at(rect);
@@ -968,6 +982,20 @@ fn draw_entry(ui: &mut egui::Ui, key: &str, entry: &Entry, big: bool, now: i64) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_bar_heads_for_whole_pixels() {
+        // 250 px: progress that moves less than a pixel keeps the same target,
+        // so the bar's animation settles between OSC reports.
+        assert_eq!(pixel_target(0.1000, 250.0), pixel_target(0.1015, 250.0));
+        assert_eq!(pixel_target(0.1, 250.0), 25.0 / 250.0);
+        assert_eq!(pixel_target(0.1021, 250.0), 26.0 / 250.0);
+        assert_eq!(pixel_target(1.5, 250.0), 1.0);
+        assert_eq!(pixel_target(-0.2, 250.0), 0.0);
+        // A bar not laid out yet is one pixel wide, as qMax(1, width).
+        assert_eq!(pixel_target(0.4, 0.0), 0.0);
+        assert_eq!(pixel_target(0.6, 0.0), 1.0);
+    }
 
     fn progress(channel: i32, layer: i32, time: f64, total: f64) -> PlaybackProgress {
         PlaybackProgress {

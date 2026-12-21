@@ -63,7 +63,6 @@ impl MixerItem for PerspectiveItem {
             self.defer,
             self.use_mipmap,
         )
-        .into()
     }
 
     fn stop(&self) -> Vec<String> {
@@ -80,7 +79,6 @@ impl MixerItem for PerspectiveItem {
             false,
             false,
         )
-        .into()
     }
 }
 

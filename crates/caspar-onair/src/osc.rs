@@ -297,12 +297,23 @@ pub enum RecorderOscMessage {
 /// `RundownFileRecorderWidget::updateOscWidget`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RecorderOscUpdate {
-    /// What `file/frame` said. The widget hands it to
-    /// `OscTimeWidget::setTime` and `PlaybackProgressEvent` as it is, as a
-    /// time in seconds.
+    /// What `file/frame` said: frames recorded so far.
     pub frames: i32,
     /// `file/fps`.
     pub frames_per_second: f64,
+}
+
+impl RecorderOscUpdate {
+    /// The time recorded, in seconds: `frames / fps`. The original handed
+    /// the frame count to `OscTimeWidget::setTime` as if it were seconds, so
+    /// 32 frames at 25 fps showed 00:00:32:00 (decided fix, both clients).
+    pub fn seconds(&self) -> f64 {
+        if self.frames_per_second > 0.0 {
+            f64::from(self.frames) / self.frames_per_second
+        } else {
+            0.0
+        }
+    }
 }
 
 /// The recorder widget's `OscFileModel`: the last frame count, rate and
@@ -398,6 +409,7 @@ mod tests {
             .receive(RecorderOscMessage::Path("SHOW.MXF".into()), out)
             .expect("a set");
         assert_eq!((update.frames, update.frames_per_second), (100, 25.0));
+        assert_eq!(update.seconds(), 4.0, "100 frames at 25 fps");
         // Used up: all three again.
         assert_eq!(
             osc.receive(RecorderOscMessage::Path("Show.mxf".into()), out),

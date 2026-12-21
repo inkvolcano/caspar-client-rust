@@ -567,6 +567,8 @@ pub struct ServerConfigDialog<A: ServerConfigApi> {
     pub problems: Vec<Problem>,
     /// Source text view.
     pub source: String,
+    /// The bottom QTabWidget's page: 0 Problems, 1 File as it will be saved.
+    bottom_tab: usize,
     prompt: Option<(Prompt, Pending)>,
     refresh_due: Option<std::time::Instant>,
 }
@@ -668,6 +670,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             result: (String::new(), false),
             problems: Vec::new(),
             source: String::new(),
+            bottom_tab: 0,
             prompt: None,
             refresh_due: None,
         };
@@ -1415,43 +1418,76 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             });
         });
 
-        let available = ui.available_height();
-        let bottom = 200.0;
+        // The vertical QSplitter (stretch 4:1) between the tree and form
+        // above and the Problems / File tabs below, filling what the result
+        // line and the button row leave; the horizontal one (setSizes 340,
+        // 640, stretch 2:3) between the tree and the form.
+        let handle = 6.0;
+        let buttons_row = 23.0 + caspar_common::dialog::QT_LAYOUT_SPACING;
+        let result_row = if self.result.0.is_empty() {
+            0.0
+        } else {
+            caspar_common::dialog::qt_line_height(ui) + caspar_common::dialog::QT_LAYOUT_SPACING
+        };
+        let split = (ui.available_height() - buttons_row - result_row - handle).max(200.0);
+        let top_height = (split * 4.0 / 5.0).floor();
+        let bottom_height = split - top_height;
+        let width = ui.available_width();
+        let left_width = (340.0 + (width - handle - 980.0) * 2.0 / 5.0)
+            .round()
+            .clamp(120.0, width - 200.0);
+        let tree_buttons = 23.0 + caspar_common::dialog::QT_LAYOUT_SPACING;
         ui.horizontal_top(|ui| {
-            ui.set_height((available - bottom).max(200.0));
+            ui.set_height(top_height);
+            ui.spacing_mut().item_spacing.x = handle;
             ui.vertical(|ui| {
-                ui.set_width(340.0);
-                egui::ScrollArea::vertical()
-                    .id_salt("config tree")
-                    .max_height((available - bottom - 40.0).max(150.0))
-                    .show_qt(ui, |ui| {
-                        // A QTreeWidget's rows: no gap between them, so the
-                        // whole tree of a usual config fits without scrolling.
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        ui.add_enabled_ui(self.document.ok, |ui| {
-                            for i in 0..self.targets.len() {
-                                let target = &self.targets[i];
-                                let title = self.title_of(api, target);
-                                let text = if target.kind.starts_with("heading:")
-                                    || target.depth == 0 && i < api.pages().len()
-                                {
-                                    if target.kind.starts_with("heading:") {
-                                        RichText::new(title).strong()
-                                    } else {
-                                        RichText::new(title)
-                                    }
-                                } else {
-                                    RichText::new(title)
-                                };
-                                ui.horizontal(|ui| {
-                                    ui.add_space(16.0 * target.depth as f32);
-                                    if ui.selectable_label(self.current == Some(i), text).clicked()
-                                    {
-                                        self.current = Some(i);
+                ui.set_width(left_width);
+                // The QTreeWidget: framed, filling the column above the
+                // Add/Remove/Up/Down row (leftLayout stretch 1).
+                let rest = ui.visuals().widgets.inactive;
+                egui::Frame::new()
+                    .inner_margin(1.0)
+                    .fill(rest.bg_fill)
+                    .stroke(rest.bg_stroke)
+                    .show(ui, |ui| {
+                        let tree_height = (top_height - tree_buttons - 2.0).max(60.0);
+                        ui.set_width(left_width - 2.0);
+                        ui.set_height(tree_height);
+                        egui::ScrollArea::vertical()
+                            .id_salt("config tree")
+                            .auto_shrink([false, false])
+                            .max_height(tree_height)
+                            .show_qt(ui, |ui| {
+                                // A QTreeWidget's rows: no gap between them, so the
+                                // whole tree of a usual config fits without scrolling.
+                                ui.spacing_mut().item_spacing.y = 0.0;
+                                ui.add_enabled_ui(self.document.ok, |ui| {
+                                    for i in 0..self.targets.len() {
+                                        let target = &self.targets[i];
+                                        let title = self.title_of(api, target);
+                                        let text = if target.kind.starts_with("heading:")
+                                            || target.depth == 0 && i < api.pages().len()
+                                        {
+                                            if target.kind.starts_with("heading:") {
+                                                RichText::new(title).strong()
+                                            } else {
+                                                RichText::new(title)
+                                            }
+                                        } else {
+                                            RichText::new(title)
+                                        };
+                                        ui.horizontal(|ui| {
+                                            ui.add_space(16.0 * target.depth as f32);
+                                            if ui
+                                                .selectable_label(self.current == Some(i), text)
+                                                .clicked()
+                                            {
+                                                self.current = Some(i);
+                                            }
+                                        });
                                     }
                                 });
-                            }
-                        });
+                            });
                     });
                 ui.horizontal(|ui| {
                     let ok = self.document.ok && !self.busy;
@@ -1513,12 +1549,13 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                     }
                 });
             });
-            caspar_common::menu::separator(ui);
             // In a column of its own: inside the row the form's fields were
             // laid out side by side, and the window grew off the screen.
             ui.vertical(|ui| {
                 egui::ScrollArea::vertical()
                     .id_salt("config form")
+                    .auto_shrink([false, false])
+                    .max_height(top_height)
                     .show_qt(ui, |ui| {
                         if let Some(r) = self.form_ui(ui, api) {
                             request = r;
@@ -1527,40 +1564,65 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             });
         });
 
-        caspar_common::menu::separator(ui);
+        // The bottom QTabWidget: Problems and the file, one shown at a time,
+        // filling its part of the splitter.
+        ui.add_space(handle - ui.spacing().item_spacing.y);
         let title = problems_title(&self.problems);
-        egui::CollapsingHeader::new(title)
-            .default_open(true)
-            .show(ui, |ui| {
-                egui::ScrollArea::vertical()
-                    .id_salt("problems")
-                    .max_height(90.0)
-                    .show_qt(ui, |ui| {
-                        if self.problems.is_empty() && self.document.ok {
-                            ui.label("Nothing found that would stop the server or lose an output.");
-                        }
-                        for problem in &self.problems {
-                            let color = if problem.stops_server {
-                                Color32::from_rgb(230, 120, 120)
-                            } else {
-                                Color32::from_rgb(220, 180, 100)
-                            };
-                            ui.colored_label(color, problem_line(problem));
-                        }
-                    });
-            });
-        egui::CollapsingHeader::new("File as it will be saved").show(ui, |ui| {
-            egui::ScrollArea::both()
-                .id_salt("source")
-                .max_height(160.0)
-                .show_qt(ui, |ui| {
-                    ui.add(
-                        caspar_common::text_field::TextField::multiline_read_only(&self.source)
-                            .code_editor()
-                            .desired_width(f32::INFINITY),
-                    );
-                });
+        ui.horizontal(|ui| {
+            for (i, text) in [title.as_str(), "File as it will be saved"]
+                .into_iter()
+                .enumerate()
+            {
+                if ui.selectable_label(self.bottom_tab == i, text).clicked() {
+                    self.bottom_tab = i;
+                }
+            }
         });
+        let pane = (bottom_height - 22.0).max(40.0);
+        let rest = ui.visuals().widgets.inactive;
+        egui::Frame::new()
+            .inner_margin(1.0)
+            .fill(rest.bg_fill)
+            .stroke(rest.bg_stroke)
+            .show(ui, |ui| {
+                ui.set_width(width - 2.0);
+                ui.set_height(pane - 2.0);
+                if self.bottom_tab == 0 {
+                    egui::ScrollArea::vertical()
+                        .id_salt("problems")
+                        .auto_shrink([false, false])
+                        .max_height(pane - 2.0)
+                        .show_qt(ui, |ui| {
+                            if self.problems.is_empty() && self.document.ok {
+                                ui.label(
+                                    "Nothing found that would stop the server or lose an output.",
+                                );
+                            }
+                            for problem in &self.problems {
+                                let color = if problem.stops_server {
+                                    Color32::from_rgb(230, 120, 120)
+                                } else {
+                                    Color32::from_rgb(220, 180, 100)
+                                };
+                                ui.colored_label(color, problem_line(problem));
+                            }
+                        });
+                } else {
+                    egui::ScrollArea::both()
+                        .id_salt("source")
+                        .auto_shrink([false, false])
+                        .max_height(pane - 2.0)
+                        .show_qt(ui, |ui| {
+                            ui.add(
+                                caspar_common::text_field::TextField::multiline_read_only(
+                                    &self.source,
+                                )
+                                .code_editor()
+                                .desired_width(f32::INFINITY),
+                            );
+                        });
+                }
+            });
 
         if !self.result.0.is_empty() {
             let color = if self.result.1 {
@@ -1647,79 +1709,121 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             }
             return None;
         }
-        let mut section = String::new();
-        for (i, row) in form.rows.iter().enumerate() {
-            if row.field.section != section {
-                section = row.field.section.clone();
-                if !section.is_empty() {
-                    ui.add_space(6.0);
-                    ui.strong(&section);
-                }
-            }
-            ui.horizontal(|ui| {
-                ui.add_sized([200.0, 20.0], egui::Label::new(&row.label))
-                    .qt_tooltip(&row.tip);
-                ui.vertical(|ui| {
-                    match &row.editor {
-                        Editor::Presence(on) => {
-                            let mut checked = *on;
-                            if ui
-                                .add(caspar_widgets::CheckBox::new(&mut checked, "On"))
-                                .qt_tooltip(&row.tip)
-                                .changed()
-                            {
-                                self.set_presence(api, &row.field, checked);
-                            }
-                        }
-                        Editor::Combo(items, at) => {
-                            let mut index = *at;
-                            caspar_widgets::ComboBox::from_id_salt(("field", i, &row.field.path))
-                                .width(260.0)
-                                .show_index(ui, &mut index, items.len(), |n| items[n].0.as_str());
-                            if index != *at {
-                                let stored = items[index].1.clone();
-                                self.set_field(api, &row.field, &stored);
-                            }
-                        }
-                        Editor::Line {
-                            text,
-                            placeholder,
-                            path,
-                        } => {
-                            ui.horizontal(|ui| {
-                                let mut value = text.clone();
-                                if ui
-                                    .add(
-                                        caspar_common::text_field::TextField::singleline(
-                                            &mut value,
-                                        )
-                                        .hint_text(placeholder)
-                                        .desired_width(260.0),
-                                    )
-                                    .qt_tooltip(&row.tip)
-                                    .changed()
-                                {
-                                    self.set_field(api, &row.field, &value);
+        // One QFormLayout for the rows without a section and one in a
+        // QGroupBox per section, AllNonFixedFieldsGrow: the labels' column is
+        // as wide as its widest label, left-aligned, and the fields take the
+        // rest of the width.
+        let mut start = 0;
+        while start < form.rows.len() {
+            let section = form.rows[start].field.section.clone();
+            let end = form.rows[start..]
+                .iter()
+                .position(|r| r.field.section != section)
+                .map_or(form.rows.len(), |n| start + n);
+            let label_width = form.rows[start..end]
+                .iter()
+                .map(|r| caspar_common::qt_grid::text_width(ui, &r.label))
+                .fold(0.0, f32::max);
+            let mut rows_ui = |ui: &mut Ui| {
+                for (i, row) in form.rows.iter().enumerate().take(end).skip(start) {
+                    ui.horizontal_top(|ui| {
+                        ui.spacing_mut().item_spacing.x = caspar_common::dialog::QT_LAYOUT_SPACING;
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(label_width, 22.0),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                ui.set_min_size(egui::vec2(label_width, 22.0));
+                                ui.label(&row.label).qt_tooltip(&row.tip);
+                            },
+                        );
+                        let field_width = ui.available_width();
+                        ui.vertical(|ui| {
+                            ui.set_width(field_width);
+                            match &row.editor {
+                                Editor::Presence(on) => {
+                                    let mut checked = *on;
+                                    if ui
+                                        .add(caspar_widgets::CheckBox::new(&mut checked, "On"))
+                                        .qt_tooltip(&row.tip)
+                                        .changed()
+                                    {
+                                        self.set_presence(api, &row.field, checked);
+                                    }
                                 }
-                                if *path && ui.button("...").clicked() {
-                                    request = Some(Request::ChooseFolder {
-                                        start: text.clone(),
-                                        owner_path: row.field.path.clone(),
-                                        title: "Choose Folder",
+                                Editor::Combo(items, at) => {
+                                    let mut index = *at;
+                                    caspar_widgets::ComboBox::from_id_salt((
+                                        "field",
+                                        i,
+                                        &row.field.path,
+                                    ))
+                                    .width(field_width)
+                                    .show_index(
+                                        ui,
+                                        &mut index,
+                                        items.len(),
+                                        |n| items[n].0.as_str(),
+                                    );
+                                    if index != *at {
+                                        let stored = items[index].1.clone();
+                                        self.set_field(api, &row.field, &stored);
+                                    }
+                                }
+                                Editor::Line {
+                                    text,
+                                    placeholder,
+                                    path,
+                                } => {
+                                    ui.horizontal(|ui| {
+                                        let mut value = text.clone();
+                                        if ui
+                                            .add(
+                                                caspar_common::text_field::TextField::singleline(
+                                                    &mut value,
+                                                )
+                                                .hint_text(placeholder)
+                                                .desired_width(
+                                                    field_width - if *path { 30.0 } else { 0.0 },
+                                                ),
+                                            )
+                                            .qt_tooltip(&row.tip)
+                                            .changed()
+                                        {
+                                            self.set_field(api, &row.field, &value);
+                                        }
+                                        if *path && ui.button("...").clicked() {
+                                            request = Some(Request::ChooseFolder {
+                                                start: text.clone(),
+                                                owner_path: row.field.path.clone(),
+                                                title: "Choose Folder",
+                                            });
+                                        }
                                     });
                                 }
-                            });
-                        }
-                    }
-                    if !row.field.help.is_empty() {
-                        ui.label(
-                            RichText::new(&row.field.help)
-                                .size(11.0)
-                                .color(Color32::from_rgb(150, 150, 150)),
-                        );
-                    }
-                });
-            });
+                            }
+                            if !row.field.help.is_empty() {
+                                ui.label(
+                                    RichText::new(&row.field.help)
+                                        .size(11.0)
+                                        .color(Color32::from_rgb(150, 150, 150)),
+                                );
+                            }
+                        });
+                    });
+                }
+            };
+            if section.is_empty() {
+                rows_ui(ui);
+            } else {
+                ui.add_space(6.0);
+                caspar_common::group_box::group_box(
+                    ui,
+                    &section,
+                    caspar_common::group_box::DEFAULT_LAYOUT_MARGINS,
+                    rows_ui,
+                );
+            }
+            start = end;
         }
         for text in &form.notes_after {
             note(ui, text);

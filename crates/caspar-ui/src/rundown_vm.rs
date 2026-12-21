@@ -1016,8 +1016,8 @@ impl CoreRundownVm {
 
     /// A File Recorder row's set of OSC values
     /// (`RundownFileRecorderWidget::updateOscWidget`): its time display,
-    /// the time alone (`setRecordOnly(true)`). The frame count is shown as
-    /// if it were seconds, as the original hands it to `setTime`.
+    /// the time alone (`setRecordOnly(true)`). The time is frames / fps (the
+    /// original handed the frame count to `setTime` as seconds; decided fix).
     pub fn recorder_progress(
         &mut self,
         tab: TabId,
@@ -1029,7 +1029,7 @@ impl CoreRundownVm {
             return;
         };
         osc.set_frames_per_second(update.frames_per_second);
-        osc.set_time(f64::from(update.frames), now_ms);
+        osc.set_time(update.seconds(), now_ms);
         self.show_playback(tab, id);
     }
 
@@ -4797,15 +4797,16 @@ mod tests {
         vm.recorder_progress(tab, id, &update, 1_000);
         let shown = playback(&vm)[0].clone().expect("the recorder's time");
         assert!(shown.record_only && shown.recording);
-        // The frame count goes to setTime as seconds, as in the original.
-        assert_eq!(shown.time_text, "00:01:15:00");
+        // 75 frames at 25 fps is three seconds (the original showed the
+        // frame count as seconds, 00:01:15:00; decided fix in both clients).
+        assert_eq!(shown.time_text, "00:00:03:00");
         assert_eq!((shown.in_text.as_str(), shown.progress), ("", 0.0));
         // No checkState: it stays long after the last update.
         vm.tick_osc_times(60_000);
         vm.set_recording(tab, id, false);
         let shown = playback(&vm)[0].clone().expect("still shown");
         assert!(!shown.recording);
-        assert_eq!(shown.time_text, "00:01:15:00");
+        assert_eq!(shown.time_text, "00:00:03:00");
     }
 
     // difference: ui/audio-clip-time-lasts-between-sets
