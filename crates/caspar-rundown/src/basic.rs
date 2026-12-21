@@ -177,11 +177,8 @@ impl TransformCommand for BasicCommand {
     }
 
     fn take_extractable_transforms(&mut self) -> Vec<Transform> {
-        let (taken, kept) = self
-            .transforms
-            .drain(..)
-            .partition(|t: &Transform| t.is_extractable());
-        self.transforms = kept;
+        let mut taken = std::mem::take(&mut self.transforms);
+        transforms::hold_in_place(&mut taken);
         taken
     }
 

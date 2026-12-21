@@ -162,6 +162,26 @@ impl TransformCommand for Command {
         if let Some(v) = t.volume.take() {
             out.push(Transform::Volume(v));
         }
+        if let Some(c) = t.clip.take() {
+            out.push(Transform::Clip {
+                x: c.x,
+                y: c.y,
+                width: c.width,
+                height: c.height,
+            });
+        }
+        if let Some(c) = t.crop.take() {
+            out.push(Transform::Crop {
+                left: c.left,
+                top: c.top,
+                right: c.right,
+                bottom: c.bottom,
+            });
+        }
+        if let Some(a) = t.anchor.take() {
+            out.push(Transform::Anchor { x: a.x, y: a.y });
+        }
+        super::hold_in_place(&mut out);
         out
     }
 
@@ -191,6 +211,41 @@ impl TransformCommand for Command {
                 c.set_scale_y(scale_y);
                 // The original leaves mipmap off; see DIFFERENCES.md.
                 c.set_use_mipmap(mipmap);
+                c.set_defer(true);
+            }
+            (
+                Command::Clip(c),
+                Some(&Transform::Clip {
+                    x,
+                    y,
+                    width,
+                    height,
+                }),
+            ) => {
+                c.set_left(x);
+                c.set_top(y);
+                c.set_width(width);
+                c.set_height(height);
+                c.set_defer(true);
+            }
+            (
+                Command::Crop(c),
+                Some(&Transform::Crop {
+                    left,
+                    top,
+                    right,
+                    bottom,
+                }),
+            ) => {
+                c.set_left(left);
+                c.set_top(top);
+                c.set_right(right);
+                c.set_bottom(bottom);
+                c.set_defer(true);
+            }
+            (Command::Anchor(c), Some(&Transform::Anchor { x, y })) => {
+                c.set_position_x(x);
+                c.set_position_y(y);
                 c.set_defer(true);
             }
             (Command::Opacity(c), Some(&Transform::Opacity(v))) => {

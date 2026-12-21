@@ -8,8 +8,7 @@
 //!
 //! * **Absorb** takes the item's siblings that set a transform on its channel
 //!   and layer, copies each value into the item and removes the rows.
-//! * **Extract** turns the item's opacity, fill, rotation, brightness,
-//!   contrast, saturation and volume back into deferred rows, followed by a
+//! * **Extract** turns the same ten back into deferred rows, followed by a
 //!   Commit, placed just above the item.
 //!
 //! The command type is a parameter here as everywhere in this crate: it
@@ -139,18 +138,9 @@ impl Transform {
         }
     }
 
-    /// Whether Extract turns this transform back into a row. The original
-    /// extracts seven of the ten it absorbs: clip, crop and anchor stay.
-    pub fn is_extractable(&self) -> bool {
-        !matches!(
-            self,
-            Transform::Clip { .. } | Transform::Crop { .. } | Transform::Anchor { .. }
-        )
-    }
-
     /// The order Extract handles transforms in (`extractTransforms`' `if`
     /// chain): fill, opacity, rotation, brightness, contrast, saturation,
-    /// volume. Each is inserted at the same row, so the rows end up in the
+    /// volume, then the three the original made no rows for. Each is inserted at the same row, so the rows end up in the
     /// reverse of this order.
     pub fn extract_rank(&self) -> usize {
         match self {
@@ -195,8 +185,10 @@ pub trait TransformCommand: Sized {
     /// Sets the embedded field `value` belongs to.
     fn absorb_transform(&mut self, value: &Transform);
 
-    /// Removes the embedded transforms Extract turns into rows and returns
-    /// them, in any order. Everything else stays set.
+    /// Removes the embedded transforms Extract turns into rows (the ten of
+    /// [`Transform`]) and returns them, in any order. Everything else stays
+    /// set. An item that turns or has an anchor also gives the fill and
+    /// anchor that hold it in place on air ([`hold_in_place`]).
     fn take_extractable_transforms(&mut self) -> Vec<Transform>;
 
     /// A new row's command, as `RundownItemFactory::createWidget` makes it
@@ -272,8 +264,8 @@ impl<C: RundownCommand + TransformCommand> Rundown<C> {
 
     /// `extractTransforms`: Extract Transforms on the current item.
     ///
-    /// The item's fill, opacity, rotation, brightness, contrast, saturation
-    /// and volume become deferred rows on its channel and layer, with a
+    /// The item's fill, opacity, rotation, clip, crop, anchor, brightness,
+    /// contrast, saturation and volume become deferred rows on its channel and layer, with a
     /// Commit after them, all just above the item; the extracted values are
     /// cleared from it. Returns how many transform rows were made, not
     /// counting the Commit (the status line does count it), or `None` when
@@ -332,6 +324,32 @@ impl<C: RundownCommand + TransformCommand> Rundown<C> {
         )));
         self.end_undo();
         Some(extracted)
+    }
+}
+
+/// Adds the fill and anchor an item with a rotation or an anchor plays with
+/// when it has none of its own (`TransformData::placement` in
+/// `caspar-playout`), so its rows look on air as the item did.
+pub fn hold_in_place(values: &mut Vec<Transform>) {
+    let has = |values: &[Transform], item_type| values.iter().any(|t| t.item_type() == item_type);
+    if has(values, types::ROTATION) && !has(values, types::ANCHOR) {
+        values.push(Transform::Anchor { x: 0.5, y: 0.5 });
+    }
+    if has(values, types::FILL) {
+        return;
+    }
+    let anchor = values.iter().find_map(|t| match *t {
+        Transform::Anchor { x, y } => Some((x, y)),
+        _ => None,
+    });
+    if let Some((x, y)) = anchor {
+        values.push(Transform::Fill {
+            x,
+            y,
+            scale_x: 1.0,
+            scale_y: 1.0,
+            mipmap: false,
+        });
     }
 }
 

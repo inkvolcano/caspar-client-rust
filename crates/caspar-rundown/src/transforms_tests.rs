@@ -190,11 +190,12 @@ fn extract_puts_rows_above_the_item_last_first_with_a_commit() {
     cmd(&mut r, "m").channel = 2;
     cmd(&mut r, "m").videolayer = 30;
     pick(&mut r, "m");
-    assert_eq!(r.extract_transforms(), Some(7));
+    assert_eq!(r.extract_transforms(), Some(8));
     assert_eq!(
         types_in(&r, "G"),
         [
             "OPACITY", // x
+            "ANCHOR",  // the middle the rotation turned about
             "VOLUME",
             "SATURATION",
             "CONTRAST",
@@ -209,16 +210,16 @@ fn extract_puts_rows_above_the_item_last_first_with_a_commit() {
     assert!(cmd(&mut r, "m").transforms.is_empty());
     assert_eq!(
         statuses(&r.take_effects()),
-        ["Extracted 8 transform(s) from item"]
+        ["Extracted 9 transform(s) from item"]
     );
 
     let g = id(&r, "G");
     let rows = r.tree().children(Some(g)).to_vec();
-    let fill = r.tree().item(rows[7]);
+    let fill = r.tree().item(rows[8]);
     assert_eq!((fill.label.as_str(), fill.name.as_str()), ("FILL", "FILL"));
     assert_eq!(fill.device_name, "srv");
     assert_eq!(fill.command.transforms, vec![FILL]);
-    for &row in &rows[1..9] {
+    for &row in &rows[1..10] {
         let c = r.tree().command(row);
         assert_eq!((c.channel, c.videolayer), (2, 30));
     }
@@ -240,38 +241,58 @@ fn extract_takes_the_effective_channel_as_the_new_rows_channel() {
 
 // difference: rundown/extract-transforms-keeps-what-cannot-make
 #[test]
-fn extract_keeps_what_it_cannot_make_rows_of() {
-    // The original cleared clip, crop and anchor (and perspective, levels,
-    // blend mode, keyer and the entrance) without making rows for them.
+fn extract_makes_rows_of_clip_crop_and_anchor_too() {
+    // The original cleared these three without making rows for them.
     let clip = Transform::Clip {
         x: 0.1,
         y: 0.1,
         width: 0.5,
         height: 0.5,
     };
+    let crop = Transform::Crop {
+        left: 0.1,
+        top: 0.0,
+        right: 1.0,
+        bottom: 1.0,
+    };
+    let anchor = Transform::Anchor { x: 0.25, y: 0.75 };
     let mut r = rundown("G[m]", &[("m", "MOVIE")]);
-    set(&mut r, "m", &[clip, Transform::Opacity(0.5)]);
+    set(&mut r, "m", &[clip, crop, anchor, FILL]);
     pick(&mut r, "m");
-    assert_eq!(r.extract_transforms(), Some(1));
-    assert_eq!(types_in(&r, "G"), ["OPACITY", "COMMIT", "MOVIE"]);
-    assert_eq!(cmd(&mut r, "m").transforms, vec![clip]);
+    assert_eq!(r.extract_transforms(), Some(4));
+    assert_eq!(
+        types_in(&r, "G"),
+        ["ANCHOR", "CROP", "CLIP", "FILL", "COMMIT", "MOVIE"]
+    );
+    assert!(cmd(&mut r, "m").transforms.is_empty());
 }
 
-// difference: rundown/extract-transforms-keeps-what-cannot-make
+// difference: rundown/extracted-rotation-stays-in-place
 #[test]
-fn extract_with_only_unextractable_transforms_changes_nothing_but_still_reports() {
+fn an_extracted_rotation_brings_the_anchor_and_fill_it_played_with() {
     let mut r = rundown("G[m]", &[("m", "MOVIE")]);
-    let anchor = Transform::Anchor { x: 0.5, y: 0.5 };
-    set(&mut r, "m", &[anchor]);
+    set(&mut r, "m", &[Transform::Rotation(45.0)]);
     pick(&mut r, "m");
-    assert_eq!(r.extract_transforms(), Some(0));
-    assert_eq!(types_in(&r, "G"), ["MOVIE"]);
-    assert_eq!(cmd(&mut r, "m").transforms, vec![anchor]);
+    assert_eq!(r.extract_transforms(), Some(3));
     assert_eq!(
-        statuses(&r.take_effects()),
-        ["Extracted 0 transform(s) from item"]
+        types_in(&r, "G"),
+        ["ANCHOR", "ROTATION", "FILL", "COMMIT", "MOVIE"]
     );
-    assert_eq!(r.undo_stack().count(), 0);
+    let rows = r.tree().children(Some(id(&r, "G"))).to_vec();
+    assert_eq!(
+        r.tree().command(rows[0]).transforms,
+        [Transform::Anchor { x: 0.5, y: 0.5 }]
+    );
+    assert_eq!(
+        r.tree().command(rows[2]).transforms,
+        [Transform::Fill {
+            x: 0.5,
+            y: 0.5,
+            scale_x: 1.0,
+            scale_y: 1.0,
+            mipmap: false
+        }]
+    );
 }
 
 #[test]

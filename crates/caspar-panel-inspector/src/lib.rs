@@ -31,5 +31,6 @@ pub mod sections;
 pub mod simple_inspector;
 pub mod template;
 pub mod template_logic;
+pub mod transform_section;
 pub mod undo;
 pub mod widget_values;

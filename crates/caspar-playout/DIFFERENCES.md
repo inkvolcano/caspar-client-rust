@@ -17,6 +17,28 @@
   original keeps a bare loaded flag and sends a bare `PLAY` to an empty
   program layer (C++ known issue 74). <!-- difference: playout/play-after-load-on-another-channel-sends-full-play -->
 
+- **An embedded rotation or anchor keeps the picture in place.** The server
+  puts the anchor point at the fill's position. The original sent `ANCHOR 0.5
+  0.5` with `FILL 0 0 1 1` for an item with a rotation and no fill, which
+  moves the picture's middle to the top left corner: three quarters of it
+  were off screen. The port sends the fill at the anchor (`FILL 0.5 0.5 1 1`)
+  when the item has none of its own. A fill the operator set goes out as it
+  is. Found on CasparCG 2.4.3 and 2.5.0 (`tests/real_server/tests/transforms.rs`). <!-- difference: playout/rotation-stays-in-place -->
+- **An embedded entrance starts from its From value.** The original saved
+  From and showed it, but never sent it: a fade from 0 to 1 on an item with
+  no Opacity of its own did nothing. The port sets the property to From
+  before the content plays: in the deferred block, in place of the item's own
+  value, or on its own when the item has no other transform. <!-- difference: playout/entrance-starts-from-its-from-value -->
+- **An embedded entrance sends the server's tween names.** The original
+  offers `EaseInExponential` (and the three like it) and `EaseOutInBack`,
+  which every server refuses with `403`, so nothing moved; the server's names
+  are `EaseInExpo` and, misspelt, `EaseOutIntBack`. The rundown file keeps the
+  original's names. <!-- difference: playout/entrance-tweens-have-the-server-s-names -->
+- **An embedded blend mode of two words works.** The original sends
+  `SoftLight`, `HardMix` and eight more without the server's underscore
+  (`Soft_Light`, as its own Blend Mode item sends); the server takes a name
+  it does not know as Normal and still answers `202`. <!-- difference: playout/embedded-blend-modes-have-the-server-s-names -->
+
 ## Original behaviour kept on purpose
 
 Each of these is odd but something may rely on it, so it is kept and tested:

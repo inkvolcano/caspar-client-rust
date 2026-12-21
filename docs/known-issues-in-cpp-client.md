@@ -1667,3 +1667,60 @@ Add a note here whenever a crate's deliberate differences (in its
   comes about 20 ms after the CLEAR and would otherwise arm the watch again.
   In `oracle/decided_fixes/apply.py`.
 - **Rust:** the same (`Engine::channel_cleared`, `FrozenWatch::cleared_run`).
+
+## 113. Embedded transform: an item with a rotation is mostly off the screen
+
+- **Where:** `TransformData::applyDeferred` sends `ANCHOR 0.5 0.5` with a
+  rotation, and `FILL 0 0 1 1` when Fill is not ticked.
+- **Effect:** the server puts the anchor point at the fill's position, so the
+  middle of the picture lands in the top left corner of the screen and three
+  quarters of it are gone. The same with Anchor alone. Seen in pictures taken
+  off 2.4.3 and 2.5.0.
+- **Fix in C++:** without a fill of its own, send the fill at the anchor
+  (`FILL 0.5 0.5 1 1`).
+- **Rust:** does that (`TransformData::placement`).
+
+## 114. Embedded transform: an entrance never starts from its From value
+
+- **Where:** `TransformData::applyEntrance` sends only `To`; nothing sends
+  `entrance.from`.
+- **Effect:** a fade from 0 to 1 does nothing unless Opacity is ticked and set
+  to 0 as well.
+- **Fix in C++:** send From before the content, in the deferred block in place
+  of the item's own value, or alone when nothing else is set.
+- **Rust:** does that (`Entrance::start`).
+
+## 115. Embedded transform: five entrance curves are refused
+
+- **Where:** the entrance's tween list in `InspectorTransformWidget` offers
+  `EaseInExponential`, `EaseOutExponential`, `EaseInOutExponential` and
+  `EaseOutInExponential`; the server's names end in `Expo`. `EaseOutInBack`,
+  in this list and in the `Tween` table every other item uses, is
+  `EaseOutIntBack` on the server (a slip in `common/tweener.cpp`, 2.3 to 2.5).
+- **Effect:** the server answers `403`. An entrance does not run. A clip or
+  still played with a transition and `EaseOutInBack` is **not played at all**
+  (`PLAY 1-10 X MIX 25 EaseOutInBack RIGHT` gives `403 PLAY FAILED`).
+- **Fix in C++:** send the server's names.
+- **Rust:** an embedded entrance does (`server_tween`). The other items'
+  `EaseOutInBack` still goes out as in the C++.
+
+## 116. Embedded transform: blend modes of two words are Normal
+
+- **Where:** `TransformData`'s blend mode names have no underscore
+  (`SoftLight`); the server's do (`Soft_Light`), as the `BlendMode` table has
+  them.
+- **Effect:** ten of the 29 modes play as Normal, with a `202` reply. Only a
+  rundown file can set an embedded blend mode; the Inspector has no field.
+- **Fix in C++:** use the server's names.
+- **Rust:** does (`BLEND_NAMES`). `Soft_Light` itself is not implemented by the
+  server, 2.4 and 2.5 alike: it draws Normal.
+
+## 117. Extract Transforms: clip, crop and anchor are lost
+
+- **Where:** `RundownTreeWidget::extractTransforms` makes no rows for clip,
+  crop and anchor, then clears the item's whole `TransformData`.
+- **Effect:** those three are deleted with no row to show for it, and an
+  extracted rotation has no anchor row to turn about.
+- **Fix in C++:** make rows for them, and for the anchor and fill an item with
+  a rotation plays with (item 113).
+- **Rust:** does.

@@ -29,7 +29,7 @@ async fn media_templates_and_thumbnails_come_from_the_server() {
     // -- CLS: every clip, with its type, size and timestamp ---------------
     let media = until("the media list", 20, || {
         let rows = database.get_library_media_by_device_address(HOST);
-        (rows.len() == 2).then_some(rows)
+        (rows.len() == cls.lines().count()).then_some(rows)
     })
     .await;
     let mut listed: Vec<(String, String, i64, Option<String>)> = media
@@ -67,19 +67,27 @@ async fn media_templates_and_thumbnails_come_from_the_server() {
     // -- TLS: the templates -------------------------------------------------
     let templates = until("the template list", 20, || {
         let rows = database.get_library_template_by_device_address(HOST);
-        (!rows.is_empty()).then_some(rows)
+        (rows.len() == tls.lines().count()).then_some(rows)
     })
     .await;
-    let names: Vec<(&str, &str)> = templates
+    let mut names: Vec<(&str, &str)> = templates
         .iter()
         .map(|row| (row.name.as_str(), row.r#type.as_str()))
         .collect();
-    assert_eq!(names, [("REPORT", "TEMPLATE")]);
+    names.sort();
+    assert_eq!(names, [("CORNERS", "TEMPLATE"), ("REPORT", "TEMPLATE")]);
 
     // -- THUMBNAIL LIST + RETRIEVE: one picture per clip ----------------------
-    let stored = until("both thumbnails", 30, || {
+    // (By name: when the server's list comes twice while the pictures are being
+    // fetched, one can be stored twice.)
+    let stored = until("every thumbnail", 30, || {
         let rows = database.get_thumbnail_by_device_address(HOST);
-        (rows.len() == 2 && rows.iter().all(|row| !row.data.is_empty())).then_some(rows)
+        let is_stored = |line: &str| {
+            let name = line[1..].split('"').next().unwrap();
+            rows.iter()
+                .any(|row| row.name == name && !row.data.is_empty())
+        };
+        thumbnails.lines().all(is_stored).then_some(rows)
     })
     .await;
     for line in thumbnails.lines() {
@@ -94,13 +102,14 @@ async fn media_templates_and_thumbnails_come_from_the_server() {
         assert_eq!(row.size, fields[1], "{name}");
 
         // What was stored is the server's picture: a PNG the scanner made
-        // 256 pixels wide, of a 16:9 frame.
+        // 256 pixels wide, of a 16:9 frame (TALL is ten screens high).
         let png = base64::engine::general_purpose::STANDARD
             .decode(row.data.trim())
             .unwrap_or_else(|e| panic!("{name}: thumbnail is not base64: {e}"));
         let picture = image::load_from_memory(&png)
             .unwrap_or_else(|e| panic!("{name}: thumbnail is not a picture: {e}"));
-        assert_eq!((picture.width(), picture.height()), (256, 144), "{name}");
+        let height = if name == "TALL" { 1440 } else { 144 };
+        assert_eq!((picture.width(), picture.height()), (256, height), "{name}");
 
         // The same bytes the server gives when asked directly.
         let direct = probe.ok(&format!("THUMBNAIL RETRIEVE {name}")).await.data;

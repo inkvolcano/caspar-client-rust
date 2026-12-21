@@ -16,6 +16,7 @@ oracles, `caspar-e2e`); these tests are about the server agreeing.
 | `versions` | the client connects; then a file recorder started with the client's own `ADD ... FILE` | the `VERSION` reply is what the database stores for the server; the channel's audio levels and the recorder's `file/path` (equal to the output name, case ignored, as `RundownFileRecorderWidget` needs), `file/fps` above 0 and `file/frame` arrive on the client's OSC filter paths (`Osc::AUDIOCHANNEL_FILTER`, `FILERECORDER_*`) |
 | `restart` | `Clip`/`Chain` playing when the server is killed (`kill -9`) and started again from `$CASPAR_WORK` (item 325) | the drop is seen at once; the client is back within 5 s of the server answering; nothing played while it was down, nor the chain's still (its clip's end never came), is on the restarted server; rows played again go to air |
 | `osc_timers` | the group "Chain" (movie with AutoPlay, then a still) | the server's own OSC `file/time` reports reach the movie item through the client's OSC listener and its subscriptions; progress runs 0 to 4 s, and the still goes to air as the clip ends (3.5-5.5 s after the key press), with nothing sent after the chain |
+| `transforms` | every embedded transform, each on a rundown of one item: 30 settings (each property alone, some at their edges, and a few together) on a still, a movie, a template, a web page, an image scroller and an audio clip; the volume; entrances of all six properties, alone and with a fill; all 42 entrance curves; all 29 blend modes; a keyer; and Extract Transforms' rows | the server refuses nothing; every `MIXER` query gives the item's value or the default, on a layer left full of odd values; the layers beside it and channel 2 are as they were; **a picture taken off the channel** (`ADD 1 IMAGE`) shows the item where `TransformData::outline` says, in the right colours; the sound is as loud as the volume says (OSC) |
 
 The tests are `#[ignore]`d, so `cargo test --workspace` skips them. They run
 in `.github/workflows/real-server.yml` on pull requests and pushes to `main`
@@ -28,6 +29,7 @@ nightly for everything.
 export CASPAR_SERVER_VERSION=2.4    # or 2.3, 2.5
 sudo tests/real_server/server/install.sh /opt/caspar-scanner "$CASPAR_SERVER_VERSION"
 tests/real_server/server/start.sh /tmp/caspar /opt/caspar-scanner/scanner
+export CASPAR_WORK=/tmp/caspar
 cargo test -p caspar-real-server --no-fail-fast -- --ignored --test-threads=1
 tests/real_server/server/stop.sh /tmp/caspar
 ```
@@ -40,7 +42,8 @@ names, and the tests read the same variable.
   projects' GitHub releases, checks their SHA-256 and installs them (with
   `xvfb` and `ffmpeg`).
 - `start.sh` makes the media (`media.sh`: `AMB`, a 4 s 720p50 clip with
-  sound, and `CARD`, a red still), copies `casparcg.config` and the `REPORT`
+  sound, `CARD`, a red still, and `CORNERS`, `QUARTERS` and `TALL` for
+  `transforms`), copies `casparcg.config` and the `REPORT`
   template, starts Xvfb when there is no `DISPLAY` (the server's mixer needs
   OpenGL; Mesa's software renderer is enough), the scanner and the server,
   and waits until `CLS` lists the clip. Logs are in the work folder.
@@ -110,3 +113,18 @@ servers here.
 - With the default `OscRefreshRate` (200 ms batches) the hand-over from a
   4 s clip comes about 4.4 s after the key press: the movie hands over on
   the report that says nothing is left, not before.
+- Embedded transforms (`transforms`): an item with a rotation or an anchor and
+  no fill stood three quarters off the screen, because the server puts the
+  anchor point at the fill's position; an entrance's From was never sent; five
+  entrance curves and ten blend modes went out under names the server does not
+  know. All fixed in the client (`caspar-playout`'s `DIFFERENCES.md`, C++
+  known issues 113 to 117).
+- What the server itself does not do: 2.5.0 weighs blue as green when it
+  takes colour out (`shader.cpp` passes the green share twice), so a blue
+  picture with Saturation 0 is far lighter on 2.5.0 than on 2.4.3;
+  `Soft_Light` draws as Normal (its line in
+  `shader.frag` is commented out, 2.4 and 2.5); `MIXER MIPMAP` is gone since
+  2.2, so an embedded Fill with Mipmap set from an old file gets one harmless
+  `400`; an image scroller is drawn as a row of tiles, so a crop, a
+  perspective or (in 2.4) a rotation takes hold of each tile and the picture
+  comes apart. `TRANSFORM_PICTURES=<folder>` saves the pictures that failed.

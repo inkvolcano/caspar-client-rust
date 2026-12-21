@@ -1520,7 +1520,7 @@ status [Absorbed 1 transform(s) into item]
     </item>
 </items>
 
-=== extract-seven-kinds extract 0.1
+=== differs-extract-seven-kinds extract 0.1
 status [Extracted 8 transform(s) from item]
 --- saved
 <?xml version="1.0" encoding="UTF-8"?>
@@ -1887,7 +1887,7 @@ status [Extracted 2 transform(s) from item]
     </item>
 </items>
 
-=== extract-from-a-template extract 0.0
+=== differs-extract-rotation-from-a-template extract 0.0
 status [Extracted 3 transform(s) from item]
 --- saved
 <?xml version="1.0" encoding="UTF-8"?>

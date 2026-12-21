@@ -33,6 +33,8 @@
 //! newline. Like caspar-amcp's test, text never holds `%` followed by a
 //! digit or `L` (the deliberate `%N` difference, see `no_arg_markers`).
 
+mod transform_differences;
+
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -528,6 +530,8 @@ fn differential(
     var: &str,
     strategy: BoxedStrategy<String>,
     port: fn(&str) -> Vec<String>,
+    // The deliberate differences, applied to what the original sends.
+    changed: fn(&str, Vec<String>) -> Vec<String>,
 ) {
     let Some(oracle) = oracle_path(var) else {
         return;
@@ -540,7 +544,11 @@ fn differential(
         trees.push(strategy.new_tree(&mut runner).expect("a case"));
     }
     let lines: Vec<String> = trees.iter().map(ValueTree::current).collect();
-    let originals = original(&oracle, &lines);
+    let originals: Vec<Vec<String>> = original(&oracle, &lines)
+        .into_iter()
+        .zip(&lines)
+        .map(|(o, l)| changed(l, o))
+        .collect();
     let failing: Vec<usize> = (0..count)
         .filter(|&n| port(&lines[n]) != originals[n])
         .collect();
@@ -550,7 +558,8 @@ fn differential(
     }
 
     let mut tree = trees.swap_remove(failing[0]);
-    let differs = |l: &String| port(l) != original(&oracle, std::slice::from_ref(l))[0];
+    let want = |l: &String| changed(l, original(&oracle, std::slice::from_ref(l)).remove(0));
+    let differs = |l: &String| port(l) != want(l);
     // proptest's shrinking protocol: simplify while it still differs, step
     // back (complicate) when a simpler value passes.
     let mut smallest = tree.current();
@@ -576,7 +585,7 @@ fn differential(
             port(l).join("\n")
         );
     };
-    let shrunk = original(&oracle, std::slice::from_ref(&smallest)).remove(0);
+    let shrunk = want(&smallest);
     add(&smallest, &shrunk);
     for &n in failing.iter().take(20) {
         add(&lines[n], &originals[n]);
@@ -586,7 +595,13 @@ fn differential(
 
 #[test]
 fn random_media_properties_send_what_the_original_sends() {
-    differential("media cases", "PLAYOUT_ORACLE", media_line(), media_port);
+    differential(
+        "media cases",
+        "PLAYOUT_ORACLE",
+        media_line(),
+        media_port,
+        media_changed,
+    );
 }
 
 #[test]
@@ -596,6 +611,7 @@ fn random_control_items_send_what_the_original_sends() {
         "CONTROL_ORACLE",
         control_line(),
         control_port,
+        |_, lines| lines,
     );
 }
 
@@ -1046,6 +1062,21 @@ fn media_port(line: &str) -> Vec<String> {
         .iter()
         .map(|r| format!("  {}", show(r)))
         .collect()
+}
+
+/// The original's lines for a media case as the port means to send them.
+fn media_changed(line: &str, original: Vec<String>) -> Vec<String> {
+    let a: Vec<&str> = line.split('|').collect();
+    if a[0] != "transform" {
+        return original;
+    }
+    transform_differences::port_lines(
+        &parse_transform(a[3]),
+        a[1].parse().unwrap(),
+        a[2].parse().unwrap(),
+        ("  [", "]"),
+        original,
+    )
 }
 
 fn media_results(line: &str) -> Vec<String> {

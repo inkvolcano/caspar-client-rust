@@ -759,6 +759,7 @@ impl Window {
     }
 }
 
+// difference: panel-inspector/embedded-transform-defaults-on-each-item
 #[test]
 fn every_inspector_edit_saves_what_the_original_saves() {
     let cases = read_cases();
@@ -807,11 +808,21 @@ fn every_inspector_edit_saves_what_the_original_saves() {
     );
 }
 
+/// An embedded transform with every part the Inspector has fields for.
+const EVERY_TRANSFORM: &str = "<transform><fill/><clip/><crop/><anchor/>\
+    <opacity>1</opacity><rotation>0</rotation><brightness>1</brightness>\
+    <contrast>1</contrast><saturation>1</saturation><volume>1</volume>\
+    <entrance><property>opacity</property><duration>25</duration></entrance>\
+    </transform>";
+
+// difference: panel-inspector/embedded-transform-layout
 /// Every spin box in every section of every item type has the original's
 /// range, step and text (item 278). The original's fields come from
 /// `oracle/inspector_window/build.sh` (SPIN_FIELDS); several have no label of
 /// their own (the icon rows of Embedded Transform), so each section's fields
-/// are compared as a set.
+/// are compared as a set. Embedded Transform shows the numbers of the parts
+/// that are ticked, so there the item has every part, and the ranges and steps
+/// are compared without the text.
 #[test]
 fn every_inspector_spin_box_has_the_original_range_step_and_text() {
     let golden = include_str!("../../tests/golden/number_fields/inspector.txt");
@@ -848,7 +859,12 @@ fn every_inspector_spin_box_has_the_original_range_step_and_text() {
             problems.push(format!("{kind}: not in defaults.xml"));
             continue;
         };
-        window.open(item);
+        let mut item = item.clone();
+        if want.contains_key(&(kind.clone(), "Embedded Transform".to_string())) {
+            let end = item.rfind("</item>").expect("an item");
+            item.insert_str(end, EVERY_TRANSFORM);
+        }
+        window.open(&item);
         let titles: Vec<&'static str> = window.hosting.panel.visible();
         for title in titles {
             if let Err(why) = window.expand(title) {
@@ -879,6 +895,11 @@ fn every_inspector_spin_box_has_the_original_range_step_and_text() {
                 .get(&(kind.to_string(), title.to_string()))
                 .cloned()
                 .unwrap_or_default();
+            if title == "Embedded Transform" {
+                for line in got.iter_mut().chain(&mut expected) {
+                    line.truncate(line.find(" | ").expect("a text"));
+                }
+            }
             got.sort();
             expected.sort();
             checked += expected.len();

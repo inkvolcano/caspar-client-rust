@@ -77,7 +77,7 @@
 <item><type>GROUP</type><label>G</label><expanded>false</expanded><items><item><type>OPACITY</type><devicename>srv</devicename><label>opacity</label><name>opacity</name><channel>1</channel><videolayer>10</videolayer><opacity>0.3</opacity></item><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer></item></items></item>
 <item><type>MOVIE</type><devicename>srv</devicename><label>after</label><name>after</name><channel>1</channel><videolayer>10</videolayer></item>
 </items>
-=== extract-seven-kinds extract 0.1
+=== differs-extract-seven-kinds extract 0.1
 <items>
 <item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>SEPARATOR</type><devicename>srv</devicename><label>separator</label><name>separator</name><channel>1</channel><videolayer>10</videolayer></item><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>2</channel><videolayer>30</videolayer><transform><fill><x>0.25</x><y>0.125</y><scalex>0.5</scalex><scaley>0.75</scaley></fill><opacity>0.5</opacity><rotation>12.5</rotation><brightness>1.25</brightness><contrast>0.8</contrast><saturation>0.333333</saturation><volume>0.4</volume></transform></item><item><type>OPACITY</type><devicename>srv</devicename><label>after</label><name>after</name><channel>1</channel><videolayer>10</videolayer></item></items></item>
 </items>
@@ -85,7 +85,7 @@
 <items>
 <item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>STILL</type><devicename>srv</devicename><label>s</label><name>s</name><channel>1</channel><videolayer>10</videolayer><transform><opacity>0.5</opacity></transform></item><item><type>SEPARATOR</type><devicename>srv</devicename><label>separator</label><name>separator</name><channel>1</channel><videolayer>10</videolayer></item></items></item>
 </items>
-=== extract-from-a-template extract 0.0
+=== differs-extract-rotation-from-a-template extract 0.0
 <items>
 <item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>TEMPLATE</type><devicename>other</devicename><label>t</label><name>t</name><channel>1</channel><videolayer>10</videolayer><transform><volume>0</volume><rotation>-90</rotation></transform></item></items></item>
 </items>

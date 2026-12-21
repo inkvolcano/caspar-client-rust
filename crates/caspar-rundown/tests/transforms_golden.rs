@@ -247,6 +247,7 @@ fn cases_of(text: &str) -> Vec<(String, String)> {
 
 // difference: rundown/extract-transforms-keeps-what-cannot-make
 // difference: rundown/extracted-fill-keeps-mipmap
+// difference: rundown/extracted-rotation-stays-in-place
 // difference: rundown/extract-transforms-status-line-counts-commit
 // difference: rundown/rows-extract-makes-read-volume-saturation
 #[test]
