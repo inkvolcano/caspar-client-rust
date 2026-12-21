@@ -350,7 +350,9 @@ fn qt_reads_the_push_settings_the_rust_client_writes() {
         let ours = std::fs::read(dir.path().join(format!("{name}.ini"))).unwrap();
         let kept = std::fs::read(reverse_dir().join(format!("ini/{name}.ini"))).unwrap();
         assert_eq!(
-            String::from_utf8_lossy(&ours),
+            // Qt ends an INI file's lines with \r\n on Windows; the kept files
+            // are from Linux.
+            String::from_utf8_lossy(&ours).replace("\r\n", "\n"),
             String::from_utf8_lossy(&kept),
             "{name}.ini changed: run oracle/reverse/build.sh"
         );

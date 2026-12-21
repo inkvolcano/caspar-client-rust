@@ -62,7 +62,9 @@ different, and why.
   the download's path holds `'` PowerShell reads it from `%ZIP%`/`%WORK%` via
   `$env:` instead of a `'...'` literal. An installation at a drive root
   (`D:\`) is written `D:\.`, so robocopy doesn't read `"D:\"` as an escaped
-  quote. Scripts for ordinary (ASCII, no `%`
+  quote. `cmd.exe` is started with `/s /c ""<script>""`: with the original's
+  `/c "<script>"` it drops the quotes of a path holding any of `& < > ( ) @ ^ |`
+  and finds no script. Scripts for ordinary (ASCII, no `%`
   or `'`) paths are still byte for byte the original's, which
   `tests/golden/*.cmd` checks. Run for real on Windows by
   `caspar-client/tests/windows_paths` (item 132, `docs/windows-paths.md`). <!-- difference: updater/paths-mean-something-cmd-exe-escaped -->

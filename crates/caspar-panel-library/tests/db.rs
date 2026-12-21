@@ -17,6 +17,10 @@ use rusqlite::Connection;
 fn database() -> Arc<Database> {
     let db = Database::from_connection(Connection::open_in_memory().unwrap());
     db.initialize().unwrap();
+    // A new database on Windows starts with the server "Localhost".
+    for seeded in db.get_devices() {
+        db.delete_device(seeded.id);
+    }
     for (name, address) in [("Studio", "10.0.0.1"), ("Backup", "10.0.0.2")] {
         db.insert_device(&DeviceModel::new(
             0, name, address, 5250, "", "", "", "", "No", 1, "", 0, 0,

@@ -27,6 +27,8 @@ fn a_caught_panic_is_a_c_entry_and_repeats_are_short() {
             .location
             .as_deref()
             .unwrap()
+            // file!() has the separators of the machine that built it.
+            .replace('\\', "/")
             .starts_with("crates/caspar-log/tests/caught.rs:"));
     }
     let _ = std::panic::take_hook();

@@ -18,11 +18,19 @@ async fn one_request(request: Request) -> String {
         while !head.ends_with(b"\r\n\r\n") && socket.read(&mut byte).await.unwrap() == 1 {
             head.push(byte[0]);
         }
+        // The body too: closing with it unread resets the connection on
+        // Windows, and the client loses the answer.
+        let head = String::from_utf8(head).unwrap().to_ascii_lowercase();
+        let length = head
+            .lines()
+            .find_map(|l| l.strip_prefix("content-length: "))
+            .map_or(0, |n| n.parse().unwrap());
+        socket.read_exact(&mut vec![0; length]).await.unwrap();
         socket
             .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
             .await
             .unwrap();
-        String::from_utf8(head).unwrap().to_ascii_lowercase()
+        head
     });
     let request = Request { url, ..request };
     let response = ReqwestHttp::new().send(request).await.expect("answered");

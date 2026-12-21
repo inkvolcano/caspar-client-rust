@@ -60,6 +60,10 @@ fn the_status_follows_a_drop_and_the_client_reconnects_five_seconds_later_and_re
     let folder = tempfile::tempdir().unwrap();
     let database = caspar_db::Database::open(folder.path().join("Database.s3db")).unwrap();
     database.initialize().unwrap();
+    // A new database on Windows starts with the server "Localhost".
+    for seeded in database.get_devices() {
+        database.delete_device(seeded.id);
+    }
     database
         .insert_device(&server_row("main", "127.0.0.1", server.port()))
         .unwrap();

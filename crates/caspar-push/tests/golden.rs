@@ -155,7 +155,10 @@ fn the_port_says_what_the_original_says() {
                 }
                 let written = std::fs::read(&path).unwrap();
                 let _ = std::fs::remove_dir_all(&dir);
-                say(line, "file", &String::from_utf8_lossy(&written));
+                // Qt ends an INI file's lines with \r\n on Windows; the golden
+                // file is from Linux.
+                let written = String::from_utf8_lossy(&written).replace("\r\n", "\n");
+                say(line, "file", &written);
             }
             other => panic!("unknown case kind {other}"),
         }

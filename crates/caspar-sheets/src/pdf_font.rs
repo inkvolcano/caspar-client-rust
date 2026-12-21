@@ -603,6 +603,9 @@ mod tests {
         let mut files = vec![open_sans()];
         files.extend(system_font_files());
         let count = files.len();
+        // The first open of a file is the disk's and the virus scanner's time
+        // (3.8 s for 148 files on a Windows runner), not this code's.
+        assert!(Fallbacks::new(files.clone()).find('\u{10FFFD}').is_none());
         let mut f = Fallbacks::new(files);
         let started = std::time::Instant::now();
         assert!(f.find('\u{10FFFD}').is_none());

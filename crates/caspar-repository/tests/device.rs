@@ -176,7 +176,10 @@ async fn a_refused_attempt_waits_the_reconnect_interval() {
     let (device, _events) =
         RepositoryDevice::with_reconnect_interval("127.0.0.1", port, Duration::from_millis(1500));
     device.connect_device();
-    tokio::time::sleep(Duration::from_millis(150)).await;
+    // Windows tries a refused connection again for two seconds before it
+    // says so.
+    let refused = if cfg!(windows) { 2400 } else { 150 };
+    tokio::time::sleep(Duration::from_millis(refused)).await;
     let listener = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
     assert!(
         tokio::time::timeout(Duration::from_millis(700), listener.accept())

@@ -481,6 +481,11 @@ pub(crate) fn replay(golden: &str, at_least: usize) {
         let mut wanted: Vec<String> = fields[arrow + 1..].iter().map(|f| as_rust(f)).collect();
         if let Some(windows) = on_windows(name, &args) {
             wanted = vec![windows.to_string()];
+        } else if let Some(same) = as_windows_reads(name, &args) {
+            let Answer::Text(windows) = run(name, &same) else {
+                unreachable!("path rules answer with text")
+            };
+            wanted = windows;
         }
 
         let reason = deliberate(name, &args);
@@ -555,6 +560,9 @@ pub(crate) fn replay(golden: &str, at_least: usize) {
 /// runs - QFileInfo treats `\\` as a separator and `X:` as a drive, so its
 /// answers for these paths differ, and the port (qt::file_name) follows the
 /// platform it runs on, as Qt does. These are Qt-on-Windows' answers.
+///
+/// For the random cases [`as_windows_reads`] gives the path in the spelling
+/// that Linux and Windows read alike.
 fn on_windows(name: &str, args: &[String]) -> Option<&'static str> {
     if !cfg!(windows) {
         return None;
@@ -566,4 +574,25 @@ fn on_windows(name: &str, args: &[String]) -> Option<&'static str> {
         ("autosave.stemFor", Some("C:Tonight.xml")) => Some("Tonight"),
         _ => None,
     }
+}
+
+/// On Windows, the arguments with the path (the first) spelled so that both
+/// systems read it as QFileInfo on Windows does: `/` for `\\`, and no drive in
+/// front of a bare name. `None` when it is spelled so already, and the golden
+/// answer holds.
+fn as_windows_reads(name: &str, args: &[String]) -> Option<Vec<String>> {
+    if !cfg!(windows) || !(name.starts_with("versions.") || name == "autosave.stemFor") {
+        return None;
+    }
+    let mut path = args.first()?.replace('\\', "/");
+    let bytes = path.as_bytes();
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && !path.contains('/')
+    {
+        path = path[2..].to_string();
+    }
+    (path != args[0]).then(|| {
+        let mut same = args.to_vec();
+        same[0] = path;
+        same
+    })
 }

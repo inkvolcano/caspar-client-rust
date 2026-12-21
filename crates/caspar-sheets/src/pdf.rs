@@ -652,7 +652,9 @@ mod tests {
         let dir = tempfile::tempdir().ok()?;
         let path = dir.path().join("t.pdf");
         std::fs::write(&path, bytes).ok()?;
+        // Xpdf's (in Git for Windows) writes Latin-1 when not told.
         let out = std::process::Command::new("pdftotext")
+            .args(["-enc", "UTF-8"])
             .arg(&path)
             .arg("-")
             .output()

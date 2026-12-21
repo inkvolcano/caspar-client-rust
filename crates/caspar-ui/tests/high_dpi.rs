@@ -110,13 +110,11 @@ fn the_window_lays_out_the_same_at_100_150_and_200_percent() {
         let missing: Vec<_> = base
             .iter()
             .filter(|(k, r)| inside(r) && !scaled.contains_key(*k))
-            .map(|(k, _)| k)
             .collect();
         assert!(missing.is_empty(), "{scale}: missing {missing:?}");
         let extra: Vec<_> = scaled
             .iter()
             .filter(|(k, r)| inside(r) && !base.contains_key(*k))
-            .map(|(k, _)| k)
             .collect();
         assert!(extra.is_empty(), "{scale}: new texts {extra:?}");
         let mut worst = (0.0f32, String::new());

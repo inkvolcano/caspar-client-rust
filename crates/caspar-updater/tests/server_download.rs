@@ -168,6 +168,11 @@ fn setup(zip: &[u8], digest: &str) -> Setup {
     }
 }
 
+/// `QDir::toNativeSeparators`.
+fn native(path: &str) -> String {
+    path.replace('/', std::path::MAIN_SEPARATOR_STR)
+}
+
 fn stable(d: &ServerDownload) -> usize {
     d.builds.iter().position(|b| b.version == "2.5.1").unwrap()
 }
@@ -193,7 +198,7 @@ async fn the_list_and_what_it_says() {
         d.current_text(),
         format!(
             "'Studio' runs from {} and reports version 2.4.3 abc Stable.",
-            s.old
+            native(&s.old)
         )
     );
     assert!(d.keep_config, "a config there is kept by default");
@@ -506,7 +511,7 @@ fn percent_numbers_in_names_are_shown_as_written() {
         d.current_text(),
         format!(
             "'%2 Studio' runs from {} and reports version 2.4.3 %1.",
-            s.old
+            native(&s.old)
         )
     );
 }
