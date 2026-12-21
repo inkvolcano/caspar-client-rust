@@ -97,19 +97,18 @@ function New-ReproducibleZip([string] $Path, [string] $Destination, [switch] $Co
     $archive = [System.IO.Compression.ZipFile]::Open($Destination, [System.IO.Compression.ZipArchiveMode]::Create)
     try {
         foreach ($e in $sorted) {
-            # The time is set before anything is written: with PowerShell 7.7
-            # (windows-2022 image of 2026-12-13) CreateEntryFromFile leaves the entry opened,
-            # and setting LastWriteTime afterwards throws "Cannot modify entry
-            # in Create mode after entry has been opened for writing".
+            # Set the time before anything is written: in Create mode .NET
+            # refuses to change an entry once it has been opened for writing
+            # (CreateEntryFromFile opens it, so its time cannot be set after).
             $entry = $archive.CreateEntry($e.Name, [System.IO.Compression.CompressionLevel]::Optimal)
             $entry.LastWriteTime = $zipTime
             if ($null -ne $e.File) {
-                $in = [System.IO.File]::OpenRead($e.File)
+                $out = $entry.Open()
                 try {
-                    $out = $entry.Open()
-                    try { $in.CopyTo($out) } finally { $out.Dispose() }
+                    $in = [System.IO.File]::OpenRead($e.File)
+                    try { $in.CopyTo($out) } finally { $in.Dispose() }
                 } finally {
-                    $in.Dispose()
+                    $out.Dispose()
                 }
             }
         }

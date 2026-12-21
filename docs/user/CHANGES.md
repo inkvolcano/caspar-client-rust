@@ -17,7 +17,7 @@ The client has been rewritten in Rust. It is the same client: the same panels, r
 - Inspector edits land when they did: numbers, text and notes with each key, Fire at and typed NDI sources and watch folders on Return or when you leave the field. Sliders move as before too: a click beside the handle moves it one step of ten, and the chroma key sliders change the key only while dragged
 - Moving over, running both clients side by side and going back are described step by step in the [migration guide](https://github.com/inkvolcano/caspar-client-rust/blob/main/docs/user/migrating.md)
 - Rundown rows and Library entries drag between the previous client and this one, both ways, on Windows and on Linux (X11), as between two windows of the previous client
-- Build numbers carry on from the previous client: the first Rust build is build 322, so Check for Updates offers it to a machine on build 321 and can put that build back afterwards
+- Build numbers carry on from the previous client: Rust builds are numbered from 322 up, so Check for Updates offers it to a machine on build 321 and can put that build back afterwards
 - Check for Updates looks for new builds in both places they are published, so updates keep arriving if releases move; an update source the previous client stored is accepted without a warning
 
 ### Going back
@@ -98,6 +98,9 @@ These were faults in the previous client that the rewrite found and does not rep
 - **Recover Rundowns with ten rundowns open.** After a crash with all ten tabs in use, Open read the tenth recovered rundown over the ninth and then deleted every recovery copy, so one rundown was lost. All ten come back now
 - **Auto-save no longer freezes the window.** Every auto-save serialised every open rundown in the window's own time (about half a second with nine 2,000-item rundowns, at every auto-save even when nothing had changed); it is now written in the background
 - **The Clock changes on the second.** The clocks used to tick once a second from whenever the panel was opened, so they could show the time up to a second late and now and then skip or repeat a second. The digits now turn over on the second
+- **Fill and Perspective on CasparCG 2.4.** Every Fill or Perspective item, and every clip with a transform, sent `MIXER MIPMAP 0` first, which a 2.4 server answers with an error. MIPMAP is now sent only when Use Mipmap is on
+- **The File Recorder's time.** The recorder row showed the number of frames recorded as seconds, so its time ran 25 or 50 times too fast. It now shows the time recorded
+- **FROZEN after Clear Output.** A clip that was playing when Clear Output cleared its channel was marked FROZEN three seconds later. A cleared clip is no longer watched
 
 ---
 

@@ -396,6 +396,9 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1400.0, 1000.0])
             .with_position([0.0, 0.0]),
+        // glow, as visual_settings: with wgpu also enabled eframe defaults to
+        // wgpu, which finds no Vulkan driver under Xvfb.
+        renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
     eframe::run_native(

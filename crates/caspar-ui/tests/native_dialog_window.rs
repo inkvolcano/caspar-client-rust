@@ -193,10 +193,13 @@ fn main() {
         viewport: egui::ViewportBuilder::default()
             .with_title("main")
             .with_inner_size([400.0, 300.0]),
-        // The client's own first choice. With wgpu also built in
-        // (`--all-features`) eframe would pick that, and wgpu has no backend
-        // on a runner without a GPU.
-        renderer: eframe::Renderer::Glow,
+        // Under Xvfb wgpu finds no surface; glow draws there. Elsewhere
+        // keep eframe's default (on macOS glow opens no second window).
+        renderer: if cfg!(all(unix, not(target_os = "macos"))) {
+            eframe::Renderer::Glow
+        } else {
+            eframe::Renderer::default()
+        },
         ..Default::default()
     };
     eframe::run_native(

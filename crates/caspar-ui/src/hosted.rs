@@ -2294,7 +2294,7 @@ fn audio_progress_event(
 }
 
 /// `RundownFileRecorderWidget::updateOscWidget`'s `PlaybackProgressEvent`:
-/// layer 0, the frame count as the time, no length or clip.
+/// layer 0, frames / fps as the time, no length or clip.
 fn recorder_progress_event(
     channel: i32,
     shown: String,
@@ -2305,7 +2305,7 @@ fn recorder_progress_event(
         videolayer: 0,
         label: shown,
         item_type: "RECORDER".into(),
-        time: f64::from(update.frames),
+        time: update.seconds(),
         total_time: 0.0,
         clip: 0.0,
         total_clip: 0.0,
@@ -3227,7 +3227,8 @@ mod stop_all_tests {
         assert_eq!(bed_row.playback, None, "an audio row shows no time display");
         let rec_row = row(&hosted, rec).playback.expect("the recorder's time");
         assert!(rec_row.record_only && rec_row.recording);
-        assert_eq!(rec_row.time_text, "00:00:50:00");
+        // 50 frames at 25 fps: two seconds (decided fix, both clients).
+        assert_eq!(rec_row.time_text, "00:00:02:00");
 
         hosted.execute_playout(
             None,

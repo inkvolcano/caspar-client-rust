@@ -59,6 +59,13 @@ DIFFERENCES.md); this crate re-exports it.
 
 ## Look
 
+- **Some Settings widths are close to Qt's, not equal.** Widgets fill their
+  boxes as in the original (`docs/visual/settings.md`, "Widgets fill their
+  boxes"), but the makePage grid shares columns 1-3 equally where
+  `QGridLayout` also weighs the widest editor's size hint (Panels: column 1 is
+  183 px against 211), Look's sliders are 188 px against 244, and the Control
+  pages (OSC, GPI, Live Stream) take the `.ui` widths but not its absolute
+  positions. <!-- difference: panel-settings/settings-widths-close-to-qt (no test: pixel widths checked by the visual harness) -->
 - About says "Based on egui" where the original names its Qt version. <!-- difference: panel-settings/about-says-based-egui-where-original -->
 - About adds a line under the casparcg.com one: "NDI® is a registered
   trademark of Vizrt NDI AB. See ndi.video." with the link. NDI's SDK licence

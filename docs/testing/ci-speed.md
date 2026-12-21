@@ -77,6 +77,11 @@ dialog is).
 
   **A new `harness = false` or XTest test goes in both lists** (the
   `default-filter` and that step).
+- **Tests that hold a send time against the clock run alone, first** (the
+  `[[profile.ci.overrides]]` group in `.config/nextest.toml`,
+  `threads-required = "num-test-threads"`). Next to other tests a busy runner
+  held them up for longer than the 100 to 250 ms they allow. A new test of
+  that kind goes in that filter.
 - Process state that a `static Mutex` guarded (`HOME`, the meter clip level,
   the fake NDI runtime) is now each test's own, so those locks still hold.
 - **Line tables instead of full debug info** in `ci.yml` and `coverage.yml`

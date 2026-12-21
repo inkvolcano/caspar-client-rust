@@ -973,48 +973,87 @@ impl ImportDeviceDialog {
             ui.label(error);
         }
         // treeWidgetDevice is one Tab stop with the focus when the dialog
-        // opens; its rows take clicks, not the focus.
-        let tree = egui::ScrollArea::vertical()
-            .max_height(300.0)
-            .show_qt(ui, |ui| {
-                egui::Grid::new("import grid")
-                    .striped(true)
-                    .num_columns(3)
-                    .show(ui, |ui| {
-                        ui.label("");
-                        ui.strong("Name");
-                        ui.strong("Description");
-                        ui.end_row();
-                        for (i, model) in self.models.iter().enumerate() {
-                            server_icon(ui);
-                            let response = ui.add(
-                                egui::Button::selectable(self.selected[i], &model.name)
-                                    .sense(egui::Sense::CLICK),
-                            );
-                            if response.clicked() {
-                                let extend = ui.input(|input| {
-                                    input.modifiers.command || input.modifiers.shift
-                                });
-                                if !extend {
-                                    let keep = !self.selected[i];
-                                    self.selected.iter_mut().for_each(|s| *s = false);
-                                    self.selected[i] = keep;
-                                } else {
-                                    self.selected[i] = !self.selected[i];
+        // opens; its rows take clicks, not the focus. In the .ui's grid it
+        // fills the dialog above the OK row: framed, the icon column 25 px,
+        // Name 150, Description the rest.
+        let ok = caspar_common::dialog::push_button_size(
+            ui,
+            "OK",
+            egui::vec2(77.0, 23.0),
+            caspar_common::dialog::PushKind::Plain,
+        );
+        let height =
+            (ui.available_height() - ok.y - caspar_common::dialog::QT_LAYOUT_SPACING).max(100.0);
+        let width = ui.available_width();
+        let rest = ui.visuals().widgets.inactive;
+        let mut tree_rect = egui::Rect::NOTHING;
+        egui::Frame::new()
+            .inner_margin(1.0)
+            .fill(ui.visuals().extreme_bg_color)
+            .stroke(rest.bg_stroke)
+            .show(ui, |ui| {
+                ui.set_width(width - 2.0);
+                ui.set_height(height - 2.0);
+                let tree = egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .max_height(height - 2.0)
+                    .show_qt(ui, |ui| {
+                        let description = (ui.available_width() - 25.0 - 150.0).max(60.0);
+                        egui::Grid::new("import grid")
+                            .striped(true)
+                            .num_columns(3)
+                            .spacing([0.0, 0.0])
+                            .min_row_height(caspar_common::dialog::qt_line_height(ui))
+                            .show(ui, |ui| {
+                                ui.add_sized([25.0, 23.0], egui::Label::new(""));
+                                for (text, w) in [("Name", 150.0), ("Description", description)] {
+                                    ui.allocate_ui_with_layout(
+                                        egui::vec2(w, 23.0),
+                                        egui::Layout::left_to_right(egui::Align::Center),
+                                        |ui| {
+                                            ui.set_min_size(egui::vec2(w, 23.0));
+                                            ui.add_space(4.0);
+                                            ui.label(text);
+                                        },
+                                    );
                                 }
-                            }
-                            ui.label(&model.description);
-                            ui.end_row();
-                        }
+                                ui.end_row();
+                                for (i, model) in self.models.iter().enumerate() {
+                                    server_icon(ui);
+                                    let response = ui.add(
+                                        egui::Button::selectable(
+                                            self.selected[i],
+                                            (model.name.as_str(), egui::Atom::grow()),
+                                        )
+                                        .min_size(egui::vec2(150.0, 0.0))
+                                        .sense(egui::Sense::CLICK),
+                                    );
+                                    if response.clicked() {
+                                        let extend = ui.input(|input| {
+                                            input.modifiers.command || input.modifiers.shift
+                                        });
+                                        if !extend {
+                                            let keep = !self.selected[i];
+                                            self.selected.iter_mut().for_each(|s| *s = false);
+                                            self.selected[i] = keep;
+                                        } else {
+                                            self.selected[i] = !self.selected[i];
+                                        }
+                                    }
+                                    ui.label(&model.description);
+                                    ui.end_row();
+                                }
+                            });
                     });
+                tree_rect = tree.inner_rect;
             });
         caspar_common::os_window::focus_on_open(caspar_common::focus::tab_stop(
             ui,
-            tree.inner_rect,
+            tree_rect,
             ui.scope_id().with("import-device-tree"),
             "Servers",
         ));
-        match ok_row_keys(ui, true) {
+        match ok_row_sized(ui, true, ok) {
             Some(true) => closed = Some(Closed::Accepted),
             Some(false) => closed = Some(Closed::Rejected),
             None => {}

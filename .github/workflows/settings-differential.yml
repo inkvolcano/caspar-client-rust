@@ -11,7 +11,7 @@ name: Settings differential
 
 on:
   push:
-    branches: [main, claude/project-thread-wig7aq] # tmp
+    branches: [main]
     paths:
       - "crates/caspar-settings/**"
       - "crates/qtcompat/**"

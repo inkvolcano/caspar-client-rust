@@ -59,7 +59,7 @@ the client it belongs to, for anyone who needs the detail.
 
 ### The look
 
-- **The window title says RUST**: `CasparCG Client v2.3.1 build 322 - RUST`,
+- **The window title says RUST**: `CasparCG Client v2.3.1 build 323 - RUST`,
   then ` - SAFE START` and the rundown's path as before. Task bar, AutoHotkey
   or Stream Deck rules that match the title with the path straight after the
   build number need ` - RUST` allowed for.

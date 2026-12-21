@@ -104,9 +104,29 @@ every night. None was a bug in the client.
 | Performance gates: "Record in perf-history" | every night | `git rm -rq .` in a fresh orphan branch refuses the staged files, so perf-history was never made and no run had history to compare with. | `git rm -rqf .`. |
 | Stress: input latency p95 | 12-14, 12-20 | Search 51 ms, collapse 56 ms, replace 278 ms on a busy runner; the nights between passed on the same commit. | A run over budget is run again; only a second one over budget fails. |
 | Oracle nightly | every night | Cut off at its 180-minute limit; and six oracles failed on missing packages or files (openbox, AT-SPI, Qt WebEngine, `dst_triggers/cases.txt`, `import_devices/build.sh` not executable) or on the runner's fonts (`context_menu_keys`). | Limit 340 minutes, the packages installed, the cases unpacked from the golden folder, the probe run with DejaVu only. The runner still lays the probe out differently (row heights, tab widths, cursor rects), so `context_menu_keys` now compares every position and size as a placeholder and checks the entries, their order and state and what each key does exactly; the pixel figures were never what the Rust side used. Installing Qt WebEngine for `template_view` made three CMake oracles fail to link, so the nightly leaves it out and lists `template_view` as skipped. Its Rust tests step then ran out of disk (`ld` bus error); the job frees the runner's unused toolchains first and builds tests with line tables only. |
-| Settings differential: native (Windows) | 12-16 (weekly) | `windows-latest` became Visual Studio 2026, whose STL dropped the `stdext` checked iterators Qt 6.5.3 uses: `qvarlengtharray.h` error C3861. | `oracle/settings/differential/msvc_stdext.h`, force-included, puts back plain-pointer stand-ins (`windows-2025` has Visual Studio 2026 too). The macOS leg is red for a different reason since at least 12-11: Qt reads NSGlobalDomain keys and plist integers as `longlong`, which the port does not; open. With the Windows leg building again, 10 of 180 comparisons differ there too: Qt's registry `childGroups()` lists subkeys the port leaves out; open. |
+| Settings differential: native (Windows) | 12-16 (weekly) | `windows-latest` became Visual Studio 2026, whose STL dropped the `stdext` checked iterators Qt 6.5.3 uses: `qvarlengtharray.h` error C3861. | `oracle/settings/differential/msvc_stdext.h`, force-included, puts back plain-pointer stand-ins (`windows-2025` has Visual Studio 2026 too). The differences both native legs then showed are in the next section. |
 | Oracle Qt 6.5.3 | every night | Cut off at 60 minutes; on 12-18, when it finished, `shortcuts` and `text_fields` came out differently under Qt 6.5.3. | Limit 120 minutes. On 12-20 the Qt 6.5.3 leg still ran out: the `web` oracle's `web_http_oracle` hung for 80 minutes on 6.5.3 (6.4.2 finishes it). `run-oracles.sh` now stops any one oracle after `ORACLE_TIMEOUT` (an hour; 20 minutes in this workflow) and reports it as timed out, so it fails by name. On 12-21 the same hang hit the 6.4.2 nightly (web stopped at 60 minutes, then the job ran out of time), so `oracle/web/build.sh` now stops any one `web_http_oracle` run after 10 minutes and runs it again, up to three times. The Qt 6.5.3 differences are real findings and still fail the compare job. |
 | windows-matrix | weekly | 12-21: `package.ps1` failed setting a zip entry's time ("Cannot modify entry in Create mode after entry has been opened for writing") on the new windows-2022 image (PowerShell 7.7; reproduced here with 7.7.1). | Each entry is now created, its time set, and then the file copied in. |
+
+## ci red on main (2026-12-11 to 12-21)
+
+`ci` failed on every push to main: 81 tests on Windows, 28 on macOS, and
+different timing tests each time on Linux. Two were bugs in the client (the
+first two rows); the rest were the tests' own.
+
+| What failed | Where | Cause | Fix |
+| --- | --- | --- | --- |
+| `updater::run::update_put_back_and_restart_for_real` | Windows | In a folder with `&` in its name `cmd.exe` took the quotes off the script's path, so the update never ran (the original has the same fault). | `platform::script_command` starts it with `/s /c ""<script>""`. |
+| `transport_failures_read_as_qt_reads_them` | macOS, Windows | A bad certificate was reported in the system's words, not Qt's. | `qtcompat::network` reads the system's status codes. |
+| 45 byte-for-byte comparisons | Windows | Git checked text files out with CRLF. | `.gitattributes`: `* -text`. |
+| Window tests that expect one server | Windows | A new database there holds the server "Localhost", as the original's does. | The tests delete it. |
+| Tests that read paths, line ends, `\r\n` or the OEM code page | Windows | Expectations written on Linux. | Each expects what Qt does on Windows. |
+| Six `caspar-client` `e2e` pictures | Windows, macOS | Text is drawn as Qt draws it there: Semibold on whole pixels on Windows, unhinted on macOS. | One picture per system (`snapshots/<name>.windows.png`, `.macos.png`). |
+| Menus, dialogs, keys, list rows, timing | macOS | The client follows macOS there (menu bar, ⌘, button order, no cursor blink); the tests expected Linux. | Each expects macOS's behaviour on macOS. |
+| Certificate tests | macOS | Test certificates valid for ten years; macOS refuses more than 825 days. | Two-year certificates and a fixed clock. |
+| Send times off by 100 to 300 ms | Linux, macOS | Other tests running at the same moment. | They run alone (`.config/nextest.toml`); no limit was raised. |
+| Startup tests | Linux | The window was looked for before it was on screen, or GTK's hidden one was found. | They wait for the visible window by its title. |
+| Settings differential, native | Windows, macOS | Qt's registry `childGroups()` lists subkeys the port left out; on macOS Qt also reads NSGlobalDomain and reads plist integers as `longlong`. | Ported in `caspar-settings`. |
 
 ## How this was collected
 
