@@ -130,6 +130,8 @@ client; the rest were the tests' own.
 | Certificate tests | macOS | Test certificates valid for ten years; macOS refuses more than 825 days. | Two-year certificates and a fixed clock. |
 | Send times off by 100 to 300 ms | Linux, macOS | Other tests running at the same moment. | They run alone (`.config/nextest.toml`); no limit was raised. |
 | `a_file_dialog_left_open_does_not_move_a_timer` | macOS | It counted its own 10 ms steps, but the host's clock also runs in real time: a slow machine reached the end a step early. | It reads the host's clock. |
+| `caspar-db`: `two_rust_clients_play_the_scenario_as_two_rust_processes` | macOS, sometimes | The file was held for a guessed stretch of SQLite's five seconds, sometimes too short for the write to give up. | What is left of the hold starts when the write has given up. |
+| `caspar-leaks`: `a_server_that_keeps_dropping_costs_nothing` | macOS, sometimes | It looked for the 20 ms without a connection and slept through them. | It counts the server's connections. |
 | Startup tests | Linux | The window was looked for before it was on screen, or GTK's hidden one was found. | They wait for the visible window by its title. |
 | Reverse native settings: "Build the Qt reader" | Windows | Visual Studio 2026, as for the Settings differential above. | The same `msvc_stdext.h`, and MSVC's `link.exe` named. |
 | Settings differential and Reverse native settings | Windows, macOS | Qt's registry `childGroups()` lists subkeys the port left out; on macOS Qt also reads NSGlobalDomain and reads plist integers as `longlong`. | Ported in `caspar-settings`. |

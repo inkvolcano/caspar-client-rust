@@ -13,6 +13,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Barrier, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -56,23 +57,11 @@ impl log::Log for Capture {
     fn flush(&self) {}
 }
 
-/// How much longer than asked a 100 ms sleep takes here. macOS stretches the
-/// sleeps SQLite's busy handler is made of (its 5 s took over 7 on the CI
-/// runners); the busy timeout counts what was asked for, so the time the file
-/// is held must stretch as well.
-fn stretch() -> f64 {
-    if !cfg!(target_os = "macos") {
-        return 1.0;
-    }
-    let began = Instant::now();
-    for _ in 0..10 {
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    began.elapsed().as_secs_f64().max(1.0)
-}
-
-/// Another program holding the file for a while.
-fn hold(path: &Path, kind: &str, seconds: f64) -> JoinHandle<()> {
+/// Another program holding the file for a while. A hold longer than the busy
+/// timeout is there to make the first write give up, so what is left of it
+/// starts when that write has (`first_write`): how long SQLite takes to count
+/// to five seconds depends on the system (over 7 s on the macOS runners).
+fn hold(path: &Path, kind: &str, held_for: Duration, first_write: Receiver<()>) -> JoinHandle<()> {
     let path = path.to_path_buf();
     let kind = kind.to_string();
     let ready = Arc::new(Barrier::new(2));
@@ -89,7 +78,13 @@ fn hold(path: &Path, kind: &str, seconds: f64) -> JoinHandle<()> {
                 .unwrap();
         }
         held.wait();
-        std::thread::sleep(Duration::from_secs_f64(seconds));
+        match held_for.checked_sub(BUSY_TIMEOUT) {
+            Some(rest) => {
+                let _ = first_write.recv();
+                std::thread::sleep(rest);
+            }
+            None => std::thread::sleep(held_for),
+        }
         conn.execute_batch("ROLLBACK").unwrap();
     });
     ready.wait();
@@ -101,7 +96,7 @@ fn play(path: &Path) -> Vec<String> {
     log::set_max_level(log::LevelFilter::Warn);
     let mut clients: HashMap<String, Database> = HashMap::new();
     let mut holder = None;
-    let stretch = stretch();
+    let mut wrote: Option<Sender<()>> = None;
     let mut out = Vec::new();
     for line in read("scenario.txt").lines() {
         if line.trim().is_empty() || line.starts_with('#') {
@@ -139,6 +134,11 @@ fn play(path: &Path) -> Vec<String> {
                     "quit" => {}
                     other => panic!("unknown command {other}"),
                 }
+                if words[1] == "set" {
+                    if let Some(wrote) = wrote.take() {
+                        let _ = wrote.send(());
+                    }
+                }
                 let mut logged = std::mem::take(&mut *LOGGED.lock().unwrap());
                 logged.append(&mut answers);
                 for failure in database.take_write_failures() {
@@ -155,10 +155,13 @@ fn play(path: &Path) -> Vec<String> {
                 }
             }
             "hold" => {
+                let (send, first_write) = mpsc::channel();
+                wrote = Some(send);
                 holder = Some(hold(
                     path,
                     words[1],
-                    words[2].parse::<f64>().unwrap() * stretch,
+                    Duration::from_secs(words[2].parse().unwrap()),
+                    first_write,
                 ));
                 out.push(line.to_string());
             }
