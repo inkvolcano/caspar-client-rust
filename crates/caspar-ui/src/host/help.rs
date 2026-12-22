@@ -986,6 +986,21 @@ mod tests {
 mod tab_order_tests {
     use super::*;
 
+    /// A network that never answers, so that the server builds stay "being
+    /// listed", with Refresh List disabled, however fast the machine's own
+    /// network refuses.
+    struct Unanswered;
+
+    impl Http for Unanswered {
+        fn send(
+            &self,
+            _: caspar_updater::http::Request,
+        ) -> futures_util::future::BoxFuture<'static, Result<caspar_updater::http::Response, String>>
+        {
+            Box::pin(std::future::pending())
+        }
+    }
+
     fn chain(help: &mut Help) -> Vec<String> {
         let ctx = egui::Context::default();
         caspar_common::focus::tab_chain(
@@ -1005,6 +1020,7 @@ mod tab_order_tests {
         let ctx = egui::Context::default();
         let mut shell = Shell::new(crate::config::Config::schema_defaults(), false);
         let mut help = Help::new(None);
+        help.http = Arc::new(Unanswered);
         help.view_help = true;
         assert_eq!(chain(&mut help).len(), 1);
         help.view_help = false;
