@@ -51,7 +51,7 @@ jobs:
     # playout_window and wire over half an hour each: 180 minutes cut the run
     # off before its last oracles every night from 2026-12-15. GitHub's limit
     # for a hosted job is 360.
-    timeout-minutes: 340
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v7
 

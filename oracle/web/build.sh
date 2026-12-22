@@ -18,18 +18,26 @@ MOC="$(pkg-config --variable=libexecdir Qt6Core 2>/dev/null || echo /usr/lib/qt6
 # reports done (QNetworkAccessManager has no transfer timeout by default),
 # so the oracle waits forever. Seen in CI on Qt 6.4.2 and 6.5.3
 # (2026-12-20), while the same build finishes in about a minute the next
-# time. A run that takes over 10 minutes is stopped and run again, up to
-# three times; its output only counts once it finished.
+# time. A run that takes over 10 minutes is stopped and run once more (on
+# 12-22 one hung on the same runner all three times, so more tries only cost
+# time); its output only counts once it finished. A stopped run names the
+# scenario it was stuck in.
 http_oracle() {
     local out="$1"; shift
     local attempt
-    for attempt in 1 2 3; do
+    for attempt in 1 2; do
         if env LANG=C LC_ALL= LANGUAGE= QT_LOGGING_RULES='*.debug=false;*.warning=false' \
             timeout --kill-after=10 600 "$OUT/web_http_oracle" "$@" > "$out.part"; then
             mv "$out.part" "$out"
             return 0
         fi
-        echo "web_http_oracle $* did not finish (attempt $attempt), running it again" >&2
+        # Which scenario it was stuck in. A scenario's "== name" line is
+        # flushed with its reply, so the one that hangs is the one after the
+        # last name in the output.
+        local done_count
+        done_count=$(grep -ac '^== ' "$out.part" || true)
+        echo "web_http_oracle $* did not finish (attempt $attempt) after $done_count scenarios; the next one:" >&2
+        awk -F '\t' -v n="$((done_count + 1))" '$0 != "" && $1 !~ /^#/ && $1 != "R" && $1 != "N" && ++i == n { print; exit }' "$1" >&2
     done
     return 1
 }
