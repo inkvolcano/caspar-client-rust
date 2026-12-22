@@ -149,10 +149,17 @@ jobs:
             "WebView2 Runtime hidden (image has $(if ($have) { $have } else { 'none' }))" >> $env:GITHUB_STEP_SUMMARY
           }
 
+      # On ARM64 Mesa's llvmpipe crashed the emulated client with 0xC000001D
+      # (illegal instruction) at its first frame, 2026-12-22: llvmpipe
+      # compiles code for the x64 features the emulator reports, and runs an
+      # instruction Prism does not handle. Mesa is only this test's stand-in
+      # for a GPU, so the ARM rows draw with softpipe, which compiles nothing
+      # (DRAW_USE_LLVM=0 keeps the vertex stage off LLVM too).
       - name: Smoke test
         shell: pwsh
         env:
-          GALLIUM_DRIVER: llvmpipe
+          GALLIUM_DRIVER: ${{ matrix.os == 'windows-11-arm' && 'softpipe' || 'llvmpipe' }}
+          DRAW_USE_LLVM: ${{ matrix.os == 'windows-11-arm' && '0' || '' }}
         run: python tests/smoke/smoke.py "${{ steps.unpack.outputs.exe }}" --work "$env:RUNNER_TEMP\smoke"
 
       # What the Preview panel got. Present: a web view, its profile in

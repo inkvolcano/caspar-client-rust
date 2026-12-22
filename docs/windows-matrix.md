@@ -26,9 +26,11 @@ Windows 10 22H2 machine is still on the manual checklist
 row if one becomes available.
 
 The runners have no GPU, so Mesa's software OpenGL (llvmpipe, x64 DLLs) is put
-beside the exe in the test copy only, as in the release smoke job. That also
-works on ARM64, where the x64 exe loads x64 DLLs under emulation. Real ARM64
-laptops have Qualcomm OpenGL drivers or Microsoft's OpenGL compatibility pack.
+beside the exe in the test copy only, as in the release smoke job. On ARM64
+the x64 exe loads the x64 DLLs under emulation, but llvmpipe's generated code
+crashed there with an illegal instruction (2026-12-22), so the ARM64 rows use
+Mesa's softpipe, which generates no code. Real ARM64 laptops have Qualcomm
+OpenGL drivers or Microsoft's OpenGL compatibility pack.
 
 ## WebView2 present and absent
 
