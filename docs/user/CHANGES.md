@@ -17,7 +17,7 @@ The client has been rewritten in Rust. It is the same client: the same panels, r
 - Inspector edits land when they did: numbers, text and notes with each key, Fire at and typed NDI sources and watch folders on Return or when you leave the field. Sliders move as before too: a click beside the handle moves it one step of ten, and the chroma key sliders change the key only while dragged
 - Moving over, running both clients side by side and going back are described step by step in the [migration guide](https://github.com/inkvolcano/caspar-client-rust/blob/main/docs/user/migrating.md)
 - Rundown rows and Library entries drag between the previous client and this one, both ways, on Windows, macOS and Linux (X11 and Wayland), as between two windows of the previous client
-- Build numbers carry on from the previous client: the first Rust build is build 322, so Check for Updates offers it to a machine on build 321 and can put that build back afterwards
+- Build numbers carry on from the previous client: Rust builds are numbered from 322 up, so Check for Updates offers it to a machine on build 321 and can put that build back afterwards
 - Check for Updates looks for new builds in both places they are published, so updates keep arriving if releases move; an update source the previous client stored is accepted without a warning
 
 ### Going back

@@ -21,11 +21,11 @@ Every place shows the same text as the C++ client, except the window title, whic
 
 | Where | Text |
 |---|---|
-| Window title | `CasparCG Client v2.3.1 build 322 - RUST` (`- SAFE START` after it in a safe start) |
+| Window title | `CasparCG Client v2.3.1 build 323 - RUST` (`- SAFE START` after it in a safe start) |
 | About box | `CasparCG Client 2.3.1`, `Built on <commit date>`, `From revision <commit>` |
 | `--version` | `CasparCG Client 2.3.1.<commit>` (Qt's `applicationVersion`) |
-| Bug report about.txt | `CasparCG Client 2.3.1 build 322 (<commit>)` |
-| Updater, relay check-in, startup markers | `2.3.1 build 322` / build `322` |
+| Bug report about.txt | `CasparCG Client 2.3.1 build 323 (<commit>)` |
+| Updater, relay check-in, startup markers | `2.3.1 build 323` / build `323` |
 | Windows file properties | `FileVersion` `2.3.1 <commit>` (`crates/caspar-client/build.rs`) |
 
 ### Why the number continues the C++ count
@@ -77,11 +77,18 @@ needs one repository secret, set once by nick:
 default branch (as `publish-build.ps1` did for C++ builds), refuses to
 overwrite an existing release of that name, and reads the assets back.
 
+### When to raise the number
+
+Raise `DEV_BUILD_ID` by one for every new build someone will run, not only for
+published releases, so the title bar tells two builds apart. Never hand out
+changed code under a number already used. 322 was used for local builds and
+never published.
+
 ### Cutting a release
 
 1. Raise `DEV_BUILD_ID` in `shell.rs` above the latest build in
-   casparcg-builds (and the tests that spell the title, which fail until you
-   do).
+   casparcg-builds, if it is not already. It is the only line to change; the
+   title tests read it.
 2. Merge, then tag `v2.3.1-<build>` on that commit. `release.yml` refuses a
    tag that does not match `shell.rs`.
 
