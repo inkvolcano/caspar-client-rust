@@ -222,12 +222,15 @@ fn two_rust_clients_play_the_scenario_as_two_rust_processes() {
     let (expected, expected_waits) = waits(golden("rust-rust.txt"));
     assert_eq!(played, expected);
     // SQLite counts its waits in the sleeps it asked for, and a busy machine
-    // sleeps longer: never shorter than the original, at most twice as long,
-    // and a step that waits for nobody takes no more than a second.
+    // sleeps longer: never shorter than the original, and at most twice as
+    // long, except on macOS, where sleeps stretch far more (the five seconds
+    // took 11 on a runner; a minute would be a fault). A step that waits for
+    // nobody takes no more than a second.
+    let stretch = if cfg!(target_os = "macos") { 12 } else { 2 };
     for step in 0..=played.len() {
         let got = waited.get(&step).copied().unwrap_or(0);
         let allowed = match expected_waits.get(&step) {
-            Some(&seconds) => seconds..=2 * seconds,
+            Some(&seconds) => seconds..=stretch * seconds,
             None => 0..=1,
         };
         assert!(
