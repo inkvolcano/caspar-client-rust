@@ -196,17 +196,46 @@ fn step<'a>(transcript: &'a [String], head: &str) -> &'a [String] {
     &transcript[start..end]
 }
 
+/// A transcript without its waits, and the seconds each step waited, by the
+/// step's place in it.
+fn waits(transcript: Vec<String>) -> (Vec<String>, HashMap<usize, u64>) {
+    let mut lines = Vec::new();
+    let mut waits = HashMap::new();
+    for line in transcript {
+        match line
+            .strip_prefix("  (waited ")
+            .and_then(|l| l.strip_suffix(" s)"))
+        {
+            Some(seconds) => {
+                waits.insert(lines.len(), seconds.parse().unwrap());
+            }
+            None => lines.push(line),
+        }
+    }
+    (lines, waits)
+}
+
 #[test]
 fn two_rust_clients_play_the_scenario_as_two_rust_processes() {
     let dir = tempfile::tempdir().unwrap();
-    let played = play(&dir.path().join("Database.s3db"));
-    // How long the writes waited is only as good as macOS's sleeps.
-    let timed = |t: Vec<String>| -> Vec<String> {
-        t.into_iter()
-            .filter(|l| !cfg!(target_os = "macos") || !l.starts_with("  (waited "))
-            .collect()
-    };
-    assert_eq!(timed(played), timed(golden("rust-rust.txt")));
+    let (played, waited) = waits(play(&dir.path().join("Database.s3db")));
+    let (expected, expected_waits) = waits(golden("rust-rust.txt"));
+    assert_eq!(played, expected);
+    // SQLite counts its waits in the sleeps it asked for, and a busy machine
+    // sleeps longer: never shorter than the original, at most twice as long,
+    // and a step that waits for nobody takes no more than a second.
+    for step in 0..=played.len() {
+        let got = waited.get(&step).copied().unwrap_or(0);
+        let allowed = match expected_waits.get(&step) {
+            Some(&seconds) => seconds..=2 * seconds,
+            None => 0..=1,
+        };
+        assert!(
+            allowed.contains(&got),
+            "waited {got} s, want {allowed:?}, after {:?}",
+            &played[step.saturating_sub(4)..step]
+        );
+    }
 }
 
 #[test]
