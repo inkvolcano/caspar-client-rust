@@ -43,6 +43,12 @@ const POLL: Duration = Duration::from_millis(10);
 /// (`QXcbDrag::XdndDropTransactionTimeout`, 600 s, is for slow targets; a
 /// rundown reads at once).
 const FINISH_WAIT: Duration = Duration::from_secs(5);
+/// How long a release waits for the target's answer to the last position
+/// before it drops (or leaves) on the answer it has.
+const RELEASE_WAIT: Duration = Duration::from_secs(2);
+/// How long the data is still served after a drag ended, for targets that
+/// read late.
+const SERVE_AFTER_END: Duration = Duration::from_secs(5);
 /// How long a drop waits for the source's data.
 const DATA_WAIT: Duration = Duration::from_secs(3);
 
@@ -157,6 +163,7 @@ impl Backend {
             atom_names: HashMap::new(),
             incoming: None,
             source: None,
+            ended: None,
             escape: None,
         };
         std::thread::Builder::new()
@@ -293,7 +300,9 @@ struct Outgoing {
     data: DragData,
     /// Atom -> index into `data.formats`.
     atoms: Vec<(u32, usize)>,
-    dropped_at: Option<Instant>,
+    /// When the button went up (releasing or dropped): the waits run from
+    /// here.
+    let_go_at: Option<Instant>,
 }
 
 struct Worker {
@@ -307,6 +316,8 @@ struct Worker {
     atom_names: HashMap<u32, String>,
     incoming: Option<Incoming>,
     source: Option<Outgoing>,
+    /// A drag that ended, still served for [`SERVE_AFTER_END`].
+    ended: Option<(Outgoing, Instant)>,
     /// The key that sends Escape, looked up at the first drag.
     escape: Option<u8>,
 }
@@ -317,6 +328,35 @@ impl Worker {
     fn run(mut self) {
         if let Err(e) = self.serve() {
             log::warn!("Drag and drop with other programs stopped: {e}");
+            self.stopped();
+        }
+    }
+
+    /// The worker is gone: nothing answers XDND any more, so winit's window
+    /// stops pointing at the proxy (winit reads its own drops again), and a
+    /// drag out ends.
+    fn stopped(&mut self) {
+        let _ = self.conn.delete_property(self.window, self.names.proxy);
+        let _ = self.conn.flush();
+        if self.incoming.take().is_some() {
+            self.push(TargetEvent::Leave);
+        }
+        if self.shared.dragging.swap(false, Ordering::AcqRel) {
+            *self.shared.end.lock().unwrap_or_else(|e| e.into_inner()) = Some(SourceEnd::Cancelled);
+            (self.waker)();
+        }
+    }
+
+    /// An X error on one request (a window that went away between two
+    /// calls, an unknown atom) costs that step only; a broken connection
+    /// stops the worker.
+    fn step(&mut self, what: &str, r: Res) -> Res {
+        match r {
+            Err(e) if protocol_error(e.as_ref()) => {
+                log::debug!("Drag and drop with other programs: {what} skipped: {e}");
+                Ok(())
+            }
+            r => r,
         }
     }
 
@@ -329,18 +369,24 @@ impl Worker {
                 self.source.is_some() || self.incoming.as_ref().is_some_and(|i| i.drop.is_some());
             if busy {
                 while let Some(event) = self.conn.poll_for_event()? {
-                    self.event(event)?;
+                    let r = self.event(event);
+                    self.step("an event", r)?;
                 }
-                self.commands()?;
-                self.tick()?;
+                let r = self.commands();
+                self.step("a command", r)?;
+                let r = self.tick();
+                self.step("a look at the pointer", r)?;
                 std::thread::sleep(POLL);
             } else {
                 let event = self.conn.wait_for_event()?;
-                self.event(event)?;
+                let r = self.event(event);
+                self.step("an event", r)?;
                 while let Some(event) = self.conn.poll_for_event()? {
-                    self.event(event)?;
+                    let r = self.event(event);
+                    self.step("an event", r)?;
                 }
-                self.commands()?;
+                let r = self.commands();
+                self.step("a command", r)?;
             }
             self.conn.flush()?;
         }
@@ -670,7 +716,17 @@ impl Worker {
         );
         for c in commands {
             match c {
-                Command::Drag(data) => self.begin_drag(data)?,
+                Command::Drag(data) => {
+                    if let Err(e) = self.begin_drag(data) {
+                        // The window waits for this drag to end.
+                        self.source = None;
+                        *self.shared.end.lock().unwrap_or_else(|e| e.into_inner()) =
+                            Some(SourceEnd::Cancelled);
+                        self.shared.dragging.store(false, Ordering::Release);
+                        (self.waker)();
+                        return Err(e);
+                    }
+                }
             }
         }
         Ok(())
@@ -718,8 +774,9 @@ impl Worker {
             source: Source::new(self.proxy, self.window, list),
             data,
             atoms,
-            dropped_at: None,
+            let_go_at: None,
         });
+        self.ended = None;
         Ok(())
     }
 
@@ -730,27 +787,21 @@ impl Worker {
                 self.finish_drop_if_read()?;
             }
         }
-        let Some(out) = self.source.as_ref() else {
+        let Some(out) = self.source.as_mut() else {
             return Ok(());
         };
-        if out.source.dropped() {
-            // The drop may have been sent from `message` (a Status answered
-            // after the release), which starts no clock: start it here.
-            if out.dropped_at.is_none() {
-                if let Some(o) = self.source.as_mut() {
-                    o.dropped_at = Some(Instant::now());
-                }
-                return Ok(());
-            }
-            if out.dropped_at.is_some_and(|t| t.elapsed() > FINISH_WAIT) {
-                let outs = self
-                    .source
-                    .as_mut()
-                    .map(|o| o.source.give_up())
-                    .unwrap_or_default();
-                self.run_outs(outs)?;
-            }
-            return Ok(());
+        if out.source.releasing() || out.source.dropped() {
+            // However the button went up (here, or in `message` on a
+            // status), the waits run from the first look after it.
+            let since = *out.let_go_at.get_or_insert_with(Instant::now);
+            let outs = if out.source.releasing() && since.elapsed() > RELEASE_WAIT {
+                out.source.release_now()
+            } else if out.source.dropped() && since.elapsed() > FINISH_WAIT {
+                out.source.give_up()
+            } else {
+                Vec::new()
+            };
+            return self.run_outs(outs);
         }
         // Escape cancels, as `QBasicDrag` does. The keyboard is not grabbed
         // (the window keeps it), so its state is read like the pointer's.
@@ -780,8 +831,8 @@ impl Worker {
         };
         self.run_outs(outs)?;
         if let Some(o) = self.source.as_mut() {
-            if o.source.dropped() && o.dropped_at.is_none() {
-                o.dropped_at = Some(Instant::now());
+            if (o.source.releasing() || o.source.dropped()) && o.let_go_at.is_none() {
+                o.let_go_at = Some(Instant::now());
             }
         }
         Ok(())
@@ -798,9 +849,9 @@ impl Worker {
                 Out::End(end) => {
                     log::debug!("Drag to other programs ended: {end:?}");
                     // Keep serving the data a little: some targets read
-                    // after XdndFinished's sender has moved on. Qt keeps
-                    // the transaction too.
-                    self.source = None;
+                    // after XdndFinished's sender has moved on, or after
+                    // the give-up. Qt keeps the transaction too.
+                    self.ended = self.source.take().map(|o| (o, Instant::now()));
                     *self.shared.end.lock().unwrap_or_else(|e| e.into_inner()) = Some(end);
                     self.shared.dragging.store(false, Ordering::Release);
                     (self.waker)();
@@ -875,7 +926,18 @@ impl Worker {
             e.property
         };
         let mut answered = NONE;
-        if let Some(out) = self.source.as_ref() {
+        if self
+            .ended
+            .as_ref()
+            .is_some_and(|(_, at)| at.elapsed() > SERVE_AFTER_END)
+        {
+            self.ended = None;
+        }
+        let out = self
+            .source
+            .as_ref()
+            .or_else(|| self.ended.as_ref().map(|(o, _)| o));
+        if let Some(out) = out {
             if e.target == self.names.targets {
                 let list: Vec<u32> = out.atoms.iter().map(|(a, _)| *a).collect();
                 self.conn.change_property32(
@@ -911,4 +973,13 @@ impl Worker {
             .send_event(false, e.requestor, EventMask::NO_EVENT, notify)?;
         Ok(())
     }
+}
+
+/// An X protocol error (`BadWindow`, `BadAtom`, ...) rather than a broken
+/// connection.
+fn protocol_error(e: &(dyn std::error::Error + 'static)) -> bool {
+    matches!(
+        e.downcast_ref::<x11rb::errors::ReplyError>(),
+        Some(x11rb::errors::ReplyError::X11Error(_))
+    )
 }

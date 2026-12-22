@@ -59,7 +59,7 @@ the client it belongs to, for anyone who needs the detail.
 
 ### The look
 
-- **The window title says RUST**: `CasparCG Client v2.3.1 build 322 - RUST`,
+- **The window title says RUST**: `CasparCG Client v2.3.1 build 323 - RUST`,
   then ` - SAFE START` and the rundown's path as before. Task bar, AutoHotkey
   or Stream Deck rules that match the title with the path straight after the
   build number need ` - RUST` allowed for.
@@ -368,8 +368,8 @@ Still open:
   row in the rundown, instead.
 - **Install and Put Back on macOS and Linux** are by hand, as above.
 - **Dragging rows between two client windows** (the C++ client and this
-  one, or two of either) works on Windows and on Linux under X11 and
-  Wayland, not yet on macOS. Rows dropped into the C++ client also make it
+  one, or two of either) works on Windows, on macOS and on Linux under X11
+  and Wayland. Rows dropped into the C++ client also make it
   delete the rows that were selected in the rundown they land in (a C++ bug,
   KI 100 in [known-issues-in-cpp-client.md](../known-issues-in-cpp-client.md));
   one Ctrl+Z there undoes the whole drop. Under Wayland rows dropped into the

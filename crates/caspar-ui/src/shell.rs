@@ -29,7 +29,7 @@ pub mod version {
     /// Revision.
     pub const REVISION: u32 = 1;
     /// The build number.
-    pub const DEV_BUILD_ID: &str = "322";
+    pub const DEV_BUILD_ID: &str = "323";
     /// The database schema version.
     pub const DATABASE_VERSION: &str = "262";
     /// The last build of the C++ client when this port took over its numbers.
@@ -54,7 +54,7 @@ pub const RUST_TITLE_MARK: &str = " - RUST";
 /// The window title's first part (`MainWindow.ui` `windowTitle`).
 pub const APPLICATION_NAME: &str = "CasparCG Client";
 
-/// `MainWindow` constructor: "CasparCG Client v2.3.1 build 322", then
+/// `MainWindow` constructor: "CasparCG Client v2.3.1 build 323", then
 /// [`RUST_TITLE_MARK`] (not in the C++), and " - SAFE START" after it in a
 /// safe start.
 pub fn window_title(safe_start: bool) -> String {
@@ -429,13 +429,15 @@ mod tests {
     // difference: ui/title-says-rust
     #[test]
     fn title_carries_version_and_build() {
+        // The build number is read, not spelled, so raising it is one edit.
+        let build = version::DEV_BUILD_ID;
         assert_eq!(
             window_title(false),
-            "CasparCG Client v2.3.1 build 322 - RUST"
+            format!("CasparCG Client v2.3.1 build {build} - RUST")
         );
         assert_eq!(
             window_title(true),
-            "CasparCG Client v2.3.1 build 322 - RUST - SAFE START"
+            format!("CasparCG Client v2.3.1 build {build} - RUST - SAFE START")
         );
     }
 
