@@ -267,7 +267,7 @@ hr {
 <li>Odd behaviour that a show may depend on is kept, for example a still item never sends AUTO on Load</li>
 <li>Inspector edits land when they did: numbers, text and notes with each key, Fire at and typed NDI sources and watch folders on Return or when you leave the field. Sliders move as before too: a click beside the handle moves it one step of ten, and the chroma key sliders change the key only while dragged</li>
 <li>Moving over, running both clients side by side and going back are described step by step in the <a href="https://github.com/inkvolcano/caspar-client-rust/blob/main/docs/user/migrating.md">migration guide</a></li>
-<li>Rundown rows and Library entries drag between the previous client and this one, both ways, on Windows and on Linux (X11), as between two windows of the previous client</li>
+<li>Rundown rows and Library entries drag between the previous client and this one, both ways, on Windows, macOS and Linux (X11 and Wayland), as between two windows of the previous client</li>
 <li>Build numbers carry on from the previous client: the first Rust build is build 322, so Check for Updates offers it to a machine on build 321 and can put that build back afterwards</li>
 <li>Check for Updates looks for new builds in both places they are published, so updates keep arriving if releases move; an update source the previous client stored is accepted without a warning</li>
 </ul>
@@ -283,7 +283,6 @@ hr {
 <li>Install and Put Back are by hand on macOS and Linux</li>
 <li>On a new database, where no duration unit has been chosen yet, a row shows its Duration in frames but plays it in milliseconds (700 shows as 14s at 50 fps and is taken off after 0.7 s), as the previous client does. Choosing the unit once in Settings or the Inspector ends it. Whether to change this is still open (Q12 in <code>docs/decisions-for-nick.md</code>)</li>
 <li>Keypad Enter cannot be used as a hotkey, and HTTP items send no cookies and use Basic authentication only</li>
-<li>On macOS, rows and Library entries cannot yet be dragged from one client window to another. Under Wayland they can, and pictures and files from a file manager can be dropped on the window too</li>
 <li>The list is kept up to date in <code>docs/user/migrating.md</code>, under <i>Known gaps in the first release</i>. A few choices about how this build behaves are still open; each is listed, with what the build does today, in <code>docs/decisions-for-nick.md</code></li>
 </ul>
 
