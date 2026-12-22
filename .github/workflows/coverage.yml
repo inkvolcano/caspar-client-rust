@@ -51,9 +51,11 @@ jobs:
 
       - name: Reports
         run: |
-          cargo llvm-cov report --json --summary-only --output-path coverage.json
-          cargo llvm-cov report --lcov --output-path lcov.info
-          cargo llvm-cov report --html --output-dir coverage-html
+          # A client that a test kills (kill -9 recovery) can leave a half
+          # written profile; only fail when no profile can be read.
+          cargo llvm-cov report --failure-mode all --json --summary-only --output-path coverage.json
+          cargo llvm-cov report --failure-mode all --lcov --output-path lcov.info
+          cargo llvm-cov report --failure-mode all --html --output-dir coverage-html
           python3 tools/llvm-cov-by-crate.py coverage.json > coverage.md
           {
             echo "## Test coverage by crate"

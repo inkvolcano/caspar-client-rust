@@ -26,9 +26,26 @@ pub fn trusted_ca() -> CertificateDer<'static> {
     CertificateDer::from_pem_file(certs_dir().join("trusted-ca.crt")).expect("trusted-ca.crt")
 }
 
-/// [`super::client_config_with_roots`] trusting [`trusted_ca`] too.
+/// 1 July 2025: the "good" test certificates are valid for two years only,
+/// since macOS refuses a server certificate valid for more than 825 days.
+#[derive(Debug)]
+struct FixedClock;
+
+impl rustls::time_provider::TimeProvider for FixedClock {
+    fn current_time(&self) -> Option<rustls::pki_types::UnixTime> {
+        Some(rustls::pki_types::UnixTime::since_unix_epoch(
+            Duration::from_secs(1_751_328_000),
+        ))
+    }
+}
+
+/// [`super::client_config_with_roots`] trusting [`trusted_ca`] too, at the
+/// time the test certificates are for.
 pub fn client_config() -> rustls::ClientConfig {
-    super::client_config_with_roots(vec![trusted_ca()]).expect("a client configuration")
+    let mut config =
+        super::client_config_with_roots(vec![trusted_ca()]).expect("a client configuration");
+    config.time_provider = Arc::new(FixedClock);
+    config
 }
 
 /// One line of the golden file: Qt's `errorString()` ("ok" for none) and
@@ -95,7 +112,12 @@ pub fn start() -> Vec<(String, String)> {
 /// bound to it but never listening. Dropping a listener instead freed the
 /// port, and a server started next (in this test or a parallel one) could be
 /// handed it, so "refused" was answered (coverage CI, "Connection closed").
+/// macOS drops a connection to such a socket without an answer, so there it is
+/// port 1, where nothing listens.
 fn refusing_port() -> u16 {
+    if cfg!(target_os = "macos") {
+        return 1;
+    }
     let socket = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None).unwrap();
     socket
         .bind(&std::net::SocketAddr::from(([127, 0, 0, 1], 0)).into())

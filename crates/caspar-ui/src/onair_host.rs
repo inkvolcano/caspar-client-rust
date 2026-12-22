@@ -331,7 +331,9 @@ impl Listens {
 /// One rundown's items on air.
 pub struct OnAirHost {
     playout: Playout,
-    started: Instant,
+    /// When the clock started; `None` once [`stop_clock`](OnAirHost::stop_clock)
+    /// stopped it.
+    started: Option<Instant>,
     /// Added to the clock by [`advance`](OnAirHost::advance).
     offset_ms: u64,
     movies: MovieOsc,
@@ -409,7 +411,7 @@ impl OnAirHost {
     pub fn with_registry(registry: Arc<OscSubscriptionRegistry>) -> Self {
         OnAirHost {
             playout: Playout::new(),
-            started: Instant::now(),
+            started: Some(Instant::now()),
             offset_ms: 0,
             movies: MovieOsc::new(registry),
             rows_generation: None,
@@ -438,7 +440,16 @@ impl OnAirHost {
 
     /// The milliseconds the timers run on.
     pub fn now_ms(&self) -> u64 {
-        self.started.elapsed().as_millis() as u64 + self.offset_ms
+        let running = self.started.map_or(0, |at| at.elapsed().as_millis() as u64);
+        running + self.offset_ms
+    }
+
+    /// Stops the clock where it is, so that only
+    /// [`advance`](OnAirHost::advance) moves it: for tests, whose results then
+    /// do not depend on how fast the machine is.
+    pub fn stop_clock(&mut self) {
+        self.offset_ms = self.now_ms();
+        self.started = None;
     }
 
     /// Moves this host's clock on by `ms`, as if that much time had passed:

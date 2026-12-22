@@ -30,6 +30,8 @@ fn a_panic_is_an_f_entry() {
     assert!(
         entry
             .text
+            // file!() has the separators of the machine that built it.
+            .replace('\\', "/")
             .starts_with("thread 'worker' panicked at crates/caspar-log/tests/panic.rs:"),
         "{}",
         entry.text

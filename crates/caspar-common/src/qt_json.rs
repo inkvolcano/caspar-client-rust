@@ -1172,6 +1172,19 @@ mod mutants_tests {
 
     #[test]
     fn nesting_stops_after_1024_levels() {
+        // The window's thread has 1 MB of stack on Windows, and the deepest
+        // text allowed must fit it. A debug build's frames are several times
+        // larger.
+        let stack = if cfg!(debug_assertions) { 16 } else { 1 } * 1024 * 1024;
+        std::thread::Builder::new()
+            .stack_size(stack)
+            .spawn(nesting_limits)
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    fn nesting_limits() {
         assert!(parse(&nested("[", "", "]", 1024)).is_ok());
         assert_eq!(
             parse(&nested("[", "", "]", 1025)),

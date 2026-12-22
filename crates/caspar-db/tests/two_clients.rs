@@ -13,6 +13,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Barrier, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -56,8 +57,11 @@ impl log::Log for Capture {
     fn flush(&self) {}
 }
 
-/// Another program holding the file for a while.
-fn hold(path: &Path, kind: &str, seconds: f64) -> JoinHandle<()> {
+/// Another program holding the file for a while. A hold longer than the busy
+/// timeout is there to make the first write give up, so what is left of it
+/// starts when that write has (`first_write`): how long SQLite takes to count
+/// to five seconds depends on the system (over 7 s on the macOS runners).
+fn hold(path: &Path, kind: &str, held_for: Duration, first_write: Receiver<()>) -> JoinHandle<()> {
     let path = path.to_path_buf();
     let kind = kind.to_string();
     let ready = Arc::new(Barrier::new(2));
@@ -74,7 +78,13 @@ fn hold(path: &Path, kind: &str, seconds: f64) -> JoinHandle<()> {
                 .unwrap();
         }
         held.wait();
-        std::thread::sleep(Duration::from_secs_f64(seconds));
+        match held_for.checked_sub(BUSY_TIMEOUT) {
+            Some(rest) => {
+                let _ = first_write.recv();
+                std::thread::sleep(rest);
+            }
+            None => std::thread::sleep(held_for),
+        }
         conn.execute_batch("ROLLBACK").unwrap();
     });
     ready.wait();
@@ -86,6 +96,7 @@ fn play(path: &Path) -> Vec<String> {
     log::set_max_level(log::LevelFilter::Warn);
     let mut clients: HashMap<String, Database> = HashMap::new();
     let mut holder = None;
+    let mut wrote: Option<Sender<()>> = None;
     let mut out = Vec::new();
     for line in read("scenario.txt").lines() {
         if line.trim().is_empty() || line.starts_with('#') {
@@ -123,6 +134,11 @@ fn play(path: &Path) -> Vec<String> {
                     "quit" => {}
                     other => panic!("unknown command {other}"),
                 }
+                if words[1] == "set" {
+                    if let Some(wrote) = wrote.take() {
+                        let _ = wrote.send(());
+                    }
+                }
                 let mut logged = std::mem::take(&mut *LOGGED.lock().unwrap());
                 logged.append(&mut answers);
                 for failure in database.take_write_failures() {
@@ -139,7 +155,14 @@ fn play(path: &Path) -> Vec<String> {
                 }
             }
             "hold" => {
-                holder = Some(hold(path, words[1], words[2].parse().unwrap()));
+                let (send, first_write) = mpsc::channel();
+                wrote = Some(send);
+                holder = Some(hold(
+                    path,
+                    words[1],
+                    Duration::from_secs(words[2].parse().unwrap()),
+                    first_write,
+                ));
                 out.push(line.to_string());
             }
             "wait" => {
@@ -173,11 +196,49 @@ fn step<'a>(transcript: &'a [String], head: &str) -> &'a [String] {
     &transcript[start..end]
 }
 
+/// A transcript without its waits, and the seconds each step waited, by the
+/// step's place in it.
+fn waits(transcript: Vec<String>) -> (Vec<String>, HashMap<usize, u64>) {
+    let mut lines = Vec::new();
+    let mut waits = HashMap::new();
+    for line in transcript {
+        match line
+            .strip_prefix("  (waited ")
+            .and_then(|l| l.strip_suffix(" s)"))
+        {
+            Some(seconds) => {
+                waits.insert(lines.len(), seconds.parse().unwrap());
+            }
+            None => lines.push(line),
+        }
+    }
+    (lines, waits)
+}
+
 #[test]
 fn two_rust_clients_play_the_scenario_as_two_rust_processes() {
     let dir = tempfile::tempdir().unwrap();
-    let played = play(&dir.path().join("Database.s3db"));
-    assert_eq!(played, golden("rust-rust.txt"));
+    let (played, waited) = waits(play(&dir.path().join("Database.s3db")));
+    let (expected, expected_waits) = waits(golden("rust-rust.txt"));
+    assert_eq!(played, expected);
+    // SQLite counts its waits in the sleeps it asked for, and a busy machine
+    // sleeps longer: never shorter than the original, and at most twice as
+    // long, except on macOS, where sleeps stretch far more (the five seconds
+    // took 11 on a runner; a minute would be a fault). A step that waits for
+    // nobody takes no more than a second.
+    let stretch = if cfg!(target_os = "macos") { 12 } else { 2 };
+    for step in 0..=played.len() {
+        let got = waited.get(&step).copied().unwrap_or(0);
+        let allowed = match expected_waits.get(&step) {
+            Some(&seconds) => seconds..=stretch * seconds,
+            None => 0..=1,
+        };
+        assert!(
+            allowed.contains(&got),
+            "waited {got} s, want {allowed:?}, after {:?}",
+            &played[step.saturating_sub(4)..step]
+        );
+    }
 }
 
 #[test]

@@ -4,13 +4,15 @@
 #
 #   oracle/network/run.sh
 #
-# Needs qt6-base-dev (Qt 6.4.2 wrote the committed file) and python3.
+# Needs qt6-base-dev (Qt 6.4.2 wrote the committed file) and python3 with cryptography.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
-CERTS="$ROOT/crates/qtcompat/tests/data/tls"
 OUT="$HERE/build"
-mkdir -p "$OUT"
+# Qt reads the real clock, so its certificates are this year's.
+CERTS="$OUT/certs"
+mkdir -p "$CERTS"
+python3 "$HERE/make_certs.py" "$CERTS" "$(date +%Y)"
 g++ -std=c++17 -fPIC -O1 "$HERE/probe.cpp" -o "$OUT/probe" $(pkg-config --cflags --libs Qt6Network Qt6Core)
 
 python3 "$HERE/servers.py" "$HERE/cases.txt" "$CERTS" > "$OUT/servers.txt" &

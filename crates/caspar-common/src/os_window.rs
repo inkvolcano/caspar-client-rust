@@ -818,7 +818,8 @@ fn blocked_key(viewport: ViewportId) -> Id {
 /// dialog cannot take the focus back.
 pub fn input_blocked(ctx: &Context) -> bool {
     let pass = ctx.cumulative_pass_nr_for(ViewportId::ROOT);
-    ctx.data(|d| d.get_temp::<u64>(blocked_key(ctx.viewport_id())))
+    let key = blocked_key(ctx.viewport_id());
+    ctx.data(|d| d.get_temp::<u64>(key))
         .is_some_and(|marked| marked + 1 >= pass)
 }
 

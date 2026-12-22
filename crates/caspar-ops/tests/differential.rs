@@ -488,6 +488,16 @@ fn ops_rules_match_the_original_on_random_inputs() {
         } else {
             theirs.clone()
         };
+        // The original ran on Linux. On Windows cleanPath reads `\\` as `/` and
+        // keeps the `//` of a UNC path; every other answer stays.
+        let mut theirs = theirs.clone();
+        if cfg!(windows) && kind == "tpl" {
+            let path = s(&c[3]);
+            if path.contains('\\') || path.starts_with("//") {
+                theirs[3] = Value::String(tpl::clean_path(&path.replace('\\', "/")));
+            }
+        }
+        let theirs = &theirs;
         if &ours == theirs {
             continue;
         }

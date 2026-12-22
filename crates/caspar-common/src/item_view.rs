@@ -83,6 +83,9 @@ pub struct Config {
     pub arrows_into_children: bool,
     /// `SH_ItemView_MovementWithoutUpdatingSelection`: true except on macOS.
     pub movement_without_selection: bool,
+    /// Return activates the current row: true except on macOS, where Return
+    /// only opens an editor and Cmd+O activates.
+    pub enter_activates: bool,
     /// `dragEnabled`: a Ctrl-press on a selected row waits for the release.
     pub drag_enabled: bool,
 }
@@ -97,6 +100,7 @@ impl Config {
             items_expandable: true,
             arrows_into_children: !mac,
             movement_without_selection: !mac,
+            enter_activates: !mac,
             drag_enabled: false,
         }
     }
@@ -988,8 +992,7 @@ impl<K: Clone + Eq + Hash> ItemView<K> {
                 out.accepted = true;
             }
             Key::Enter => {
-                // macOS: Return only opens an editor; Cmd+O activates.
-                if !cfg!(target_os = "macos") {
+                if cfg.enter_activates {
                     out.activated = current.map(|c| model.key(c));
                 }
             }

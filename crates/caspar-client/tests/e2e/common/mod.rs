@@ -4,7 +4,7 @@
 //! desk would. The server is a [`FakeServer`] on a local socket, so a test
 //! asserts on the AMCP bytes the window sends, and screenshots come from a
 //! CPU renderer ([`SoftRenderer`]) so they need no GPU and look the same on
-//! every machine.
+//! every machine with the same operating system.
 
 pub mod fake_server;
 pub mod soft_render;
@@ -696,8 +696,23 @@ const PIXEL_TOLERANCE: u8 = 24;
 /// How many different pixels a picture may have, per thousand.
 const DIFFERENT_PER_MILLE: u64 = 2;
 
+/// The committed picture's file. Text is drawn as Qt draws it on each system,
+/// so each has its own: Semibold on whole pixels on Windows
+/// (`theme::body_weight`, `theme::whole_pixel_advances`), unhinted on macOS
+/// (`theme::FONT_HINTING`), `{name}.png` elsewhere. With those three set by
+/// hand a Linux machine draws the other systems' pictures too.
+fn snapshot_file(name: &str) -> String {
+    if cfg!(windows) {
+        format!("{name}.windows.png")
+    } else if cfg!(target_os = "macos") {
+        format!("{name}.macos.png")
+    } else {
+        format!("{name}.png")
+    }
+}
+
 fn check_snapshot(name: &str, actual: &RgbaImage) {
-    let path = snapshot_dir().join(format!("{name}.png"));
+    let path = snapshot_dir().join(snapshot_file(name));
     let update = std::env::var_os("UPDATE_SNAPSHOTS").is_some();
     if update || !path.exists() {
         std::fs::create_dir_all(snapshot_dir()).unwrap();

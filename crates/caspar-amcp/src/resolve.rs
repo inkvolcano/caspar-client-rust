@@ -28,6 +28,10 @@ pub type BlockingLookup = Arc<dyn Fn(&str) -> Option<IpAddr> + Send + Sync>;
 /// The system's resolver (`getaddrinfo`), first address.
 pub fn system_blocking_lookup() -> BlockingLookup {
     Arc::new(|name: &str| {
+        // `[::1]` is no host name to Qt; Windows' resolver takes it.
+        if name.starts_with('[') {
+            return None;
+        }
         (name, 0)
             .to_socket_addrs()
             .ok()

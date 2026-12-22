@@ -93,10 +93,16 @@ fn replay_connection(mode: &str) {
 #[test]
 fn projects_are_discovered_and_edited_as_the_original_does() {
     let dir = tempfile::tempdir().unwrap();
-    let sandbox = std::fs::canonicalize(dir.path())
-        .unwrap()
-        .to_string_lossy()
-        .into_owned();
+    // Resolved, for macOS's /var. Windows would make it a \\?\ path, in which
+    // the `/` that Qt's paths are written with is not a separator.
+    let sandbox = if cfg!(windows) {
+        dir.path().to_string_lossy().replace('\\', "/")
+    } else {
+        std::fs::canonicalize(dir.path())
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    };
     let at = |rel: &str| {
         if rel.is_empty() {
             sandbox.clone()

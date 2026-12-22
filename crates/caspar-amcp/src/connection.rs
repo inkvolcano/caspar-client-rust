@@ -78,6 +78,11 @@ pub fn system_lookup() -> Lookup {
             if let Some(address) = scoped_ipv6(&host, port) {
                 return Ok(vec![address]);
             }
+            // `[::1]`, as in a URL: QHostInfo finds the name invalid without
+            // asking. So does glibc's resolver, but Windows' takes it.
+            if host.starts_with('[') {
+                return Err(io::Error::new(io::ErrorKind::NotFound, "invalid host name"));
+            }
             Ok(tokio::net::lookup_host((host.as_str(), port))
                 .await?
                 .collect())

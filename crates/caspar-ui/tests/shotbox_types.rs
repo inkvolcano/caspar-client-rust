@@ -83,7 +83,14 @@ fn outside(servers: &FakeServers) -> Outside {
 }
 
 fn host() -> OnAirHost {
-    OnAirHost::with_registry(Arc::new(OscSubscriptionRegistry::new()))
+    host_with(Arc::new(OscSubscriptionRegistry::new()))
+}
+
+/// A host whose clock only `advance` moves.
+fn host_with(registry: Arc<OscSubscriptionRegistry>) -> OnAirHost {
+    let mut host = OnAirHost::with_registry(registry);
+    host.stop_clock();
+    host
 }
 
 /// A row as a Library drop makes it, with a duration so timed items stop
@@ -439,7 +446,7 @@ fn a_shotbox_movie_hears_its_server_and_reports_progress_and_a_freeze() {
     let servers = FakeServers::default();
     let outside = outside(&servers);
     let registry = Arc::new(OscSubscriptionRegistry::new());
-    let mut onair = OnAirHost::with_registry(registry.clone());
+    let mut onair = host_with(registry.clone());
     let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
     let row = new_row("MOVIE");
     let still = new_row("STILL");
@@ -560,7 +567,7 @@ fn shotbox_audio_and_recorder_copies_report_their_progress() {
     let servers = FakeServers::default();
     let outside = outside(&servers);
     let registry = Arc::new(OscSubscriptionRegistry::new());
-    let mut onair = OnAirHost::with_registry(registry.clone());
+    let mut onair = host_with(registry.clone());
     let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
     let audio = new_row("AUDIO");
     let recorder = new_row("FILERECORDER");
@@ -716,7 +723,7 @@ fn a_loop_wrap_in_one_pass_keeps_the_last_frame_report() {
     let servers = FakeServers::default();
     let outside = outside(&servers);
     let registry = Arc::new(OscSubscriptionRegistry::new());
-    let mut onair = OnAirHost::with_registry(registry.clone());
+    let mut onair = host_with(registry.clone());
     let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
     let row = new_row("MOVIE");
     onair.sync_shots([&row]);

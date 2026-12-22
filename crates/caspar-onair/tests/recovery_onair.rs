@@ -62,6 +62,16 @@ fn add(
 // difference: onair/panic-engine-does-not-stop-rundown
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_write_that_panics_does_not_stop_the_chain() {
+    // The default report of the injected panic reads this binary's debug
+    // symbols for its backtrace, on the engine's thread: a second on a CI
+    // runner, which the times below would show. The client's own report
+    // (caspar-log) does not.
+    let report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if !info.to_string().contains("injected fault") {
+            report(info);
+        }
+    }));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = i32::from(listener.local_addr().unwrap().port());
     let (sender, mut lines) = mpsc::unbounded_channel();

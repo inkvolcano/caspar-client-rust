@@ -196,11 +196,17 @@ async fn http_request_matches_the_original() {
         .collect();
     let expected: Vec<&str> = golden.lines().collect();
     let got: Vec<&str> = actual.lines().collect();
+    // The case with a bad port asks port 80 of this machine, where nothing
+    // answered Qt; the Windows CI runners have a web server there.
+    let port_80 = std::net::TcpStream::connect("127.0.0.1:80").is_ok();
     let mut name = "";
     let mut diffs = Vec::new();
     for (e, g) in expected.iter().zip(got.iter()) {
         if e.starts_with("== ") {
             name = e;
+        }
+        if port_80 && name == "== bad-port-get" && e.starts_with("log ") {
+            continue;
         }
         if e != g {
             let show = |l: &str| {

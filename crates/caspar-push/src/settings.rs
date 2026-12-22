@@ -338,7 +338,10 @@ mod tests {
         store.save(&saved);
         assert_eq!(store.load(), saved);
 
-        let text = std::fs::read_to_string(&path).unwrap();
+        // Qt ends an INI file's lines with \r\n on Windows.
+        let text = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("\r\n", "\n");
         assert!(text.contains("other=1"));
         assert!(text.contains("[Window]\ngeometry=abc"));
         let _ = std::fs::remove_dir_all(&dir);

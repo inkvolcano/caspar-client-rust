@@ -211,6 +211,10 @@ mod tests {
             caspar_core::client::open_database(&caspar_core::client::DatabaseSource::Memory)
                 .unwrap(),
         );
+        // A new database on Windows starts with the server "Localhost".
+        for seeded in database.get_devices() {
+            database.delete_device(seeded.id);
+        }
         for name in servers {
             database.insert_device(&device(name)).unwrap();
         }

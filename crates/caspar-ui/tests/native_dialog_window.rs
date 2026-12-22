@@ -20,12 +20,14 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use caspar_common::os_window::OsWindow;
+use caspar_common::os_window::{OsWindow, FIRST_WINDOW_FRAME};
 use eframe::egui::{self, ViewportId};
 use eframe::viewport_owner;
 use eframe::winit::window::Window;
 
-/// When each phase starts, from the first pass.
+/// When each phase starts, from the first frame in which a dialog gets a
+/// window of its own (the frames before that can take a second on a CI
+/// runner).
 const OPEN: Duration = Duration::from_millis(300);
 const CHECK_OPEN: Duration = Duration::from_millis(800);
 const NESTED: Duration = Duration::from_millis(1000);
@@ -53,6 +55,8 @@ struct Outcome {
 
 struct Probe {
     started: Option<Instant>,
+    /// How long the phases waited for a check (see `Probe::phase_time`).
+    held: Duration,
     out: Arc<Mutex<Outcome>>,
 }
 
@@ -78,11 +82,40 @@ fn check_blocked(want: bool) -> Result<(), String> {
     }
 }
 
+impl Probe {
+    /// Where the phases are. A phase does not end before its check was made,
+    /// however long the system takes to open a window (30 seconds at most).
+    fn phase_time(&mut self) -> Duration {
+        let elapsed = self.started.get_or_insert_with(Instant::now).elapsed();
+        let mut at = elapsed.saturating_sub(self.held);
+        let out = self.out.lock().unwrap();
+        for (end, checked) in [
+            (NESTED, out.owner_checked.is_some()),
+            (NESTED_CLOSE, out.nested.is_some()),
+            (PANIC_OPEN, out.enabled_after_close.is_some()),
+            (QUIT, out.enabled_after_panic.is_some()),
+        ] {
+            if at >= end && !checked && elapsed < Duration::from_secs(30) {
+                at = end - Duration::from_millis(1);
+                self.held = elapsed - at;
+                break;
+            }
+        }
+        at
+    }
+}
+
 impl eframe::App for Probe {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         caspar_ui::native_dialogs::install();
         let ctx = ui.ctx().clone();
-        let at = self.started.get_or_insert_with(Instant::now).elapsed();
+        if self.started.is_none()
+            && ctx.cumulative_frame_nr_for(ViewportId::ROOT) < FIRST_WINDOW_FRAME
+        {
+            ctx.request_repaint();
+            return;
+        }
+        let at = self.phase_time();
         // A playout timer: the main window asks for a pass every 10 ms.
         ctx.request_repaint_after(Duration::from_millis(10));
         ui.label("main window");
@@ -187,6 +220,7 @@ fn main() {
     let out = Arc::new(Mutex::new(Outcome::default()));
     let probe = Probe {
         started: None,
+        held: Duration::ZERO,
         out: out.clone(),
     };
     let options = eframe::NativeOptions {

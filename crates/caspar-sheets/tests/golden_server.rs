@@ -77,10 +77,16 @@ struct Running {
 
 async fn start(enable_cache: bool, extra: &[(&str, &str)]) -> Running {
     let dir = tempfile::tempdir().unwrap();
-    let sandbox = std::fs::canonicalize(dir.path())
-        .unwrap()
-        .to_string_lossy()
-        .into_owned();
+    // Resolved, for macOS's /var. Windows would make it a \\?\ path, in which
+    // the `/` that Qt's paths are written with is not a separator.
+    let sandbox = if cfg!(windows) {
+        dir.path().to_string_lossy().replace('\\', "/")
+    } else {
+        std::fs::canonicalize(dir.path())
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    };
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()

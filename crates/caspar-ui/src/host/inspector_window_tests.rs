@@ -259,6 +259,10 @@ impl Window {
             Services::start(&caspar_core::client::DatabaseSource::Memory).expect("database");
         {
             let db = &services.core.database;
+            // A new database on Windows starts with the server "Localhost".
+            for seeded in db.get_devices() {
+                db.delete_device(seeded.id);
+            }
             for (name, address, channels, formats) in [
                 ("Studio A", "127.0.0.1", 2, "1080i5000,1080i5000"),
                 (
@@ -373,6 +377,58 @@ impl Window {
         }
     }
 
+    /// The wheel, turned by `points` with the mouse at `over`.
+    fn wheel(&mut self, over: Pos2, points: f32) {
+        self.frame(
+            vec![
+                Event::PointerMoved(over),
+                Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0.0, points),
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Unknown,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+            Modifiers::NONE,
+        );
+        self.idle(2);
+    }
+
+    /// The entry `text` of the list open at `field`, nearest the box first: the
+    /// list drops below the box on Windows and lies over it elsewhere, as Qt's
+    /// styles put it (caspar_widgets::combo_keys).
+    fn list_entry(&self, field: &Seen, text: &str) -> Option<Seen> {
+        let distance = |s: &&Seen| (s.rect.center().y - field.rect.center().y).abs();
+        self.seen
+            .iter()
+            .filter(|s| s.text == text && s.rect != field.rect)
+            // An editable box's list still drops below it.
+            .filter(|s| field.role != Role::TextInput || s.rect.min.y > field.rect.min.y)
+            .filter(|s| !is_input(s.role))
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+            .cloned()
+    }
+
+    /// [`Self::list_entry`], wheeling through a list that does not show it: one
+    /// dropped below its box holds ten entries.
+    fn wheel_to_entry(&mut self, field: &Seen, text: &str) -> Option<Seen> {
+        for points in [-48.0, 48.0] {
+            for _ in 0..50 {
+                if let Some(found) = self.list_entry(field, text) {
+                    return Some(found);
+                }
+                let over = self
+                    .seen
+                    .iter()
+                    .find(|s| s.role == Role::ListBoxOption)
+                    .map(|s| s.rect.center())?;
+                self.wheel(over, points);
+            }
+        }
+        None
+    }
+
     /// A list entry below the open list's scroll bar is wheeled into view first,
     /// as the operator would, so the click lands on it and not past the list.
     fn scroll_into_view(&mut self, mut option: Seen, text: &str) -> Seen {
@@ -392,20 +448,7 @@ impl Window {
                 return option;
             }
             let over = egui::pos2(option.rect.center().x, bar.center().y);
-            self.frame(
-                vec![
-                    Event::PointerMoved(over),
-                    Event::MouseWheel {
-                        unit: egui::MouseWheelUnit::Point,
-                        delta: egui::vec2(0.0, -48.0),
-                        phase: egui::TouchPhase::Move,
-                        source: egui::MouseWheelSource::Unknown,
-                        modifiers: Modifiers::NONE,
-                    },
-                ],
-                Modifiers::NONE,
-            );
-            self.idle(2);
+            self.wheel(over, -48.0);
             match self
                 .seen
                 .iter()
@@ -653,19 +696,7 @@ impl Window {
                 // on the list within 400 ms of the press that opened it
                 // unless the mouse moved (a row lying over the box).
                 self.idle(25);
-                // The list's entries, nearest the box first: the list drops
-                // below the box on Windows and lies over it elsewhere, as
-                // Qt's styles put it (caspar_widgets::combo_keys).
-                let distance = |s: &&Seen| (s.rect.center().y - field.rect.center().y).abs();
-                let option = self
-                    .seen
-                    .iter()
-                    .filter(|s| s.text == e.value && s.rect != field.rect)
-                    // An editable box's list still drops below it.
-                    .filter(|s| field.role != Role::TextInput || s.rect.min.y > field.rect.min.y)
-                    .filter(|s| !is_input(s.role))
-                    .min_by(|a, b| distance(a).total_cmp(&distance(b)))
-                    .cloned();
+                let option = self.wheel_to_entry(&field, &e.value);
                 if option.is_none() && std::env::var("INSPECTOR_WINDOW_DUMP").is_ok() {
                     eprintln!("-- combo {} / {} at {:?}", e.section, e.label, field.rect);
                     for s in self.seen.iter().filter(|s| {
