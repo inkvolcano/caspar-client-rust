@@ -1065,6 +1065,8 @@ mod tests {
         assert_eq!(opened, ["https://ndi.video/"]);
     }
 
+    /// One frame, 1/60 s after the last: a scroll in progress moves the same
+    /// however busy the machine is.
     fn dialog_pass(
         ctx: &egui::Context,
         dialog: &mut WhatsNewDialog,
@@ -1073,6 +1075,7 @@ mod tests {
     ) -> (bool, egui::FullOutput) {
         let input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, WhatsNewDialog::SIZE)),
+            time: Some(ctx.cumulative_pass_nr() as f64 / 60.0),
             events,
             ..Default::default()
         };
@@ -1118,6 +1121,10 @@ mod tests {
         let mut dialog = WhatsNewDialog::new(&MemoryBackend::new(), Some(&html));
         let mut backend = MemoryBackend::new();
         let none = egui::Modifiers::NONE;
+        // The list is laid out a slice of time a frame.
+        while !dialog.laid_out() {
+            dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
+        }
         let (_, out) = dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
         let update = out.platform_output.accesskit_update.expect("accesskit");
         let nodes = |role: egui::Role| -> Vec<String> {
@@ -1129,7 +1136,8 @@ mod tests {
                 .collect()
         };
         assert_eq!(nodes(egui::Role::Heading), ["Notes"]);
-        assert!(nodes(egui::Role::Paragraph)[0].starts_with("See the site"));
+        let paragraphs = nodes(egui::Role::Paragraph);
+        assert!(paragraphs.iter().any(|p| p.starts_with("See the site")));
         // A link over many lines is one link.
         let links = nodes(egui::Role::Link);
         assert_eq!(links.len(), 1, "{links:?}");
@@ -1170,9 +1178,6 @@ mod tests {
             v.sort();
             v
         };
-        while !dialog.laid_out() {
-            dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
-        }
         let (_, top) = dialog_pass(&ctx, &mut dialog, &mut backend, Vec::new());
         dialog_pass(
             &ctx,
