@@ -226,7 +226,10 @@ def check_ime(home, db, label, extra_env):
                 "[Groups/0/Items/1]\nName=pinyin\nLayout=\n\n[GroupOrder]\n0=Default\n")
     with open(os.path.join(conf, "config"), "w") as f:
         f.write("[Behavior]\nActiveByDefault=True\n")
-    im = subprocess.Popen(["fcitx5", "--disable=notificationitem"], env=dict(os.environ, HOME=im_home),
+    # GitHub's runners set XDG_CONFIG_HOME, which goes before HOME: fcitx5 then
+    # read the runner's own (empty) settings and typed plain letters.
+    im = subprocess.Popen(["fcitx5", "--disable=notificationitem"],
+                          env=dict(os.environ, HOME=im_home, XDG_CONFIG_HOME=os.path.join(im_home, ".config")),
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(3)
     log = os.path.join(OUT, f"{KIND}-ime-{label}.log")
