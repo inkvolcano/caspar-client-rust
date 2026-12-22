@@ -53,6 +53,19 @@ fn describe(v: &Value) -> String {
             l.len(),
             l.iter().map(describe).collect::<Vec<_>>().join(";")
         ),
+        Value::Map(m) => {
+            let mut entries: Vec<_> = m.iter().collect();
+            entries.sort_by(|a, b| qtcompat::compare_utf16(a.0, b.0));
+            format!(
+                "map[{}]:({})",
+                entries.len(),
+                entries
+                    .iter()
+                    .map(|(k, v)| format!("{}={}", esc(k), describe(v)))
+                    .collect::<Vec<_>>()
+                    .join(";")
+            )
+        }
         Value::ByteArray(b) => format!(
             "bytes:{}",
             b.iter().map(|x| format!("{x:02x}")).collect::<String>()
