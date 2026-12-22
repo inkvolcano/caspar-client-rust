@@ -184,6 +184,35 @@ fn units(data: &[u8]) -> Vec<u16> {
         .collect()
 }
 
+/// `QString::fromWCharArray`: Qt decodes the text, so a byte order mark at its
+/// start is dropped, and a swapped one has the rest read with its bytes
+/// swapped.
+fn from_wchar_array(text: &[u16]) -> Vec<u16> {
+    match text {
+        [0xfeff, rest @ ..] => rest.to_vec(),
+        [0xfffe, rest @ ..] => rest.iter().map(|u| u.swap_bytes()).collect(),
+        _ => text.to_vec(),
+    }
+}
+
+/// The name of a value or a subkey as Qt lists it (`childKeysOrGroups`).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn listed_name(name: &str) -> String {
+    let text: Vec<u16> = name.encode_utf16().collect();
+    String::from_utf16_lossy(&from_wchar_array(&text))
+}
+
+/// The name of a subkey as Qt lists it: one that decodes to nothing is `.`.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn listed_group(name: &str) -> String {
+    let name = listed_name(name);
+    if name.is_empty() {
+        ".".to_string()
+    } else {
+        name
+    }
+}
+
 /// `QWinSettingsPrivate::readKey`: the value a registry value is read as, or
 /// `None` for a type Qt does not read.
 pub fn decode(kind: RegType, data: &[u8]) -> Option<Value> {
@@ -192,23 +221,32 @@ pub fn decode(kind: RegType, data: &[u8]) -> Option<Value> {
             // Read up to the first NUL; a missing terminator is tolerated.
             let u = units(data);
             let end = u.iter().position(|&c| c == 0).unwrap_or(u.len());
-            Some(string_to_variant(&String::from_utf16_lossy(&u[..end])))
+            Some(string_to_variant(&String::from_utf16_lossy(
+                &from_wchar_array(&u[..end]),
+            )))
         }
         RegType::MultiSz => {
             let mut u = units(data);
             u.extend([0, 0]);
             let mut list = Vec::new();
-            for part in u.split(|&c| c == 0) {
+            // Qt steps on by the length of the decoded text. A dropped byte
+            // order mark leaves it one short, on the terminator: the list ends
+            // there.
+            let mut at = 0;
+            while let Some(rest) = u.get(at..) {
+                let end = rest.iter().position(|&c| c == 0).unwrap_or(rest.len());
+                let part = from_wchar_array(&rest[..end]);
                 if part.is_empty() {
                     break;
                 }
-                list.push(String::from_utf16_lossy(part));
+                at += part.len() + 1;
+                list.push(String::from_utf16_lossy(&part));
             }
             Some(string_list_to_variant_list(&list))
         }
-        RegType::None | RegType::Binary => {
-            Some(string_to_variant(&String::from_utf16_lossy(&units(data))))
-        }
+        RegType::None | RegType::Binary => Some(string_to_variant(&String::from_utf16_lossy(
+            &from_wchar_array(&units(data)),
+        ))),
         RegType::Dword | RegType::DwordBigEndian => {
             // Qt copies the four bytes as they are, whatever the declared
             // endianness.
@@ -233,7 +271,10 @@ mod backend {
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE};
     use winreg::{RegKey, RegValue};
 
-    use super::{decode, encode, escaped_key, search_paths, split_key, Hive, RegType};
+    use super::{
+        decode, encode, escaped_key, listed_group, listed_name, search_paths, split_key, Hive,
+        RegType,
+    };
     use crate::store::{Backend, Status};
     use crate::value::Value;
 
@@ -313,6 +354,7 @@ mod backend {
 
         fn collect(key: &RegKey, prefix: &str, out: &mut Vec<String>) {
             for (name, _) in key.enum_values().flatten() {
+                let name = listed_name(&name);
                 let name = if name.is_empty() {
                     "Default".to_string()
                 } else {
@@ -321,6 +363,7 @@ mod backend {
                 out.push(format!("{prefix}{}", escaped_key(&name)));
             }
             for sub in key.enum_keys().flatten() {
+                let sub = listed_group(&sub);
                 if let Ok(child) = key.open_subkey_with_flags(&sub, KEY_READ) {
                     Self::collect(&child, &format!("{prefix}{}/", escaped_key(&sub)), out);
                 }
@@ -399,7 +442,11 @@ mod backend {
             let mut groups: Vec<String> = Vec::new();
             for (h, path) in &self.paths {
                 if let Ok(root) = hive(*h).open_subkey_with_flags(path, KEY_READ) {
-                    groups.extend(root.enum_keys().flatten().map(|name| escaped_key(&name)));
+                    groups.extend(
+                        root.enum_keys()
+                            .flatten()
+                            .map(|name| escaped_key(&listed_group(&name))),
+                    );
                 }
             }
             groups.sort_by(|a, b| qtcompat::compare_utf16(a, b));

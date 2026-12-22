@@ -1027,13 +1027,42 @@ fn random_raw_files_match_qt() {
     report.finish("raw", seed);
 }
 
+/// Set for [`read_native_in_a_process_of_its_own`]: the native cases' folder.
+const READ_NATIVE: &str = "SETTINGS_DIFF_READ_NATIVE";
+
+const NATIVE_ORG: &str = "CasparCG";
+
+/// Not a check of its own: `random_trees_match_qt_native` runs it as a second
+/// process. A process that wrote preferences on macOS reads them back from its
+/// own cache; only another one sees what the system stored (which has lost a
+/// text that is nothing but a byte order mark). Qt reads in a second process
+/// too.
+#[test]
+#[ignore = "run by random_trees_match_qt_native"]
+fn read_native_in_a_process_of_its_own() {
+    let Some(work) = std::env::var_os(READ_NATIVE).map(PathBuf::from) else {
+        return;
+    };
+    for i in 0.. {
+        let case = work.join(case_name(i));
+        let Ok(apps) = std::fs::read_to_string(case.join("app.txt")) else {
+            break;
+        };
+        let (qt_app, rust_app) = apps.trim_end().split_once('\n').unwrap();
+        for (app, file) in [(rust_app, "rust-own.dump"), (qt_app, "rust-reads-qt.dump")] {
+            let read = dump(&Settings::native(NATIVE_ORG, app).unwrap());
+            std::fs::write(case.join(file), read).unwrap();
+        }
+    }
+}
+
 /// The trees through the native format. Writes real settings under
 /// `CasparCG/DiffTest-*` (registry, ~/Library/Preferences or ~/.config)
 /// and removes them again.
 #[test]
 #[ignore = "needs Qt and writes native settings: set SETTINGS_DIFF_QT"]
 fn random_trees_match_qt_native() {
-    const ORG: &str = "CasparCG";
+    const ORG: &str = NATIVE_ORG;
     let seed = env_u64("SETTINGS_DIFF_SEED", 171);
     let cases = env_u64("SETTINGS_DIFF_NATIVE_CASES", 60) as usize;
     let tag = std::env::var("SETTINGS_DIFF_TAG").unwrap_or_else(|_| std::process::id().to_string());
@@ -1069,23 +1098,29 @@ fn random_trees_match_qt_native() {
         }
     }
     run_qt(&["native-read".as_ref(), work.path.as_os_str(), ORG.as_ref()]);
+    let status = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "read_native_in_a_process_of_its_own",
+        ])
+        .env(READ_NATIVE, &work.path)
+        .stdout(std::process::Stdio::null())
+        .status()
+        .expect("run this test again to read");
+    assert!(status.success(), "reading in a second process: {status}");
 
     let mut report = Report::default();
-    for (i, (qt_app, rust_app)) in apps.iter().enumerate() {
+    for i in 0..apps.len() {
         let name = case_name(i);
         let case = work.path.join(&name);
         let qt_own = read(&case.join("qt.dump"));
         let qt_reads_rust = read(&case.join("rust.dump"));
-        let rust_own = dump(&Settings::native(ORG, rust_app).unwrap());
-        let rust_reads_qt = dump(&Settings::native(ORG, qt_app).unwrap());
+        let rust_own = read(&case.join("rust-own.dump"));
+        let rust_reads_qt = read(&case.join("rust-reads-qt.dump"));
         report.compare(&name, "Qt reads what Rust wrote", &qt_reads_rust, &qt_own);
-        report.compare(
-            &name,
-            "Rust reads what Qt wrote",
-            rust_reads_qt.as_bytes(),
-            &qt_own,
-        );
-        report.compare(&name, "Rust reads its own", rust_own.as_bytes(), &qt_own);
+        report.compare(&name, "Rust reads what Qt wrote", &rust_reads_qt, &qt_own);
+        report.compare(&name, "Rust reads its own", &rust_own, &qt_own);
     }
 
     let mut args: Vec<std::ffi::OsString> = vec!["native-clear".into(), ORG.into()];
