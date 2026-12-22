@@ -58,10 +58,10 @@ rfd = "0.18"
 # crypto provider and not two (ring is deprecated in rustls: no post-quantum
 # key exchange).
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 serde_json = "1.0.157"
 # caspar-ui qt_file_dialog: icon theme SVGs (breeze) as Qt draws them.
-resvg = { version = "0.45", default-features = false }
+resvg = { version = "0.51", default-features = false }
 sha1 = "0.11"
 sha2 = "0.11"
 socket2 = { version = "0.6", features = ["all"] }
@@ -73,7 +73,7 @@ unicode-segmentation = "1.14"
 uuid = { version = "1", default-features = false, features = ["std", "v4"] }
 # winit already links it; caspar-ui asks the compositor for its globals.
 wayland-client = "0.31"
-windows-sys = "0.61"
+windows-sys = "0.101"
 x11rb = { version = "0.14", default-features = false }
 # Deflate through flate2's Rust backend (miniz_oxide, which caspar-common's
 # flate2 already builds), not zip's "deflate" (zlib-rs plus the zopfli

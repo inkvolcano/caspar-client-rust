@@ -397,11 +397,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   the widget under the pointer, so a locked rundown showed the "no" cursor
   before the drop. The drop itself is refused there with the same status
   message. <!-- difference: ui/other-program-drag-answered-by-formats (no test: needs a second program's drag cursor) -->
-- **On macOS nothing is dragged between programs yet** (EL-14b in
-  `docs/egui-limits.md`): drags stay inside the window. Under Wayland rows
-  and Library entries go both ways through `wl_data_device`, and files can be
-  dropped on the window (item 419, `tools/wayland/dnd.py`); nothing drags
-  files out, in either client. <!-- difference: ui/no-drag-between-programs-macos (no test: no backend to test) -->
 
 ## Rundown files (`src/host/rundown_file.rs`, `src/host/workspace_files.rs`)
 
