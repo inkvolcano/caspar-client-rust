@@ -28,15 +28,23 @@ carried beside it. What that changes:
   the drag with nothing visible on it (the rundown and Library set no
   `QDrag::setPixmap`); the port gives none. Both show the compositor's
   pointer alone. <!-- difference: dnd/wayland-no-drag-icon-surface (no test: the same on screen; seen in WAYLAND_DEBUG) -->
+- **macOS: the drag session starts once the pointer has left the window**,
+  from the last drag event the window saw, not at the drag distance as
+  `QDrag::exec` does: inside the window the drag is egui's. AppKit then has
+  the pointer until the button goes up, as Qt's session did. <!-- difference: dnd/macos-session-starts-outside (no test: where the session starts is not visible to the other program) -->
+- **No drag icon outside the window.** The C++ client's rundown and
+  Library drags set no pixmap (`RundownTreeBaseWidget::mouseMoveEvent`,
+  the Library trees' `mouseMoveEvent`: `QDrag`, `setMimeData`, `exec`), so
+  outside its window Qt shows its small generic drag icon
+  (`QPlatformDrag::defaultPixmap`). Here the window draws its drag inside
+  itself only; outside, X11 and Windows show the drag cursor and macOS the
+  arrow alone. <!-- difference: dnd/no-drag-picture-outside (no test: a picture the OS draws) -->
 
 How another program's drag is answered is in `crates/caspar-ui/DIFFERENCES.md`
 (`ui/other-program-drag-answered-by-formats`).
 
 ## Left for later
 
-- **macOS** (`NSDraggingSession`, `NSDraggingDestination` on winit's view):
-  `OsDnd::attach` returns `None` and drags stay inside the window (EL-14b in
-  `docs/egui-limits.md`). <!-- difference: dnd/macos -->
 - **Very large drags on X11** are sent in one property, without `INCR`;
   rows up to the server's request size (16 MB with BIG-REQUESTS) go
   across. Reading takes `INCR` from Qt. <!-- difference: dnd/very-large-drags-x11 -->
