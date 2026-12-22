@@ -39,6 +39,24 @@ pub trait Backend {
     fn set(&mut self, key: &str, value: Value);
     /// Removes the key and every key below it.
     fn remove(&mut self, key: &str);
+    /// The groups at the top level, sorted: `QSettings::childGroups()`.
+    fn child_groups(&self) -> Vec<String> {
+        let mut groups: Vec<String> = self
+            .all_keys()
+            .into_iter()
+            .filter_map(|k| k.split_once('/').map(|(g, _)| g.to_string()))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        groups.sort_by(|a, b| qtcompat::compare_utf16(a, b));
+        groups
+    }
+    /// Removes every key: `QSettings::clear()`.
+    fn clear(&mut self) {
+        for key in self.all_keys() {
+            self.remove(&key);
+        }
+    }
     /// Writes pending changes and picks up changes made by others.
     fn sync(&mut self) -> io::Result<()>;
     /// The status.
@@ -122,9 +140,7 @@ impl Settings {
     pub fn remove(&mut self, key: &str) {
         let key = normalized_key(key);
         if key.is_empty() {
-            for key in self.backend.all_keys() {
-                self.backend.remove(&key);
-            }
+            self.backend.clear();
             return;
         }
         self.backend.remove(&key);
@@ -142,15 +158,7 @@ impl Settings {
 
     /// `QSettings::childGroups()` at the top level, sorted.
     pub fn child_groups(&self) -> Vec<String> {
-        let mut groups: Vec<String> = self
-            .all_keys()
-            .into_iter()
-            .filter_map(|k| k.split_once('/').map(|(g, _)| g.to_string()))
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect();
-        groups.sort_by(|a, b| qtcompat::compare_utf16(a, b));
-        groups
+        self.backend.child_groups()
     }
 
     /// `QSettings::childKeys()` at the top level.

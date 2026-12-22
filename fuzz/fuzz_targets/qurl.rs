@@ -26,11 +26,17 @@ fuzz_target!(|data: &[u8]| {
     let _ = url.to_encoded();
 
     if url.is_valid() && !url.is_relative() {
+        // An IPv6 zone id may hold a ']' and, decoded from "%3A", a ':'
+        // after it; shown again, that ':' reads as a port and the URL is
+        // invalid. Qt 6.4 does the same ("ep://[::1%25a]%3A9]" shows as
+        // "ep://[::1%25a]:9]", which QUrl rejects), so only other URLs must
+        // come back the same.
+        let zone_with_bracket = url.host_encoded().contains(']');
         let reparsed = QUrl::parse(&shown);
-        assert_eq!(
-            reparsed.to_qstring(),
-            shown,
-            "to_qstring does not round-trip"
+        assert!(
+            zone_with_bracket || reparsed.to_qstring() == shown,
+            "to_qstring does not round-trip: {shown:?} came back as {:?}",
+            reparsed.to_qstring()
         );
         let request = encode_request(Method::Get, &url, None, "en,*", None);
         // Nothing in the URL may end the request line or the Host header early.

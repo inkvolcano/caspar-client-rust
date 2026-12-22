@@ -210,6 +210,7 @@ fn main() -> ExitCode {
         ask_safe_start,
         started_at: Some(started_at),
         no_system_emoji: false,
+        no_os_screens: false,
     };
     let result = caspar_ui::run(options);
     // The window and the QProcess children it owned are gone with

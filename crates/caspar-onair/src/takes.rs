@@ -16,8 +16,8 @@ pub type Sender = Arc<dyn Fn(&str, &str) + Send + Sync>;
 pub struct ReportLink {
     /// Writes to the servers.
     pub send: Sender,
-    /// The start of the clock the items play on, and what was added to it.
-    pub started: Instant,
+    /// When the clock the items play on started; `None` while it stands.
+    pub started: Option<Instant>,
     /// Milliseconds added to that clock.
     pub offset_ms: u64,
 }
@@ -35,7 +35,8 @@ impl Shared {
         let Some(link) = &self.link else {
             return;
         };
-        let now_ms = link.started.elapsed().as_millis() as u64 + link.offset_ms;
+        let running = link.started.map_or(0, |at| at.elapsed().as_millis() as u64);
+        let now_ms = running + link.offset_ms;
         for (device, takes) in &mut self.servers {
             if self.addresses.get(device).is_none_or(|at| at != address) {
                 continue;

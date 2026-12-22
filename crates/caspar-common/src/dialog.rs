@@ -1098,7 +1098,13 @@ mod tests {
             10,
         );
         assert_eq!(chain.len(), 3, "{chain:?}");
-        assert_eq!(&chain[1..], ["OK", "Cancel"]);
+        // The buttons in the order they stand in (macOS: Cancel first).
+        let buttons = if cfg!(target_os = "macos") {
+            ["Cancel", "OK"]
+        } else {
+            ["OK", "Cancel"]
+        };
+        assert_eq!(&chain[1..], buttons);
     }
 
     /// The letter's text goes with its key: a field that kept egui's focus
@@ -1177,14 +1183,18 @@ mod tests {
             }
             answer.and_then(|a| a.standard)
         };
-        // macOS: no mnemonics (Qt), so the letters press nothing there.
-        let on = |b| crate::button_box::MNEMONICS.then_some(b);
         assert_eq!(
             answer_with(Key::Y, Modifiers::NONE),
-            on(StandardButton::Yes)
+            Some(StandardButton::Yes)
         );
-        assert_eq!(answer_with(Key::N, Modifiers::NONE), on(StandardButton::No));
-        assert_eq!(answer_with(Key::Y, Modifiers::ALT), on(StandardButton::Yes));
+        assert_eq!(
+            answer_with(Key::N, Modifiers::NONE),
+            Some(StandardButton::No)
+        );
+        assert_eq!(
+            answer_with(Key::Y, Modifiers::ALT),
+            Some(StandardButton::Yes)
+        );
         assert_eq!(
             answer_with(Key::Y, Modifiers::CTRL),
             None,

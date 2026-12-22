@@ -118,6 +118,10 @@ mod tests {
     fn core(dir: &tempfile::TempDir) -> ClientCore {
         let db = caspar_db::Database::open(dir.path().join("Database.s3db")).unwrap();
         db.initialize().unwrap();
+        // A new database on Windows starts with the server "Localhost".
+        for seeded in db.get_devices() {
+            db.delete_device(seeded.id);
+        }
         db.insert_device(&caspar_db::DeviceModel::new(
             0,
             "srv",

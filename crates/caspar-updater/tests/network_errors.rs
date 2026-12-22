@@ -17,7 +17,9 @@ async fn transport_failures_read_as_qt_reads_them() {
     let mut mismatches = Vec::new();
     for (name, url) in testing::start() {
         let mut request = Request::get(&url);
-        request.transfer_timeout = Some(std::time::Duration::from_secs(5));
+        // Long enough for the 51 handshakes of `redirects_50` in a debug build
+        // on Windows; no case ends by its timeout.
+        request.transfer_timeout = Some(std::time::Duration::from_secs(60));
         let reply = fetch(&http, request).await;
         let got = reply.error.clone().unwrap_or_else(|| "ok".to_string());
         let want = &golden[&name].error;

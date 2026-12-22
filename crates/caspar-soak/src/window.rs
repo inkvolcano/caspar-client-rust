@@ -422,7 +422,9 @@ fn folder_bytes(dir: &Path) -> u64 {
     };
     entries
         .flatten()
-        .map(|e| match e.metadata() {
+        // Not the entry's own: Windows' folder listing gives a file still being
+        // written its length when opened.
+        .map(|e| match std::fs::metadata(e.path()) {
             Ok(m) if m.is_dir() => folder_bytes(&e.path()),
             Ok(m) => m.len(),
             Err(_) => 0,

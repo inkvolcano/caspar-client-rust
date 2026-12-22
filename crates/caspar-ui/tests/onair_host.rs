@@ -173,6 +173,8 @@ struct FakeServers {
     osc_port: i32,
     /// The server's name is still being looked up; counts the asks.
     resolving: Rc<std::cell::Cell<Option<usize>>>,
+    /// What was written past the window, when a report arrived.
+    released: Arc<std::sync::Mutex<Vec<String>>>,
 }
 
 impl FakeServers {
@@ -228,6 +230,13 @@ impl Servers for FakeServers {
             .push((device.to_string(), command.to_string()));
     }
 
+    fn sender(&self) -> Option<caspar_onair::takes::Sender> {
+        let released = Arc::clone(&self.released);
+        Some(Arc::new(move |_, command| {
+            released.lock().unwrap().push(command.to_string());
+        }))
+    }
+
     fn address_of(&self, name: &str) -> Option<String> {
         (name == SERVER).then(|| "127.0.0.1".to_string())
     }
@@ -252,7 +261,14 @@ fn outside(servers: &FakeServers, gpo: Option<Arc<dyn Fn(i32) + Send + Sync>>) -
 }
 
 fn host() -> OnAirHost {
-    OnAirHost::with_registry(Arc::new(OscSubscriptionRegistry::new()))
+    host_with(Arc::new(OscSubscriptionRegistry::new()))
+}
+
+/// A host whose clock only `advance` moves.
+fn host_with(registry: Arc<OscSubscriptionRegistry>) -> OnAirHost {
+    let mut host = OnAirHost::with_registry(registry);
+    host.stop_clock();
+    host
 }
 
 fn rundown(items: Vec<Item<TestCommand>>) -> (Rundown<TestCommand>, Vec<ItemId>) {
@@ -323,7 +339,9 @@ fn a_file_dialog_left_open_does_not_move_a_timer() {
     let mut onair = host();
     let (mut rundown, ids) = rundown(vec![still("LOGO", 500)]);
     rundown.select(Some(ids[0]), &ids[..1]);
-    let played = std::time::Instant::now();
+    // The host's clock is the real one plus what `advance` adds, so times
+    // are read from it, not counted from the frames.
+    let earliest = onair.now_ms() + 500;
     onair.execute(
         &mut rundown,
         &outside,
@@ -333,29 +351,80 @@ fn a_file_dialog_left_open_does_not_move_a_timer() {
         false,
     );
     onair.frame(&mut rundown, &outside, Vec::new());
+    let latest = onair.now_ms() + 500;
     assert!(servers.take()[0].starts_with("PLAY 1-20"));
     let request = Request::open_file("Open Rundown");
-    let mut stopped_at = None;
+    let mut stopped = false;
+    let mut frame_before = onair.now_ms();
     // Frames every 10 ms, each asking again for the dialog, as the window does.
-    for frame in 1..=100u64 {
+    for _ in 0..100 {
         let asked = std::time::Instant::now();
         assert!(picker.ask(&request).is_pending());
         assert!(asked.elapsed() < std::time::Duration::from_millis(50));
         onair.advance(10);
+        let this_frame = onair.now_ms();
         onair.frame(&mut rundown, &outside, Vec::new());
         if servers.take().iter().any(|c| c == "STOP 1-20") {
-            stopped_at = Some((frame * 10, played.elapsed().as_millis() as u64));
+            stopped = true;
+            assert!(onair.now_ms() >= earliest, "the Duration ran out early");
+            assert!(frame_before < latest, "a frame passed after the Duration");
             break;
         }
+        frame_before = this_frame;
     }
     assert!(picker.is_open(), "the dialog is still up");
-    // The host's clock is the real one plus what `advance` added, so on a slow
-    // machine the frames before the Stop add up to a little less than 500 ms.
-    let (advanced, real) = stopped_at.expect("the Duration ran out");
+    assert!(stopped, "the Duration ran out");
+}
+
+/// An item's transforms wait for its picture, and the server's report sets
+/// them free without the window (known issue 118).
+#[test]
+fn a_report_sends_transforms_without_a_frame() {
+    use caspar_playout::media::transform::TransformData;
+    let registry = Arc::new(OscSubscriptionRegistry::new());
+    let servers = FakeServers::default();
+    let outside = outside(&servers, None);
+    let mut onair = host_with(registry.clone());
+    let mut dim = still("B", 0);
+    if let Some(caspar_onair::PlayItem::Still(still)) = &mut dim.command.play {
+        still.command.transform = TransformData {
+            opacity: Some(0.5),
+            ..TransformData::default()
+        };
+    }
+    let (mut rundown, ids) = rundown(vec![still("A", 0), dim]);
+    for id in ids {
+        onair.execute(
+            &mut rundown,
+            &outside,
+            PlayoutType::Play,
+            ActionSource::KeyPress,
+            Some(id),
+            false,
+        );
+        onair.frame(&mut rundown, &outside, Vec::new());
+    }
+    let sent = servers.take();
+    assert!(sent[0].starts_with("PLAY 1-20 \"A\""), "{sent:?}");
+    assert!(sent[1].starts_with("LOADBG 1-20 \"B\""), "{sent:?}");
+    assert_eq!(sent.len(), 2);
+    let report = |address: &str| {
+        use std::collections::BTreeMap;
+        let behind = BTreeMap::from([(1, BTreeMap::from([(20, "image".to_string())]))]);
+        registry.report(address, &behind);
+        std::mem::take(&mut *servers.released.lock().unwrap())
+    };
+    assert!(report("127.0.0.2").is_empty(), "another server's");
+    let released = report("127.0.0.1");
     assert!(
-        advanced <= 500 && advanced + real >= 500,
-        "the Duration ran out on time: {advanced} ms advanced, {real} ms real"
+        released.iter().any(|c| c.contains(" OPACITY 0.5 ")),
+        "{released:?}"
     );
+    assert_eq!(released.last().unwrap(), "PLAY 1-20");
+    // Nothing is left for the timer.
+    onair.advance(2000);
+    onair.frame(&mut rundown, &outside, Vec::new());
+    assert!(servers.take().is_empty());
 }
 
 #[test]
@@ -462,7 +531,7 @@ fn a_movie_row_hears_its_server() {
     let servers = FakeServers::default();
     let outside = outside(&servers, None);
     let registry = Arc::new(OscSubscriptionRegistry::new());
-    let mut onair = OnAirHost::with_registry(registry.clone());
+    let mut onair = host_with(registry.clone());
     let (mut rundown, ids) = rundown(vec![movie("AMB")]);
     rundown.select(Some(ids[0]), &ids[..1]);
 
@@ -542,7 +611,7 @@ fn an_audio_row_hears_its_server_with_its_paused_and_loop_flags() {
     let servers = FakeServers::default();
     let outside = outside(&servers, None);
     let registry = Arc::new(OscSubscriptionRegistry::new());
-    let mut onair = OnAirHost::with_registry(registry.clone());
+    let mut onair = host_with(registry.clone());
     let (mut rundown, ids) = rundown(vec![audio("BED")]);
     rundown.select(Some(ids[0]), &ids[..1]);
     // Listening starts with the rundown, before any play
@@ -618,7 +687,7 @@ fn a_file_recorder_row_hears_its_file_and_turns_red_while_it_records() {
     let servers = FakeServers::default();
     let outside = outside(&servers, None);
     let registry = Arc::new(OscSubscriptionRegistry::new());
-    let mut onair = OnAirHost::with_registry(registry.clone());
+    let mut onair = host_with(registry.clone());
     let (mut rundown, ids) = rundown(vec![recorder("Show.mxf")]);
     rundown.select(Some(ids[0]), &ids[..1]);
     onair.frame(&mut rundown, &outside, Vec::new());
@@ -1053,7 +1122,7 @@ fn osc_heard_while_the_window_was_held_up_comes_before_the_frozen_check() {
     let servers = FakeServers::default();
     let outside = outside(&servers, None);
     let registry = Arc::new(OscSubscriptionRegistry::new());
-    let mut onair = OnAirHost::with_registry(registry.clone());
+    let mut onair = host_with(registry.clone());
     let (mut rundown, ids) = rundown(vec![movie("AMB")]);
     onair.execute(
         &mut rundown,

@@ -134,6 +134,11 @@ jobs:
           SETTINGS_DIFF_OUT: ${{ github.workspace }}/oracle/build/differential-out
           SETTINGS_DIFF_TAG: ${{ github.run_id }}-${{ github.run_attempt }}
         run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            # After msvc-dev-cmd, Git's /usr/bin/link comes first on bash's
+            # PATH and rustc would run it as the linker; name MSVC's.
+            export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER="$(cygpath -w "$(dirname "$(command -v cl)")")\\link.exe"
+          fi
           cargo test -p caspar-settings --test differential_formats -- --ignored --exact random_trees_match_qt_native
           SETTINGS_DIFF_SEED=${{ inputs.seed || github.run_id }} SETTINGS_DIFF_TAG=$SETTINGS_DIFF_TAG-b \
             cargo test -p caspar-settings --test differential_formats -- --ignored --exact random_trees_match_qt_native

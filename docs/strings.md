@@ -20,7 +20,7 @@ crate does not exist yet.
 
 Rust checkouts scanned: `caspar-client-rust`.
 
-Rust sources scanned: 1 checkout(s), 40 crates, 32,886 string literals. C++: 1,841 user-visible strings.
+Rust sources scanned: 1 checkout(s), 40 crates, 32,943 string literals. C++: 1,841 user-visible strings.
 
 ## Hand-checked findings
 
@@ -68,7 +68,7 @@ original keeps in the widget's own file.
 | caspar-panel-settings, caspar-settings | `src/Widgets/SettingsDialog.cpp:2255` | pixels | `caspar-panel-settings/src/catalog.rs:589` | (differs in case or spacing only) |
 | caspar-panel-settings, caspar-settings | `src/Widgets/SettingsDialog.cpp:2277` | seconds | `caspar-panel-settings/src/catalog.rs:593` | (differs in case or spacing only) |
 | caspar-panel-inspector | `src/Widgets/Inspector/InspectorTransformWidget.cpp:87` | Bright | `caspar-panel-inspector/src/form.rs:526` | right |
-| caspar-playout | `src/Widgets/Rundown/RundownCommitWidget.ui:75` | Commit | `caspar-playout/src/takes.rs:219` | (differs in case or spacing only) |
+| caspar-playout | `src/Widgets/Rundown/RundownCommitWidget.ui:75` | Commit | `caspar-playout/src/takes.rs:316` | (differs in case or spacing only) |
 | caspar-playout | `src/Widgets/Rundown/RundownTemplateWidget.ui:75` | Template | `caspar-playout/src/media/template.rs:520` | (differs in case or spacing only) |
 
 ## Missing from crates that exist
@@ -1519,7 +1519,7 @@ None.
 | 309 | addButton | Open | exact | `caspar-ui/src/shortcuts/key_names.rs:223` |
 | 310 | addButton | Delete | exact | `caspar-ui/src/shortcuts/key_names.rs:284` |
 | 311 | addButton | Not Now | exact | `caspar-rundown-io/src/recovery.rs:43` |
-| 356 | setTitle | Open Recent Rundown | exact | `caspar-ui/src/app.rs:2326` |
+| 356 | setTitle | Open Recent Rundown | exact | `caspar-ui/src/app.rs:2334` |
 | 360 | addAction | New Rundown | exact | `caspar-ui/src/menu.rs:242` |
 | 360 | addAction | Ctrl+N | exact | `caspar-ui/src/menu.rs:242` |
 | 361 | addAction | Open Rundown... | exact | `caspar-ui/src/menu.rs:243` |
@@ -1544,7 +1544,7 @@ None.
 | 410 | addAction | Settings... | exact | `caspar-ui/src/menu.rs:272` |
 | 410 | addAction | Ctrl+, | exact | `caspar-ui/src/menu.rs:272` |
 | 414 | addAction | Compact View | exact | `caspar-ui/src/menu.rs:278` |
-| 419 | addAction | Simple Mode | exact | `caspar-ui/src/app.rs:3009` |
+| 419 | addAction | Simple Mode | exact | `caspar-ui/src/app.rs:3017` |
 | 428 | addAction | Split Horizontal | exact | `caspar-ui/src/menu.rs:282` |
 | 428 | addAction | Ctrl+\\ | exact | `caspar-ui/src/menu.rs:282` |
 | 429 | addAction | Split Vertical | exact | `caspar-ui/src/menu.rs:283` |
@@ -1606,19 +1606,19 @@ None.
 | 559 | addAction | About CasparCG Client... | exact | `caspar-ui/src/menu.rs:384` |
 | 604 | setText | File | exact | `caspar-ui/src/menu.rs:240` |
 | 605 | setText | Edit | exact | `caspar-ui/src/menu.rs:265` |
-| 606 | setText | View | exact | `caspar-ui/src/app.rs:2633` |
+| 606 | setText | View | exact | `caspar-ui/src/app.rs:2641` |
 | 607 | setText | Library | exact | `caspar-ui/src/a11y.rs:913` |
 | 608 | setText | Rundown | exact | `caspar-ui/src/a11y.rs:613` |
 | 609 | setText | Playout | exact | `caspar-ui/src/menu.rs:325` |
-| 610 | setText | Other | exact | `caspar-ui/src/app.rs:2633` |
+| 610 | setText | Other | exact | `caspar-ui/src/app.rs:2641` |
 | 611 | setText | Help | exact | `caspar-ui/src/menu.rs:358` |
-| 628 | addAction | Clear Menu | exact | `caspar-ui/src/app.rs:2348` |
+| 628 | addAction | Clear Menu | exact | `caspar-ui/src/app.rs:2356` |
 | 784 | information, getItem, getSaveFileName, warning | Export As-Run Log | exact | `caspar-ui/src/host/as_run_export.rs:28` |
 | 785 | information | Nothing has gone to air yet, so there is no as-run log to export.⏎⏎Every play, stop, next and clear sent to a server is written to it as it happens, one file a… | exact | `caspar-ui/src/host/as_run_export.rs:35` |
 | 792 | getItem | Day to export: | exact | `caspar-ui/src/host/as_run_export.rs:190` |
 | 798 | getSaveFileName | CSV files (\*.csv) | exact | `caspar-ui/src/host/as_run_export.rs:31` |
 | 809 | warning | Could not write %1. | format | `caspar-ui/src/host/as_run_export.rs:84` |
-| 1235 | question | Restart the Client? | exact | `caspar-ui/src/app.rs:2773` |
+| 1235 | question | Restart the Client? | exact | `caspar-ui/src/app.rs:2781` |
 | 1236 | question | These changes take effect when the client starts again:⏎⏎%1⏎⏎Restart it now? Rundowns with unsaved changes are asked about first. | format | `caspar-panel-settings/src/settings_dialog.rs:477` |
 
 </details>
@@ -1901,7 +1901,7 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 75 | text | Commit | case | `caspar-playout/src/takes.rs:219` |
+| 75 | text | Commit | case | `caspar-playout/src/takes.rs:316` |
 
 </details>
 
@@ -2054,8 +2054,8 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 1236 | QLabel | FROZEN | exact | `caspar-panel-rundown/src/panel.rs:2678` |
-| 1240 | setToolTip | The server's time for this clip has not moved for three seconds while it plays. | exact | `caspar-panel-rundown/src/panel.rs:2697` |
+| 1295 | QLabel | FROZEN | exact | `caspar-panel-rundown/src/panel.rs:2678` |
+| 1299 | setToolTip | The server's time for this clip has not moved for three seconds while it plays. | exact | `caspar-panel-rundown/src/panel.rs:2697` |
 
 </details>
 
@@ -2325,8 +2325,8 @@ None.
 | 1687 | getSaveFileName | Rundown (\*.xml) | exact | `caspar-rundown-io/src/env.rs:103` |
 | 2286 | getInt, tr | Auto-Loop Delay | exact | `caspar-panel-rundown/src/menus.rs:201` |
 | 2287 | getInt, tr | Seconds between fires: | exact | `caspar-panel-rundown/src/menus.rs:203` |
-| 4560 | setToolTip | Go to the bottom: select the last item (Ctrl+End) | exact | `caspar-panel-rundown/src/scroll_bar.rs:215` |
-| 4561 | setToolTip | Go to the top: select the first item (Ctrl+Home) | exact | `caspar-panel-rundown/src/scroll_bar.rs:217` |
+| 4613 | setToolTip | Go to the bottom: select the last item (Ctrl+End) | exact | `caspar-panel-rundown/src/scroll_bar.rs:215` |
+| 4614 | setToolTip | Go to the top: select the first item (Ctrl+Home) | exact | `caspar-panel-rundown/src/scroll_bar.rs:217` |
 
 </details>
 
@@ -3167,12 +3167,12 @@ None.
 | 869 | setInformativeText | ⏎⏎The older build opens the same settings. Settings added by newer⏎builds stay in the database and are ignored by it; a copy of the⏎database as it is now is ke… | exact | `caspar-updater/src/client_update.rs:1123` |
 | 875 | setText | Close and roll back | exact | `caspar-updater/src/client_update.rs:1129` |
 | 875 | setText | Close and install | exact | `caspar-updater/src/client_update.rs:1131` |
-| 935 | setToolTip | Nothing to put back yet. Every install keeps the build it replaces, and this⏎puts that one back without a download. | exact | `caspar-updater/src/client_update.rs:1222` |
-| 937 | setToolTip | Put back %1, kept by the last install, without a download.⏎The build running now is kept in its place, so this can be undone the same way. | format | `caspar-updater/src/client_update.rs:1225` |
-| 949 | setWindowTitle | Put back the previous build | exact | `caspar-updater/src/client_update.rs:1237` |
-| 951 | setText | Close the client and put back %1? | format | `caspar-updater/src/client_update.rs:1238` |
-| 953 | setInformativeText | The client will close, the build the last install replaced will be copied⏎back over⏎%1⏎and the client will start again. Nothing is downloaded.⏎⏎The build runni… | format | `caspar-updater/src/client_update.rs:1240` |
-| 961 | setText | Close and put back | exact | `caspar-updater/src/client_update.rs:1244` |
+| 935 | setToolTip | Nothing to put back yet. Every install keeps the build it replaces, and this⏎puts that one back without a download. | exact | `caspar-updater/src/client_update.rs:1218` |
+| 937 | setToolTip | Put back %1, kept by the last install, without a download.⏎The build running now is kept in its place, so this can be undone the same way. | format | `caspar-updater/src/client_update.rs:1221` |
+| 949 | setWindowTitle | Put back the previous build | exact | `caspar-updater/src/client_update.rs:1233` |
+| 951 | setText | Close the client and put back %1? | format | `caspar-updater/src/client_update.rs:1234` |
+| 953 | setInformativeText | The client will close, the build the last install replaced will be copied⏎back over⏎%1⏎and the client will start again. Nothing is downloaded.⏎⏎The build runni… | format | `caspar-updater/src/client_update.rs:1236` |
+| 961 | setText | Close and put back | exact | `caspar-updater/src/client_update.rs:1240` |
 
 </details>
 

@@ -53,6 +53,19 @@ fn describe(v: &Value) -> String {
             l.len(),
             l.iter().map(describe).collect::<Vec<_>>().join(";")
         ),
+        Value::Map(m) => {
+            let mut entries: Vec<_> = m.iter().collect();
+            entries.sort_by(|a, b| qtcompat::compare_utf16(a.0, b.0));
+            format!(
+                "map[{}]:({})",
+                entries.len(),
+                entries
+                    .iter()
+                    .map(|(k, v)| format!("{}={}", esc(k), describe(v)))
+                    .collect::<Vec<_>>()
+                    .join(";")
+            )
+        }
         Value::ByteArray(b) => format!(
             "bytes:{}",
             b.iter().map(|x| format!("{x:02x}")).collect::<String>()
@@ -350,7 +363,9 @@ fn qt_reads_the_push_settings_the_rust_client_writes() {
         let ours = std::fs::read(dir.path().join(format!("{name}.ini"))).unwrap();
         let kept = std::fs::read(reverse_dir().join(format!("ini/{name}.ini"))).unwrap();
         assert_eq!(
-            String::from_utf8_lossy(&ours),
+            // Qt ends an INI file's lines with \r\n on Windows; the kept files
+            // are from Linux.
+            String::from_utf8_lossy(&ours).replace("\r\n", "\n"),
             String::from_utf8_lossy(&kept),
             "{name}.ini changed: run oracle/reverse/build.sh"
         );
@@ -377,6 +392,22 @@ fn the_cpp_client_reads_the_layout_presets_the_rust_client_saves() {
         "layout.txt changed: run oracle/reverse/build.sh"
     );
     assert_eq!(read("layout.qt"), expected_layout());
+}
+
+/// A plist `<date>` reads as its ISO 8601 text here and as a `QDateTime` in Qt
+/// (DIFFERENCES.md, "Dates"). The preferences macOS shares between all
+/// applications hold some.
+fn is_plist_date(text: &str) -> bool {
+    cfg!(target_os = "macos")
+        && text.len() >= "2026-12-14T04:06:57Z".len()
+        && text.ends_with('Z')
+        && text.char_indices().all(|(i, c)| match i {
+            4 | 7 => c == '-',
+            10 => c == 'T',
+            13 | 16 => c == ':',
+            19 => c == '.' || c == 'Z',
+            _ => c.is_ascii_digit() || i + 1 == text.len(),
+        })
 }
 
 /// The native store (registry or plist): the Rust client writes every
@@ -416,7 +447,11 @@ fn write_native_push_settings() {
         let mut dump = String::from("status 0\n");
         for key in s.all_keys() {
             let v = s.value(&key).unwrap_or(Value::Invalid);
-            dump.push_str(&format!("{}\t{}\n", esc(&key), describe(&v)));
+            let v = match &v {
+                Value::String(text) if is_plist_date(text) => "other:QDateTime".into(),
+                v => describe(v),
+            };
+            dump.push_str(&format!("{}\t{v}\n", esc(&key)));
         }
         dump.push_str("groups");
         for g in s.child_groups() {

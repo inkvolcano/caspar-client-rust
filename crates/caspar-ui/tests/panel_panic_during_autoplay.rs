@@ -293,8 +293,16 @@ fn a_panel_panic_during_autoplay_does_not_stop_playout() {
 
     // The client log has the report, as a [C] entry: the client went on.
     let _ = std::panic::take_hook();
-    caspar_log::crash::flush();
-    let text = std::fs::read_to_string(logger.path().unwrap()).unwrap();
+    // Finding the backtrace's names in a debug build can take longer than the
+    // five seconds `flush` waits on a busy machine.
+    let give_up = Instant::now() + Duration::from_secs(60);
+    let text = loop {
+        caspar_log::crash::flush();
+        let text = std::fs::read_to_string(logger.path().unwrap()).unwrap();
+        if text.contains("Caught in the Rundown panel") || Instant::now() > give_up {
+            break text;
+        }
+    };
     let entries = caspar_common::log_lines::parse(&text);
     let report = entries
         .iter()

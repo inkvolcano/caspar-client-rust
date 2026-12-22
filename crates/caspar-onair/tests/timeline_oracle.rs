@@ -745,6 +745,10 @@ fn replay_with(
     // step of that moment back to back - an OSC batch is one slot, so the
     // timers its messages start wait for the next pass - and so does this.
     let mut ran_until = None;
+    // How much each server had been sent once the event loop ran up to this
+    // moment: what the timers sent then was written before the moment's
+    // steps ran.
+    let mut sent_by_timers: BTreeMap<String, usize> = BTreeMap::new();
     for line in &transcript.lines {
         let at = match line {
             Line::Do { at, .. } | Line::Osc { at, .. } | Line::State { at, .. } => *at,
@@ -752,6 +756,11 @@ fn replay_with(
         if ran_until != Some(at) {
             run.run_until(at);
             ran_until = Some(at);
+            sent_by_timers = run
+                .sent
+                .iter()
+                .map(|(server, sent)| (server.clone(), sent.len()))
+                .collect();
         }
         if run.edit.closed {
             continue;
@@ -766,11 +775,18 @@ fn replay_with(
                 // nothing more: what the client wrote to it in this same
                 // moment is still in the client's socket buffer (Qt and
                 // the port write when the event loop next runs), so it
-                // never arrives.
+                // never arrives. What a timer sent in this moment went out
+                // while the event loop ran up to it, before the server went:
+                // the original's server got it (restart-251 of seed
+                // 1797759381153330907, a PLAY of Auto-Loop at the moment of
+                // the drop).
                 if action == "down" {
                     let server = if row == "backup" { BACKUP } else { MAIN };
+                    let written = sent_by_timers.get(server).copied().unwrap_or(0);
                     if let Some(sent) = run.sent.get_mut(server) {
-                        while sent.last().is_some_and(|(when, _)| when == at) {
+                        while sent.len() > written
+                            && sent.last().is_some_and(|(when, _)| when == at)
+                        {
                             sent.pop();
                         }
                     }

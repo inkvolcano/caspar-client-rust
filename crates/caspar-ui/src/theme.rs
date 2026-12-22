@@ -2250,9 +2250,10 @@ mod qt_text_width_tests {
                 ("View", 27.0),
                 ("Rundown", 54.0),
             ] {
+                // Measured with Regular, the application's font on Linux.
                 let galley = ui.painter().layout_no_wrap(
                     text.into(),
-                    egui::FontId::proportional(12.0),
+                    egui::FontId::new(12.0, family(Weight::Regular, false)),
                     egui::Color32::WHITE,
                 );
                 seen.push((text, qt_text_width(&galley), qt, galley.size().x));

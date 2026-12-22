@@ -62,6 +62,10 @@ impl Window {
         {
             let db = caspar_db::Database::open(&database).expect("a database");
             db.initialize().expect("the database initializes");
+            // A new database on Windows starts with the server "Localhost".
+            for seeded in db.get_devices() {
+                db.delete_device(seeded.id);
+            }
             for (name, port) in servers {
                 db.insert_device(&server_row(name, *port))
                     .expect("the server row");

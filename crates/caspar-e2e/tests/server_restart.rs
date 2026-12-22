@@ -54,6 +54,9 @@ const HOLD_MS: u64 = 4_000;
 /// not care about the server).
 const LOCK_SECS: i32 = 2;
 const END_MS: u64 = 13_000;
+/// The longest one frame of the client may take, here with the time a busy
+/// machine takes away in the middle of it.
+const FRAME_MS: u64 = 250;
 
 /// A still on channel 1 (the only one the fake server reports, so the only
 /// one with a frame rate: a row on a channel without one is not scheduled,
@@ -137,6 +140,8 @@ struct Client {
     media: Vec<(u64, bool)>,
     /// Status bar lines the playout reported.
     status_lines: Vec<String>,
+    /// When each frame began and ended, the same way.
+    frames: Vec<(u64, u64)>,
 }
 
 impl Client {
@@ -179,6 +184,7 @@ impl Client {
     /// One frame of the window, about every 10 ms, until `until` ms.
     fn run_until(&mut self, until: u64) {
         while self.ms() < until {
+            let start = self.ms();
             let effects = self.rundown.take_effects();
             let outside = Outside::core(&self.core, None);
             let events = self.on_air.frame(&mut self.rundown, &outside, effects);
@@ -194,8 +200,26 @@ impl Client {
             if self.media.last().map(|(_, on)| *on) != Some(media) {
                 self.media.push((now, media));
             }
+            self.frames.push((start, self.ms()));
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    /// When the frames came that could send each still of the chain. A still
+    /// starts the next one's timer, so each is due one step after the frame
+    /// that sent the one before, and a machine that pauses between frames
+    /// (a macOS runner lost 375 ms over the chain) delays all that follow.
+    fn chain_could_go_out(&self) -> Vec<u64> {
+        let mut due = 0;
+        CHAIN
+            .iter()
+            .map(|_| {
+                let sent = self.frames.iter().find(|(start, _)| *start >= due);
+                let sent = sent.expect("a frame after each still was due").0;
+                due = sent + STEP_MS;
+                sent
+            })
+            .collect()
     }
 
     fn connected(&self) -> bool {
@@ -293,6 +317,7 @@ fn a_server_restart_mid_show_loses_what_was_due_and_replays_nothing() {
         states: Vec::new(),
         media: Vec::new(),
         status_lines: Vec::new(),
+        frames: Vec::new(),
     };
 
     // Connected, asked its questions, the media light on.
@@ -424,14 +449,25 @@ fn a_server_restart_mid_show_loses_what_was_due_and_replays_nothing() {
         })
         .collect();
     assert_eq!(got, expected, "the chain, by connection: {chain:?}");
+    let could = client.chain_could_go_out();
     for (_, at, text) in &chain {
         let name = text.split('"').nth(1).unwrap_or_default();
-        let due = CHAIN.iter().position(|n| *n == name).unwrap() as u64 * STEP_MS;
+        let i = CHAIN.iter().position(|n| *n == name).unwrap();
+        let (due, could) = (i as u64 * STEP_MS, could[i]);
         assert!(
-            *at >= due && *at <= due + 300,
-            "{name} went out at {at} ms, due at {due}: the chain's timers slipped"
+            *at >= due && *at <= could + 300,
+            "{name} went out at {at} ms, due at {due}, in a frame at {could}: \
+             the chain's timers slipped"
         );
     }
+
+    // No frame of the client's waited for the server, up or down.
+    let longest = client.frames.iter().map(|(start, end)| end - start).max();
+    assert!(
+        longest.unwrap() <= FRAME_MS,
+        "a frame took {longest:?} ms: {:?}",
+        client.states
+    );
 
     // Hold: PLAY before the drop; its STOP came due while the server was
     // down and was not sent then or later; played again after the reconnect

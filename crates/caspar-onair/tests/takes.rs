@@ -262,7 +262,7 @@ fn a_report_sends_what_waits_on_the_server_it_is_from() {
         send: Arc::new(move |device, command| {
             into.lock().unwrap().push(format!("{device}: {command}"));
         }),
-        started: std::time::Instant::now(),
+        started: None,
         offset_ms: 0,
     };
     takes.connect(link, |device| match device {

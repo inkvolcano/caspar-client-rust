@@ -1152,11 +1152,7 @@ impl ClientUpdater {
             return false;
         }
 
-        if !platform::start_detached(
-            "cmd.exe",
-            &["/c".to_string(), platform::to_native_separators(&script)],
-            None,
-        ) {
+        if !platform::start_script(&script) {
             self.say(
                 format!(
                     "Could not start the updater. The package is still in {} and can be unpacked over the installation by hand.",
@@ -1261,11 +1257,7 @@ impl ClientUpdater {
             );
             return false;
         }
-        if !platform::start_detached(
-            "cmd.exe",
-            &["/c".to_string(), platform::to_native_separators(&script)],
-            None,
-        ) {
+        if !platform::start_script(&script) {
             self.say(
                 "Could not start the restore script. Nothing has been changed.",
                 true,

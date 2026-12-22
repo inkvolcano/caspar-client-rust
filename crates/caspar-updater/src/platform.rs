@@ -256,6 +256,40 @@ pub fn start_detached(program: &str, arguments: &[String], working_dir: Option<&
     }
 }
 
+/// `cmd.exe` running the batch file `script`, whatever is in its path.
+///
+/// The original gave `cmd.exe` `/c` and the quoted path. When the path holds
+/// one of `& < > ( ) @ ^ |`, cmd takes that pair of quotes off and runs what is
+/// left, so a client under `C:\Users\R&D` never updated. With `/s` it takes
+/// off exactly the outer pair and the path keeps its own.
+pub fn script_command(script: &str) -> Command {
+    let script = to_native_separators(script);
+    let mut command = Command::new("cmd.exe");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.raw_arg(format!("/s /c \"\"{script}\"\""));
+    }
+    #[cfg(not(windows))]
+    command.args(["/c", &script]);
+    command
+}
+
+/// [`script_command`] started as [`start_detached`] starts a program.
+pub fn start_script(script: &str) -> bool {
+    let mut command = script_command(script);
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(windows::detached_flags());
+    }
+    command.spawn().is_ok()
+}
+
 /// `QDesktopServices::openUrl(url)` for a web address: the desktop's
 /// opener started and left to run, as Qt starts it detached; nothing waits
 /// for it on the caller's thread. A thread of its own collects it when it

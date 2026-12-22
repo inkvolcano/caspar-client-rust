@@ -2760,11 +2760,12 @@ mod tests {
     }
 
     /// What `column` gives each panel in C++ terms (box minus [`Chrome`])
-    /// when the C++ column would be `height` tall.
+    /// when the C++ column would be `height` tall. The C++ numbers are from
+    /// the Fusion style, whose spacing is 4 (macOS's is 5).
     fn cpp_heights(column: &ColumnBoxes, height: f32) -> Vec<f32> {
         let chrome = Chrome::DEFAULT;
         let over: Vec<f32> = column.tabs.iter().map(|t| chrome.over(t.key())).collect();
-        let boxes = column.heights(height + over.iter().sum::<f32>(), COLUMN_SPACING);
+        let boxes = column.heights(height + over.iter().sum::<f32>(), 4.0);
         boxes.iter().zip(&over).map(|(h, o)| h - o).collect()
     }
 

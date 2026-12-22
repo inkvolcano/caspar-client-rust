@@ -1402,12 +1402,7 @@ fn key_value_dialog_enter() {
     w.frames(1);
     assert!(w.shows("New Template Data"), "Return did not accept");
     assert!(w.shows("one\ntwo"), "Return was a new line");
-    if caspar_common::button_box::MNEMONICS {
-        w.press("Alt+O");
-    } else {
-        // macOS: Qt has no button mnemonics there.
-        w.click_text("OK", |_| true);
-    }
+    w.press("Alt+O");
     w.frames(3);
     if cfg!(target_os = "macos") {
         // No mnemonics on macOS: Alt+O does nothing, OK is clicked.

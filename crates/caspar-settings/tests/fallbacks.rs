@@ -13,6 +13,24 @@ fn write(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
+/// The search path as Qt builds it from HOME and XDG_CONFIG_DIRS, which only
+/// Unix has.
+#[cfg(unix)]
+fn the_search_path_is_qts(root: &Path, files: &[std::path::PathBuf]) {
+    std::env::set_var("HOME", root.join("home"));
+    std::env::remove_var("XDG_CONFIG_HOME");
+    let dirs = format!(
+        "{}:{}",
+        root.join("sys1").display(),
+        root.join("sys2").display()
+    );
+    std::env::set_var("XDG_CONFIG_DIRS", &dirs);
+    assert_eq!(
+        caspar_settings::paths::ini_settings_search_path("CasparCG", "TemplatePush").unwrap(),
+        files
+    );
+}
+
 #[test]
 fn keys_come_from_every_file_in_qts_order() {
     let dir = tempfile::tempdir().unwrap();
@@ -30,30 +48,18 @@ fn keys_come_from_every_file_in_qts_order() {
         "[General]\nd=sys2-org\nc=sys2-org\n",
     );
 
-    // The search path, as Qt builds it from HOME and XDG_CONFIG_DIRS.
-    std::env::set_var("HOME", root.join("home"));
-    std::env::remove_var("XDG_CONFIG_HOME");
-    let dirs = format!(
-        "{}:{}",
-        root.join("sys1").display(),
-        root.join("sys2").display()
-    );
-    std::env::set_var("XDG_CONFIG_DIRS", &dirs);
-    let files =
-        caspar_settings::paths::ini_settings_search_path("CasparCG", "TemplatePush").unwrap();
-    assert_eq!(
-        files,
-        [
-            user_app.clone(),
-            user_org,
-            root.join("sys1/CasparCG/TemplatePush.conf"),
-            root.join("sys2/CasparCG/TemplatePush.conf"),
-            root.join("sys1/CasparCG.conf"),
-            root.join("sys2/CasparCG.conf"),
-        ]
-    );
+    let files = [
+        user_app.clone(),
+        user_org,
+        root.join("sys1/CasparCG/TemplatePush.conf"),
+        root.join("sys2/CasparCG/TemplatePush.conf"),
+        root.join("sys1/CasparCG.conf"),
+        root.join("sys2/CasparCG.conf"),
+    ];
+    #[cfg(unix)]
+    the_search_path_is_qts(root, &files);
 
-    let mut s = Settings::with_backend(Box::new(FallbackSettings::open(files).unwrap()));
+    let mut s = Settings::with_backend(Box::new(FallbackSettings::open(files.to_vec()).unwrap()));
     assert_eq!(s.all_keys(), ["a", "b", "c", "d", "g/x", "r"]);
     let value = |s: &Settings, k: &str| {
         s.value(k)
@@ -81,8 +87,10 @@ fn keys_come_from_every_file_in_qts_order() {
     assert_eq!(s.child_groups(), ["g"]);
     assert_eq!(s.child_keys(), ["a", "b", "c", "d", "r", "w"]);
     assert_eq!(s.location(), user_app.to_string_lossy());
+    // Qt ends the lines of an INI file as the platform does.
+    let end = if cfg!(windows) { "\r\n" } else { "\n" };
     assert_eq!(
         std::fs::read_to_string(&user_app).unwrap(),
-        "[General]\nw=new\n"
+        format!("[General]{end}w=new{end}")
     );
 }

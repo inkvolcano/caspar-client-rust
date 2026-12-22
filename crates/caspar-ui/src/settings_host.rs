@@ -666,6 +666,10 @@ mod tests {
     fn backend() -> DbBackend {
         let db = caspar_core::client::open_database(&caspar_core::client::DatabaseSource::Memory)
             .unwrap();
+        // A new database on Windows starts with the server "Localhost".
+        for seeded in db.get_devices() {
+            db.delete_device(seeded.id);
+        }
         DbBackend::new(Arc::new(db))
     }
 

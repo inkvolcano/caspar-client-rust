@@ -586,22 +586,24 @@ mod tab_order_tests {
         );
         // The tree has the focus on open (its label is not reported then).
         assert_eq!(
-            &chain[1..],
-            [
-                "Add Row Button",
-                "Add Standalone Button",
-                "Edit",
-                "Remove",
-                "Save",
-                "Cancel"
-            ]
+            &chain[1..5],
+            ["Add Row Button", "Add Standalone Button", "Edit", "Remove"]
         );
+        // The box's buttons in the order they stand in (macOS: Cancel first).
+        let in_order = |accept: &'static str| {
+            if cfg!(target_os = "macos") {
+                ["Cancel", accept]
+            } else {
+                [accept, "Cancel"]
+            }
+        };
+        assert_eq!(&chain[5..], in_order("Save"));
         dialog.add_row_button();
         let ctx = egui::Context::default();
         let chain = caspar_common::focus::tab_chain(&ctx, |ui| dialog.form_window(ui.ctx()), 20);
         // Label, colour, template, channel, layer, data, column helper,
         // action, OK, Cancel.
         assert_eq!(chain.len(), 10, "{chain:?}");
-        assert_eq!(&chain[8..], ["OK", "Cancel"]);
+        assert_eq!(&chain[8..], in_order("OK"));
     }
 }

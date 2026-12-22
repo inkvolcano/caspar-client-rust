@@ -62,9 +62,6 @@ Qt, and the reverse native workflow has Qt read what the Rust client wrote.
 - **Dates.** A plist `<date>` is read as its ISO 8601 text; Qt gives a
   `QDateTime`. `@DateTime(...)` INI values are kept as opaque bytes and written
   back unchanged. <!-- difference: settings/dates -->
-- **Integers from CFPreferences.** A number that fits a C `int` is read as one,
-  others as 64-bit. Qt reads `int` only when CFNumber reports `kCFNumberIntType`.
-  `toInt()`/`toString()` give the same either way. <!-- difference: settings/integers-from-cfpreferences -->
 - **JSON parsing** is Qt's own parser (`caspar_common::qt_json`), and the
   oracle replays saved targets with odd numbers, escapes, a BOM and invalid
   documents. One corner differs: a lone surrogate escape (`"\ud83c"`) reads

@@ -60,5 +60,15 @@ async fn published_dates_are_local_time() {
             _ => None,
         })
         .collect();
-    assert_eq!(published, ["2025-09-01 12:00", "2026-10-15 03:12"]);
+    let local = if cfg!(windows) {
+        // TZ means nothing there: this machine's own zone.
+        chrono::DateTime::parse_from_rfc3339("2025-09-01T10:00:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Local)
+            .format("%Y-%m-%d %H:%M")
+            .to_string()
+    } else {
+        "2025-09-01 12:00".to_string()
+    };
+    assert_eq!(published, [local.as_str(), "2026-10-15 03:12"]);
 }

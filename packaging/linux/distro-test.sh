@@ -71,8 +71,11 @@ case "$KIND:$ID" in
   appimage:ubuntu | appimage:debian)
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -q >/dev/null
-    apt-get install -y -q --no-install-recommends xvfb x11-utils \
-      $(sed -n 's/^#apt: //p' "$(dirname "$0")/appimage-runtime.txt") >/dev/null
+    pkgs=$(sed -n 's/^#apt: //p' "$(dirname "$0")/appimage-runtime.txt")
+    if apt-cache show libasound2t64 >/dev/null 2>&1; then
+      pkgs=$(printf '%s\n' "$pkgs" | sed 's/\blibasound2\b/libasound2t64/')
+    fi
+    apt-get install -y -q --no-install-recommends xvfb x11-utils $pkgs >/dev/null
     ;;
   *) fail "don't know how to test a $KIND on $ID" ;;
 esac

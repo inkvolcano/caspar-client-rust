@@ -431,7 +431,7 @@ impl Show {
                     into.lock().unwrap().push(command.to_string());
                     env.send(device, command);
                 }),
-                started,
+                started: Some(started),
                 offset_ms: 0,
             },
             |_| Some(stage.client.osc_address()),

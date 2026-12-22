@@ -842,6 +842,31 @@ fn deliberate(function: &str, a: &[Value]) -> bool {
     }
 }
 
+/// Whether two answers are the same text but for the last digits of doubles
+/// (written as their 16 hex digits). The original ran on glibc; the `log10`
+/// and `pow` of macOS and Windows end in other bits. On Linux nothing may
+/// differ.
+fn same_up_to_libm(expected: &str, actual: &str) -> bool {
+    if cfg!(target_os = "linux") {
+        return expected == actual;
+    }
+    let parts =
+        |t: &str| -> Vec<String> { t.split([',', ';', '\n', ' ']).map(str::to_string).collect() };
+    let double = |t: &str| -> Option<f64> {
+        (t.len() == 16)
+            .then(|| u64::from_str_radix(t, 16).ok())
+            .flatten()
+            .map(f64::from_bits)
+    };
+    let (e, a) = (parts(expected), parts(actual));
+    e.len() == a.len()
+        && e.iter().zip(&a).all(|(e, a)| {
+            e == a
+                || matches!((double(e), double(a)), (Some(e), Some(a))
+                    if (e - a).abs() <= 1e-12 * e.abs().max(1.0))
+        })
+}
+
 /// Compares oracle output lines with the port; returns (cases read, cases
 /// compared, failures).
 fn compare(lines: &str) -> (usize, usize, Vec<String>) {
@@ -862,7 +887,7 @@ fn compare(lines: &str) -> (usize, usize, Vec<String>) {
         }
         let actual = run(function, &arguments);
         checked += 1;
-        if actual != expected {
+        if actual != expected && !same_up_to_libm(&expected, &actual) {
             failures.push(first_difference(function, &arguments, &expected, &actual));
         }
     }

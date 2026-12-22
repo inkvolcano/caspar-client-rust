@@ -67,6 +67,10 @@ pub struct Options {
     /// (`crate::emoji_font`): for tests whose pictures must not depend on
     /// the machine's fonts, or on when the font search ends.
     pub no_system_emoji: bool,
+    /// Never ask the OS for its screens, as on Wayland, which does not say:
+    /// the layout is fitted to the monitor size egui reports. For tests whose
+    /// layout must not depend on the machine's own monitor.
+    pub no_os_screens: bool,
     /// The last start never finished (`StartupGuard::Last::StartFailed`) and
     /// Shift was not held: the window opens as `main`'s "did not finish
     /// starting" question first, and `safe_start` is its answer.
@@ -444,7 +448,11 @@ impl CasparApp {
         let mut shell = Shell::new(config, options.safe_start);
         let menus = menu::menu_bar();
         let keyboard = Keyboard::new(&shell.config, &menus);
-        let mut screen = crate::window::ScreenClamp::default();
+        let mut screen = if options.no_os_screens {
+            crate::window::ScreenClamp::with_source(Box::new(|| None))
+        } else {
+            crate::window::ScreenClamp::default()
+        };
         if fullscreen {
             screen.start_fullscreen();
         }
@@ -4473,16 +4481,22 @@ mod window_prompt_tests {
         // of a QMenuBar). Qt's focus widget stays the rundown meanwhile (the
         // bar grabs the keys, not the focus); egui keeps that grab as the
         // title's focus, and the bar gives the keys back to the rundown.
-        assert!(
-            matches!(app.menu_keys.mode(), crate::menu_keys::Mode::Bar(_)),
-            "the bar has the keys"
-        );
-        let qt_focus = match app.menu_keys.return_focus() {
-            Some(id) if id == rundown => "rundown",
-            Some(_) => "other",
-            None => "none",
-        };
-        check("menu-esc", qt_focus);
+        // macOS has no such mode: the rundown has the keys at once.
+        if cfg!(target_os = "macos") {
+            assert_eq!(app.menu_keys.mode(), crate::menu_keys::Mode::Off);
+            check("menu-esc", name(&ctx));
+        } else {
+            assert!(
+                matches!(app.menu_keys.mode(), crate::menu_keys::Mode::Bar(_)),
+                "the bar has the keys"
+            );
+            let qt_focus = match app.menu_keys.return_focus() {
+                Some(id) if id == rundown => "rundown",
+                Some(_) => "other",
+                None => "none",
+            };
+            check("menu-esc", qt_focus);
+        }
 
         frame_with(&ctx, &mut app, key(egui::Key::F2));
         frame_with(&ctx, &mut app, Vec::new());
@@ -5882,8 +5896,10 @@ mod rundown_menu_open_recent_tests {
             win.find("About CasparCG Client...").is_none(),
             "Esc shut it"
         );
-        assert!(
+        // macOS has no keyboard mode for the bar.
+        assert_eq!(
             matches!(win.app.menu_keys.mode(), crate::menu_keys::Mode::Bar(_)),
+            !cfg!(target_os = "macos"),
             "{:?}",
             win.app.menu_keys.mode()
         );

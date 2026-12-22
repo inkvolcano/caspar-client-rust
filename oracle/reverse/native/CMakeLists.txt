@@ -11,5 +11,7 @@ add_executable(settings_reverse ${CMAKE_CURRENT_LIST_DIR}/../settings_reverse.cp
 target_include_directories(settings_reverse PRIVATE ${CLIENT_SRC}/Common)
 target_link_libraries(settings_reverse PRIVATE Qt6::Core)
 if(MSVC)
-    target_compile_options(settings_reverse PRIVATE /utf-8 /Zc:__cplusplus /permissive-)
+    # msvc_stdext.h: what Qt 6.5.3's headers need of Visual Studio 2026.
+    target_compile_options(settings_reverse PRIVATE /utf-8 /Zc:__cplusplus /permissive-
+        "/FI${CMAKE_CURRENT_LIST_DIR}/../../settings/differential/msvc_stdext.h")
 endif()

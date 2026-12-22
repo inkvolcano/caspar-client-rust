@@ -9,5 +9,9 @@
 # relay). Wayland sessions also use libwayland-client/-egl,
 # which every Wayland desktop already has.
 #
+# Ubuntu 24.04 and later name ALSA libasound2t64 (libasound2 is only a
+# virtual package there, which apt refuses to pick on 26.04); both
+# installers swap the name when apt knows libasound2t64.
+#
 #dnf: ca-certificates webkit2gtk4.1 alsa-lib mesa-libEGL mesa-libGL mesa-dri-drivers libX11-xcb libXcursor libXrandr libXi libxkbcommon-x11
 #apt: ca-certificates libwebkit2gtk-4.1-0 libasound2 libegl1 libgl1 libgl1-mesa-dri libx11-xcb1 libxcursor1 libxrandr2 libxi6 libxkbcommon-x11-0

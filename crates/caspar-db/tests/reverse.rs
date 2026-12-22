@@ -535,6 +535,11 @@ fn rust_session() -> (Database, PathBuf, tempfile::TempDir) {
     let path = dir.path().join("rust-session.db");
     let db = Database::open(&path).unwrap();
     db.initialize().unwrap();
+    // On Windows both clients add the server "Localhost" to a new database;
+    // the transcripts are from Linux.
+    for seeded in db.get_devices() {
+        db.delete_device(seeded.id);
+    }
     apply(&db, &session());
     (db, path, dir)
 }

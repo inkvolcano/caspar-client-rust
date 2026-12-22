@@ -31,6 +31,10 @@ fn rig() -> Rig {
     let database =
         Arc::new(caspar_db::Database::open(folder.path().join("Database.s3db")).unwrap());
     database.initialize().unwrap();
+    // A new database on Windows starts with the server "Localhost".
+    for seeded in database.get_devices() {
+        database.delete_device(seeded.id);
+    }
     database
         .insert_device(&server("main", "127.0.0.1", "No", 3))
         .unwrap();

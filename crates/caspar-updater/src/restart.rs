@@ -29,12 +29,5 @@ pub fn restart(close_main_window: impl FnOnce() -> bool) -> bool {
         return false;
     }
 
-    platform::start_detached(
-        "cmd.exe",
-        &[
-            "/c".to_string(),
-            platform::to_native_separators(&script_path),
-        ],
-        None,
-    )
+    platform::start_script(&script_path)
 }
