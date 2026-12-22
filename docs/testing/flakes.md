@@ -155,6 +155,7 @@ Four other workflows were red on main as well:
 | --- | --- | --- |
 | linux-desktop: Pinyin input | GitHub's runners set `XDG_CONFIG_HOME`, so fcitx5 never read the check's profile and typed plain letters. Red since the check was added; reproduced here by setting it. | The check sets it too. |
 | linux-desktop: Pinyin input, sometimes | The word was read 0.7 s after typing, while fcitx5 was still loading its dictionary (`ni ha`). | The check waits for the word, for 15 s at most. |
+| Fuzz: `preset_import` (`rundown_reader` had the same check) | A value that starts with two byte order marks loses one each time it is read, in Qt and so in the original too; the check called that a change. | The check expects one mark fewer for each value and nothing else changed. |
 | Coverage: Reports | Two profiles cut short by tests that kill the client: `llvm-profdata` refused them all. | `--failure-mode all`. |
 | native-dialogs | The test counted its phases from the first pass, but the client opens no separate window before the main window's third frame, which a runner may take a second to reach. Seen on Windows and macOS. | It counts from the frame in which windows can open, and no phase ends before its check was made. |
 | Binary size: macos | GitHub no longer has `macos-14` arm64 runners; the job was cancelled unstarted. | `macos-15`. |

@@ -18,16 +18,24 @@ fuzz_target!(|data: &[u8]| {
     let opened = rundown_file::open_rundown(data);
     let first = opened.save();
 
-    // Whatever was read, saving it twice settles.
+    // Whatever was read, saving it twice settles, except that a value which
+    // still starts with a byte order mark loses one on each read, as
+    // `QString::fromStdWString` drops it in the original.
     let second = rundown_file::open_rundown(&first).save();
     let third = rundown_file::open_rundown(&second).save();
-    assert!(second == third, "saving a saved rundown again changed it");
+    assert!(
+        String::from_utf8_lossy(&third)
+            == String::from_utf8_lossy(&second).replace(">\u{FEFF}", ">"),
+        "saving a saved rundown again changed it"
+    );
 
     // The undo snapshot gives back the rows it was taken from.
     let snapshot = rundown_xml::serialize_tree(&opened.read.items);
     let restored = rundown_xml::read_items(&snapshot);
     assert!(restored.error.is_none(), "a snapshot does not read: {:?}", restored.error);
-    assert!(rundown_xml::serialize_tree(&restored.items) == snapshot);
+    assert!(
+        rundown_xml::serialize_tree(&restored.items) == snapshot.replace(">\u{FEFF}", ">")
+    );
 
     // The same bytes as a preset dropped on a rundown, and as a recovery copy.
     let text = rundown_file::read_text(data);

@@ -34,9 +34,12 @@ fuzz_target!(|data: &[u8]| {
                 "copied items do not paste: {:?}",
                 again.error
             );
+            // Reading a value drops one leading byte order mark
+            // (`QString::fromStdWString`, `ptree::from_std_wstring`), in the
+            // original too, and nothing else changes.
             assert_eq!(
                 rundown_xml::copy_items(&again.items),
-                copied,
+                copied.replace(">\u{FEFF}", ">"),
                 "copy/paste changed the items"
             );
         }
