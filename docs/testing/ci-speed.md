@@ -77,7 +77,7 @@ dialog is).
 
   **A new `harness = false` or XTest test goes in both lists** (the
   `default-filter` and that step).
-- **Tests that hold a send time against the clock run alone, first** (the
+- **Tests that hold a send time against the clock run alone, last** (the
   `[[profile.ci.overrides]]` group in `.config/nextest.toml`,
   `threads-required = "num-test-threads"`). Next to other tests a busy runner
   held them up for longer than the 100 to 250 ms they allow. A new test of
