@@ -885,6 +885,13 @@ mod windows_case {
         // overload for ExtractToDirectory") and the script waits at `pause`.
         // A client started from the Start menu or Explorer has no such path.
         std::env::remove_var("PSModulePath");
+        // Under Git's bash its own `find` comes before Windows', so the script's
+        // `tasklist | find` never sees the client running and does not wait.
+        // For a client started from Explorer the system folder comes first.
+        let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let path = std::iter::once(system).chain(std::env::split_paths(&path));
+        std::env::set_var("PATH", std::env::join_paths(path).unwrap());
 
         // The C++ client is open.
         let quit = dir.path().join("quit");
