@@ -293,8 +293,8 @@ pub const GATES: &[Gate] = &[
         // Plus WGPU_ALLOWANCE_MIB while main's figure is from a build
         // without wgpu (see that constant).
         slack: 0.5,
-        budget: 62.0,
-        source: "no C++ figure for the binary alone (docs/binary-size.md); 61.7 MiB on 2026-12-11, raised from 56 by nick's decision (the shipped Linux build was 39 MiB, 46 MiB without LTO, plus about 4.3 MiB for the wgpu fallback, item 247): not room for a second TLS stack or another GPU backend",
+        budget: 63.0,
+        source: "no C++ figure for the binary alone (docs/binary-size.md); 62.1 MiB on 2026-12-21 with resvg 0.51, raised from 62 by nick's decision (61.7 MiB on 2026-12-11, raised from 56; the shipped Linux build was 39 MiB, 46 MiB without LTO, plus about 4.3 MiB for the wgpu fallback, item 247): not room for a second TLS stack or another GPU backend",
     },
 ];
 

@@ -482,7 +482,12 @@ fn render(file: &Path, px: usize) -> Option<Picture> {
             scale(&picture, px)
         });
     }
-    let tree = resvg::usvg::Tree::from_data(&bytes, &resvg::usvg::Options::default()).ok()?;
+    let tree = resvg::usvg::Tree::from_data(
+        &bytes,
+        &resvg::usvg::Options::default(),
+        &resvg::usvg::Resolvers::default(),
+    )
+    .ok()?;
     let mut pixmap = resvg::tiny_skia::Pixmap::new(px as u32, px as u32)?;
     let size = tree.size();
     let transform = resvg::tiny_skia::Transform::from_scale(
