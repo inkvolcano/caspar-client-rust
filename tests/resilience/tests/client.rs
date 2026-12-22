@@ -14,8 +14,10 @@ use caspar_core::{AmcpDevice, ClientCore};
 use caspar_db::DeviceModel;
 use caspar_resilience::{Behaviour, FakeServer, GREETING};
 
-/// The longest a call from the UI thread may take.
-const UI_CALL: Duration = Duration::from_millis(20);
+/// The longest a call from the UI thread may take. A sleeping thread on Windows
+/// wakes up to 16 ms late and these calls are made hundreds of times, so there
+/// it is the frame watchdog's limit.
+const UI_CALL: Duration = Duration::from_millis(if cfg!(windows) { 50 } else { 20 });
 
 fn quick<T>(what: &str, call: impl FnOnce() -> T) -> T {
     let started = Instant::now();

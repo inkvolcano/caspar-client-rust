@@ -67,6 +67,10 @@ pub struct Options {
     /// (`crate::emoji_font`): for tests whose pictures must not depend on
     /// the machine's fonts, or on when the font search ends.
     pub no_system_emoji: bool,
+    /// Never ask the OS for its screens, as on Wayland, which does not say:
+    /// the layout is fitted to the monitor size egui reports. For tests whose
+    /// layout must not depend on the machine's own monitor.
+    pub no_os_screens: bool,
     /// The last start never finished (`StartupGuard::Last::StartFailed`) and
     /// Shift was not held: the window opens as `main`'s "did not finish
     /// starting" question first, and `safe_start` is its answer.
@@ -444,7 +448,11 @@ impl CasparApp {
         let mut shell = Shell::new(config, options.safe_start);
         let menus = menu::menu_bar();
         let keyboard = Keyboard::new(&shell.config, &menus);
-        let mut screen = crate::window::ScreenClamp::default();
+        let mut screen = if options.no_os_screens {
+            crate::window::ScreenClamp::with_source(Box::new(|| None))
+        } else {
+            crate::window::ScreenClamp::default()
+        };
         if fullscreen {
             screen.start_fullscreen();
         }

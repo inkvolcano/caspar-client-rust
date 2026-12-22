@@ -24,6 +24,10 @@ fn texts_at(pixels_per_point: f32) -> BTreeMap<String, Vec<(Rect, bool)>> {
         Options {
             config: Some(Config::schema_defaults()),
             demo: true,
+            // The machine's monitor is the same number of pixels at every
+            // scale, so its height in points, which the panels are fitted
+            // to, would not be.
+            no_os_screens: true,
             ..Default::default()
         },
     );
@@ -91,11 +95,6 @@ fn collect(shape: &Shape, clip: Rect, texts: &mut BTreeMap<String, Vec<(Rect, bo
 
 #[test]
 fn the_window_lays_out_the_same_at_100_150_and_200_percent() {
-    // No X server or compositor: the window falls back to the monitor size
-    // egui reports, the same in points at every scale.
-    for var in ["DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET"] {
-        std::env::remove_var(var);
-    }
     let base = texts_at(1.0);
     assert!(
         base.len() > 40,

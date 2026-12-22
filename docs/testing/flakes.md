@@ -122,6 +122,8 @@ first two rows); the rest were the tests' own.
 | Window tests that expect one server | Windows | A new database there holds the server "Localhost", as the original's does. | The tests delete it. |
 | Tests that read paths, line ends, `\r\n` or the OEM code page | Windows | Expectations written on Linux. | Each expects what Qt does on Windows. |
 | Six `caspar-client` `e2e` pictures | Windows, macOS | Text is drawn as Qt draws it there: Semibold on whole pixels on Windows, unhinted on macOS. | One picture per system (`snapshots/<name>.windows.png`, `.macos.png`). |
+| `the_window_lays_out_the_same_at_100_150_and_200_percent` | Windows | The panels were fitted to the runner's own monitor, whose height in points halves at 200 %. | `Options::no_os_screens`. |
+| Inspector window tests, DeckLink format | Windows | The list drops below its box there and shows ten entries. | The test turns the wheel, as an operator does. |
 | Menus, dialogs, keys, list rows, timing | macOS | The client follows macOS there (menu bar, ⌘, button order, no cursor blink); the tests expected Linux. | Each expects macOS's behaviour on macOS. |
 | Certificate tests | macOS | Test certificates valid for ten years; macOS refuses more than 825 days. | Two-year certificates and a fixed clock. |
 | Send times off by 100 to 300 ms | Linux, macOS | Other tests running at the same moment. | They run alone (`.config/nextest.toml`); no limit was raised. |

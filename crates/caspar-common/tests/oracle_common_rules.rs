@@ -579,9 +579,12 @@ fn on_windows(name: &str, args: &[String]) -> Option<&'static str> {
 /// On Windows, the arguments with the path (the first) spelled so that both
 /// systems read it as QFileInfo on Windows does: `/` for `\\`, and no drive in
 /// front of a bare name. `None` when it is spelled so already, and the golden
-/// answer holds.
+/// answer holds. (`versions.folderFor` only adds to the path as given.)
 fn as_windows_reads(name: &str, args: &[String]) -> Option<Vec<String>> {
-    if !cfg!(windows) || !(name.starts_with("versions.") || name == "autosave.stemFor") {
+    if !cfg!(windows)
+        || name == "versions.folderFor"
+        || !(name.starts_with("versions.") || name == "autosave.stemFor")
+    {
         return None;
     }
     let mut path = args.first()?.replace('\\', "/");
