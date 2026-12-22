@@ -2054,8 +2054,8 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 1295 | QLabel | FROZEN | exact | `caspar-panel-rundown/src/panel.rs:2678` |
-| 1299 | setToolTip | The server's time for this clip has not moved for three seconds while it plays. | exact | `caspar-panel-rundown/src/panel.rs:2697` |
+| 1236 | QLabel | FROZEN | exact | `caspar-panel-rundown/src/panel.rs:2678` |
+| 1240 | setToolTip | The server's time for this clip has not moved for three seconds while it plays. | exact | `caspar-panel-rundown/src/panel.rs:2697` |
 
 </details>
 
@@ -2325,8 +2325,8 @@ None.
 | 1687 | getSaveFileName | Rundown (\*.xml) | exact | `caspar-rundown-io/src/env.rs:103` |
 | 2286 | getInt, tr | Auto-Loop Delay | exact | `caspar-panel-rundown/src/menus.rs:201` |
 | 2287 | getInt, tr | Seconds between fires: | exact | `caspar-panel-rundown/src/menus.rs:203` |
-| 4613 | setToolTip | Go to the bottom: select the last item (Ctrl+End) | exact | `caspar-panel-rundown/src/scroll_bar.rs:215` |
-| 4614 | setToolTip | Go to the top: select the first item (Ctrl+Home) | exact | `caspar-panel-rundown/src/scroll_bar.rs:217` |
+| 4560 | setToolTip | Go to the bottom: select the last item (Ctrl+End) | exact | `caspar-panel-rundown/src/scroll_bar.rs:215` |
+| 4561 | setToolTip | Go to the top: select the first item (Ctrl+Home) | exact | `caspar-panel-rundown/src/scroll_bar.rs:217` |
 
 </details>
 
