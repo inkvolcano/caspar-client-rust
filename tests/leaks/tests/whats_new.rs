@@ -7,6 +7,26 @@ use caspar_leaks::live_heap_bytes;
 use caspar_leaks::window::Window;
 use caspar_ui::menu::Command;
 
+/// Draws until the heap stays where it is for ten frames.
+fn settle(window: &mut Window) {
+    let mut steady = 0;
+    let mut last = live_heap_bytes();
+    for _ in 0..3000 {
+        window.frames(1);
+        let now = live_heap_bytes();
+        steady = if (now - last).abs() < 16 * 1024 {
+            steady + 1
+        } else {
+            0
+        };
+        last = now;
+        if steady == 10 {
+            return;
+        }
+    }
+    panic!("the heap never settled: {} KiB", last / 1024);
+}
+
 #[test]
 fn whats_new_holds_little_while_open_and_gives_it_back() {
     let mut window = Window::open();
@@ -21,7 +41,10 @@ fn whats_new_holds_little_while_open_and_gives_it_back() {
     let atlas_before = atlas(&window);
     let before = live_heap_bytes();
     window.command(Command::WhatsNew);
-    window.frames(5);
+    // It works out where every line goes for 8 ms in each frame until the list
+    // is done, and egui keeps a frame's texts for one more: a fast machine
+    // passes through 10 to 18 MB. What stays after that is what it holds.
+    settle(&mut window);
     assert!(window.shows("Don't show on startup"));
     let grown = atlas(&window) - atlas_before;
     let open = live_heap_bytes() - before - grown;
