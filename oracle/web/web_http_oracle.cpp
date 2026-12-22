@@ -120,7 +120,14 @@ int main(int argc, char** argv)
         QUrlQuery query;
         for (int i = 4; i + 1 < f.size(); i += 2)
             query.addQueryItem(QString::fromUtf8(QByteArray::fromHex(f[i])), QString::fromUtf8(QByteArray::fromHex(f[i + 1])));
-        QString url = QString::fromUtf8(QByteArray::fromHex(f[3])).replace("PORT", portText);
+        // `fe80::1%eth0` fails at once on a machine without eth0, but where
+        // eth0 has a link-local route (GitHub's runners, 2026-12-22) the SYN
+        // goes out, nothing answers and the run never ends. An interface
+        // that is nowhere keeps the case and its quick failure, as the Rust
+        // replay in crates/caspar-web/tests/differential.rs does; the log
+        // names eth0 again.
+        QString url = QString::fromUtf8(QByteArray::fromHex(f[3])).replace("PORT", portText)
+                          .replace("%25eth0]", "%25nosuchif0]");
         printf("== %s\n", f[1].constData());
         if (f[2] == "GET")
             request->sendGet(url, query);
@@ -139,7 +146,7 @@ int main(int argc, char** argv)
         wire.replace("zstd, br, gzip, deflate", "gzip, deflate");
         wire.replace(portText, "PORT");
         printf("wire %s\n", wire.toHex().constData());
-        printf("log %s %s %d %s\n", qPrintable(method), QString(url).replace(portText, "PORT").toUtf8().toHex().constData(),
+        printf("log %s %s %d %s\n", qPrintable(method), QString(url).replace(portText, "PORT").replace("%25nosuchif0]", "%25eth0]").toUtf8().toHex().constData(),
                status, body.toUtf8().toHex().constData());
         fflush(stdout);
         QTimer::singleShot(0, next);
