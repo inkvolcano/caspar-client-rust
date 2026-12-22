@@ -323,6 +323,7 @@ fn a_file_dialog_left_open_does_not_move_a_timer() {
     let mut onair = host();
     let (mut rundown, ids) = rundown(vec![still("LOGO", 500)]);
     rundown.select(Some(ids[0]), &ids[..1]);
+    let played = std::time::Instant::now();
     onair.execute(
         &mut rundown,
         &outside,
@@ -343,12 +344,18 @@ fn a_file_dialog_left_open_does_not_move_a_timer() {
         onair.advance(10);
         onair.frame(&mut rundown, &outside, Vec::new());
         if servers.take().iter().any(|c| c == "STOP 1-20") {
-            stopped_at = Some(frame * 10);
+            stopped_at = Some((frame * 10, played.elapsed().as_millis() as u64));
             break;
         }
     }
     assert!(picker.is_open(), "the dialog is still up");
-    assert_eq!(stopped_at, Some(500), "the Duration ran out on time");
+    // The host's clock is the real one plus what `advance` added, so on a slow
+    // machine the frames before the Stop add up to a little less than 500 ms.
+    let (advanced, real) = stopped_at.expect("the Duration ran out");
+    assert!(
+        advanced <= 500 && advanced + real >= 500,
+        "the Duration ran out on time: {advanced} ms advanced, {real} ms real"
+    );
 }
 
 #[test]

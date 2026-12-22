@@ -211,8 +211,16 @@ async fn a_rundown_plays_on_its_server_and_the_shadow_in_order_and_on_time() {
     let host = CoreHost::new(env.clone(), Arc::new(EventManager::new()));
     let (onair, mut events) = OnAir::spawn(rundown, Arc::new(env), Arc::new(host));
 
-    // The operator: Play on both groups and Play Now on the loop, at once.
+    // The operator: Play Now on the loop and Play on both groups, at once.
+    // Play Now comes first, because a group's timer may fire before the next
+    // key press reaches the engine.
     let zero = Instant::now();
+    onair.execute(
+        PlayoutType::PlayNow,
+        ActionSource::KeyPress,
+        Some(looped),
+        false,
+    );
     onair.execute(
         PlayoutType::Play,
         ActionSource::KeyPress,
@@ -223,12 +231,6 @@ async fn a_rundown_plays_on_its_server_and_the_shadow_in_order_and_on_time() {
         PlayoutType::Play,
         ActionSource::KeyPress,
         Some(chain),
-        false,
-    );
-    onair.execute(
-        PlayoutType::PlayNow,
-        ActionSource::KeyPress,
-        Some(looped),
         false,
     );
     // ...and Stop on the loop after its second round.
