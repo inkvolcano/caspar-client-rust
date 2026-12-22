@@ -564,7 +564,9 @@ impl Stage {
         let bytes = std::fs::read(&file).expect("the recording");
         let _ = std::fs::remove_file(&file);
         bytes
-            .chunks_exact(Frame::WIDTH * Frame::HEIGHT * 3)
+            .as_chunks::<{ Frame::WIDTH * Frame::HEIGHT * 3 }>()
+            .0
+            .iter()
             // 2.5 begins with the picture that was there before the channel
             // had an output.
             .skip(1)
