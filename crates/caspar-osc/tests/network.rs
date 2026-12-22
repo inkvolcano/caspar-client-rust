@@ -102,7 +102,7 @@ async fn oversized_and_empty_datagrams_are_dropped() {
 #[tokio::test]
 async fn the_monitor_listener_batches() {
     let (tx, mut events) = unbounded_channel();
-    let listener = bind_monitor(0, DEFAULT_MONITOR_BATCH_INTERVAL, tx).unwrap();
+    let listener = bind_monitor(0, DEFAULT_MONITOR_BATCH_INTERVAL, tx, |_, _| {}).unwrap();
     let port = listener.local_addr().port();
 
     let sender = OscSender::new();
@@ -138,6 +138,37 @@ async fn the_monitor_listener_batches() {
     assert_eq!(event.path, "127.0.0.1/channel/1/time");
     assert_eq!(event.arguments, vec![OscValue::Float(2.0)]);
     nothing_for(&mut events, Duration::from_millis(500)).await;
+}
+
+/// What is loaded behind the layers is told as it arrives, not with the batch.
+#[tokio::test]
+async fn the_monitor_listener_tells_what_is_loaded_at_once() {
+    let (tx, _events) = unbounded_channel();
+    let (told, mut reports) = unbounded_channel();
+    let listener = bind_monitor(0, Duration::from_secs(60), tx, move |address, behind| {
+        let _ = told.send((address.to_string(), behind.clone()));
+    })
+    .unwrap();
+    let port = listener.local_addr().port();
+    let sender = OscSender::new();
+    for (path, value) in [
+        ("foreground/producer", "image"),
+        ("background/transition/type", "cut"),
+        ("background/producer", "empty"),
+        ("background/transition/producer", "ffmpeg"),
+    ] {
+        let path = format!("/channel/2/stage/layer/10/{path}");
+        let value = OscValue::String(value.into());
+        sender
+            .send("127.0.0.1", port, &path, &value, false)
+            .unwrap();
+    }
+    for producer in ["", "ffmpeg"] {
+        let report = tokio::time::timeout(Duration::from_secs(5), reports.recv());
+        let (address, behind) = report.await.expect("a report").unwrap();
+        assert_eq!(address, "127.0.0.1");
+        assert_eq!(behind[&2][&10], producer);
+    }
 }
 
 #[tokio::test]
@@ -236,7 +267,7 @@ async fn a_zero_monitor_interval_still_flushes() {
     // OscRefreshRate is toInt() of a setting, so 0 happens; Qt flushed on
     // every event-loop pass. It must not panic here.
     let (tx, mut events) = unbounded_channel();
-    let listener = bind_monitor(0, Duration::ZERO, tx).unwrap();
+    let listener = bind_monitor(0, Duration::ZERO, tx, |_, _| {}).unwrap();
     let port = listener.local_addr().port();
 
     OscSender::new()

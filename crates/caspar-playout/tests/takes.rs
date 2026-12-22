@@ -187,3 +187,110 @@ fn what_waits_is_not_lost_or_left_behind() {
         all(&[&block("0.2"), &lines(&[GO])])
     );
 }
+
+/// The server's reports, one for each frame it is about to draw. The C++
+/// client's `tools/test-layertakes.cpp` has the same cases.
+mod reports {
+    use std::collections::BTreeMap;
+
+    use super::*;
+
+    fn on_layer(videolayer: i32, producer: &str) -> BTreeMap<i32, String> {
+        BTreeMap::from([(videolayer, producer.to_string())])
+    }
+
+    trait Report {
+        /// Layer 1-10 has `producer` loaded behind it.
+        fn says(&mut self, producer: &str, now_ms: u64) -> Vec<String>;
+    }
+
+    impl Report for Takes {
+        fn says(&mut self, producer: &str, now_ms: u64) -> Vec<String> {
+            self.report(1, &on_layer(10, producer), now_ms)
+        }
+    }
+
+    fn waiting() -> Takes {
+        let mut takes = with_on_air(&clip("A"));
+        takes.play(&see_through("B", "0.5"), 1000);
+        takes
+    }
+
+    fn taken() -> Vec<String> {
+        all(&[&block("0.5"), &lines(&[GO])])
+    }
+
+    #[test]
+    fn a_clip_is_taken_once_it_has_a_picture() {
+        let mut takes = with_on_air(&clip("A"));
+        assert!(takes.says("", 990).is_empty(), "nothing waits");
+        takes.play(&see_through("B", "0.5"), 1000);
+        assert!(takes.says("", 1010).is_empty(), "not loaded yet");
+        assert!(takes.says("ffmpeg", 1030).is_empty());
+        assert!(takes.says("ffmpeg", 1050).is_empty());
+        assert!(takes.poll(1069, u64::MAX).is_empty());
+        let other = takes.report(1, &on_layer(11, ""), 1070);
+        assert!(other.is_empty(), "about another layer");
+        assert_eq!(takes.says("ffmpeg", 1070), taken());
+        assert_eq!(takes.next_deadline(), None);
+    }
+
+    #[test]
+    fn a_still_and_a_colour_are_taken_as_soon_as_they_are_loaded() {
+        for producer in ["image", "color"] {
+            assert_eq!(waiting().says(producer, 1015), taken(), "{producer}");
+        }
+    }
+
+    #[test]
+    fn a_page_gets_the_whole_wait_from_when_it_was_loaded() {
+        let mut takes = waiting();
+        assert!(takes.says("html", 1015).is_empty());
+        assert!(takes.says("html", 1114).is_empty());
+        assert_eq!(takes.says("html", 1115), taken());
+    }
+
+    #[test]
+    fn a_clip_that_opens_slowly_keeps_its_settings_back() {
+        let mut takes = waiting();
+        for now in (1010..1900).step_by(20) {
+            assert!(takes.says("", now).is_empty(), "at {now}");
+            assert!(takes.poll(now, u64::MAX).is_empty(), "at {now}");
+        }
+        assert!(takes.says("ffmpeg", 1910).is_empty());
+        assert_eq!(takes.says("ffmpeg", 1950), taken());
+    }
+
+    #[test]
+    fn neither_a_clip_that_never_loads_nor_reports_that_stop_hold_it_up() {
+        let mut takes = waiting();
+        takes.says("", 1950);
+        assert_eq!(takes.next_deadline(), Some(2000));
+        takes.play(&see_through("C", "0.2"), 3000);
+        takes.says("", 3020);
+        assert_eq!(takes.next_deadline(), Some(3120));
+    }
+
+    #[test]
+    fn what_was_behind_before_does_not_pass_for_the_new_clip() {
+        let mut takes = with_on_air(&clip("A"));
+        takes.says("image", 990);
+        takes.play(&see_through("B", "0.5"), 1000);
+        assert!(takes.says("image", 1010).is_empty());
+        assert_eq!(takes.says("ffmpeg", 1100), taken());
+    }
+
+    #[test]
+    fn an_auto_item_goes_with_a_report_near_the_end_of_the_clip() {
+        let mut takes = with_on_air(&clip("A"));
+        takes.clip(1, 10, 4000, false, 200);
+        let next = Take {
+            content: auto("B"),
+            ..see_through("B", "0.5")
+        };
+        takes.play(&next, 300);
+        assert!(takes.says("ffmpeg", 4139).is_empty());
+        assert_eq!(takes.next_deadline(), Some(4180), "a report is given 40 ms");
+        assert_eq!(takes.says("ffmpeg", 4150), taken());
+    }
+}

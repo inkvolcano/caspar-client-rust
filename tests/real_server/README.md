@@ -122,8 +122,12 @@ servers here.
 - Hand-overs (`transitions`): an item's transforms stayed on the layer for the
   next one and moved the picture on air before the new one was there. Fixed in
   both clients (C++ known issue 118). The settings and the `PLAY` are commands
-  of their own, so about once in fifty hand-overs the server still draws one
-  frame between them; the test tries such a case again.
+  of their own, and sent at any moment about one hand-over in fifty shows one
+  frame drawn between them. The clients send them right after the server's OSC
+  report, which it sends just before it draws the next frame: none in 297
+  hand-overs a server (`many_hand_overs_show_no_mixed_frame`). `BEGIN` ...
+  `COMMIT` is no help: 2.4 and 2.5.0 drop 5 to 10 % of short batches while
+  answering 202 to every command (`common/executor.h`, fixed in 2.5.1).
 - What the server does with transitions: a CUT waits for as many frames as it
   is given; 2.4 wipes the other way round from its slide, and 2.5.0 does not
   draw a WIPE (CasparCG/server issue 1847); during a transition both pictures

@@ -9,11 +9,16 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use crate::loaded_behind::LoadedBehind;
 use crate::value::OscValue;
 
 /// Called with the subscription's own path (not the event path, which may
 /// carry the sender's address) and the arguments.
 pub type Handler = Arc<dyn Fn(&str, &[OscValue]) + Send + Sync>;
+
+/// Called with a server's address and what it says is loaded behind its
+/// layers, when it is about to draw a frame.
+pub type ReportHandler = Arc<dyn Fn(&str, &LoadedBehind) + Send + Sync>;
 
 #[derive(Clone)]
 struct Entry {
@@ -29,6 +34,7 @@ struct Entry {
 #[derive(Default)]
 pub struct OscSubscriptionRegistry {
     subscriptions: Mutex<HashMap<String, Vec<Entry>>>,
+    reports: Mutex<Vec<(u64, ReportHandler)>>,
     next_id: AtomicU64,
 }
 
@@ -122,6 +128,21 @@ impl OscSubscriptionRegistry {
         }
     }
 
+    /// Hands a server's report to whoever listens to those, on the caller's
+    /// thread.
+    pub fn report(&self, address: &str, behind: &LoadedBehind) {
+        let handlers = self.report_handlers().clone();
+        for (_, handler) in handlers {
+            handler(address, behind);
+        }
+    }
+
+    fn report_handlers(&self) -> std::sync::MutexGuard<'_, Vec<(u64, ReportHandler)>> {
+        self.reports
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     /// Number of subscriptions for exactly `path`.
     pub fn subscriber_count(&self, path: &str) -> usize {
         self.lock().get(path).map_or(0, Vec::len)
@@ -170,5 +191,35 @@ impl OscSubscription {
 impl Drop for OscSubscription {
     fn drop(&mut self) {
         self.registry.unsubscribe(&self.id);
+    }
+}
+
+/// Hears the servers' reports as they arrive, for as long as this value lasts.
+pub struct ReportSubscription {
+    registry: Arc<OscSubscriptionRegistry>,
+    id: u64,
+}
+
+impl ReportSubscription {
+    /// Subscribes `handler` in `registry`. It is called on the task that
+    /// receives the reports, so it must not hold that up.
+    pub fn new(
+        registry: &Arc<OscSubscriptionRegistry>,
+        handler: impl Fn(&str, &LoadedBehind) + Send + Sync + 'static,
+    ) -> Self {
+        let id = registry.next_id.fetch_add(1, Ordering::Relaxed);
+        registry.report_handlers().push((id, Arc::new(handler)));
+        Self {
+            registry: Arc::clone(registry),
+            id,
+        }
+    }
+}
+
+impl Drop for ReportSubscription {
+    fn drop(&mut self) {
+        self.registry
+            .report_handlers()
+            .retain(|(id, _)| *id != self.id);
     }
 }

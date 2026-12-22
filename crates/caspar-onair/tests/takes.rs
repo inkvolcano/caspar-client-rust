@@ -223,3 +223,66 @@ fn an_autoplay_clip_waits_with_its_transforms() {
         "{sent:?}"
     );
 }
+
+/// A server's report sends what waits at once, to that server alone.
+#[test]
+fn a_report_sends_what_waits_on_the_server_it_is_from() {
+    use caspar_onair::ReportLink;
+    use caspar_osc::OscSubscriptionRegistry;
+    use caspar_playout::Take;
+    use std::collections::BTreeMap;
+    use std::sync::{Arc, Mutex};
+
+    let registry = Arc::new(OscSubscriptionRegistry::new());
+    let takes = SharedTakes::default();
+    let hears = takes.hear_reports(&registry);
+    let sent: Arc<Mutex<Vec<String>>> = Arc::default();
+    let small = Take {
+        before: vec!["MIXER 1-10 FILL 0 0 0.5 0.5 0 Linear".into()],
+        ..Take::plain(1, 10, "PLAY 1-10 \"B\" CUT 0 Linear RIGHT".into())
+    };
+    let load = |takes: &SharedTakes| {
+        for device in ["One", "Two", "Away"] {
+            takes.pass(device, "CLEAR 1");
+            takes.play(device, &Take::plain(1, 10, "PLAY 1-10 \"A\"".into()), 0);
+            let now = takes.play(device, &small, 0);
+            assert!(now[0].1.starts_with("LOADBG 1-10 \"B\""), "{now:?}");
+        }
+    };
+    let report = |address: &str| {
+        let behind = BTreeMap::from([(1, BTreeMap::from([(10, "image".to_string())]))]);
+        registry.report(address, &behind);
+        std::mem::take(&mut *sent.lock().unwrap())
+    };
+
+    load(&takes);
+    assert!(report("10.0.0.1").is_empty(), "nowhere to send it yet");
+    let into = Arc::clone(&sent);
+    let link = ReportLink {
+        send: Arc::new(move |device, command| {
+            into.lock().unwrap().push(format!("{device}: {command}"));
+        }),
+        started: std::time::Instant::now(),
+        offset_ms: 0,
+    };
+    takes.connect(link, |device| match device {
+        "One" => Some("10.0.0.1".into()),
+        "Two" => Some("10.0.0.2".into()),
+        _ => None,
+    });
+    let one = [
+        "One: MIXER 1-10 CLEAR",
+        "One: MIXER 1-10 FILL 0 0 0.5 0.5 0 Linear",
+        "One: PLAY 1-10",
+    ];
+    assert_eq!(report("10.0.0.1"), one);
+    assert!(report("10.0.0.1").is_empty(), "once");
+    assert!(report("10.0.0.9").is_empty(), "a stranger");
+    assert_eq!(report("10.0.0.2").len(), 3);
+    // The one without an address is still there for the timer.
+    assert_eq!(takes.poll(100, u64::MAX).len(), 3);
+
+    load(&takes);
+    drop(hears);
+    assert!(report("10.0.0.1").is_empty(), "no longer heard");
+}

@@ -2,7 +2,7 @@
 //! answers, and pictures and recordings of channel 1.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use caspar_amcp::notify::DeviceEvent;
@@ -10,7 +10,9 @@ use caspar_commands::transform::BLEND_NAMES;
 use caspar_commands::TransformData;
 use caspar_core::interfaces::SharedDevice;
 use caspar_core::Subscription;
-use caspar_onair::{CoreEnv, CoreHost, Event, OnAir};
+use caspar_onair::{CoreEnv, CoreHost, Event, OnAir, ReportLink, SharedTakes};
+use caspar_osc::ReportSubscription;
+use caspar_playout::Take;
 use caspar_rundown::{ActionSource, CommandRundown, PlayoutType};
 
 use super::*;
@@ -376,6 +378,9 @@ pub struct Show {
     rows: Vec<ItemId>,
     group: ItemId,
     _subscriptions: Vec<OscSubscription>,
+    _reports: ReportSubscription,
+    /// What the server's reports set free, already written to the server.
+    released: Arc<Mutex<Vec<String>>>,
     feeders: Vec<tokio::task::JoinHandle<()>>,
     pub sent: Vec<String>,
     pub refused: Vec<String>,
@@ -411,8 +416,31 @@ impl Show {
             stage.client.devices.clone(),
         );
         let host = CoreHost::new(env.clone(), Arc::clone(&stage.client.events));
-        let (on_air, events) = OnAir::spawn(rundown, Arc::new(env), Arc::new(host));
+        let (on_air, events) = OnAir::spawn(rundown, Arc::new(env.clone()), Arc::new(host));
         let on_air = Arc::new(on_air);
+        // The server's reports, as the window's `OnAirHost` hears them.
+        let takes = SharedTakes::default();
+        let released = Arc::new(Mutex::new(Vec::new()));
+        let into = Arc::clone(&released);
+        let started = Instant::now() - Duration::from_millis(on_air.now_ms());
+        // The address is known once something plays there.
+        takes.play(SERVER, &Take::plain(9, 9, String::new()), 0);
+        takes.connect(
+            ReportLink {
+                send: Arc::new(move |device, command| {
+                    into.lock().unwrap().push(command.to_string());
+                    env.send(device, command);
+                }),
+                started,
+                offset_ms: 0,
+            },
+            |_| Some(stage.client.osc_address()),
+        );
+        let reports = takes.hear_reports(&stage.client.registry);
+        on_air.act(|player, _, _, _| {
+            player.share_takes(&takes);
+            Vec::new()
+        });
         let mut subscriptions = Vec::new();
         let mut feeders = Vec::new();
         for row in movies {
@@ -432,6 +460,8 @@ impl Show {
             rows,
             group,
             _subscriptions: subscriptions,
+            _reports: reports,
+            released,
             feeders,
             sent: Vec::new(),
             refused: Vec::new(),
@@ -459,6 +489,7 @@ impl Show {
                 self.sent.push(command.trim_end().to_string());
             }
         }
+        self.sent.append(&mut self.released.lock().unwrap());
         take(&mut self.replies, |event| match event {
             DeviceEvent::Received(_) => self.answered += 1,
             DeviceEvent::CommandFailed { line, .. } => self.refused.push(line),

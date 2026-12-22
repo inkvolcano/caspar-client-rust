@@ -1747,13 +1747,17 @@ Add a note here whenever a crate's deliberate differences (in its
   within the object"): `Caspar/LayerTakes.h`, between the items and the
   device. Every item clears the layer's mixer first. When the settings change
   under a picture, the new content is loaded behind it (`LOADBG`) and taken
-  100 ms later together with its settings. The settings of an item that waits
+  together with its settings once the server's OSC report shows it there (a
+  clip 40 ms after that). They go out as the report arrives: the server sends
+  it just before it draws the next frame, so they have nearly a whole frame to
+  land in. Without reports they go 100 ms after the `LOADBG`. The settings of an item that waits
   with AUTO wait until 60 ms before the clip in front ends. A mixer row works
   on what is on air when it is played, so Extract Transforms puts its rows
   below the item, the Commit last.
 - **Not covered:** a template (`CG ADD` cannot be loaded behind) and an AUTO
   item whose clip in front has reported no time. During a MIX, PUSH, SLIDE or
   WIPE the server draws both pictures as one layer with one set of settings.
-  The settings and the `PLAY` are separate commands, so about one hand-over in
-  fifty still shows a single frame between them.
+  The settings and the `PLAY` are separate commands: without OSC reports about
+  one hand-over in fifty shows a single frame between them. With them there was
+  none in over 2,000 on 2.4.3 and 2.5.0, on a server on the same machine.
 - **Rust:** the same (`caspar_playout::Takes`).

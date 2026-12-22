@@ -12,10 +12,21 @@
 //!   rows set: a mixer row works on what is on air when it is played (nick,
 //!   2026-12-22).
 //! * When the settings change under a picture that is on air, the new content
-//!   is loaded behind it first and taken [`PRELOAD_MS`] later, together with
-//!   its settings.
+//!   is loaded behind it first and taken a moment later, together with its
+//!   settings.
 //! * An AutoPlay item waits behind a running clip (`LOADBG ... AUTO`). Its
 //!   settings wait with it until the clip runs out.
+//!
+//! Settings and `PLAY` are separate commands, and a frame drawn between them
+//! shows the outgoing picture with the incoming settings. The server sends its
+//! OSC report just before it draws the next frame, so what waits goes out as
+//! soon as a report arrives ([`Takes::report`]): it then has nearly a whole
+//! frame to itself. The report also names what is loaded behind each layer,
+//! which tells when a clip has been opened. Without reports (OSC monitoring is
+//! off, or blocked on the way) the times below are all there is.
+//!
+//! `BEGIN` ... `COMMIT` is no way out: up to 2.5.0 the server drops some short
+//! batches and still answers 202 to every command in them.
 //!
 //! What it cannot do: during a MIX, PUSH, SLIDE or WIPE the server draws the
 //! outgoing and the incoming picture as one layer, with one set of settings.
@@ -24,11 +35,24 @@ use std::collections::BTreeMap;
 
 use caspar_amcp::commands as amcp;
 
-/// How long content is loaded behind the picture on air before it is taken.
-/// The server needs one or two frames to open a clip or a page, and most of
-/// one for a still or a colour, which is enough to tear them from their
-/// settings.
+/// How long content is loaded behind the picture on air before it is taken
+/// when no reports arrive. The server needs one or two frames to open a clip
+/// or a page, and most of one for a still or a colour, which is enough to tear
+/// them from their settings.
 pub const PRELOAD_MS: u64 = 100;
+
+/// How long a clip takes to decode its first frame once a report shows it.
+pub const CLIP_READY_MS: u64 = 40;
+
+/// The longest wait for content that the reports do not show as loaded.
+pub const LOADING_MS: u64 = 1000;
+
+/// No report for this long: they have stopped.
+const REPORT_MS: u64 = 100;
+
+/// How long the item behind a clip waits for a report once it is due. Less
+/// than [`END_LEAD_MS`], so that it is still ahead of the server's own AUTO.
+const REPORT_AT_END_MS: u64 = 40;
 
 /// How long before the end of a clip the item waiting behind it is taken, so
 /// that the client is there before the server's own AUTO, which would show the
@@ -103,6 +127,9 @@ struct Held {
     armed_at: u64,
     /// Waits for the end of the clip in front.
     behind_clip: bool,
+    /// The reports tell when the content has been loaded.
+    watched: bool,
+    loaded_at: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -114,6 +141,71 @@ struct Layer {
     on_air: bool,
     clip: Option<Clip>,
     held: Option<Held>,
+    /// The producer behind the picture on air and when, by the last report.
+    behind: String,
+    reported_at: Option<u64>,
+}
+
+impl Layer {
+    /// When what waits goes out even without a report.
+    fn deadline(&self) -> Option<u64> {
+        let held = self.held.as_ref()?;
+        let due = held.due?;
+        let Some(reported_at) = self.reported_at else {
+            return Some(due);
+        };
+        let longest = if held.behind_clip {
+            REPORT_AT_END_MS
+        } else {
+            LOADING_MS - PRELOAD_MS
+        };
+        Some((reported_at + REPORT_MS).clamp(due, due + longest))
+    }
+
+    /// The server is about to draw the next frame and has `producer` behind
+    /// the picture. Returns whether what waits goes out now.
+    fn report(&mut self, producer: &str, now_ms: u64) -> bool {
+        if self.behind != producer {
+            self.behind = producer.to_string();
+        }
+        self.reported_at = Some(now_ms);
+        let Some(held) = &mut self.held else {
+            return false;
+        };
+        let Some(due) = held.due else {
+            return false;
+        };
+        if !held.watched {
+            return due <= now_ms;
+        }
+        if !producer.is_empty() && held.loaded_at.is_none() {
+            held.loaded_at = Some(now_ms);
+        }
+        held.loaded_at
+            .is_some_and(|at| now_ms.saturating_sub(at) >= ready_after(producer))
+    }
+
+    /// What waited is sent now.
+    fn release(&mut self) -> Vec<String> {
+        let Some(held) = self.held.take() else {
+            return Vec::new();
+        };
+        self.settings = held.settings;
+        self.on_air = true;
+        self.clip = None;
+        held.lines
+    }
+}
+
+/// How long after a report first shows it the content has a picture. A still
+/// and a colour have one from the start; for a page, a route or an input
+/// nothing tells.
+fn ready_after(producer: &str) -> u64 {
+    match producer {
+        "image" | "color" => 0,
+        "ffmpeg" => CLIP_READY_MS,
+        _ => PRELOAD_MS,
+    }
 }
 
 /// The layers of one server, see the module documentation. Every command for
@@ -165,6 +257,8 @@ impl Takes {
                         .map(|at| at.saturating_sub(END_LEAD_MS).max(now_ms)),
                     armed_at: now_ms,
                     behind_clip: true,
+                    watched: false,
+                    loaded_at: None,
                 });
                 return vec![take.content.clone()];
             }
@@ -180,6 +274,9 @@ impl Takes {
                     due: Some(now_ms + PRELOAD_MS),
                     armed_at: now_ms,
                     behind_clip: false,
+                    // What is behind already would pass for the new content.
+                    watched: layer.behind.is_empty(),
+                    loaded_at: None,
                 });
                 return vec![format!("LOADBG {channel}-{videolayer} {content}")];
             }
@@ -316,10 +413,7 @@ impl Takes {
 
     /// When [`Takes::poll`] has something to send.
     pub fn next_deadline(&self) -> Option<u64> {
-        self.layers
-            .values()
-            .filter_map(|layer| layer.held.as_ref()?.due)
-            .min()
+        self.layers.values().filter_map(Layer::deadline).min()
     }
 
     /// What is due by `now_ms` and was set to be before `armed_before`, layer
@@ -328,17 +422,33 @@ impl Takes {
     pub fn poll(&mut self, now_ms: u64, armed_before: u64) -> Vec<String> {
         let mut out = Vec::new();
         for layer in self.layers.values_mut() {
-            let is_due = layer.held.as_ref().is_some_and(|held| {
-                held.armed_at < armed_before && held.due.is_some_and(|due| due <= now_ms)
-            });
-            if !is_due {
-                continue;
+            let armed = layer
+                .held
+                .as_ref()
+                .is_some_and(|held| held.armed_at < armed_before);
+            if armed && layer.deadline().is_some_and(|due| due <= now_ms) {
+                out.extend(layer.release());
             }
-            if let Some(held) = layer.held.take() {
-                out.extend(held.lines);
-                layer.settings = held.settings;
-                layer.on_air = true;
-                layer.clip = None;
+        }
+        out
+    }
+
+    /// The server is about to draw the next frame of a channel. `behind` has
+    /// the producer that is loaded behind each layer, empty where there is
+    /// none. Returns what to send now.
+    pub fn report(
+        &mut self,
+        channel: i32,
+        behind: &BTreeMap<i32, String>,
+        now_ms: u64,
+    ) -> Vec<String> {
+        let mut out = Vec::new();
+        for (videolayer, producer) in behind {
+            let Some(layer) = self.layers.get_mut(&(channel, *videolayer)) else {
+                continue;
+            };
+            if layer.report(producer, now_ms) {
+                out.extend(layer.release());
             }
         }
         out

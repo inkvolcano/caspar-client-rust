@@ -445,11 +445,11 @@ async fn transforms_stay_with_their_item() {
                     tokio::time::sleep(Duration::from_millis(400)).await;
                     let frames = stage.recorded(recording).await;
                     let torn = torn(&frames, contents == "still to web page");
-                    // The settings and the Play are commands of their own, and
-                    // once in a while the server draws a frame between them. A
-                    // hand-over that always shows one is a fault.
+                    // The settings and the Play are commands of their own. They
+                    // go out right after the server's report, but a machine that
+                    // stalls just then can still draw a frame between them.
                     tries += 1;
-                    if torn.len() == 1 && tries < 4 {
+                    if torn.len() == 1 && tries < 2 {
                         eprintln!("{contents}, {transforms}, loaded {loaded}: {torn:?}");
                         continue;
                     }
@@ -468,6 +468,64 @@ async fn transforms_stay_with_their_item() {
                 all.push((format!("{contents}, {transforms}, {how}"), faults));
             }
         }
+    }
+    stage.strike().await;
+    report(all);
+}
+
+/// Many hand-overs in a row. Sent at any moment, about one in fifty shows the
+/// old picture with the new settings for a frame; sent right after the
+/// server's report, none should.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs a CasparCG server; see tests/real_server/README.md"]
+async fn many_hand_overs_show_no_mixed_frame() {
+    type Make = fn(&str) -> String;
+    let mut contents: Vec<(&str, Make, Make)> =
+        vec![("stills", card, still), ("still and colour", card, white)];
+    if plays_clips() {
+        contents.push(("clips", movie, movie));
+    }
+    let mut stage = Stage::set().await;
+    let mut all = Vec::new();
+    for (name, one, other) in contents {
+        stage.probe.reset().await;
+        let after = if name == "still and colour" {
+            TransformData::default()
+        } else {
+            right_hand()
+        };
+        let items = [one(&with(&small())), other(&with(&after))];
+        let mut show = Show::open(&stage, &items, LAYER);
+        show.press(0, PlayoutType::Play);
+        show.settle().await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let recording = stage.record().await;
+        // An odd number, so that the recording ends with the other one.
+        for turn in 1..=99 {
+            show.press(turn % 2, PlayoutType::Play);
+            tokio::time::sleep(Duration::from_millis(260 + turn as u64 % 20)).await;
+        }
+        show.settle().await;
+        let frames = stage.recorded(recording).await;
+        let (old, new) = (frames[0].clone(), frames.last().unwrap().clone());
+        let mixed = frames
+            .iter()
+            .filter(|f| !f.is_like(&old, 24) && !f.is_like(&new, 24))
+            .count();
+        let turns = frames
+            .windows(2)
+            .filter(|two| !two[0].is_like(&two[1], 24))
+            .count();
+        eprintln!("{name}: {mixed} mixed frames, the picture changed {turns} times");
+        let mut faults: Vec<String> = show.refused.clone();
+        if old.is_like(&new, 24) || turns < 90 {
+            faults.push(format!("the picture changed {turns} times"));
+        }
+        // One for a machine that stalls between two writes.
+        if mixed > 1 {
+            faults.push(format!("{mixed} frames are neither one nor the other"));
+        }
+        all.push((name.to_string(), faults));
     }
     stage.strike().await;
     report(all);
@@ -537,9 +595,9 @@ async fn an_autoplay_chain_keeps_transforms_with_their_clips() {
                         .any(|&(x, y)| !close(f.at(x, y), [0.0; 3], 24.0))
                 })
                 .count();
-            // Once in a while a frame is drawn between the settings and the Play.
+            // A machine that stalls can draw a frame between the settings and Play.
             tries += 1;
-            if moved == 1 && tries < 4 {
+            if moved == 1 && tries < 2 {
                 eprintln!("{name}: the clip in front moved for a frame");
                 continue;
             }

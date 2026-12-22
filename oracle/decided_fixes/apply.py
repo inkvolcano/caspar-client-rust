@@ -796,9 +796,19 @@ add(
 //    content. That takes away what the item before it left and what mixer rows set:
 //    a mixer row works on what is on air when it is played.
 //  - When the settings change under a picture that is on air, the new content is
-//    loaded behind it first and taken PRELOAD_MS later, together with its settings.
+//    loaded behind it first and taken a moment later, together with its settings.
 //  - An AutoPlay item waits behind a running clip (LOADBG ... AUTO). Its settings
 //    wait with it until the clip runs out.
+//
+// Settings and PLAY are separate commands, and a frame drawn between them shows the
+// outgoing picture with the incoming settings. The server sends its OSC report just
+// before it draws the next frame, so what waits goes out as soon as a report arrives:
+// it then has nearly a whole frame to itself. The report also names what is loaded
+// behind each layer, which tells when a clip has been opened. Without reports (OSC
+// monitoring is off, or blocked on the way) the times below are all there is.
+//
+// BEGIN ... COMMIT is no way out: up to 2.5.0 the server drops some short batches and
+// still answers 202 to every command in them.
 //
 // What it cannot do: during a MIX, PUSH, SLIDE or WIPE the server draws the outgoing
 // and the incoming picture as one layer, with one set of settings.
@@ -819,10 +829,24 @@ add(
 class LayerTakes
 {
     public:
-        // How long content is loaded behind the picture on air before it is taken. The
-        // server needs one or two frames to open a clip or a page, and most of one for a
-        // still or a colour, which is enough to tear them from their settings.
+        // How long content is loaded behind the picture on air before it is taken when no
+        // reports arrive. The server needs one or two frames to open a clip or a page, and
+        // most of one for a still or a colour, which is enough to tear them from their
+        // settings.
         static const qint64 PRELOAD_MS = 100;
+
+        // How long a clip takes to decode its first frame once a report shows it.
+        static const qint64 CLIP_READY_MS = 40;
+
+        // The longest wait for content that the reports do not show as loaded.
+        static const qint64 LOADING_MS = 1000;
+
+        // No report for this long: they have stopped.
+        static const qint64 REPORT_MS = 100;
+
+        // How long the item behind a clip waits for a report once it is due. Less than
+        // END_LEAD_MS, so that it is still ahead of the server's own AUTO.
+        static const qint64 REPORT_AT_END_MS = 40;
 
         // How long before the end of a clip the item waiting behind it is taken, so that
         // the client is there before the server's own AUTO, which would show the new clip
@@ -893,6 +917,8 @@ class LayerTakes
             else if (changes && layer.onAir && content.startsWith(play + " "))
             {
                 held.due = now + PRELOAD_MS;
+                // What is behind already would pass for the new content.
+                held.watched = layer.behind.isEmpty();
                 layer.held = held;
                 return QStringList("LOADBG" + content.mid(4));
             }
@@ -1021,8 +1047,9 @@ class LayerTakes
             std::optional<qint64> next;
             for (const Layer& layer : this->layers)
             {
-                if (layer.held.has_value() && layer.held->due.has_value() && (!next.has_value() || layer.held->due.value() < next.value()))
-                    next = layer.held->due;
+                const std::optional<qint64> at = deadline(layer);
+                if (at.has_value() && (!next.has_value() || at.value() < next.value()))
+                    next = at;
             }
             return next;
         }
@@ -1033,13 +1060,41 @@ class LayerTakes
             QStringList out;
             for (Layer& layer : this->layers)
             {
-                if (!layer.held.has_value() || !layer.held->due.has_value() || layer.held->due.value() > now)
+                const std::optional<qint64> at = deadline(layer);
+                if (at.has_value() && at.value() <= now)
+                    out.append(release(layer));
+            }
+            return out;
+        }
+
+        // The server is about to draw the next frame of a channel. behind has the producer
+        // that is loaded behind each layer, empty where there is none. Returns what to send
+        // now.
+        QStringList report(int channel, const QMap<int, QString>& behind, qint64 now)
+        {
+            QStringList out;
+            for (auto at = behind.begin(); at != behind.end(); ++at)
+            {
+                const auto it = this->layers.find(qMakePair(channel, at.key()));
+                if (it == this->layers.end())
                     continue;
-                out.append(layer.held->lines);
-                layer.settings = layer.held->settings;
-                layer.onAir = true;
-                layer.clip.reset();
-                layer.held.reset();
+
+                Layer& layer = it.value();
+                layer.behind = at.value();
+                layer.reportedAt = now;
+                if (!layer.held.has_value() || !layer.held->due.has_value())
+                    continue;
+
+                Held& held = layer.held.value();
+                bool ready = held.due.value() <= now;
+                if (held.watched)
+                {
+                    if (!layer.behind.isEmpty() && !held.loadedAt.has_value())
+                        held.loadedAt = now;
+                    ready = held.loadedAt.has_value() && now - held.loadedAt.value() >= readyAfter(layer.behind);
+                }
+                if (ready)
+                    out.append(release(layer));
             }
             return out;
         }
@@ -1065,6 +1120,9 @@ class LayerTakes
             std::optional<qint64> due;
             // Waits for the end of the clip in front.
             bool behindClip = false;
+            // The reports tell when the content has been loaded.
+            bool watched = false;
+            std::optional<qint64> loadedAt;
         };
 
         struct Layer
@@ -1076,7 +1134,43 @@ class LayerTakes
             bool onAir = false;
             std::optional<Clip> clip;
             std::optional<Held> held;
+            // The producer behind the picture on air and when, by the last report.
+            QString behind;
+            std::optional<qint64> reportedAt;
         };
+
+        // How long after a report first shows it the content has a picture. A still and a
+        // colour have one from the start; for a page, a route or an input nothing tells.
+        static qint64 readyAfter(const QString& producer)
+        {
+            if (producer == "image" || producer == "color")
+                return 0;
+            return producer == "ffmpeg" ? CLIP_READY_MS : PRELOAD_MS;
+        }
+
+        // When what waits goes out even without a report.
+        static std::optional<qint64> deadline(const Layer& layer)
+        {
+            if (!layer.held.has_value() || !layer.held->due.has_value())
+                return std::nullopt;
+
+            const Held& held = layer.held.value();
+            const qint64 due = held.due.value();
+            if (!layer.reportedAt.has_value())
+                return due;
+            const qint64 longest = held.behindClip ? REPORT_AT_END_MS : LOADING_MS - PRELOAD_MS;
+            return qBound(due, layer.reportedAt.value() + REPORT_MS, due + longest);
+        }
+
+        static QStringList release(Layer& layer)
+        {
+            const QStringList lines = layer.held->lines;
+            layer.settings = layer.held->settings;
+            layer.onAir = true;
+            layer.clip.reset();
+            layer.held.reset();
+            return lines;
+        }
 
         QMap<QPair<int, int>, Layer> layers;
 };
@@ -1116,6 +1210,11 @@ edit(
         // The server's clip on a layer has remaining seconds to go: what an AutoPlay
         // item that waits behind it needs to know (see LayerTakes.h).
         void clipRemaining(int channel, int videolayer, double remaining, bool looping);
+
+        // The server is about to draw the next frame of a channel, with this loaded behind
+        // its layers (see LayerTakes.h). address is where the report came from; one from
+        // another server is ignored.
+        void frameReport(const QString& address, int channel, const QMap<int, QString>& behind);
 
         // A command was written""",
     count=1,
@@ -1201,7 +1300,11 @@ edit(
 {
     if (this->connected && !this->disableCommands)
     {
-        this->socket->write""",
+        this->socket->write(QString("%1\\r\\n").arg(message.trimmed()).toUtf8());
+        this->socket->flush();
+
+        emit messageWritten(message);
+""",
     """// Milliseconds on the clock the timers run on.
 static qint64 nowMs()
 {
@@ -1238,6 +1341,17 @@ void AmcpDevice::clipRemaining(int channel, int videolayer, double remaining, bo
     scheduleTakes();
 }
 
+void AmcpDevice::frameReport(const QString& address, int channel, const QMap<int, QString>& behind)
+{
+    // The connection knows the server's address without a lookup.
+    const QHostAddress peer = this->socket->peerAddress();
+    if (!this->connected || !peer.isEqual(QHostAddress(address), QHostAddress::TolerantConversion))
+        return;
+
+    send(this->takes.report(channel, behind, nowMs()));
+    scheduleTakes();
+}
+
 void AmcpDevice::scheduleTakes()
 {
     if (this->takesTimer == nullptr)
@@ -1265,7 +1379,229 @@ void AmcpDevice::send(const QStringList& messages)
 
     foreach (const QString& message, messages)
     {
-        this->socket->write""",
+        this->socket->write(QString("%1\\r\\n").arg(message.trimmed()).toUtf8());
+    }
+    // In one go: what belongs together should reach the server within one frame.
+    this->socket->flush();
+
+    foreach (const QString& message, messages)
+    {
+        emit messageWritten(message);
+""",
+    count=1,
+    question="118",
+)
+edit(
+    "Caspar/AmcpDevice.cpp",
+    """#include <QtNetwork/QTcpSocket>
+""",
+    """#include <QtNetwork/QHostAddress>
+#include <QtNetwork/QTcpSocket>
+""",
+    count=1,
+    question="118",
+)
+add(
+    "Osc/LoadedBehind.h",
+    """#pragma once
+
+// What a server's OSC report says is loaded behind the picture on each layer.
+//
+// The server reports once for every frame, just before it draws the next one. See
+// LayerTakes.h for what that is used for.
+//
+// Header-only, so that tools/test-layertakes.cpp can check it on its own.
+
+#include <QtCore/QMap>
+#include <QtCore/QString>
+
+#include <cstdio>
+#include <cstring>
+
+class LoadedBehind
+{
+    public:
+        // The producer by channel and layer, empty where nothing is loaded.
+        using Channels = QMap<int, QMap<int, QString>>;
+
+        // Reads one message; false when it is about something else.
+        static bool read(const char* path, const QString& value, Channels& channels)
+        {
+            int channel = 0;
+            int layer = 0;
+            int rest = 0;
+            if (std::sscanf(path, "/channel/%d/stage/layer/%d/background/%n", &channel, &layer, &rest) != 2 || rest == 0)
+                return false;
+
+            // Everything is loaded with a transition around it, whose own content is
+            // reported after it.
+            const char* what = path + rest;
+            if (std::strcmp(what, "producer") == 0)
+                channels[channel][layer] = value == "empty" ? QString("") : value;
+            else if (std::strcmp(what, "transition/producer") == 0)
+                channels[channel][layer] = value;
+            else
+                return false;
+            return true;
+        }
+};
+""",
+    question="118",
+)
+edit(
+    "Core/DeviceManager.cpp",
+    """
+bool DeviceManager::isChannelLocked(const QString& deviceName, int channel) const
+""",
+    """
+void DeviceManager::frameReport(const QString& address, const QMap<int, QMap<int, QString>>& channels)
+{
+    for (const QSharedPointer<CasparDevice>& device : this->devices)
+    {
+        for (auto it = channels.begin(); it != channels.end(); ++it)
+            device->frameReport(address, it.key(), it.value());
+    }
+}
+
+bool DeviceManager::isChannelLocked(const QString& deviceName, int channel) const
+""",
+    count=1,
+    question="118",
+)
+edit(
+    "Core/DeviceManager.h",
+    """
+        bool isChannelLocked(const QString& deviceName, int channel) const;
+""",
+    """
+        // Hands a server's report of what is loaded behind each layer, by channel and
+        // layer, to its device (see AmcpDevice::frameReport).
+        void frameReport(const QString& address, const QMap<int, QMap<int, QString>>& channels);
+
+        bool isChannelLocked(const QString& deviceName, int channel) const;
+""",
+    count=1,
+    question="118",
+)
+edit(
+    "Core/OscDeviceManager.cpp",
+    """#include "DatabaseManager.h"
+#include "Global.h"
+""",
+    """#include "DatabaseManager.h"
+#include "DeviceManager.h"
+#include "Global.h"
+""",
+    count=1,
+    question="118",
+)
+edit(
+    "Core/OscDeviceManager.cpp",
+    """    this->oscMonitorListener = QSharedPointer<OscMonitorListener>(new OscMonitorListener());
+    if (cfg.value("EnableOscInputMonitor", QString()) == "true")
+""",
+    """    this->oscMonitorListener = QSharedPointer<OscMonitorListener>(new OscMonitorListener());
+    QObject::connect(this->oscMonitorListener.data(), &OscMonitorListener::loadedBehind,
+                     &DeviceManager::getInstance(), &DeviceManager::frameReport);
+    if (cfg.value("EnableOscInputMonitor", QString()) == "true")
+""",
+    count=1,
+    question="118",
+)
+edit(
+    "Osc/CMakeLists.txt",
+    """    OscControlListener.cpp OscControlListener.h
+    OscMonitorListener.cpp OscMonitorListener.h
+""",
+    """    OscControlListener.cpp OscControlListener.h
+    LoadedBehind.h
+    OscMonitorListener.cpp OscMonitorListener.h
+""",
+    count=1,
+    question="118",
+)
+edit(
+    "Osc/OscMonitorListener.cpp",
+    """    // the OSC thread that is std::terminate. Dropped rather than fatal.
+    try
+""",
+    """    // the OSC thread that is std::terminate. Dropped rather than fatal.
+    this->behind.clear();
+    try
+""",
+    count=1,
+    question="118",
+)
+edit(
+    "Osc/OscMonitorListener.cpp",
+    """        qDebug("Dropped a malformed OSC monitor packet (%d bytes): %s", size, e.what());
+    }
+""",
+    """        qDebug("Dropped a malformed OSC monitor packet (%d bytes): %s", size, e.what());
+        return;
+    }
+
+    if (!this->behind.isEmpty())
+    {
+        char addressBuffer[256];
+        endpoint.AddressAsString(addressBuffer);
+        emit loadedBehind(QString(addressBuffer), this->behind);
+    }
+""",
+    count=1,
+    question="118",
+)
+edit(
+    "Osc/OscMonitorListener.cpp",
+    """
+    QString eventMessage = QString("%1").arg(message.AddressPattern());
+""",
+    """
+    if (!arguments.isEmpty())
+        LoadedBehind::read(message.AddressPattern(), arguments.at(0).toString(), this->behind);
+
+    QString eventMessage = QString("%1").arg(message.AddressPattern());
+""",
+    count=1,
+    question="118",
+)
+edit(
+    "Osc/OscMonitorListener.h",
+    """#include "Shared.h"
+#include "OscThread.h"
+""",
+    """#include "Shared.h"
+#include "LoadedBehind.h"
+#include "OscThread.h"
+""",
+    count=1,
+    question="118",
+)
+edit(
+    "Osc/OscMonitorListener.h",
+    """
+    protected:
+""",
+    """
+        // A server is about to draw a frame, sent as its report arrives instead of with
+        // the next batch. Emitted on the OSC thread.
+        Q_SIGNAL void loadedBehind(const QString& address, const LoadedBehind::Channels& channels);
+
+    protected:
+""",
+    count=1,
+    question="118",
+)
+edit(
+    "Osc/OscMonitorListener.h",
+    """        QMap<QString, QList<QVariant>> events;
+        OscThread* thread = nullptr;
+""",
+    """        QMap<QString, QList<QVariant>> events;
+        // Of the datagram being read, on the OSC thread.
+        LoadedBehind::Channels behind;
+        OscThread* thread = nullptr;
+""",
     count=1,
     question="118",
 )

@@ -17,6 +17,7 @@ caspar-rundown = { path = "../caspar-rundown" }
 # Gateways that lead to another tab (gateway.rs); without the URL download.
 caspar-rundown-tabs = { path = "../caspar-rundown-tabs", default-features = false }
 caspar-core = { path = "../caspar-core" }
+caspar-osc = { path = "../caspar-osc" }
 caspar-db = { path = "../caspar-db" }
 caspar-amcp = { path = "../caspar-amcp" }
 caspar-log = { path = "../caspar-log" }
