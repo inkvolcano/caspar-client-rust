@@ -381,6 +381,22 @@ fn the_cpp_client_reads_the_layout_presets_the_rust_client_saves() {
     assert_eq!(read("layout.qt"), expected_layout());
 }
 
+/// A plist `<date>` reads as its ISO 8601 text here and as a `QDateTime` in Qt
+/// (DIFFERENCES.md, "Dates"). The preferences macOS shares between all
+/// applications hold some.
+fn is_plist_date(text: &str) -> bool {
+    cfg!(target_os = "macos")
+        && text.len() >= "2026-12-14T04:06:57Z".len()
+        && text.ends_with('Z')
+        && text.char_indices().all(|(i, c)| match i {
+            4 | 7 => c == '-',
+            10 => c == 'T',
+            13 | 16 => c == ':',
+            19 => c == '.' || c == 'Z',
+            _ => c.is_ascii_digit() || i + 1 == text.len(),
+        })
+}
+
 /// The native store (registry or plist): the Rust client writes every
 /// scenario under a test application name, then reads it back itself.
 /// .github/workflows/reverse-native.yml has Qt read the same keys, and the two
@@ -418,7 +434,11 @@ fn write_native_push_settings() {
         let mut dump = String::from("status 0\n");
         for key in s.all_keys() {
             let v = s.value(&key).unwrap_or(Value::Invalid);
-            dump.push_str(&format!("{}\t{}\n", esc(&key), describe(&v)));
+            let v = match &v {
+                Value::String(text) if is_plist_date(text) => "other:QDateTime".into(),
+                v => describe(v),
+            };
+            dump.push_str(&format!("{}\t{v}\n", esc(&key)));
         }
         dump.push_str("groups");
         for g in s.child_groups() {

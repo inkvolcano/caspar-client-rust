@@ -698,13 +698,33 @@ fn describe(v: &Value) -> String {
     }
 }
 
+/// A plist `<date>` reads as its ISO 8601 text here and as a `QDateTime` in Qt
+/// (DIFFERENCES.md, "Dates"). The preferences macOS shares between all
+/// applications hold some.
+fn is_plist_date(text: &str) -> bool {
+    cfg!(target_os = "macos")
+        && text.len() >= "2026-12-14T04:06:57Z".len()
+        && text.ends_with('Z')
+        && text.char_indices().all(|(i, c)| match i {
+            4 | 7 => c == '-',
+            10 => c == 'T',
+            13 | 16 => c == ':',
+            19 => c == '.' || c == 'Z',
+            _ => c.is_ascii_digit() || i + 1 == text.len(),
+        })
+}
+
 fn dump(s: &Settings) -> String {
     let mut lines: Vec<String> = s
         .all_keys()
         .iter()
         .map(|k| {
             let v = s.value(k).unwrap_or(Value::Invalid);
-            format!("{}={}", esc(k), describe(&v))
+            let v = match &v {
+                Value::String(text) if is_plist_date(text) => "other:QDateTime".into(),
+                v => describe(v),
+            };
+            format!("{}={v}", esc(k))
         })
         .collect();
     let join = |l: Vec<String>| l.iter().map(|x| esc(x)).collect::<Vec<_>>().join("|");
