@@ -993,4 +993,18 @@ mod tests {
         assert_eq!(r("?y"), "http://a/b/c/d;p?y");
         assert_eq!(r("//g"), "http://g");
     }
+
+    /// Seen with Qt 6.4.2: a zone id holding ']' keeps a "%3A" after it
+    /// decoded, so the shown URL has a ':' Qt reads back as a bad port.
+    #[test]
+    fn a_zone_id_with_a_bracket_does_not_round_trip_as_in_qt() {
+        let u = QUrl::parse("ep://[::1%25a]%3A9]");
+        assert!(u.is_valid());
+        assert_eq!(u.to_qstring(), "ep://[::1%25a]:9]");
+        assert_eq!(QUrl::parse("ep://[::1%25a]:9]").to_qstring(), "");
+        // With the bracket encoded it does.
+        let u = QUrl::parse("ep://[::1%25a%5Db%3Ac]");
+        assert_eq!(u.to_qstring(), "ep://[::1%25a%5Db:c]");
+        assert_eq!(QUrl::parse(&u.to_qstring()).to_qstring(), u.to_qstring());
+    }
 }

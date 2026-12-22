@@ -176,6 +176,19 @@ def client_dir(home):
     return home / ".CasparCG" / "Client"
 
 
+def show_early_exit(label, home, before, out_path):
+    """What a client that stopped early logged and printed, so a crash at
+    start (e.g. 0xC000001D, an illegal instruction under emulation) says
+    how far it got."""
+    after, _ = read_logs(home)
+    note(f"[{label}] log before it stopped:\n{after[len(before):].rstrip() or '(nothing)'}")
+    try:
+        printed = Path(out_path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        printed = ""
+    note(f"[{label}] output before it stopped:\n{printed.rstrip()[-8000:] or '(nothing)'}")
+
+
 def read_logs(home):
     logs = sorted((client_dir(home) / "Logs").glob("Client_*.log"))
     return "".join(p.read_text(encoding="utf-8", errors="replace") for p in logs), logs
@@ -207,6 +220,7 @@ def run_client(args, home, work, label, server, extra_args, min_up, connect):
         # The handshake: the client asks the server's channels once connected.
         if connect and not wait_for("the client to connect to the fake server and ask INFO",
                         lambda: server.seen_since(mark, "INFO"), args.timeout, process):
+            show_early_exit(label, home, before, out_path)
             return None
         if connect:
             note(f"[{label}] connected after {time.monotonic() - started:.1f} s")
@@ -216,6 +230,7 @@ def run_client(args, home, work, label, server, extra_args, min_up, connect):
             time.sleep(0.1)
         if process.poll() is not None:
             fail(f"[{label}] the client exited with {process.returncode} on its own")
+            show_early_exit(label, home, before, out_path)
             return None
         # Empty: any words in it are menu commands to run before closing.
         quit_file.write_text("")

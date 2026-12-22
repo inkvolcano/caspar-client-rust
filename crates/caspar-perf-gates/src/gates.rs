@@ -255,8 +255,8 @@ pub const GATES: &[Gate] = &[
         better: Better::Lower,
         margin: 0.05,
         slack: 100.0,
-        budget: 6_200.0,
-        source: "no C++ figure; the port's figure on 2026-12-11 (about 6,150), raised from 6,000 by nick's decision (15,400 before item 344)",
+        budget: 6_400.0,
+        source: "no C++ figure; the port's figure on 2026-12-11 (about 6,150), raised from 6,000 by nick's decision (15,400 before item 344), then to 6,400 when the same commit measured 6,164 to 6,265 on five nightly runners (nick's decision)",
     },
     Gate {
         metric: "frame_allocs_scroll",

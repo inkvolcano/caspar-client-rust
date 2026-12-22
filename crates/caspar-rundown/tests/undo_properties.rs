@@ -457,6 +457,10 @@ proptest! {
     #![proptest_config(ProptestConfig {
         cases: cases(),
         max_shrink_iters: 4096,
+        // `recorded_op` throws ops away, several per case, so the default
+        // 65,536 rejects ran out after about 10,000 cases; the nightly
+        // (concurrency.yml) runs 20,000.
+        max_local_rejects: cases().saturating_mul(64),
         ..ProptestConfig::default()
     })]
 

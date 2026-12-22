@@ -18,6 +18,11 @@ g++ -std=c++17 -O1 -fPIC -w -I"$SRC/Common" $(pkg-config --cflags Qt6Core) -I"$Q
     "$HERE/dst_triggers_oracle.cpp" -o "$OUT/dst_triggers_oracle" $(pkg-config --libs Qt6Core)
 GOLDEN="$HERE/../../crates/caspar-ops/tests/golden/dst_triggers"
 mkdir -p "$GOLDEN"
+# cases.txt is not committed (.gitignore); the cases the golden file was
+# made from are, gzipped beside it, so a run without new cases checks those.
+if [ ! -f "$HERE/cases.txt" ]; then
+    gzip -dc "$GOLDEN/cases.txt.gz" > "$HERE/cases.txt"
+fi
 ZONES=$(awk '{print $2}' "$HERE/cases.txt" | awk '!seen[$0]++')
 : > "$OUT/all.txt"
 for zone in $ZONES; do

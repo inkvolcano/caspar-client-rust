@@ -1,6 +1,6 @@
 Undo=Ctrl+Z Redo=Ctrl+Y Cut=Ctrl+X Copy=Ctrl+C Paste=Ctrl+V SelectAll=Ctrl+A
-tree customContextMenuRequested at 280,7
-tree, no current row: menu at 280,7 (widget 578x173) active=-
+tree customContextMenuRequested at 280,6
+tree, no current row: menu at 280,6 (widget 578x175) active=-
    [on] First
    [on] Second
    [--] 
@@ -9,8 +9,8 @@ tree, no current row: menu at 280,7 (widget 578x173) active=-
    Down -> First
    Up Up -> Second
    Esc -> popup closed, focus tree
-tree customContextMenuRequested at 280,37
-tree, current row 2: menu at 280,37 (widget 578x173) active=-
+tree customContextMenuRequested at 280,34
+tree, current row 2: menu at 280,34 (widget 578x175) active=-
    [on] First
    [on] Second
    [--] 
@@ -19,9 +19,9 @@ tree, current row 2: menu at 280,37 (widget 578x173) active=-
    Down -> First
    Up Up -> Second
    Esc -> popup closed, focus tree
-   row 2 visualRect 0,30 562x15 viewport at 1,1
-tree customContextMenuRequested at 280,592
-tree, current row 39 off screen: menu at 280,592 (widget 578x173) active=-
+   row 2 visualRect 0,28 562x14 viewport at 1,1
+tree customContextMenuRequested at 280,552
+tree, current row 39 off screen: menu at 280,552 (widget 578x175) active=-
    [on] First
    [on] Second
    [--] 
@@ -31,13 +31,13 @@ tree, current row 39 off screen: menu at 280,592 (widget 578x173) active=-
    Up Up -> Second
    Esc -> popup closed, focus tree
 tab bar focus policy 1, has focus 1
-   tab 0 rect x=0 w=126
-   tab 1 rect x=126 w=48
-   tab 2 rect x=174 w=58
-tabbar request at 116,13 -> tabAt 0 (bar 232x27, current 0)
-tabbar request at 116,13 -> tabAt 0 (bar 232x27, current 2)
-edit cursorRect center 29,11
-line edit, no selection: menu at 29,11 (widget 578x23) active=-
+   tab 0 rect x=0 w=132
+   tab 1 rect x=132 w=46
+   tab 2 rect x=178 w=58
+tabbar request at 118,12 -> tabAt 0 (bar 236x26, current 0)
+tabbar request at 118,12 -> tabAt 0 (bar 236x26, current 2)
+edit cursorRect center 30,11
+line edit, no selection: menu at 30,11 (widget 578x22) active=-
    [off] &Undo TAB Ctrl+Z
    [off] &Redo TAB Ctrl+Y
    [--] 
@@ -50,7 +50,7 @@ line edit, no selection: menu at 29,11 (widget 578x23) active=-
    Down -> Select All	Ctrl+A
    Up Up -> Select All	Ctrl+A
    Esc -> popup closed, focus edit
-line edit, selection, clipboard: menu at 29,11 (widget 578x23) active=-
+line edit, selection, clipboard: menu at 30,11 (widget 578x22) active=-
    [off] &Undo TAB Ctrl+Z
    [off] &Redo TAB Ctrl+Y
    [--] 
@@ -63,7 +63,7 @@ line edit, selection, clipboard: menu at 29,11 (widget 578x23) active=-
    Down -> Cu&t	Ctrl+X
    Up Up -> Delete
    Esc -> popup closed, focus edit
-line edit, all selected: menu at 64,11 (widget 578x23) active=-
+line edit, all selected: menu at 67,11 (widget 578x22) active=-
    [off] &Undo TAB Ctrl+Z
    [off] &Redo TAB Ctrl+Y
    [--] 
@@ -76,7 +76,7 @@ line edit, all selected: menu at 64,11 (widget 578x23) active=-
    Down -> Cu&t	Ctrl+X
    Up Up -> &Paste	Ctrl+V
    Esc -> popup closed, focus edit
-line edit, empty, no clipboard: menu at 2,11 (widget 578x23) active=-
+line edit, empty, no clipboard: menu at 2,11 (widget 578x22) active=-
    [off] &Undo TAB Ctrl+Z
    [off] &Redo TAB Ctrl+Y
    [--] 
@@ -89,14 +89,14 @@ line edit, empty, no clipboard: menu at 2,11 (widget 578x23) active=-
    Down -> -
    Up Up -> -
    Esc -> popup closed, focus edit
-read-only line edit: menu at 55,11 (widget 578x23) active=-
+read-only line edit: menu at 58,11 (widget 578x22) active=-
    [off] &Copy TAB Ctrl+C
    [--] 
    [on] Select All TAB Ctrl+A
    Down -> Select All	Ctrl+A
    Up Up -> Select All	Ctrl+A
    Esc -> popup closed, focus ro
-spin box at max (exec): menu at 290,12 (widget 578x24) active=-
+spin box at max (exec): menu at 290,11 (widget 578x23) active=-
    [off] &Undo TAB Ctrl+Z
    [off] &Redo TAB Ctrl+Y
    [--] 
@@ -113,7 +113,7 @@ spin box at max (exec): menu at 290,12 (widget 578x24) active=-
    Down -> &Select All
    Up Up -> &Select All
    Esc -> popup closed, focus spin
-plain text edit: menu at 5,12 (widget 578x174) active=-
+plain text edit: menu at 5,11 (widget 578x176) active=-
    [off] &Undo TAB Ctrl+Z
    [off] &Redo TAB Ctrl+Y
    [--] 

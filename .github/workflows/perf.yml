@@ -174,7 +174,9 @@ jobs:
             else
               git worktree add --detach "$work" HEAD
               git -C "$work" checkout --orphan perf-history-new
-              git -C "$work" rm -rq .
+              # Every file of HEAD is staged in the new orphan branch, so a
+              # plain `git rm` refuses them ("changes staged in the index").
+              git -C "$work" rm -rqf .
             fi
             touch "$work/history.jsonl"
             target/release/perf-gates history --file "$work/history.jsonl" \

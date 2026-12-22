@@ -93,13 +93,25 @@ fi
 CLIENT="$SCRATCH"
 export CASPARCG_CLIENT="$CLIENT"
 
+# One oracle may take this long (ORACLE_TIMEOUT seconds, default an hour;
+# the slowest, playout_window, takes about 40 minutes). A hung one (web's HTTP
+# oracle on Qt 6.5.3, 2026-12-20) then fails by name instead of using up the
+# job's time limit, and the oracles after it still run.
+ORACLE_TIMEOUT="${ORACLE_TIMEOUT:-3600}"
+
 run() {
     local name="$1"; shift
     local log="$LOGS/$name.log"
     local start=$SECONDS
+    local status=0
     echo "::group::oracle $name"
-    if "$@" > >(tee "$log") 2>&1; then
+    timeout --kill-after=30 "$ORACLE_TIMEOUT" "$@" > >(tee "$log") 2>&1 || status=$?
+    if [ "$status" = 0 ]; then
         rows+=("| \`$name\` | ok | $((SECONDS - start)) s |")
+    elif [ "$status" = 124 ] || [ "$status" = 137 ]; then
+        rows+=("| \`$name\` | **timed out** | $((SECONDS - start)) s |")
+        failed+=("$name")
+        echo "::error title=oracle $name timed out::stopped after $ORACLE_TIMEOUT s; see $log"
     else
         rows+=("| \`$name\` | **failed** | $((SECONDS - start)) s |")
         failed+=("$name")
@@ -120,6 +132,16 @@ for script in "$ROOT"/oracle/*/build.sh; do
         perf) continue ;;
     esac
     case "$name" in
+        # Needs Qt WebEngine, and with qt6-webengine-dev installed the client's
+        # CMake builds PreviewWidget against it, which the CMake oracles
+        # (settings_window, tables, tooltips, ...) do not link: the nightly
+        # leaves WebEngine out, so this one is listed as skipped there.
+        template_view)
+            if ! pkg-config --exists Qt6WebEngineWidgets; then
+                rows+=("| \`$name\` | skipped (no Qt WebEngine) | 0 s |")
+                continue
+            fi
+            run "$name" "$script" "$CLIENT" ;;
         # Also N fresh random call sequences live against the C++ manager
         # (crates/caspar-db/tests/differential.rs live_random_sequences).
         db_differential) run "$name" "$script" "$CLIENT" "${DB_DIFF_LIVE:-100}" ;;
