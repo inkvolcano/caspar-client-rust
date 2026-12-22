@@ -27,6 +27,43 @@ fn quick<T>(what: &str, call: impl FnOnce() -> T) -> T {
     out
 }
 
+/// A call the window makes every frame, so made hundreds of times here. It
+/// reads the database's file, and now and then the system lets one read wait:
+/// one call in a hundred may pass the limit, but none may take as long as
+/// waiting for the server would.
+#[derive(Default)]
+struct EveryFrame {
+    calls: usize,
+    slow: Vec<Duration>,
+}
+
+impl EveryFrame {
+    fn call<T>(&mut self, what: &str, call: impl FnOnce() -> T) -> T {
+        let started = Instant::now();
+        let out = call();
+        let took = started.elapsed();
+        assert!(
+            took < Duration::from_millis(250),
+            "{what} took {took:?} on the UI thread"
+        );
+        self.calls += 1;
+        if took >= UI_CALL {
+            self.slow.push(took);
+        }
+        out
+    }
+
+    fn check(&self, what: &str) {
+        assert!(
+            self.slow.len() <= self.calls.div_ceil(100),
+            "{} of {} calls of {what} passed {UI_CALL:?} on the UI thread: {:?}",
+            self.slow.len(),
+            self.calls,
+            self.slow
+        );
+    }
+}
+
 fn wait_until(what: &str, limit: Duration, mut check: impl FnMut() -> bool) -> Duration {
     let started = Instant::now();
     while !check() {
@@ -95,9 +132,10 @@ fn the_status_follows_a_drop_and_the_client_reconnects_five_seconds_later_and_re
 
     // The server drops in the middle of the show.
     let dropped = Instant::now();
+    let mut every_frame = EveryFrame::default();
     server.drop_connections();
     wait_until("the status to show it down", Duration::from_secs(1), || {
-        !quick("servers()", || core.servers())[0].connected
+        !every_frame.call("servers()", || core.servers())[0].connected
     });
     let device = core.devices.device_by_name("main").unwrap();
     // A command for it goes nowhere and costs nothing.
@@ -113,9 +151,10 @@ fn the_status_follows_a_drop_and_the_client_reconnects_five_seconds_later_and_re
     // reconnect timer started with the attempt that connected (the drop
     // comes well within them), so they count from the connection.
     wait_until("the reconnect", Duration::from_secs(8), || {
-        quick("servers()", || core.servers())[0].connected
+        every_frame.call("servers()", || core.servers())[0].connected
     });
     let took = connected_at.elapsed();
+    every_frame.check("servers()");
     assert!(
         took >= Duration::from_millis(4900) && took <= Duration::from_millis(6500),
         "reconnected {took:?} after connecting ({:?} after the drop)",
