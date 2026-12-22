@@ -773,7 +773,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "rusqlite",
  "tempfile",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "x11rb 0.14.0",
  "zip",
 ]
@@ -938,7 +938,7 @@ dependencies = [
  "regex",
  "tempfile",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -999,7 +999,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -1162,7 +1162,7 @@ dependencies = [
  "proptest",
  "qtcompat",
  "tempfile",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -1314,7 +1314,7 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "raw-window-handle",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "x11rb 0.14.0",
 ]
 
@@ -1451,7 +1451,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "x11rb 0.14.0",
 ]
 
@@ -1478,7 +1478,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "tokio",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "zip",
 ]
 
