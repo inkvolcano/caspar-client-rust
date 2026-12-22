@@ -12,6 +12,7 @@
 //! the original's signal connections do.
 
 use crate::effect::{Effect, Scheduler};
+use crate::takes::Take;
 use crate::target::{DeviceTarget, Targets};
 
 pub mod audio;
@@ -109,6 +110,20 @@ impl Context<'_> {
     /// The same command to every device.
     pub fn send_each(&self, commands: Vec<String>) -> Vec<Effect> {
         self.send(|_| commands.clone())
+    }
+
+    /// The item goes on air: `take` on every device.
+    pub(crate) fn play(&self, take: &Take) -> Vec<Effect> {
+        self.targets
+            .primary
+            .iter()
+            .chain(&self.targets.shadows)
+            .filter(|target| target.connected)
+            .map(|target| Effect::Take {
+                device: target.name.clone(),
+                take: take.clone(),
+            })
+            .collect()
     }
 
     /// The commands from `build` for each device's own preview channel.

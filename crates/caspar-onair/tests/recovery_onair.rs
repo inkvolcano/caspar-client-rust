@@ -14,7 +14,7 @@ use caspar_onair::onair::Servers;
 use caspar_onair::{CoreEnv, CoreHost, Env, Event, OnAir, Settings};
 use caspar_playout::Targets;
 use caspar_rundown::{ActionSource, Item, ItemId, PlayoutType, Rundown, TriggerBanks};
-use common::{group, movie, still, TestCommand};
+use common::{group, is_reset, movie, still, TestCommand};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
@@ -150,6 +150,9 @@ async fn a_write_that_panics_does_not_stop_the_chain() {
     let expected = [(0, "one"), (700, "two"), (1200, "three")];
     let mut read = Vec::new();
     while let Ok((at, line)) = lines.try_recv() {
+        if is_reset(&line) {
+            continue;
+        }
         read.push((at.saturating_duration_since(zero).as_millis() as u64, line));
     }
     let texts: Vec<String> = read.iter().map(|(_, l)| l.clone()).collect();

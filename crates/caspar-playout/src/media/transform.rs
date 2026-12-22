@@ -5,11 +5,13 @@
 //! The data itself (and its XML) belongs to the commands crate (item 8);
 //! this is a local copy of its shape with only what the commands need.
 //!
-//! What goes out departs from the original in four places, both found by
-//! playing every transform on a real server (`tests/real_server`,
-//! `transforms.rs`): see [`TransformData::placement`],
-//! [`Entrance::start`], [`server_tween`] and [`BLEND_NAMES`].
+//! The original as published had faults here that playing every transform on
+//! a real server (`tests/real_server`, `transforms.rs`) brought out: known
+//! issues 113, 114 and 116, now fixed in both clients
+//! (`oracle/decided_fixes`). See [`TransformData::placement`],
+//! [`Entrance::start`] and [`BLEND_NAMES`].
 
+use crate::takes::Take;
 use caspar_amcp::commands as amcp;
 
 /// A MIXER FILL item as it plays out: its command and play state.
@@ -185,8 +187,8 @@ impl Entrance {
     /// The value `property` starts from, when this entrance animates it: it
     /// has a duration and names a property an entrance knows.
     ///
-    /// The original kept From in the rundown but never sent it, so a fade
-    /// from 0 only faded if Opacity was ticked and set to 0 as well.
+    /// From used to be kept in the rundown and never sent, so a fade from 0
+    /// only faded if Opacity was ticked and set to 0 as well.
     pub fn start(&self, property: &str) -> Option<f32> {
         (self.is_active() && self.property == property).then_some(self.from)
     }
@@ -201,26 +203,9 @@ impl Entrance {
     }
 }
 
-/// The server's name for an entrance's tween. Five of the names the original
-/// offers for an entrance are not the server's, which answers `403` and does
-/// not animate at all: it knows the exponential curves as `Expo`, and spells
-/// `EaseOutInBack` as `EaseOutIntBack` (`common/tweener.cpp`, 2.3 to 2.5).
-/// The rundown keeps the name as the original writes it.
-pub fn server_tween(name: &str) -> &str {
-    match name {
-        "EaseInExponential" => "EaseInExpo",
-        "EaseOutExponential" => "EaseOutExpo",
-        "EaseInOutExponential" => "EaseInOutExpo",
-        "EaseOutInExponential" => "EaseOutInExpo",
-        "EaseOutInBack" => "EaseOutIntBack",
-        _ => name,
-    }
-}
-
 /// The blend modes by the index stored in a rundown, under the server's names
-/// (`blend_modes.cpp`), as the Blend Mode item sends them. The original leaves
-/// out the underscores here, and the server takes a name it does not know as
-/// Normal without a word.
+/// (`blend_modes.cpp`), as the Blend Mode item sends them. The server takes
+/// a name it does not know as Normal without a word.
 pub const BLEND_NAMES: [&str; 29] = [
     "Normal",
     "Lighten",
@@ -312,7 +297,7 @@ impl TransformData {
     ///
     /// The server puts the anchor point at the fill's position, so an anchor
     /// in the middle needs a fill in the middle too, or three quarters of the
-    /// picture leave the screen at the top left. The original sent `FILL 0 0`
+    /// picture leave the screen at the top left. It used to be `FILL 0 0`
     /// with the anchor whenever Fill was not set, which is every item with
     /// only a rotation. Here an item without a fill of its own stays where it
     /// is and turns about its anchor; a fill the operator set goes out as it
@@ -468,7 +453,7 @@ impl TransformData {
     }
 
     /// The entrance's start value for an item with no other transform: only
-    /// that property, so mixer rows set for the layer stay as they are.
+    /// that property ([`Takes`](crate::Takes) has reset the layer by then).
     fn entrance_start_alone(&self, channel: i32, videolayer: i32) -> Option<String> {
         let e = self.entrance.as_ref()?;
         let from = e.start(&e.property)?;
@@ -493,7 +478,7 @@ impl TransformData {
             return Vec::new();
         }
         let (c, l) = (channel, videolayer);
-        let tween = server_tween(&e.tween);
+        let tween = &e.tween;
         let command = match e.property.as_str() {
             "opacity" => amcp::set_opacity_tween(c, l, e.to, e.duration, tween, false),
             "rotation" => amcp::set_rotation_tween(c, l, e.to, e.duration, tween, false),
@@ -509,19 +494,21 @@ impl TransformData {
     /// What the media items' `executePlay` sends around the content: the
     /// deferred block and its commit when the item has any transform (else the
     /// entrance's start value alone), then the content, then the entrance.
-    pub fn wrap_play(&self, channel: i32, videolayer: i32, content: Vec<String>) -> Vec<String> {
-        let mut out = Vec::new();
+    pub fn take(&self, channel: i32, videolayer: i32, content: String) -> Take {
+        let mut before = Vec::new();
         if self.has_any_transform() {
-            out.extend(self.apply_deferred(channel, videolayer));
-            out.extend(TransformData::commit(channel));
+            before.extend(self.apply_deferred(channel, videolayer));
+            before.extend(TransformData::commit(channel));
         } else {
-            out.extend(self.entrance_start_alone(channel, videolayer));
+            before.extend(self.entrance_start_alone(channel, videolayer));
         }
-        out.extend(content);
-        if self.entrance.is_some() {
-            out.extend(self.apply_entrance(channel, videolayer));
+        Take {
+            channel,
+            videolayer,
+            before,
+            content,
+            after: self.apply_entrance(channel, videolayer),
         }
-        out
     }
 }
 
@@ -529,10 +516,16 @@ impl TransformData {
 mod tests {
     use super::*;
 
+    /// The lines an item with these transforms sends on layer 1-10.
+    fn sent(t: &TransformData, content: &str) -> Vec<String> {
+        let take = t.take(1, 10, content.into());
+        take.lines().cloned().collect()
+    }
+
     #[test]
     fn nothing_set_sends_nothing_around_the_content() {
         let t = TransformData::default();
-        assert_eq!(t.wrap_play(1, 10, vec!["PLAY 1-10".into()]), ["PLAY 1-10"]);
+        assert_eq!(sent(&t, "PLAY 1-10"), ["PLAY 1-10"]);
     }
 
     #[test]
@@ -541,7 +534,7 @@ mod tests {
             opacity: Some(0.5),
             ..Default::default()
         };
-        let out = t.wrap_play(1, 10, vec!["PLAY".into()]);
+        let out = sent(&t, "PLAY");
         // No MIPMAP 0 ahead of the reset FILL and PERSPECTIVE (decided fix:
         // servers from 2.2 on reject it).
         assert!(!out.iter().any(|c| c.contains("MIPMAP")));
@@ -564,7 +557,6 @@ mod tests {
         assert!(out.contains(&"MIXER 2-20 ROTATION 45 DEFER".to_string()));
     }
 
-    // difference: playout/rotation-stays-in-place
     #[test]
     fn an_anchor_without_a_fill_keeps_the_picture_in_place() {
         let t = TransformData {
@@ -590,7 +582,6 @@ mod tests {
         assert!(out.contains(&"MIXER 2-20 FILL 0 0 1 1 0 Linear DEFER".to_string()));
     }
 
-    // difference: playout/entrance-starts-from-its-from-value
     #[test]
     fn the_entrance_starts_from_its_from_value() {
         let entrance = |property: &str| {
@@ -608,7 +599,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            t.wrap_play(1, 10, vec!["PLAY".into()]),
+            sent(&t, "PLAY"),
             [
                 "MIXER 1-10 OPACITY 0.25 ",
                 "PLAY",
@@ -637,7 +628,6 @@ mod tests {
         assert!(out.contains(&"MIXER 1-10 ROTATION 0.25 DEFER".to_string()));
     }
 
-    // difference: playout/entrance-tweens-have-the-server-s-names
     #[test]
     fn the_entrance_sends_the_tween_names_the_server_knows() {
         let sent = |tween: &str| {
@@ -663,7 +653,6 @@ mod tests {
         assert_eq!(sent("EaseInSine"), "MIXER 1-10 OPACITY 1 25 EaseInSine ");
     }
 
-    // difference: playout/embedded-blend-modes-have-the-server-s-names
     #[test]
     fn a_blend_mode_goes_out_under_the_server_s_name() {
         let sent = |index| {
@@ -707,6 +696,6 @@ mod tests {
         t.entrance.as_mut().unwrap().property = "fill".into();
         assert!(t.apply_entrance(1, 10).is_empty());
         // An entrance that sends nothing sets no start value either.
-        assert_eq!(t.wrap_play(1, 10, vec![]), Vec::<String>::new());
+        assert_eq!(sent(&t, "PLAY"), ["PLAY"]);
     }
 }

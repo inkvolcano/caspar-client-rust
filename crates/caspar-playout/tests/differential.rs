@@ -33,8 +33,6 @@
 //! newline. Like caspar-amcp's test, text never holds `%` followed by a
 //! digit or `L` (the deliberate `%N` difference, see `no_arg_markers`).
 
-mod transform_differences;
-
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -153,6 +151,8 @@ fn piece() -> impl Strategy<Value = String> {
         "CUT",
         "Linear",
         "EaseInOutSine",
+        "EaseOutInBack",
+        "EaseInExponential",
         "EaseOutBounce",
         "LEFT",
         "RIGHT",
@@ -530,8 +530,6 @@ fn differential(
     var: &str,
     strategy: BoxedStrategy<String>,
     port: fn(&str) -> Vec<String>,
-    // The deliberate differences, applied to what the original sends.
-    changed: fn(&str, Vec<String>) -> Vec<String>,
 ) {
     let Some(oracle) = oracle_path(var) else {
         return;
@@ -544,11 +542,7 @@ fn differential(
         trees.push(strategy.new_tree(&mut runner).expect("a case"));
     }
     let lines: Vec<String> = trees.iter().map(ValueTree::current).collect();
-    let originals: Vec<Vec<String>> = original(&oracle, &lines)
-        .into_iter()
-        .zip(&lines)
-        .map(|(o, l)| changed(l, o))
-        .collect();
+    let originals = original(&oracle, &lines);
     let failing: Vec<usize> = (0..count)
         .filter(|&n| port(&lines[n]) != originals[n])
         .collect();
@@ -558,8 +552,7 @@ fn differential(
     }
 
     let mut tree = trees.swap_remove(failing[0]);
-    let want = |l: &String| changed(l, original(&oracle, std::slice::from_ref(l)).remove(0));
-    let differs = |l: &String| port(l) != want(l);
+    let differs = |l: &String| port(l) != original(&oracle, std::slice::from_ref(l))[0];
     // proptest's shrinking protocol: simplify while it still differs, step
     // back (complicate) when a simpler value passes.
     let mut smallest = tree.current();
@@ -585,7 +578,7 @@ fn differential(
             port(l).join("\n")
         );
     };
-    let shrunk = want(&smallest);
+    let shrunk = original(&oracle, std::slice::from_ref(&smallest)).remove(0);
     add(&smallest, &shrunk);
     for &n in failing.iter().take(20) {
         add(&lines[n], &originals[n]);
@@ -595,13 +588,7 @@ fn differential(
 
 #[test]
 fn random_media_properties_send_what_the_original_sends() {
-    differential(
-        "media cases",
-        "PLAYOUT_ORACLE",
-        media_line(),
-        media_port,
-        media_changed,
-    );
+    differential("media cases", "PLAYOUT_ORACLE", media_line(), media_port);
 }
 
 #[test]
@@ -611,7 +598,6 @@ fn random_control_items_send_what_the_original_sends() {
         "CONTROL_ORACLE",
         control_line(),
         control_port,
-        |_, lines| lines,
     );
 }
 
@@ -656,12 +642,9 @@ fn show(text: &str) -> String {
 }
 
 fn line(name: &str, effects: &[Effect]) -> String {
-    let sent: Vec<String> = effects
-        .iter()
-        .filter_map(|e| match e {
-            Effect::Send(s) => Some(show(&s.command)),
-            _ => None,
-        })
+    let sent: Vec<String> = caspar_playout::effect::sent(effects)
+        .into_iter()
+        .map(|(_, command)| show(command))
         .collect();
     if sent.is_empty() {
         format!("  {name}")
@@ -1064,28 +1047,18 @@ fn media_port(line: &str) -> Vec<String> {
         .collect()
 }
 
-/// The original's lines for a media case as the port means to send them.
-fn media_changed(line: &str, original: Vec<String>) -> Vec<String> {
-    let a: Vec<&str> = line.split('|').collect();
-    if a[0] != "transform" {
-        return original;
-    }
-    transform_differences::port_lines(
-        &parse_transform(a[3]),
-        a[1].parse().unwrap(),
-        a[2].parse().unwrap(),
-        ("  [", "]"),
-        original,
-    )
-}
-
 fn media_results(line: &str) -> Vec<String> {
     let a: Vec<&str> = line.split('|').collect();
     match a[0] {
         "transform" => {
             let channel = a[1].parse().unwrap();
             let videolayer = a[2].parse().unwrap();
-            parse_transform(a[3]).wrap_play(channel, videolayer, Vec::new())
+            parse_transform(a[3])
+                .take(channel, videolayer, String::new())
+                .lines()
+                .filter(|line| !line.is_empty())
+                .cloned()
+                .collect()
         }
         "templateData" => {
             let models = a[5]

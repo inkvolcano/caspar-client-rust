@@ -105,6 +105,14 @@ impl PlayoutSource for TestCommand {
 
 const SERVER: &str = "main";
 
+/// The `MIXER c-l CLEAR` that every item sends ahead of its content, which
+/// these tests leave out.
+fn is_reset(line: &str) -> bool {
+    let address = line.trim_end().strip_suffix(" CLEAR");
+    let address = address.and_then(|line| line.strip_prefix("MIXER "));
+    address.is_some_and(|address| address.contains('-'))
+}
+
 fn row(
     type_name: &str,
     label: &str,
@@ -212,6 +220,9 @@ impl Env for FakeServers {
 
 impl Servers for FakeServers {
     fn send(&self, device: &str, command: &str) {
+        if is_reset(command) {
+            return;
+        }
         self.sent
             .borrow_mut()
             .push((device.to_string(), command.to_string()));

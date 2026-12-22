@@ -117,6 +117,7 @@ MIXER 1 CLEAR
 == key F3
 LOADBG 1-15 DECKLINK DEVICE 2 FORMAT PAL
 == key F2
+MIXER 1-15 CLEAR
 PLAY 1-15
 == key F4
 PAUSE 1-15
@@ -129,6 +130,7 @@ RESUME 1-15
 == key F1
 STOP 1-15
 == key shift+F2
+MIXER 1-15 CLEAR
 PLAY 1-15 DECKLINK DEVICE 2 FORMAT PAL
 == key F10
 CLEAR 1-15
@@ -301,6 +303,7 @@ MIXER 1 CLEAR
 == key F3
 LOADBG 1-23 "AMB" CUT 0 Linear RIGHT
 == key F2
+MIXER 1-23 CLEAR
 PLAY 1-23
 == key F4
 PAUSE 1-23
@@ -308,12 +311,14 @@ PAUSE 1-23
 RESUME 1-23
 == key F5
 == key F6
+MIXER 1-23 CLEAR
 PLAY 1-23 "AMB" CUT 0 Linear RIGHT
 == key F7
 == key F8
 == key F1
 STOP 1-23
 == key shift+F2
+MIXER 1-23 CLEAR
 PLAY 1-23 "AMB" CUT 0 Linear RIGHT
 == key F10
 CLEAR 1-23
@@ -326,6 +331,7 @@ MIXER 1 CLEAR
 == key F3
 LOADBG 1-24 "AMB" CUT 0 Linear RIGHT
 == key F2
+MIXER 1-24 CLEAR
 PLAY 1-24
 == key F4
 PAUSE 1-24
@@ -333,12 +339,14 @@ PAUSE 1-24
 RESUME 1-24
 == key F5
 == key F6
+MIXER 1-24 CLEAR
 PLAY 1-24 "AMB" CUT 0 Linear RIGHT
 == key F7
 == key F8
 == key F1
 STOP 1-24
 == key shift+F2
+MIXER 1-24 CLEAR
 PLAY 1-24 "AMB" CUT 0 Linear RIGHT
 == key F10
 CLEAR 1-24
@@ -351,6 +359,7 @@ MIXER 1 CLEAR
 == key F3
 LOADBG 1-25 "CG1080I50" CUT 0 Linear RIGHT
 == key F2
+MIXER 1-25 CLEAR
 PLAY 1-25
 == key F4
 PAUSE 1-25
@@ -363,6 +372,7 @@ PLAY 1-25
 == key F1
 STOP 1-25
 == key shift+F2
+MIXER 1-25 CLEAR
 PLAY 1-25 "CG1080I50" CUT 0 Linear RIGHT
 == key F10
 CLEAR 1-25
@@ -421,6 +431,7 @@ MIXER 1 CLEAR
 == key F3
 CG 1-28 ADD 1 CASPAR_TEXT "0" "<templateData></templateData>"
 == key F2
+MIXER 1-28 CLEAR
 CG 1-28 PLAY 1
 == key F4
 == key F4
@@ -434,6 +445,7 @@ CG 1-28 INVOKE 1 ""
 == key F1
 CG 1-28 STOP 1
 == key shift+F2
+MIXER 1-28 CLEAR
 CG 1-28 ADD 1 "CASPAR_TEXT" 1 "<templateData></templateData>"
 == key F10
 CG 1-28 REMOVE 1
@@ -485,6 +497,7 @@ MIXER 1 COMMIT
 == key F3
 LOADBG 1-31 "CG1080I50" BLUR 0 SPEED 8
 == key F2
+MIXER 1-31 CLEAR
 PLAY 1-31
 == key F4
 PAUSE 1-31
@@ -497,6 +510,7 @@ RESUME 1-31
 == key F1
 STOP 1-31
 == key shift+F2
+MIXER 1-31 CLEAR
 PLAY 1-31 "CG1080I50" BLUR 0 SPEED 8
 == key F10
 CLEAR 1-31
@@ -560,14 +574,17 @@ CLEAR 1
 MIXER 1 CLEAR
 == select 25
 == key F3
+MIXER 1-35 CLEAR
 PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
 == key F2
+MIXER 1-35 CLEAR
 PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
 == key F4
 PAUSE 1-35
 == key F4
 PLAY 1-35
 == key F5
+MIXER 1-35 CLEAR
 PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
 == key F6
 == key F7
@@ -575,6 +592,7 @@ PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
 == key F1
 STOP 1-35
 == key shift+F2
+MIXER 1-35 CLEAR
 PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
 == key F10
 CLEAR 1-35
@@ -640,14 +658,17 @@ CUSTOM CLEARCHANNEL
 == key F12
 == select 29
 == key F3
+MIXER 1-39 CLEAR
 PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
 == key F2
+MIXER 1-39 CLEAR
 PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
 == key F4
 PAUSE 1-39
 == key F4
 PLAY 1-39
 == key F5
+MIXER 1-39 CLEAR
 PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
 == key F6
 == key F7
@@ -655,6 +676,7 @@ PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
 == key F1
 STOP 1-39
 == key shift+F2
+MIXER 1-39 CLEAR
 PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
 == key F10
 CLEAR 1-39
@@ -804,6 +826,7 @@ MIXER 1-46 CLEAR
 == key F3
 LOADBG 1-47 [HTML] "" CUT 0 Linear RIGHT
 == key F2
+MIXER 1-47 CLEAR
 PLAY 1-47
 == key F4
 PAUSE 1-47
@@ -811,12 +834,14 @@ PAUSE 1-47
 RESUME 1-47
 == key F5
 == key F6
+MIXER 1-47 CLEAR
 PLAY 1-47 [HTML] "" CUT 0 Linear RIGHT
 == key F7
 == key F8
 == key F1
 STOP 1-47
 == key shift+F2
+MIXER 1-47 CLEAR
 PLAY 1-47 [HTML] "" CUT 0 Linear RIGHT
 == key F10
 STOP 1-47
@@ -828,6 +853,7 @@ STOP 1-47
 == key F3
 LOADBG 1-48 route://1
 == key F2
+MIXER 1-48 CLEAR
 PLAY 1-48
 == key F4
 PAUSE 1-48
@@ -840,6 +866,7 @@ RESUME 1-48
 == key F1
 STOP 1-48
 == key shift+F2
+MIXER 1-48 CLEAR
 PLAY 1-48 route://1
 == key F10
 CLEAR 1-48
@@ -852,6 +879,7 @@ MIXER 1 CLEAR
 == key F3
 LOADBG 1-49 route://1-1
 == key F2
+MIXER 1-49 CLEAR
 PLAY 1-49
 == key F4
 PAUSE 1-49
@@ -864,6 +892,7 @@ RESUME 1-49
 == key F1
 STOP 1-49
 == key shift+F2
+MIXER 1-49 CLEAR
 PLAY 1-49 route://1-1
 == key F10
 CLEAR 1-49
@@ -905,7 +934,9 @@ MIXER 1 CLEAR
 LOADBG 1-60 "CG1080I50" CUT 0 Linear RIGHT
 LOADBG 1-61 "AMB" CUT 0 Linear RIGHT
 == key F2
+MIXER 1-60 CLEAR
 PLAY 1-60
+MIXER 1-61 CLEAR
 PLAY 1-61
 == key F4
 PAUSE 1-60
@@ -915,6 +946,7 @@ PLAY 1-60
 RESUME 1-61
 == key F5
 == key F6
+MIXER 1-61 CLEAR
 PLAY 1-61 "AMB" CUT 0 Linear RIGHT
 == key F7
 == key F8
@@ -922,7 +954,9 @@ PLAY 1-61 "AMB" CUT 0 Linear RIGHT
 STOP 1-60
 STOP 1-61
 == key shift+F2
+MIXER 1-60 CLEAR
 PLAY 1-60 "CG1080I50" CUT 0 Linear RIGHT
+MIXER 1-61 CLEAR
 PLAY 1-61 "AMB" CUT 0 Linear RIGHT
 == key F10
 CLEAR 1-60
@@ -1096,6 +1130,7 @@ MIXER 1 CLEAR
 == pulse 4
 LOADBG 1-15 DECKLINK DEVICE 2 FORMAT PAL
 == pulse 1
+MIXER 1-15 CLEAR
 PLAY 1-15
 == pulse 3
 PAUSE 1-15
@@ -1108,6 +1143,7 @@ RESUME 1-15
 == pulse 0
 STOP 1-15
 == pulse 2
+MIXER 1-15 CLEAR
 PLAY 1-15 DECKLINK DEVICE 2 FORMAT PAL
 == pulse 9
 CLEAR 1-15
@@ -1280,6 +1316,7 @@ MIXER 1 CLEAR
 == pulse 4
 LOADBG 1-23 "AMB" CUT 0 Linear RIGHT
 == pulse 1
+MIXER 1-23 CLEAR
 PLAY 1-23
 == pulse 3
 PAUSE 1-23
@@ -1287,12 +1324,14 @@ PAUSE 1-23
 RESUME 1-23
 == pulse 5
 == pulse 6
+MIXER 1-23 CLEAR
 PLAY 1-23 "AMB" CUT 0 Linear RIGHT
 == pulse 7
 == pulse 8
 == pulse 0
 STOP 1-23
 == pulse 2
+MIXER 1-23 CLEAR
 PLAY 1-23 "AMB" CUT 0 Linear RIGHT
 == pulse 9
 CLEAR 1-23
@@ -1305,6 +1344,7 @@ MIXER 1 CLEAR
 == pulse 4
 LOADBG 1-24 "AMB" CUT 0 Linear RIGHT
 == pulse 1
+MIXER 1-24 CLEAR
 PLAY 1-24
 == pulse 3
 PAUSE 1-24
@@ -1312,12 +1352,14 @@ PAUSE 1-24
 RESUME 1-24
 == pulse 5
 == pulse 6
+MIXER 1-24 CLEAR
 PLAY 1-24 "AMB" CUT 0 Linear RIGHT
 == pulse 7
 == pulse 8
 == pulse 0
 STOP 1-24
 == pulse 2
+MIXER 1-24 CLEAR
 PLAY 1-24 "AMB" CUT 0 Linear RIGHT
 == pulse 9
 CLEAR 1-24
@@ -1330,6 +1372,7 @@ MIXER 1 CLEAR
 == pulse 4
 LOADBG 1-25 "CG1080I50" CUT 0 Linear RIGHT
 == pulse 1
+MIXER 1-25 CLEAR
 PLAY 1-25
 == pulse 3
 PAUSE 1-25
@@ -1342,6 +1385,7 @@ PLAY 1-25
 == pulse 0
 STOP 1-25
 == pulse 2
+MIXER 1-25 CLEAR
 PLAY 1-25 "CG1080I50" CUT 0 Linear RIGHT
 == pulse 9
 CLEAR 1-25
@@ -1400,6 +1444,7 @@ MIXER 1 CLEAR
 == pulse 4
 CG 1-28 ADD 1 CASPAR_TEXT "0" "<templateData></templateData>"
 == pulse 1
+MIXER 1-28 CLEAR
 CG 1-28 PLAY 1
 == pulse 3
 == pulse 3
@@ -1413,6 +1458,7 @@ CG 1-28 INVOKE 1 ""
 == pulse 0
 CG 1-28 STOP 1
 == pulse 2
+MIXER 1-28 CLEAR
 CG 1-28 ADD 1 "CASPAR_TEXT" 1 "<templateData></templateData>"
 == pulse 9
 CG 1-28 REMOVE 1
@@ -1464,6 +1510,7 @@ MIXER 1 COMMIT
 == pulse 4
 LOADBG 1-31 "CG1080I50" BLUR 0 SPEED 8
 == pulse 1
+MIXER 1-31 CLEAR
 PLAY 1-31
 == pulse 3
 PAUSE 1-31
@@ -1476,6 +1523,7 @@ RESUME 1-31
 == pulse 0
 STOP 1-31
 == pulse 2
+MIXER 1-31 CLEAR
 PLAY 1-31 "CG1080I50" BLUR 0 SPEED 8
 == pulse 9
 CLEAR 1-31
@@ -1539,14 +1587,17 @@ CLEAR 1
 MIXER 1 CLEAR
 == select 25
 == pulse 4
+MIXER 1-35 CLEAR
 PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
 == pulse 1
+MIXER 1-35 CLEAR
 PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
 == pulse 3
 PAUSE 1-35
 == pulse 3
 PLAY 1-35
 == pulse 5
+MIXER 1-35 CLEAR
 PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
 == pulse 6
 == pulse 7
@@ -1554,6 +1605,7 @@ PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
 == pulse 0
 STOP 1-35
 == pulse 2
+MIXER 1-35 CLEAR
 PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
 == pulse 9
 CLEAR 1-35
@@ -1619,14 +1671,17 @@ CUSTOM CLEARCHANNEL
 == pulse 11
 == select 29
 == pulse 4
+MIXER 1-39 CLEAR
 PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
 == pulse 1
+MIXER 1-39 CLEAR
 PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
 == pulse 3
 PAUSE 1-39
 == pulse 3
 PLAY 1-39
 == pulse 5
+MIXER 1-39 CLEAR
 PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
 == pulse 6
 == pulse 7
@@ -1634,6 +1689,7 @@ PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
 == pulse 0
 STOP 1-39
 == pulse 2
+MIXER 1-39 CLEAR
 PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
 == pulse 9
 CLEAR 1-39
@@ -1783,6 +1839,7 @@ MIXER 1-46 CLEAR
 == pulse 4
 LOADBG 1-47 [HTML] "" CUT 0 Linear RIGHT
 == pulse 1
+MIXER 1-47 CLEAR
 PLAY 1-47
 == pulse 3
 PAUSE 1-47
@@ -1790,12 +1847,14 @@ PAUSE 1-47
 RESUME 1-47
 == pulse 5
 == pulse 6
+MIXER 1-47 CLEAR
 PLAY 1-47 [HTML] "" CUT 0 Linear RIGHT
 == pulse 7
 == pulse 8
 == pulse 0
 STOP 1-47
 == pulse 2
+MIXER 1-47 CLEAR
 PLAY 1-47 [HTML] "" CUT 0 Linear RIGHT
 == pulse 9
 STOP 1-47
@@ -1807,6 +1866,7 @@ STOP 1-47
 == pulse 4
 LOADBG 1-48 route://1
 == pulse 1
+MIXER 1-48 CLEAR
 PLAY 1-48
 == pulse 3
 PAUSE 1-48
@@ -1819,6 +1879,7 @@ RESUME 1-48
 == pulse 0
 STOP 1-48
 == pulse 2
+MIXER 1-48 CLEAR
 PLAY 1-48 route://1
 == pulse 9
 CLEAR 1-48
@@ -1831,6 +1892,7 @@ MIXER 1 CLEAR
 == pulse 4
 LOADBG 1-49 route://1-1
 == pulse 1
+MIXER 1-49 CLEAR
 PLAY 1-49
 == pulse 3
 PAUSE 1-49
@@ -1843,6 +1905,7 @@ RESUME 1-49
 == pulse 0
 STOP 1-49
 == pulse 2
+MIXER 1-49 CLEAR
 PLAY 1-49 route://1-1
 == pulse 9
 CLEAR 1-49
@@ -1884,7 +1947,9 @@ MIXER 1 CLEAR
 LOADBG 1-60 "CG1080I50" CUT 0 Linear RIGHT
 LOADBG 1-61 "AMB" CUT 0 Linear RIGHT
 == pulse 1
+MIXER 1-60 CLEAR
 PLAY 1-60
+MIXER 1-61 CLEAR
 PLAY 1-61
 == pulse 3
 PAUSE 1-60
@@ -1894,6 +1959,7 @@ PLAY 1-60
 RESUME 1-61
 == pulse 5
 == pulse 6
+MIXER 1-61 CLEAR
 PLAY 1-61 "AMB" CUT 0 Linear RIGHT
 == pulse 7
 == pulse 8
@@ -1901,7 +1967,9 @@ PLAY 1-61 "AMB" CUT 0 Linear RIGHT
 STOP 1-60
 STOP 1-61
 == pulse 2
+MIXER 1-60 CLEAR
 PLAY 1-60 "CG1080I50" CUT 0 Linear RIGHT
+MIXER 1-61 CLEAR
 PLAY 1-61 "AMB" CUT 0 Linear RIGHT
 == pulse 9
 CLEAR 1-60
@@ -2075,6 +2143,7 @@ MIXER 1 CLEAR
 == osc /control/load 1
 LOADBG 1-15 DECKLINK DEVICE 2 FORMAT PAL
 == osc /control/play 1
+MIXER 1-15 CLEAR
 PLAY 1-15
 == osc /control/pause 1
 PAUSE 1-15
@@ -2087,6 +2156,7 @@ RESUME 1-15
 == osc /control/stop 1
 STOP 1-15
 == osc /control/playnow 1
+MIXER 1-15 CLEAR
 PLAY 1-15 DECKLINK DEVICE 2 FORMAT PAL
 == osc /control/clear 1
 CLEAR 1-15
@@ -2259,6 +2329,7 @@ MIXER 1 CLEAR
 == osc /control/load 1
 LOADBG 1-23 "AMB" CUT 0 Linear RIGHT
 == osc /control/play 1
+MIXER 1-23 CLEAR
 PLAY 1-23
 == osc /control/pause 1
 PAUSE 1-23
@@ -2266,12 +2337,14 @@ PAUSE 1-23
 RESUME 1-23
 == osc /control/next 1
 == osc /control/update 1
+MIXER 1-23 CLEAR
 PLAY 1-23 "AMB" CUT 0 Linear RIGHT
 == osc /control/invoke 1
 == osc /control/preview 1
 == osc /control/stop 1
 STOP 1-23
 == osc /control/playnow 1
+MIXER 1-23 CLEAR
 PLAY 1-23 "AMB" CUT 0 Linear RIGHT
 == osc /control/clear 1
 CLEAR 1-23
@@ -2284,6 +2357,7 @@ MIXER 1 CLEAR
 == osc /control/load 1
 LOADBG 1-24 "AMB" CUT 0 Linear RIGHT
 == osc /control/play 1
+MIXER 1-24 CLEAR
 PLAY 1-24
 == osc /control/pause 1
 PAUSE 1-24
@@ -2291,12 +2365,14 @@ PAUSE 1-24
 RESUME 1-24
 == osc /control/next 1
 == osc /control/update 1
+MIXER 1-24 CLEAR
 PLAY 1-24 "AMB" CUT 0 Linear RIGHT
 == osc /control/invoke 1
 == osc /control/preview 1
 == osc /control/stop 1
 STOP 1-24
 == osc /control/playnow 1
+MIXER 1-24 CLEAR
 PLAY 1-24 "AMB" CUT 0 Linear RIGHT
 == osc /control/clear 1
 CLEAR 1-24
@@ -2309,6 +2385,7 @@ MIXER 1 CLEAR
 == osc /control/load 1
 LOADBG 1-25 "CG1080I50" CUT 0 Linear RIGHT
 == osc /control/play 1
+MIXER 1-25 CLEAR
 PLAY 1-25
 == osc /control/pause 1
 PAUSE 1-25
@@ -2321,6 +2398,7 @@ PLAY 1-25
 == osc /control/stop 1
 STOP 1-25
 == osc /control/playnow 1
+MIXER 1-25 CLEAR
 PLAY 1-25 "CG1080I50" CUT 0 Linear RIGHT
 == osc /control/clear 1
 CLEAR 1-25
@@ -2379,6 +2457,7 @@ MIXER 1 CLEAR
 == osc /control/load 1
 CG 1-28 ADD 1 CASPAR_TEXT "0" "<templateData></templateData>"
 == osc /control/play 1
+MIXER 1-28 CLEAR
 CG 1-28 PLAY 1
 == osc /control/pause 1
 == osc /control/pause 1
@@ -2392,6 +2471,7 @@ CG 1-28 INVOKE 1 ""
 == osc /control/stop 1
 CG 1-28 STOP 1
 == osc /control/playnow 1
+MIXER 1-28 CLEAR
 CG 1-28 ADD 1 "CASPAR_TEXT" 1 "<templateData></templateData>"
 == osc /control/clear 1
 CG 1-28 REMOVE 1
@@ -2443,6 +2523,7 @@ MIXER 1 COMMIT
 == osc /control/load 1
 LOADBG 1-31 "CG1080I50" BLUR 0 SPEED 8
 == osc /control/play 1
+MIXER 1-31 CLEAR
 PLAY 1-31
 == osc /control/pause 1
 PAUSE 1-31
@@ -2455,6 +2536,7 @@ RESUME 1-31
 == osc /control/stop 1
 STOP 1-31
 == osc /control/playnow 1
+MIXER 1-31 CLEAR
 PLAY 1-31 "CG1080I50" BLUR 0 SPEED 8
 == osc /control/clear 1
 CLEAR 1-31
@@ -2518,14 +2600,17 @@ CLEAR 1
 MIXER 1 CLEAR
 == select 25
 == osc /control/load 1
+MIXER 1-35 CLEAR
 PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
 == osc /control/play 1
+MIXER 1-35 CLEAR
 PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
 == osc /control/pause 1
 PAUSE 1-35
 == osc /control/pause 1
 PLAY 1-35
 == osc /control/next 1
+MIXER 1-35 CLEAR
 PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
 == osc /control/update 1
 == osc /control/invoke 1
@@ -2533,6 +2618,7 @@ PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
 == osc /control/stop 1
 STOP 1-35
 == osc /control/playnow 1
+MIXER 1-35 CLEAR
 PLAY 1-35 "#ff000000" CUT 0 Linear RIGHT
 == osc /control/clear 1
 CLEAR 1-35
@@ -2598,14 +2684,17 @@ CUSTOM CLEARCHANNEL
 == osc /control/clearchannel 1
 == select 29
 == osc /control/load 1
+MIXER 1-39 CLEAR
 PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
 == osc /control/play 1
+MIXER 1-39 CLEAR
 PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
 == osc /control/pause 1
 PAUSE 1-39
 == osc /control/pause 1
 PLAY 1-39
 == osc /control/next 1
+MIXER 1-39 CLEAR
 PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
 == osc /control/update 1
 == osc /control/invoke 1
@@ -2613,6 +2702,7 @@ PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
 == osc /control/stop 1
 STOP 1-39
 == osc /control/playnow 1
+MIXER 1-39 CLEAR
 PLAY 1-39 "#00000000" CUT 0 Linear RIGHT
 == osc /control/clear 1
 CLEAR 1-39
@@ -2762,6 +2852,7 @@ MIXER 1-46 CLEAR
 == osc /control/load 1
 LOADBG 1-47 [HTML] "" CUT 0 Linear RIGHT
 == osc /control/play 1
+MIXER 1-47 CLEAR
 PLAY 1-47
 == osc /control/pause 1
 PAUSE 1-47
@@ -2769,12 +2860,14 @@ PAUSE 1-47
 RESUME 1-47
 == osc /control/next 1
 == osc /control/update 1
+MIXER 1-47 CLEAR
 PLAY 1-47 [HTML] "" CUT 0 Linear RIGHT
 == osc /control/invoke 1
 == osc /control/preview 1
 == osc /control/stop 1
 STOP 1-47
 == osc /control/playnow 1
+MIXER 1-47 CLEAR
 PLAY 1-47 [HTML] "" CUT 0 Linear RIGHT
 == osc /control/clear 1
 STOP 1-47
@@ -2786,6 +2879,7 @@ STOP 1-47
 == osc /control/load 1
 LOADBG 1-48 route://1
 == osc /control/play 1
+MIXER 1-48 CLEAR
 PLAY 1-48
 == osc /control/pause 1
 PAUSE 1-48
@@ -2798,6 +2892,7 @@ RESUME 1-48
 == osc /control/stop 1
 STOP 1-48
 == osc /control/playnow 1
+MIXER 1-48 CLEAR
 PLAY 1-48 route://1
 == osc /control/clear 1
 CLEAR 1-48
@@ -2810,6 +2905,7 @@ MIXER 1 CLEAR
 == osc /control/load 1
 LOADBG 1-49 route://1-1
 == osc /control/play 1
+MIXER 1-49 CLEAR
 PLAY 1-49
 == osc /control/pause 1
 PAUSE 1-49
@@ -2822,6 +2918,7 @@ RESUME 1-49
 == osc /control/stop 1
 STOP 1-49
 == osc /control/playnow 1
+MIXER 1-49 CLEAR
 PLAY 1-49 route://1-1
 == osc /control/clear 1
 CLEAR 1-49
@@ -2863,7 +2960,9 @@ MIXER 1 CLEAR
 LOADBG 1-60 "CG1080I50" CUT 0 Linear RIGHT
 LOADBG 1-61 "AMB" CUT 0 Linear RIGHT
 == osc /control/play 1
+MIXER 1-60 CLEAR
 PLAY 1-60
+MIXER 1-61 CLEAR
 PLAY 1-61
 == osc /control/pause 1
 PAUSE 1-60
@@ -2873,6 +2972,7 @@ PLAY 1-60
 RESUME 1-61
 == osc /control/next 1
 == osc /control/update 1
+MIXER 1-61 CLEAR
 PLAY 1-61 "AMB" CUT 0 Linear RIGHT
 == osc /control/invoke 1
 == osc /control/preview 1
@@ -2880,7 +2980,9 @@ PLAY 1-61 "AMB" CUT 0 Linear RIGHT
 STOP 1-60
 STOP 1-61
 == osc /control/playnow 1
+MIXER 1-60 CLEAR
 PLAY 1-60 "CG1080I50" CUT 0 Linear RIGHT
+MIXER 1-61 CLEAR
 PLAY 1-61 "AMB" CUT 0 Linear RIGHT
 == osc /control/clear 1
 CLEAR 1-60
@@ -2939,6 +3041,7 @@ MIXER 1 CLEAR
 == mark
 == key F2
 == wait 3000
+MIXER 1-70 CLEAR	+600
 PLAY 1-70 "CG1080I50" CUT 0 Linear RIGHT	+600
 STOP 1-70	+1600
 == unmark
@@ -2950,9 +3053,12 @@ MIXER 1 CLEAR
 == select 47
 == mark
 == key F2
+MIXER 1-71 CLEAR	+0
 PLAY 1-71 "CG1080I50" CUT 0 Linear RIGHT	+0
 == wait 3000
+MIXER 1-72 CLEAR	+700
 PLAY 1-72 "CG1080I50" CUT 0 Linear RIGHT	+700
+MIXER 1-73 CLEAR	+1200
 PLAY 1-73 "CG1080I50" CUT 0 Linear RIGHT	+1200
 == unmark
 == key F1
@@ -2969,6 +3075,7 @@ MIXER 1 CLEAR
 == select 48
 == mark
 == key F2
+MIXER 1-76 CLEAR	+0
 PLAY 1-76 "CG1080I50" CUT 0 Linear RIGHT	+0
 == wait 3000
 == unmark
@@ -2980,16 +3087,26 @@ MIXER 1 CLEAR
 == select 49
 == mark
 == key F2
+MIXER 1-74 CLEAR	+0
 PLAY 1-74 "CG1080I50" CUT 0 Linear RIGHT	+0
+MIXER 1-75 CLEAR	+400
 PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT	+400
 == wait 3000
+MIXER 1-74 CLEAR	+800
 PLAY 1-74 "CG1080I50" CUT 0 Linear RIGHT	+800
+MIXER 1-75 CLEAR	+1200
 PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT	+1200
+MIXER 1-74 CLEAR	+1600
 PLAY 1-74 "CG1080I50" CUT 0 Linear RIGHT	+1600
+MIXER 1-75 CLEAR	+2000
 PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT	+2000
+MIXER 1-74 CLEAR	+2400
 PLAY 1-74 "CG1080I50" CUT 0 Linear RIGHT	+2400
+MIXER 1-75 CLEAR	+2800
 PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT	+2800
+MIXER 1-74 CLEAR	+3200
 PLAY 1-74 "CG1080I50" CUT 0 Linear RIGHT	+3200
+MIXER 1-75 CLEAR	+3600
 PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT	+3600
 == unmark
 == key F1

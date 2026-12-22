@@ -40,6 +40,14 @@ const LATE: u64 = 250;
 /// When the Rundown panel panics, in milliseconds after Play.
 const PANIC_AT: u64 = 300;
 
+/// The `MIXER c-l CLEAR` that every item sends ahead of its content, which
+/// these tests leave out.
+fn is_reset(line: &str) -> bool {
+    let address = line.trim_end().strip_suffix(" CLEAR");
+    let address = address.and_then(|line| line.strip_prefix("MIXER "));
+    address.is_some_and(|address| address.contains('-'))
+}
+
 struct FakeServer {
     port: i32,
     lines: mpsc::UnboundedReceiver<(Instant, String)>,
@@ -54,7 +62,7 @@ impl FakeServer {
             let (socket, _) = listener.accept().await.unwrap();
             let mut reader = BufReader::new(socket).lines();
             while let Ok(Some(line)) = reader.next_line().await {
-                if sender.send((Instant::now(), line)).is_err() {
+                if !is_reset(&line) && sender.send((Instant::now(), line)).is_err() {
                     break;
                 }
             }

@@ -40,6 +40,7 @@ pub mod item;
 pub mod onair;
 pub mod osc;
 pub mod player;
+pub mod takes;
 pub mod timers;
 
 pub use crate::core::{CoreEnv, CoreHost};
@@ -51,3 +52,4 @@ pub use item::PlayItem;
 pub use onair::{OnAir, OnAirEvents};
 pub use osc::{MovieOscMessage, MovieOscUpdate, RecorderOscMessage, RecorderOscUpdate};
 pub use player::{Event, Player, Playout, PlayoutSource};
+pub use takes::SharedTakes;

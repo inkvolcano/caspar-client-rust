@@ -16,7 +16,7 @@ transform|1|10|opacity=0.5
   [MIXER 1-10 KEYER 0 DEFER]
   [MIXER 1 COMMIT]
 transform|2|20|rotation=45
-  [MIXER 2-20 FILL 0 0 1 1 0 Linear DEFER]
+  [MIXER 2-20 FILL 0.5 0.5 1 1 0 Linear DEFER]
   [MIXER 2-20 CLIP 0 0 1 1 DEFER]
   [MIXER 2-20 CROP 0 0 1 1 DEFER]
   [MIXER 2-20 ANCHOR 0.5 0.5 DEFER]
@@ -32,7 +32,7 @@ transform|2|20|rotation=45
   [MIXER 2-20 KEYER 0 DEFER]
   [MIXER 2 COMMIT]
 transform|2|20|rotation=-12.5;anchor=0.25,0.75
-  [MIXER 2-20 FILL 0 0 1 1 0 Linear DEFER]
+  [MIXER 2-20 FILL 0.25 0.75 1 1 0 Linear DEFER]
   [MIXER 2-20 CLIP 0 0 1 1 DEFER]
   [MIXER 2-20 CROP 0 0 1 1 DEFER]
   [MIXER 2-20 ANCHOR 0.25 0.75 DEFER]
@@ -241,16 +241,56 @@ transform|3|30|opacity=0;entrance=opacity,0,1,25,EaseInSine
   [MIXER 3 COMMIT]
   [MIXER 3-30 OPACITY 1 25 EaseInSine ]
 transform|3|30|entrance=opacity,0,1,25,Linear
+  [MIXER 3-30 OPACITY 0 ]
   [MIXER 3-30 OPACITY 1 25 Linear ]
 transform|3|30|entrance=rotation,0,90,10,Linear
+  [MIXER 3-30 ROTATION 0 ]
   [MIXER 3-30 ROTATION 90 10 Linear ]
+transform|3|30|opacity=0.5;entrance=rotation,-90,30,10,EaseOutInBack
+  [MIXER 3-30 FILL 0.5 0.5 1 1 0 Linear DEFER]
+  [MIXER 3-30 CLIP 0 0 1 1 DEFER]
+  [MIXER 3-30 CROP 0 0 1 1 DEFER]
+  [MIXER 3-30 ANCHOR 0.5 0.5 DEFER]
+  [MIXER 3-30 ROTATION -90 DEFER]
+  [MIXER 3-30 PERSPECTIVE 0 0 1 0 1 1 0 1 DEFER]
+  [MIXER 3-30 OPACITY 0.5 DEFER]
+  [MIXER 3-30 BRIGHTNESS 1 DEFER]
+  [MIXER 3-30 CONTRAST 1 DEFER]
+  [MIXER 3-30 SATURATION 1 DEFER]
+  [MIXER 3-30 VOLUME 1 DEFER]
+  [MIXER 3-30 LEVELS 0 1 1 0 1 DEFER]
+  [MIXER 3-30 BLEND Normal]
+  [MIXER 3-30 KEYER 0 DEFER]
+  [MIXER 3 COMMIT]
+  [MIXER 3-30 ROTATION 30 10 EaseOutIntBack ]
+transform|3|30|blend=12;entrance=opacity,0.25,1,10,EaseInOutExponential
+  [MIXER 3-30 FILL 0 0 1 1 0 Linear DEFER]
+  [MIXER 3-30 CLIP 0 0 1 1 DEFER]
+  [MIXER 3-30 CROP 0 0 1 1 DEFER]
+  [MIXER 3-30 ANCHOR 0 0 DEFER]
+  [MIXER 3-30 ROTATION 0 DEFER]
+  [MIXER 3-30 PERSPECTIVE 0 0 1 0 1 1 0 1 DEFER]
+  [MIXER 3-30 OPACITY 0.25 DEFER]
+  [MIXER 3-30 BRIGHTNESS 1 DEFER]
+  [MIXER 3-30 CONTRAST 1 DEFER]
+  [MIXER 3-30 SATURATION 1 DEFER]
+  [MIXER 3-30 VOLUME 1 DEFER]
+  [MIXER 3-30 LEVELS 0 1 1 0 1 DEFER]
+  [MIXER 3-30 BLEND Soft_Light]
+  [MIXER 3-30 KEYER 0 DEFER]
+  [MIXER 3 COMMIT]
+  [MIXER 3-30 OPACITY 1 10 EaseInOutExpo ]
 transform|3|30|entrance=brightness,0,1.5,10,Linear
+  [MIXER 3-30 BRIGHTNESS 0 ]
   [MIXER 3-30 BRIGHTNESS 1.5 10 Linear ]
 transform|3|30|entrance=contrast,0,1.5,10,Linear
+  [MIXER 3-30 CONTRAST 0 ]
   [MIXER 3-30 CONTRAST 1.5 10 Linear ]
 transform|3|30|entrance=saturation,0,1.5,10,Linear
+  [MIXER 3-30 SATURATION 0 ]
   [MIXER 3-30 SATURATION 1.5 10 Linear ]
 transform|3|30|entrance=volume,0,0.5,10,Linear
+  [MIXER 3-30 VOLUME 0 ]
   [MIXER 3-30 VOLUME 0.5 10 Linear ]
 transform|3|30|entrance=fill,0,1,10,Linear
 transform|3|30|entrance=opacity,0,1,0,Linear
@@ -348,6 +388,8 @@ color|abcd
   [#ff0a0bcd]
 ndi|PLAY|2|10|STUDIO-PC (Camera 1)|MIX|20|Linear|RIGHT|0
   [PLAY 2-10 [NDI] "STUDIO-PC (Camera 1)" MIX 20 Linear RIGHT]
+ndi|PLAY|2|10|STUDIO-PC (Camera 1)|MIX|20|EaseOutInBack|RIGHT|0
+  [PLAY 2-10 [NDI] "STUDIO-PC (Camera 1)" MIX 20 EaseOutIntBack RIGHT]
 ndi|LOADBG|1|20|STUDIO-PC (Camera 1)|CUT|1|Linear|RIGHT|1
   [LOADBG 1-20 [NDI] "STUDIO-PC (Camera 1)" CUT 1 Linear RIGHT LOW_BANDWIDTH]
 ndi|PLAY|1|10|  PC (Cam)  ||0|||0

@@ -173,6 +173,14 @@ fn tabs(rundowns: &[&[String]]) -> (CoreRundownVm, Vec<TabId>) {
     (vm, ids)
 }
 
+/// The `MIXER c-l CLEAR` that every item sends ahead of its content, which
+/// these tests leave out of what they compare.
+fn is_reset(line: &str) -> bool {
+    let address = line.trim_end().strip_suffix(" CLEAR");
+    let address = address.and_then(|line| line.strip_prefix("MIXER "));
+    address.is_some_and(|address| address.contains('-'))
+}
+
 fn row_in(workspace: &Workspace<caspar_commands::Command>, tab: TabId, label: &str) -> ItemId {
     let tree = workspace.tab(tab).unwrap().rundown.tree();
     tree.all()
@@ -243,7 +251,7 @@ fn through_tabs_playout(rundowns: &[&[String]], steps: &[Step]) -> Seen {
     // `TabsPlayout` writes nothing itself: the commands come out as events.
     let mut take = |at: u64, _: &Studio, events: Vec<WindowEvent>| {
         for (device, command) in caspar_onair::gateway::sent(&events) {
-            if device == MAIN {
+            if device == MAIN && !is_reset(command) {
                 sent.push((at / STEP_MS, command.trim().to_string()));
             }
         }
@@ -334,7 +342,9 @@ fn through_the_window(rundowns: &[&[String]], steps: &[Step]) -> Seen {
     let mut sent = Vec::new();
     let take = |step_no: u64, sent: &mut Vec<(u64, String)>| {
         for command in studio.0.lock().unwrap().drain(..) {
-            sent.push((step_no, command));
+            if !is_reset(&command) {
+                sent.push((step_no, command));
+            }
         }
     };
     // Every tab's player is made now, so their clocks start together.

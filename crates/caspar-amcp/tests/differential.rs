@@ -275,6 +275,8 @@ fn piece() -> impl Strategy<Value = String> {
         "WIPE",
         "Linear",
         "EaseInOutSine",
+        "EaseOutInBack",
+        "EaseInExponential",
         "LEFT",
         "RIGHT",
         "AMB",

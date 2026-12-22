@@ -1,6 +1,8 @@
 case edit-timed-layer
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -37,7 +39,9 @@ osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-layer
 case edit-timed-channel
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -89,7 +93,9 @@ osc 5800 127.0.0.1/channel/2/framerate f:25 f:1
 end edit-timed-channel
 case edit-timed-duration-longer
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -136,7 +142,9 @@ osc 7800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-duration-longer
 case edit-timed-duration-shorter
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -173,7 +181,9 @@ osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-duration-shorter
 case edit-timed-target
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -210,7 +220,9 @@ osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-target
 case edit-timed-replay-after-layer
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -221,7 +233,9 @@ do 1000 set 0 videolayer 25
 osc 1200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1400 127.0.0.1/channel/1/framerate f:25 f:1
 do 1500 play 0
+amcp 1500 Studio A MIXER 1-25 CLEAR
 amcp 1500 Studio A PLAY 1-25 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 1500 Backup MIXER 1-25 CLEAR
 amcp 1500 Backup PLAY 1-25 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 1600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
@@ -255,7 +269,9 @@ osc 6800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-replay-after-layer
 case edit-template-timed-layer
 do 0 play 0
+amcp 0 Studio A MIXER 1-60 CLEAR
 amcp 0 Studio A CG 1-60 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap\"/></componentData></templateData>"
+amcp 0 Backup MIXER 1-60 CLEAR
 amcp 0 Backup CG 1-60 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap\"/></componentData></templateData>"
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -288,7 +304,9 @@ end edit-template-timed-layer
 case edit-delayed-delay
 do 0 play 0
 do 500 set 0 delay 4000
+amcp 2000 Studio A MIXER 1-30 CLEAR
 amcp 2000 Studio A PLAY 1-30 "STILLS/Delayed" CUT 0 Linear RIGHT
+amcp 2000 Backup MIXER 1-30 CLEAR
 amcp 2000 Backup PLAY 1-30 "STILLS/Delayed" CUT 0 Linear RIGHT
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2200 127.0.0.1/channel/1/framerate f:25 f:1
@@ -314,7 +332,9 @@ end edit-delayed-delay
 case edit-delayed-layer
 do 0 play 0
 do 500 set 0 videolayer 35
+amcp 2000 Studio A MIXER 1-35 CLEAR
 amcp 2000 Studio A PLAY 1-35 "STILLS/Delayed" CUT 0 Linear RIGHT
+amcp 2000 Backup MIXER 1-35 CLEAR
 amcp 2000 Backup PLAY 1-35 "STILLS/Delayed" CUT 0 Linear RIGHT
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2200 127.0.0.1/channel/1/framerate f:25 f:1
@@ -340,7 +360,9 @@ end edit-delayed-layer
 case edit-delayed-target
 do 0 play 0
 do 500 set 0 target STILLS/NEW
+amcp 2000 Studio A MIXER 1-30 CLEAR
 amcp 2000 Studio A PLAY 1-30 "STILLS/NEW" CUT 0 Linear RIGHT
+amcp 2000 Backup MIXER 1-30 CLEAR
 amcp 2000 Backup PLAY 1-30 "STILLS/NEW" CUT 0 Linear RIGHT
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2200 127.0.0.1/channel/1/framerate f:25 f:1
@@ -373,7 +395,9 @@ do 500 close
 end edit-delayed-close
 case edit-loop-layer
 do 0 autoloop 0
+amcp 1000 Studio A MIXER 1-40 CLEAR
 amcp 1000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 1000 Backup MIXER 1-40 CLEAR
 amcp 1000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 1000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -395,7 +419,9 @@ osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 2000 Studio A MIXER 1-40 CLEAR
 amcp 2000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 2000 Backup MIXER 1-40 CLEAR
 amcp 2000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -418,7 +444,9 @@ osc 2800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 3000 Studio A MIXER 1-45 CLEAR
 amcp 3000 Studio A PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 3000 Backup MIXER 1-45 CLEAR
 amcp 3000 Backup PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 3000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -455,7 +483,9 @@ osc 3800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:1.79999995 f:
 osc 3800 127.0.0.1/channel/1/stage/layer/45/foreground/file/clip f:0 f:2
 osc 3800 127.0.0.1/channel/1/stage/layer/45/foreground/file/name s:CLIPS/L_50.mov
 osc 3800 127.0.0.1/channel/1/stage/layer/45/foreground/file/time f:0.800000012 f:2
+amcp 4000 Studio A MIXER 1-45 CLEAR
 amcp 4000 Studio A PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 4000 Backup MIXER 1-45 CLEAR
 amcp 4000 Backup PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 4000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -492,7 +522,9 @@ osc 4800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:2 f:2
 osc 4800 127.0.0.1/channel/1/stage/layer/45/foreground/file/clip f:0 f:2
 osc 4800 127.0.0.1/channel/1/stage/layer/45/foreground/file/name s:CLIPS/L_50.mov
 osc 4800 127.0.0.1/channel/1/stage/layer/45/foreground/file/time f:0.800000012 f:2
+amcp 5000 Studio A MIXER 1-45 CLEAR
 amcp 5000 Studio A PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 5000 Backup MIXER 1-45 CLEAR
 amcp 5000 Backup PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 5000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -529,7 +561,9 @@ osc 5800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:2 f:2
 osc 5800 127.0.0.1/channel/1/stage/layer/45/foreground/file/clip f:0 f:2
 osc 5800 127.0.0.1/channel/1/stage/layer/45/foreground/file/name s:CLIPS/L_50.mov
 osc 5800 127.0.0.1/channel/1/stage/layer/45/foreground/file/time f:0.800000012 f:2
+amcp 6000 Studio A MIXER 1-45 CLEAR
 amcp 6000 Studio A PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 6000 Backup MIXER 1-45 CLEAR
 amcp 6000 Backup PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 6000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -566,7 +600,9 @@ osc 6800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:2 f:2
 osc 6800 127.0.0.1/channel/1/stage/layer/45/foreground/file/clip f:0 f:2
 osc 6800 127.0.0.1/channel/1/stage/layer/45/foreground/file/name s:CLIPS/L_50.mov
 osc 6800 127.0.0.1/channel/1/stage/layer/45/foreground/file/time f:0.800000012 f:2
+amcp 7000 Studio A MIXER 1-45 CLEAR
 amcp 7000 Studio A PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 7000 Backup MIXER 1-45 CLEAR
 amcp 7000 Backup PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 7000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -603,7 +639,9 @@ osc 7800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:2 f:2
 osc 7800 127.0.0.1/channel/1/stage/layer/45/foreground/file/clip f:0 f:2
 osc 7800 127.0.0.1/channel/1/stage/layer/45/foreground/file/name s:CLIPS/L_50.mov
 osc 7800 127.0.0.1/channel/1/stage/layer/45/foreground/file/time f:0.800000012 f:2
+amcp 8000 Studio A MIXER 1-45 CLEAR
 amcp 8000 Studio A PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 8000 Backup MIXER 1-45 CLEAR
 amcp 8000 Backup PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 8000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -640,7 +678,9 @@ osc 8800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:2 f:2
 osc 8800 127.0.0.1/channel/1/stage/layer/45/foreground/file/clip f:0 f:2
 osc 8800 127.0.0.1/channel/1/stage/layer/45/foreground/file/name s:CLIPS/L_50.mov
 osc 8800 127.0.0.1/channel/1/stage/layer/45/foreground/file/time f:0.800000012 f:2
+amcp 9000 Studio A MIXER 1-45 CLEAR
 amcp 9000 Studio A PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 9000 Backup MIXER 1-45 CLEAR
 amcp 9000 Backup PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 9000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 9000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -677,7 +717,9 @@ osc 9800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:2 f:2
 osc 9800 127.0.0.1/channel/1/stage/layer/45/foreground/file/clip f:0 f:2
 osc 9800 127.0.0.1/channel/1/stage/layer/45/foreground/file/name s:CLIPS/L_50.mov
 osc 9800 127.0.0.1/channel/1/stage/layer/45/foreground/file/time f:0.800000012 f:2
+amcp 10000 Studio A MIXER 1-45 CLEAR
 amcp 10000 Studio A PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 10000 Backup MIXER 1-45 CLEAR
 amcp 10000 Backup PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 10000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 10000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -714,7 +756,9 @@ osc 10800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:2 f:2
 osc 10800 127.0.0.1/channel/1/stage/layer/45/foreground/file/clip f:0 f:2
 osc 10800 127.0.0.1/channel/1/stage/layer/45/foreground/file/name s:CLIPS/L_50.mov
 osc 10800 127.0.0.1/channel/1/stage/layer/45/foreground/file/time f:0.800000012 f:2
+amcp 11000 Studio A MIXER 1-45 CLEAR
 amcp 11000 Studio A PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 11000 Backup MIXER 1-45 CLEAR
 amcp 11000 Backup PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 11000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 11000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -751,12 +795,16 @@ osc 11800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:2 f:2
 osc 11800 127.0.0.1/channel/1/stage/layer/45/foreground/file/clip f:0 f:2
 osc 11800 127.0.0.1/channel/1/stage/layer/45/foreground/file/name s:CLIPS/L_50.mov
 osc 11800 127.0.0.1/channel/1/stage/layer/45/foreground/file/time f:0.800000012 f:2
+amcp 12000 Studio A MIXER 1-45 CLEAR
 amcp 12000 Studio A PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 12000 Backup MIXER 1-45 CLEAR
 amcp 12000 Backup PLAY 1-45 "CLIPS/L_50" CUT 0 Linear RIGHT
 end edit-loop-layer
 case edit-loop-target
 do 0 autoloop 0
+amcp 1000 Studio A MIXER 1-40 CLEAR
 amcp 1000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 1000 Backup MIXER 1-40 CLEAR
 amcp 1000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 1000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -778,7 +826,9 @@ osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 2000 Studio A MIXER 1-40 CLEAR
 amcp 2000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 2000 Backup MIXER 1-40 CLEAR
 amcp 2000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -801,7 +851,9 @@ osc 2800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 3000 Studio A MIXER 1-40 CLEAR
 amcp 3000 Studio A PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
+amcp 3000 Backup MIXER 1-40 CLEAR
 amcp 3000 Backup PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
 osc 3000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:1
@@ -823,7 +875,9 @@ osc 3800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:1
 osc 3800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/N_25.mov
 osc 3800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:1
+amcp 4000 Studio A MIXER 1-40 CLEAR
 amcp 4000 Studio A PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
+amcp 4000 Backup MIXER 1-40 CLEAR
 amcp 4000 Backup PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
 osc 4000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:1
@@ -845,7 +899,9 @@ osc 4800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:1
 osc 4800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/N_25.mov
 osc 4800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:1
+amcp 5000 Studio A MIXER 1-40 CLEAR
 amcp 5000 Studio A PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
+amcp 5000 Backup MIXER 1-40 CLEAR
 amcp 5000 Backup PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
 osc 5000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:1
@@ -867,7 +923,9 @@ osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:1
 osc 5800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/N_25.mov
 osc 5800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:1
+amcp 6000 Studio A MIXER 1-40 CLEAR
 amcp 6000 Studio A PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
+amcp 6000 Backup MIXER 1-40 CLEAR
 amcp 6000 Backup PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
 osc 6000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:1
@@ -889,7 +947,9 @@ osc 6800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:1
 osc 6800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/N_25.mov
 osc 6800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:1
+amcp 7000 Studio A MIXER 1-40 CLEAR
 amcp 7000 Studio A PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
+amcp 7000 Backup MIXER 1-40 CLEAR
 amcp 7000 Backup PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
 osc 7000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:1
@@ -911,7 +971,9 @@ osc 7800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:1
 osc 7800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/N_25.mov
 osc 7800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:1
+amcp 8000 Studio A MIXER 1-40 CLEAR
 amcp 8000 Studio A PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
+amcp 8000 Backup MIXER 1-40 CLEAR
 amcp 8000 Backup PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
 osc 8000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:1
@@ -933,7 +995,9 @@ osc 8800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:1
 osc 8800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/N_25.mov
 osc 8800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:1
+amcp 9000 Studio A MIXER 1-40 CLEAR
 amcp 9000 Studio A PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
+amcp 9000 Backup MIXER 1-40 CLEAR
 amcp 9000 Backup PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
 osc 9000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 9000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:1
@@ -955,7 +1019,9 @@ osc 9800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 9800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:1
 osc 9800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/N_25.mov
 osc 9800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:1
+amcp 10000 Studio A MIXER 1-40 CLEAR
 amcp 10000 Studio A PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
+amcp 10000 Backup MIXER 1-40 CLEAR
 amcp 10000 Backup PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
 osc 10000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 10000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:1
@@ -977,7 +1043,9 @@ osc 10800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 10800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:1
 osc 10800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/N_25.mov
 osc 10800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:1
+amcp 11000 Studio A MIXER 1-40 CLEAR
 amcp 11000 Studio A PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
+amcp 11000 Backup MIXER 1-40 CLEAR
 amcp 11000 Backup PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
 osc 11000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 11000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:1
@@ -999,12 +1067,16 @@ osc 11800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 11800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:1
 osc 11800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/N_25.mov
 osc 11800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:1
+amcp 12000 Studio A MIXER 1-40 CLEAR
 amcp 12000 Studio A PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
+amcp 12000 Backup MIXER 1-40 CLEAR
 amcp 12000 Backup PLAY 1-40 "CLIPS/N_25" CUT 0 Linear RIGHT
 end edit-loop-target
 case edit-loop-channel
 do 0 autoloop 0
+amcp 1000 Studio A MIXER 1-40 CLEAR
 amcp 1000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 1000 Backup MIXER 1-40 CLEAR
 amcp 1000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 1000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1026,7 +1098,9 @@ osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 2000 Studio A MIXER 1-40 CLEAR
 amcp 2000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 2000 Backup MIXER 1-40 CLEAR
 amcp 2000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1049,7 +1123,9 @@ osc 2800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 3000 Studio A MIXER 2-40 CLEAR
 amcp 3000 Studio A PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 3000 Backup MIXER 2-40 CLEAR
 amcp 3000 Backup PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 3000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1091,7 +1167,9 @@ osc 3800 127.0.0.1/channel/2/framerate f:25 f:1
 osc 3800 127.0.0.1/channel/2/stage/layer/40/foreground/file/clip f:0 f:2
 osc 3800 127.0.0.1/channel/2/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 3800 127.0.0.1/channel/2/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 4000 Studio A MIXER 2-40 CLEAR
 amcp 4000 Studio A PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 4000 Backup MIXER 2-40 CLEAR
 amcp 4000 Backup PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 4000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1133,7 +1211,9 @@ osc 4800 127.0.0.1/channel/2/framerate f:25 f:1
 osc 4800 127.0.0.1/channel/2/stage/layer/40/foreground/file/clip f:0 f:2
 osc 4800 127.0.0.1/channel/2/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 4800 127.0.0.1/channel/2/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 5000 Studio A MIXER 2-40 CLEAR
 amcp 5000 Studio A PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 5000 Backup MIXER 2-40 CLEAR
 amcp 5000 Backup PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 5000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1175,7 +1255,9 @@ osc 5800 127.0.0.1/channel/2/framerate f:25 f:1
 osc 5800 127.0.0.1/channel/2/stage/layer/40/foreground/file/clip f:0 f:2
 osc 5800 127.0.0.1/channel/2/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 5800 127.0.0.1/channel/2/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 6000 Studio A MIXER 2-40 CLEAR
 amcp 6000 Studio A PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 6000 Backup MIXER 2-40 CLEAR
 amcp 6000 Backup PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 6000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1217,7 +1299,9 @@ osc 6800 127.0.0.1/channel/2/framerate f:25 f:1
 osc 6800 127.0.0.1/channel/2/stage/layer/40/foreground/file/clip f:0 f:2
 osc 6800 127.0.0.1/channel/2/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 6800 127.0.0.1/channel/2/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 7000 Studio A MIXER 2-40 CLEAR
 amcp 7000 Studio A PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 7000 Backup MIXER 2-40 CLEAR
 amcp 7000 Backup PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 7000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1259,7 +1343,9 @@ osc 7800 127.0.0.1/channel/2/framerate f:25 f:1
 osc 7800 127.0.0.1/channel/2/stage/layer/40/foreground/file/clip f:0 f:2
 osc 7800 127.0.0.1/channel/2/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 7800 127.0.0.1/channel/2/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 8000 Studio A MIXER 2-40 CLEAR
 amcp 8000 Studio A PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 8000 Backup MIXER 2-40 CLEAR
 amcp 8000 Backup PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 8000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1301,7 +1387,9 @@ osc 8800 127.0.0.1/channel/2/framerate f:25 f:1
 osc 8800 127.0.0.1/channel/2/stage/layer/40/foreground/file/clip f:0 f:2
 osc 8800 127.0.0.1/channel/2/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 8800 127.0.0.1/channel/2/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 9000 Studio A MIXER 2-40 CLEAR
 amcp 9000 Studio A PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 9000 Backup MIXER 2-40 CLEAR
 amcp 9000 Backup PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 9000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 9000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1343,7 +1431,9 @@ osc 9800 127.0.0.1/channel/2/framerate f:25 f:1
 osc 9800 127.0.0.1/channel/2/stage/layer/40/foreground/file/clip f:0 f:2
 osc 9800 127.0.0.1/channel/2/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 9800 127.0.0.1/channel/2/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 10000 Studio A MIXER 2-40 CLEAR
 amcp 10000 Studio A PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 10000 Backup MIXER 2-40 CLEAR
 amcp 10000 Backup PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 10000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 10000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1385,7 +1475,9 @@ osc 10800 127.0.0.1/channel/2/framerate f:25 f:1
 osc 10800 127.0.0.1/channel/2/stage/layer/40/foreground/file/clip f:0 f:2
 osc 10800 127.0.0.1/channel/2/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 10800 127.0.0.1/channel/2/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 11000 Studio A MIXER 2-40 CLEAR
 amcp 11000 Studio A PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 11000 Backup MIXER 2-40 CLEAR
 amcp 11000 Backup PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 11000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 11000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1427,12 +1519,16 @@ osc 11800 127.0.0.1/channel/2/framerate f:25 f:1
 osc 11800 127.0.0.1/channel/2/stage/layer/40/foreground/file/clip f:0 f:2
 osc 11800 127.0.0.1/channel/2/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 11800 127.0.0.1/channel/2/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 12000 Studio A MIXER 2-40 CLEAR
 amcp 12000 Studio A PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 12000 Backup MIXER 2-40 CLEAR
 amcp 12000 Backup PLAY 2-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 end edit-loop-channel
 case edit-loop-delete
 do 0 autoloop 0
+amcp 1000 Studio A MIXER 1-40 CLEAR
 amcp 1000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 1000 Backup MIXER 1-40 CLEAR
 amcp 1000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 1000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1454,7 +1550,9 @@ osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 2000 Studio A MIXER 1-40 CLEAR
 amcp 2000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 2000 Backup MIXER 1-40 CLEAR
 amcp 2000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1660,7 +1758,9 @@ osc 11800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:2 f:2
 end edit-loop-delete
 case edit-loop-delete-other
 do 0 autoloop 0
+amcp 1000 Studio A MIXER 1-40 CLEAR
 amcp 1000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 1000 Backup MIXER 1-40 CLEAR
 amcp 1000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 1000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1682,7 +1782,9 @@ osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 2000 Studio A MIXER 1-40 CLEAR
 amcp 2000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 2000 Backup MIXER 1-40 CLEAR
 amcp 2000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1705,7 +1807,9 @@ osc 2800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 3000 Studio A MIXER 1-40 CLEAR
 amcp 3000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 3000 Backup MIXER 1-40 CLEAR
 amcp 3000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 3000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1727,7 +1831,9 @@ osc 3800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 3800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 3800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 4000 Studio A MIXER 1-40 CLEAR
 amcp 4000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 4000 Backup MIXER 1-40 CLEAR
 amcp 4000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 4000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1749,7 +1855,9 @@ osc 4800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 4800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 4800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 5000 Studio A MIXER 1-40 CLEAR
 amcp 5000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 5000 Backup MIXER 1-40 CLEAR
 amcp 5000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 5000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1771,7 +1879,9 @@ osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 5800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 5800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 6000 Studio A MIXER 1-40 CLEAR
 amcp 6000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 6000 Backup MIXER 1-40 CLEAR
 amcp 6000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 6000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1793,7 +1903,9 @@ osc 6800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 6800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 6800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 7000 Studio A MIXER 1-40 CLEAR
 amcp 7000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 7000 Backup MIXER 1-40 CLEAR
 amcp 7000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 7000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1815,7 +1927,9 @@ osc 7800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 7800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 7800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 8000 Studio A MIXER 1-40 CLEAR
 amcp 8000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 8000 Backup MIXER 1-40 CLEAR
 amcp 8000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 8000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1837,7 +1951,9 @@ osc 8800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 8800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 8800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 9000 Studio A MIXER 1-40 CLEAR
 amcp 9000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 9000 Backup MIXER 1-40 CLEAR
 amcp 9000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 9000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 9000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1859,7 +1975,9 @@ osc 9800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 9800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 9800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 9800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 10000 Studio A MIXER 1-40 CLEAR
 amcp 10000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 10000 Backup MIXER 1-40 CLEAR
 amcp 10000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 10000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 10000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1881,7 +1999,9 @@ osc 10800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 10800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 10800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 10800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 11000 Studio A MIXER 1-40 CLEAR
 amcp 11000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 11000 Backup MIXER 1-40 CLEAR
 amcp 11000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 11000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 11000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1903,12 +2023,16 @@ osc 11800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 11800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 11800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 11800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 12000 Studio A MIXER 1-40 CLEAR
 amcp 12000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 12000 Backup MIXER 1-40 CLEAR
 amcp 12000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 end edit-loop-delete-other
 case edit-loop-close
 do 0 autoloop 0
+amcp 1000 Studio A MIXER 1-40 CLEAR
 amcp 1000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 1000 Backup MIXER 1-40 CLEAR
 amcp 1000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 1000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -1930,7 +2054,9 @@ osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 2000 Studio A MIXER 1-40 CLEAR
 amcp 2000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 2000 Backup MIXER 1-40 CLEAR
 amcp 2000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2136,7 +2262,9 @@ osc 11800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:2 f:2
 end edit-loop-close
 case edit-loop-reload
 do 0 autoloop 0
+amcp 1000 Studio A MIXER 1-40 CLEAR
 amcp 1000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 1000 Backup MIXER 1-40 CLEAR
 amcp 1000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 1000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2158,7 +2286,9 @@ osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 2000 Studio A MIXER 1-40 CLEAR
 amcp 2000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 2000 Backup MIXER 1-40 CLEAR
 amcp 2000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2364,7 +2494,9 @@ osc 11800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:2 f:2
 end edit-loop-reload
 case edit-loop-undo-delete
 do 0 autoloop 0
+amcp 1000 Studio A MIXER 1-40 CLEAR
 amcp 1000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 1000 Backup MIXER 1-40 CLEAR
 amcp 1000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 1000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2386,7 +2518,9 @@ osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 2000 Studio A MIXER 1-40 CLEAR
 amcp 2000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 2000 Backup MIXER 1-40 CLEAR
 amcp 2000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2409,7 +2543,9 @@ osc 2800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 3000 Studio A MIXER 1-40 CLEAR
 amcp 3000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 3000 Backup MIXER 1-40 CLEAR
 amcp 3000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 3000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2453,7 +2589,9 @@ osc 4800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 4800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 4800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:1.79999995 f:2
+amcp 4900 Studio A MIXER 1-40 CLEAR
 amcp 4900 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 4900 Backup MIXER 1-40 CLEAR
 amcp 4900 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 5000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2475,7 +2613,9 @@ osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 5800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 5800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.879999995 f:2
+amcp 5900 Studio A MIXER 1-40 CLEAR
 amcp 5900 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 5900 Backup MIXER 1-40 CLEAR
 amcp 5900 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 6000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2497,7 +2637,9 @@ osc 6800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 6800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 6800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.879999995 f:2
+amcp 6900 Studio A MIXER 1-40 CLEAR
 amcp 6900 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 6900 Backup MIXER 1-40 CLEAR
 amcp 6900 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 7000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2519,7 +2661,9 @@ osc 7800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 7800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 7800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.879999995 f:2
+amcp 7900 Studio A MIXER 1-40 CLEAR
 amcp 7900 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 7900 Backup MIXER 1-40 CLEAR
 amcp 7900 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 8000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2541,7 +2685,9 @@ osc 8800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 8800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 8800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.879999995 f:2
+amcp 8900 Studio A MIXER 1-40 CLEAR
 amcp 8900 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 8900 Backup MIXER 1-40 CLEAR
 amcp 8900 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 9000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 9000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2563,7 +2709,9 @@ osc 9800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 9800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 9800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 9800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.879999995 f:2
+amcp 9900 Studio A MIXER 1-40 CLEAR
 amcp 9900 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 9900 Backup MIXER 1-40 CLEAR
 amcp 9900 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 10000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 10000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2585,7 +2733,9 @@ osc 10800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 10800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 10800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 10800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.879999995 f:2
+amcp 10900 Studio A MIXER 1-40 CLEAR
 amcp 10900 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 10900 Backup MIXER 1-40 CLEAR
 amcp 10900 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 11000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 11000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2607,12 +2757,16 @@ osc 11800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 11800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 11800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 11800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.879999995 f:2
+amcp 11900 Studio A MIXER 1-40 CLEAR
 amcp 11900 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 11900 Backup MIXER 1-40 CLEAR
 amcp 11900 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 end edit-loop-undo-delete
 case edit-loop-group
 do 0 autoloop 0
+amcp 1000 Studio A MIXER 1-40 CLEAR
 amcp 1000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 1000 Backup MIXER 1-40 CLEAR
 amcp 1000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 1000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2634,7 +2788,9 @@ osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 2000 Studio A MIXER 1-40 CLEAR
 amcp 2000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 2000 Backup MIXER 1-40 CLEAR
 amcp 2000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2671,7 +2827,9 @@ osc 3400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3400 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 3400 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 3400 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:1.39999998 f:2
+amcp 3500 Studio A MIXER 1-40 CLEAR
 amcp 3500 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 3500 Backup MIXER 1-40 CLEAR
 amcp 3500 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 3600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3600 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2693,7 +2851,9 @@ osc 4400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4400 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 4400 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 4400 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.879999995 f:2
+amcp 4500 Studio A MIXER 1-40 CLEAR
 amcp 4500 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 4500 Backup MIXER 1-40 CLEAR
 amcp 4500 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 4600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4600 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2715,7 +2875,9 @@ osc 5400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5400 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 5400 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 5400 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.879999995 f:2
+amcp 5500 Studio A MIXER 1-40 CLEAR
 amcp 5500 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 5500 Backup MIXER 1-40 CLEAR
 amcp 5500 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 5600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5600 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2737,7 +2899,9 @@ osc 6400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6400 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 6400 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 6400 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.879999995 f:2
+amcp 6500 Studio A MIXER 1-40 CLEAR
 amcp 6500 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 6500 Backup MIXER 1-40 CLEAR
 amcp 6500 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 6600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6600 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2759,7 +2923,9 @@ osc 7400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7400 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 7400 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 7400 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.879999995 f:2
+amcp 7500 Studio A MIXER 1-40 CLEAR
 amcp 7500 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 7500 Backup MIXER 1-40 CLEAR
 amcp 7500 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 7600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7600 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2781,7 +2947,9 @@ osc 8400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8400 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 8400 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 8400 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.879999995 f:2
+amcp 8500 Studio A MIXER 1-40 CLEAR
 amcp 8500 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 8500 Backup MIXER 1-40 CLEAR
 amcp 8500 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 8600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8600 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2803,7 +2971,9 @@ osc 9400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 9400 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 9400 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 9400 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.879999995 f:2
+amcp 9500 Studio A MIXER 1-40 CLEAR
 amcp 9500 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 9500 Backup MIXER 1-40 CLEAR
 amcp 9500 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 9600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 9600 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2825,7 +2995,9 @@ osc 10400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 10400 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 10400 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 10400 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.879999995 f:2
+amcp 10500 Studio A MIXER 1-40 CLEAR
 amcp 10500 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 10500 Backup MIXER 1-40 CLEAR
 amcp 10500 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 10600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 10600 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2847,7 +3019,9 @@ osc 11400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 11400 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 11400 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 11400 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.879999995 f:2
+amcp 11500 Studio A MIXER 1-40 CLEAR
 amcp 11500 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 11500 Backup MIXER 1-40 CLEAR
 amcp 11500 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 11600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 11600 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -2860,7 +3034,9 @@ osc 11800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.280000001 
 end edit-loop-group
 case edit-movie-loop-off
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/A_100" CUT 0 Linear RIGHT   LOOP
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/A_100" CUT 0 Linear RIGHT   LOOP
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:4
@@ -2984,7 +3160,9 @@ osc 5800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:1.79999995 f:
 end edit-movie-loop-off
 case edit-movie-loop-on
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/A_100" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/A_100" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:4
@@ -3108,7 +3286,9 @@ osc 5800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:4 f:4
 end edit-movie-loop-on
 case edit-movie-loop-on-stopped
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/A_100" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/A_100" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:4
@@ -3161,7 +3341,9 @@ osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-movie-loop-on-stopped
 case edit-handover-layer
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/A_75" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/A_75" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:3
@@ -3323,7 +3505,9 @@ osc 7800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:3 f:3
 end edit-handover-layer
 case edit-handover-target
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/A_75" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/A_75" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:3
@@ -3485,7 +3669,9 @@ osc 7800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:3 f:3
 end edit-handover-target
 case edit-handover-next-layer
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/A_75" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/A_75" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:3
@@ -3548,7 +3734,9 @@ osc 3000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3000 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:3
 osc 3000 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/A_75.mov
 osc 3000 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:3 f:3
+amcp 3000 Studio A MIXER 1-12 CLEAR
 amcp 3000 Studio A PLAY 1-12 "STILLS/After" CUT 0 Linear RIGHT
+amcp 3000 Backup MIXER 1-12 CLEAR
 amcp 3000 Backup PLAY 1-12 "STILLS/After" CUT 0 Linear RIGHT
 osc 3200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:3
@@ -3649,7 +3837,9 @@ osc 7800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:3 f:3
 end edit-handover-next-layer
 case edit-handover-autoplay-off
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/A_75" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/A_75" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:3
@@ -3712,7 +3902,9 @@ osc 3000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3000 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:3
 osc 3000 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/A_75.mov
 osc 3000 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:3 f:3
+amcp 3000 Studio A MIXER 1-10 CLEAR
 amcp 3000 Studio A PLAY 1-10 "STILLS/After" CUT 0 Linear RIGHT
+amcp 3000 Backup MIXER 1-10 CLEAR
 amcp 3000 Backup PLAY 1-10 "STILLS/After" CUT 0 Linear RIGHT
 osc 3200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -3741,7 +3933,9 @@ osc 7800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-handover-autoplay-off
 case edit-handover-delete-next
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/A_75" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/A_75" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:3
@@ -3903,7 +4097,9 @@ osc 7800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:3 f:3
 end edit-handover-delete-next
 case edit-handover-delete-playing
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/A_75" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/A_75" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:3
@@ -4065,7 +4261,9 @@ osc 7800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:3 f:3
 end edit-handover-delete-playing
 case edit-group-child-layer
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
@@ -4269,7 +4467,9 @@ osc 9800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:2 f:2
 end edit-group-child-layer
 case edit-group-delete
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
@@ -4473,7 +4673,9 @@ osc 9800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:2 f:2
 end edit-group-delete
 case edit-group-delete-playing-child
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
@@ -4558,7 +4760,9 @@ osc 4000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4000 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
 osc 4000 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/G2_50.mov
 osc 4000 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:2 f:2
+amcp 4000 Studio A MIXER 1-10 CLEAR
 amcp 4000 Studio A PLAY 1-10 "STILLS/Three" CUT 0 Linear RIGHT
+amcp 4000 Backup MIXER 1-10 CLEAR
 amcp 4000 Backup PLAY 1-10 "STILLS/Three" CUT 0 Linear RIGHT
 osc 4200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -4592,7 +4796,9 @@ osc 9800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-group-delete-playing-child
 case edit-group-delete-next-child
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
@@ -4796,7 +5002,9 @@ osc 9800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:2 f:2
 end edit-group-delete-next-child
 case edit-group-ungroup
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
@@ -5004,7 +5212,9 @@ osc 9800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:2 f:2
 end edit-group-ungroup
 case edit-group-child-out
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
@@ -5091,7 +5301,9 @@ osc 4000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4000 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
 osc 4000 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/G2_50.mov
 osc 4000 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:2 f:2
+amcp 4000 Studio A MIXER 1-10 CLEAR
 amcp 4000 Studio A PLAY 1-10 "STILLS/Three" CUT 0 Linear RIGHT
+amcp 4000 Backup MIXER 1-10 CLEAR
 amcp 4000 Backup PLAY 1-10 "STILLS/Three" CUT 0 Linear RIGHT
 osc 4200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -5100,7 +5312,9 @@ osc 4800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5400 127.0.0.1/channel/1/framerate f:25 f:1
+amcp 5500 Studio A MIXER 1-10 CLEAR
 amcp 5500 Studio A PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 5500 Backup MIXER 1-10 CLEAR
 amcp 5500 Backup PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 5600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5600 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
@@ -5193,7 +5407,9 @@ osc 9800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:2 f:2
 end edit-group-child-out
 case edit-group-undo-delete
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
@@ -5240,7 +5456,9 @@ osc 2000 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
 osc 2000 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/G2_50.mov
 osc 2000 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:0 f:2
 do 2000 play 0
+amcp 2000 Studio A MIXER 1-10 CLEAR
 amcp 2000 Studio A PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 2000 Backup MIXER 1-10 CLEAR
 amcp 2000 Backup PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 2200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
@@ -5404,7 +5622,9 @@ osc 9800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:2 f:2
 end edit-group-undo-delete
 case edit-group-close
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
@@ -5608,7 +5828,9 @@ osc 9800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:2 f:2
 end edit-group-close
 case edit-group-reload
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
@@ -5812,7 +6034,9 @@ osc 9800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:2 f:2
 end edit-group-reload
 case edit-looping-group-child-layer
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
@@ -5897,7 +6121,9 @@ osc 4000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4000 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
 osc 4000 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/G2_50.mov
 osc 4000 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:2 f:2
+amcp 4000 Studio A MIXER 1-10 CLEAR
 amcp 4000 Studio A PLAY 1-10 "STILLS/Three" CUT 0 Linear RIGHT
+amcp 4000 Backup MIXER 1-10 CLEAR
 amcp 4000 Backup PLAY 1-10 "STILLS/Three" CUT 0 Linear RIGHT
 osc 4200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -5906,13 +6132,17 @@ osc 4800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5400 127.0.0.1/channel/1/framerate f:25 f:1
+amcp 5500 Studio A MIXER 1-16 CLEAR
 amcp 5500 Studio A PLAY 1-16 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 5500 Backup MIXER 1-16 CLEAR
 amcp 5500 Backup PLAY 1-16 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 5600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5600 127.0.0.1/channel/1/stage/layer/16/foreground/file/clip f:0 f:2
 osc 5600 127.0.0.1/channel/1/stage/layer/16/foreground/file/name s:CLIPS/G1_50.mov
 osc 5600 127.0.0.1/channel/1/stage/layer/16/foreground/file/time f:0.0799999982 f:2
+amcp 5600 Studio A MIXER 1-10 CLEAR
 amcp 5600 Studio A LOADBG 1-10 "CLIPS/G2_50" CUT 0 Linear RIGHT    AUTO
+amcp 5600 Backup MIXER 1-10 CLEAR
 amcp 5600 Backup LOADBG 1-10 "CLIPS/G2_50" CUT 0 Linear RIGHT    AUTO
 osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5800 127.0.0.1/channel/1/stage/layer/16/foreground/file/clip f:0 f:2
@@ -6081,7 +6311,9 @@ osc 13800 127.0.0.1/channel/1/stage/layer/16/foreground/file/time f:2 f:2
 end edit-looping-group-child-layer
 case edit-looping-group-delete-child
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
@@ -6166,13 +6398,17 @@ osc 4000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4000 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
 osc 4000 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/G2_50.mov
 osc 4000 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:2 f:2
+amcp 4000 Studio A MIXER 1-10 CLEAR
 amcp 4000 Studio A PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 4000 Backup MIXER 1-10 CLEAR
 amcp 4000 Backup PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 4200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
 osc 4200 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/G1_50.mov
 osc 4200 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:0.200000003 f:2
+amcp 4200 Studio A MIXER 1-10 CLEAR
 amcp 4200 Studio A LOADBG 1-10 "CLIPS/G2_50" CUT 0 Linear RIGHT    AUTO
+amcp 4200 Backup MIXER 1-10 CLEAR
 amcp 4200 Backup LOADBG 1-10 "CLIPS/G2_50" CUT 0 Linear RIGHT    AUTO
 osc 4400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4400 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
@@ -6210,7 +6446,9 @@ osc 6000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6000 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
 osc 6000 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/G2_50.mov
 osc 6000 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:0 f:2
+amcp 6000 Studio A MIXER 1-10 CLEAR
 amcp 6000 Studio A PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 6000 Backup MIXER 1-10 CLEAR
 amcp 6000 Backup PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 6200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
@@ -6254,7 +6492,9 @@ osc 8000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8000 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
 osc 8000 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/G2_50.mov
 osc 8000 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:0 f:2
+amcp 8000 Studio A MIXER 1-10 CLEAR
 amcp 8000 Studio A PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 8000 Backup MIXER 1-10 CLEAR
 amcp 8000 Backup PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 8200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
@@ -6298,7 +6538,9 @@ osc 10000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 10000 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
 osc 10000 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/G2_50.mov
 osc 10000 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:0 f:2
+amcp 10000 Studio A MIXER 1-10 CLEAR
 amcp 10000 Studio A PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 10000 Backup MIXER 1-10 CLEAR
 amcp 10000 Backup PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 10200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 10200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
@@ -6342,7 +6584,9 @@ osc 12000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 12000 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
 osc 12000 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/G2_50.mov
 osc 12000 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:0 f:2
+amcp 12000 Studio A MIXER 1-10 CLEAR
 amcp 12000 Studio A PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 12000 Backup MIXER 1-10 CLEAR
 amcp 12000 Backup PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 12200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 12200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
@@ -6385,7 +6629,9 @@ osc 13800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:1.79999995 f
 end edit-looping-group-delete-child
 case edit-looping-group-loop-off
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/G1_50" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
@@ -6470,7 +6716,9 @@ osc 4000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4000 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2
 osc 4000 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/G2_50.mov
 osc 4000 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:2 f:2
+amcp 4000 Studio A MIXER 1-10 CLEAR
 amcp 4000 Studio A PLAY 1-10 "STILLS/Three" CUT 0 Linear RIGHT
+amcp 4000 Backup MIXER 1-10 CLEAR
 amcp 4000 Backup PLAY 1-10 "STILLS/Three" CUT 0 Linear RIGHT
 osc 4200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -6524,7 +6772,9 @@ osc 13800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-looping-group-loop-off
 case edit-timed-into-group
 do 0 play 1
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -6564,7 +6814,9 @@ osc 6800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-into-group
 case edit-timed-out-of-group
 do 0 play 0.0
+amcp 0 Studio A MIXER 1-50 CLEAR
 amcp 0 Studio A PLAY 1-50 "STILLS/In1" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-50 CLEAR
 amcp 0 Backup PLAY 1-50 "STILLS/In1" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -6604,7 +6856,9 @@ osc 6800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-out-of-group
 case edit-timed-grouped
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -6644,11 +6898,15 @@ osc 6800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-grouped
 case edit-timed-grouped-both
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 do 200 play 1
+amcp 200 Studio A MIXER 1-21 CLEAR
 amcp 200 Studio A PLAY 1-21 "STILLS/Other" CUT 0 Linear RIGHT
+amcp 200 Backup MIXER 1-21 CLEAR
 amcp 200 Backup PLAY 1-21 "STILLS/Other" CUT 0 Linear RIGHT
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 600 127.0.0.1/channel/1/framerate f:25 f:1
@@ -6692,7 +6950,9 @@ osc 7800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-grouped-both
 case edit-timed-ungrouped
 do 0 play 0.0
+amcp 0 Studio A MIXER 1-50 CLEAR
 amcp 0 Studio A PLAY 1-50 "STILLS/In1" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-50 CLEAR
 amcp 0 Backup PLAY 1-50 "STILLS/In1" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -6732,10 +6992,14 @@ osc 6800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-ungrouped
 case edit-group-of-timed-deleted
 do 0 play 0.0
+amcp 0 Studio A MIXER 1-50 CLEAR
 amcp 0 Studio A PLAY 1-50 "STILLS/In1" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-50 CLEAR
 amcp 0 Backup PLAY 1-50 "STILLS/In1" CUT 0 Linear RIGHT
 do 100 play 0.1
+amcp 100 Studio A MIXER 1-51 CLEAR
 amcp 100 Studio A PLAY 1-51 "STILLS/In2" CUT 0 Linear RIGHT
+amcp 100 Backup MIXER 1-51 CLEAR
 amcp 100 Backup PLAY 1-51 "STILLS/In2" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -6775,7 +7039,9 @@ osc 6800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-group-of-timed-deleted
 case edit-timed-delete
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -6810,7 +7076,9 @@ osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-delete
 case edit-timed-delete-undo
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -6846,7 +7114,9 @@ osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-delete-undo
 case edit-timed-delete-undo-redo
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -6883,7 +7153,9 @@ osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-delete-undo-redo
 case edit-timed-undo-other-edit
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -6919,7 +7191,9 @@ osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-undo-other-edit
 case edit-timed-undo-replay
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -6930,7 +7204,9 @@ osc 1000 127.0.0.1/channel/1/framerate f:25 f:1
 do 1000 undo 
 osc 1200 127.0.0.1/channel/1/framerate f:25 f:1
 do 1200 play 0
+amcp 1200 Studio A MIXER 1-20 CLEAR
 amcp 1200 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 1200 Backup MIXER 1-20 CLEAR
 amcp 1200 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 1400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1600 127.0.0.1/channel/1/framerate f:25 f:1
@@ -6960,7 +7236,9 @@ osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-undo-replay
 case edit-timed-paste-after
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -7008,7 +7286,9 @@ osc 7800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-paste-after
 case edit-timed-paste-props
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -7056,7 +7336,9 @@ osc 7800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-paste-props
 case edit-timed-paste-props-then-play
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -7068,7 +7350,9 @@ do 1000 pasteprops 0
 osc 1200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1400 127.0.0.1/channel/1/framerate f:25 f:1
 do 1500 play 0
+amcp 1500 Studio A MIXER 1-21 CLEAR
 amcp 1500 Studio A PLAY 1-21 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 1500 Backup MIXER 1-21 CLEAR
 amcp 1500 Backup PLAY 1-21 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 1600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
@@ -7112,7 +7396,9 @@ osc 8800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-paste-props-then-play
 case edit-loop-paste-props
 do 0 autoloop 0
+amcp 1000 Studio A MIXER 1-40 CLEAR
 amcp 1000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 1000 Backup MIXER 1-40 CLEAR
 amcp 1000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 1000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -7134,7 +7420,9 @@ osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 2000 Studio A MIXER 1-40 CLEAR
 amcp 2000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 2000 Backup MIXER 1-40 CLEAR
 amcp 2000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -7173,7 +7461,9 @@ osc 3400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3400 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 3400 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 3400 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:1.39999998 f:2
+amcp 3600 Studio A MIXER 1-40 CLEAR
 amcp 3600 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 3600 Backup MIXER 1-40 CLEAR
 amcp 3600 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 3600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3600 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -7195,7 +7485,9 @@ osc 4400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4400 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 4400 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 4400 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 4600 Studio A MIXER 1-40 CLEAR
 amcp 4600 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 4600 Backup MIXER 1-40 CLEAR
 amcp 4600 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 4600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4600 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -7217,7 +7509,9 @@ osc 5400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5400 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 5400 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 5400 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 5600 Studio A MIXER 1-40 CLEAR
 amcp 5600 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 5600 Backup MIXER 1-40 CLEAR
 amcp 5600 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 5600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5600 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -7239,7 +7533,9 @@ osc 6400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6400 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 6400 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 6400 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 6600 Studio A MIXER 1-40 CLEAR
 amcp 6600 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 6600 Backup MIXER 1-40 CLEAR
 amcp 6600 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 6600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6600 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -7261,7 +7557,9 @@ osc 7400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7400 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 7400 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 7400 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 7600 Studio A MIXER 1-40 CLEAR
 amcp 7600 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 7600 Backup MIXER 1-40 CLEAR
 amcp 7600 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 7600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7600 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -7283,7 +7581,9 @@ osc 8400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8400 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 8400 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 8400 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 8600 Studio A MIXER 1-40 CLEAR
 amcp 8600 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 8600 Backup MIXER 1-40 CLEAR
 amcp 8600 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 8600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8600 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -7305,7 +7605,9 @@ osc 9400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 9400 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 9400 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 9400 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 9600 Studio A MIXER 1-40 CLEAR
 amcp 9600 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 9600 Backup MIXER 1-40 CLEAR
 amcp 9600 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 9600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 9600 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -7327,7 +7629,9 @@ osc 10400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 10400 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 10400 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 10400 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 10600 Studio A MIXER 1-40 CLEAR
 amcp 10600 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 10600 Backup MIXER 1-40 CLEAR
 amcp 10600 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 10600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 10600 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -7349,7 +7653,9 @@ osc 11400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 11400 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 11400 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 11400 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 11600 Studio A MIXER 1-40 CLEAR
 amcp 11600 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 11600 Backup MIXER 1-40 CLEAR
 amcp 11600 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 11600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 11600 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -7362,7 +7668,9 @@ osc 11800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.200000003 
 end edit-loop-paste-props
 case edit-timed-close
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -7397,7 +7705,9 @@ osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-close
 case edit-timed-reload
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -7432,7 +7742,9 @@ osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-reload
 case edit-timed-reload-replay
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -7443,7 +7755,9 @@ do 1000 reload
 osc 1200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1400 127.0.0.1/channel/1/framerate f:25 f:1
 do 1500 play 0
+amcp 1500 Studio A MIXER 1-20 CLEAR
 amcp 1500 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 1500 Backup MIXER 1-20 CLEAR
 amcp 1500 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 1600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
@@ -7472,7 +7786,9 @@ osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-reload-replay
 case edit-timed-edited-reload
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -7508,7 +7824,9 @@ osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-edited-reload
 case edit-handover-close
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/A_75" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/A_75" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:3
@@ -7670,7 +7988,9 @@ osc 7800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:3 f:3
 end edit-handover-close
 case edit-handover-reload
 do 0 play 0
+amcp 0 Studio A MIXER 1-10 CLEAR
 amcp 0 Studio A PLAY 1-10 "CLIPS/A_75" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-10 CLEAR
 amcp 0 Backup PLAY 1-10 "CLIPS/A_75" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:3
@@ -7832,7 +8152,9 @@ osc 7800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:3 f:3
 end edit-handover-reload
 case edit-timed-into-group-unmoved
 do 0 play 1
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -7873,7 +8195,9 @@ osc 6800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-into-group-unmoved
 case edit-timed-out-of-group-unmoved
 do 0 play 0.0
+amcp 0 Studio A MIXER 1-50 CLEAR
 amcp 0 Studio A PLAY 1-50 "STILLS/In1" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-50 CLEAR
 amcp 0 Backup PLAY 1-50 "STILLS/In1" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -7914,7 +8238,9 @@ osc 6800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-out-of-group-unmoved
 case edit-timed-grouped-unmoved
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -7955,11 +8281,15 @@ osc 6800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-grouped-unmoved
 case edit-timed-grouped-both-unmoved
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "STILLS/Timed" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 do 200 play 1
+amcp 200 Studio A MIXER 1-21 CLEAR
 amcp 200 Studio A PLAY 1-21 "STILLS/Other" CUT 0 Linear RIGHT
+amcp 200 Backup MIXER 1-21 CLEAR
 amcp 200 Backup PLAY 1-21 "STILLS/Other" CUT 0 Linear RIGHT
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 600 127.0.0.1/channel/1/framerate f:25 f:1
@@ -8006,7 +8336,9 @@ osc 7800 127.0.0.1/channel/1/framerate f:25 f:1
 end edit-timed-grouped-both-unmoved
 case edit-loop-unmoved
 do 0 autoloop 0
+amcp 1000 Studio A MIXER 1-40 CLEAR
 amcp 1000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 1000 Backup MIXER 1-40 CLEAR
 amcp 1000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 1000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -8028,7 +8360,9 @@ osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 2000 Studio A MIXER 1-40 CLEAR
 amcp 2000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 2000 Backup MIXER 1-40 CLEAR
 amcp 2000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -8050,7 +8384,9 @@ osc 2800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 3000 Studio A MIXER 1-40 CLEAR
 amcp 3000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 3000 Backup MIXER 1-40 CLEAR
 amcp 3000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 3000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -8072,7 +8408,9 @@ osc 3800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 3800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 3800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 4000 Studio A MIXER 1-40 CLEAR
 amcp 4000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 4000 Backup MIXER 1-40 CLEAR
 amcp 4000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 4000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -8094,7 +8432,9 @@ osc 4800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 4800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 4800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 5000 Studio A MIXER 1-40 CLEAR
 amcp 5000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 5000 Backup MIXER 1-40 CLEAR
 amcp 5000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 5000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -8116,7 +8456,9 @@ osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 5800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 5800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 6000 Studio A MIXER 1-40 CLEAR
 amcp 6000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 6000 Backup MIXER 1-40 CLEAR
 amcp 6000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 6000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -8138,7 +8480,9 @@ osc 6800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 6800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 6800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 7000 Studio A MIXER 1-40 CLEAR
 amcp 7000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 7000 Backup MIXER 1-40 CLEAR
 amcp 7000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 7000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -8160,7 +8504,9 @@ osc 7800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 7800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 7800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 8000 Studio A MIXER 1-40 CLEAR
 amcp 8000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 8000 Backup MIXER 1-40 CLEAR
 amcp 8000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 8000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -8182,7 +8528,9 @@ osc 8800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 8800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 8800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 9000 Studio A MIXER 1-40 CLEAR
 amcp 9000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 9000 Backup MIXER 1-40 CLEAR
 amcp 9000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 9000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 9000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -8204,7 +8552,9 @@ osc 9800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 9800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 9800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 9800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 10000 Studio A MIXER 1-40 CLEAR
 amcp 10000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 10000 Backup MIXER 1-40 CLEAR
 amcp 10000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 10000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 10000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -8226,7 +8576,9 @@ osc 10800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 10800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 10800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 10800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 11000 Studio A MIXER 1-40 CLEAR
 amcp 11000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 11000 Backup MIXER 1-40 CLEAR
 amcp 11000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 11000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 11000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -8248,12 +8600,16 @@ osc 11800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 11800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 11800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 11800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 12000 Studio A MIXER 1-40 CLEAR
 amcp 12000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 12000 Backup MIXER 1-40 CLEAR
 amcp 12000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 end edit-loop-unmoved
 case edit-loop-delete-at-undo
 do 0 autoloop 0
+amcp 1000 Studio A MIXER 1-40 CLEAR
 amcp 1000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 1000 Backup MIXER 1-40 CLEAR
 amcp 1000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 1000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -8275,7 +8631,9 @@ osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 1800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 2000 Studio A MIXER 1-40 CLEAR
 amcp 2000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 2000 Backup MIXER 1-40 CLEAR
 amcp 2000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
@@ -8297,7 +8655,9 @@ osc 2800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/name s:CLIPS/L_50.mov
 osc 2800 127.0.0.1/channel/1/stage/layer/40/foreground/file/time f:0.800000012 f:2
+amcp 3000 Studio A MIXER 1-40 CLEAR
 amcp 3000 Studio A PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
+amcp 3000 Backup MIXER 1-40 CLEAR
 amcp 3000 Backup PLAY 1-40 "CLIPS/L_50" CUT 0 Linear RIGHT
 osc 3000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3000 127.0.0.1/channel/1/stage/layer/40/foreground/file/clip f:0 f:2

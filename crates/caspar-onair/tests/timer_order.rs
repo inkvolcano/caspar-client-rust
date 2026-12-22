@@ -22,7 +22,7 @@ use caspar_playout::control::custom_command::CustomCommandItem;
 use caspar_playout::control::ItemBase;
 use caspar_playout::media::movie::{Movie, MovieCommand};
 use caspar_playout::PlayoutType;
-use common::{FakeEnv, SERVER};
+use common::{is_reset, FakeEnv, SERVER};
 
 const CASES: &str = include_str!("golden/timers.cases");
 const GOLDEN: &str = include_str!("golden/timers.golden");
@@ -82,6 +82,7 @@ fn write(lines: &mut Vec<String>, now: u64, outputs: Vec<Output<Key>>) {
     for output in outputs {
         let at = nominal(now);
         match output {
+            Output::Send { command, .. } if is_reset(&command) => {}
             // A scheduler's slot sends its own name; a loop that fires
             // plays its movie.
             Output::Send { command, .. } if command.starts_with("PLAY ") => {

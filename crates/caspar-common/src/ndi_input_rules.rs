@@ -16,6 +16,8 @@
 
 use qtcompat::string::trimmed;
 
+use crate::tween_names::server_name;
+
 /// AMCP strings are quoted; a quote or backslash inside the name is escaped.
 pub fn quoted(source: &str) -> String {
     let escaped = source.replace('\\', "\\\\").replace('"', "\\\"");
@@ -41,7 +43,10 @@ pub fn command(
         quoted(trimmed(source))
     );
     if !transition.is_empty() {
-        text += &format!(" {transition} {duration} {tween} {direction}");
+        text += &format!(
+            " {transition} {duration} {} {direction}",
+            server_name(tween)
+        );
     }
     if low_bandwidth {
         text += " LOW_BANDWIDTH";

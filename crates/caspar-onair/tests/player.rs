@@ -52,6 +52,7 @@ impl Stage {
     fn record(&mut self, events: Vec<Event>) {
         for event in events {
             match event {
+                Event::Send { command, .. } if is_reset(&command) => {}
                 Event::Send { device, command } => {
                     self.sent.push((self.now, format!("{device}: {command}")))
                 }
@@ -471,7 +472,10 @@ fn a_hand_over_schedules_the_next_item_for_the_next_pass_of_the_same_moment() {
     let events = stage.player.poll(&FakeHost, &stage.env, 1000);
     assert_eq!(
         caspar_onair::player::sent(&events),
-        [("main", "PLAY 1-10 \"two\" CUT 0 Linear RIGHT")]
+        [
+            ("main", "MIXER 1-10 CLEAR"),
+            ("main", "PLAY 1-10 \"two\" CUT 0 Linear RIGHT")
+        ]
     );
 }
 
@@ -1994,7 +1998,10 @@ fn execute_play_plays_at_once_and_executes_are_noted() {
         .append(None, movie("a", |c| c.delay = 500));
     let env = FakeEnv::new();
     let events = playout.execute_play(&mut rundown, &FakeHost, &env, 0, a);
-    assert_eq!(caspar_onair::player::sent(&events), [("main", PLAY_A)]);
+    assert_eq!(
+        caspar_onair::player::sent(&events),
+        [("main", "MIXER 1-10 CLEAR"), ("main", PLAY_A)]
+    );
     // A direct executePlay (the Inspector's live preview) is not a run-sheet
     // action.
     assert_eq!(playout.take_executed(), []);

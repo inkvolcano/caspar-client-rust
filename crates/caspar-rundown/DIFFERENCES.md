@@ -40,24 +40,6 @@ port's tests state the behaviour chosen here.
   whose group is gone, and clears those pointers
   (`removing_a_group_drops_its_queue`). <!-- difference: rundown/removed-moved-rows-forgotten-autoplay-completely -->
 
-- **Extract Transforms makes rows of all ten transforms and keeps the
-  rest.** The original makes rows for fill, opacity, rotation, brightness,
-  contrast, saturation and volume, then clears the whole `TransformData`: a
-  clip, crop, anchor, perspective, levels, blend mode, keyer or entrance on
-  the item was deleted with no row to show for it (and an item with only
-  those got "Extracted 0 transform(s)" and lost them all). The port makes
-  Clip, Crop and Anchor rows too, and leaves the others on the item
-  (`differs-extract-clears-clip-crop-anchor`,
-  `differs-extract-only-unextractable` in `tests/golden/transforms.cases`). <!-- difference: rundown/extract-transforms-keeps-what-cannot-make -->
-- **An extracted rotation stays in place.** An item with a rotation or an
-  anchor and no fill plays with the anchor (the middle when it has none) and a
-  fill at the anchor (`playout/rotation-stays-in-place`), so Extract makes
-  those two rows as well; the rotation row alone would turn the picture about
-  the top left corner (`differs-extract-rotation-from-a-template`,
-  `differs-extract-seven-kinds`). <!-- difference: rundown/extracted-rotation-stays-in-place -->
-- **An extracted Fill keeps its mipmap.** Absorb copies a Fill row's mipmap
-  into the item, but Extract made the new Fill row with mipmap off. The port
-  carries it back (`differs-extract-fill-mipmap`). <!-- difference: rundown/extracted-fill-keeps-mipmap -->
 - **Absorb and Extract Transforms are undo steps.** The original made none,
   so Ctrl+Z after Absorb undid whatever came before it and the absorbed rows
   were gone for good. <!-- difference: rundown/absorb-extract-transforms-undo-steps -->

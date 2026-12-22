@@ -29,12 +29,9 @@ fn show(text: &str) -> String {
 }
 
 fn line(name: &str, effects: &[Effect]) -> String {
-    let sent: Vec<String> = effects
-        .iter()
-        .filter_map(|e| match e {
-            Effect::Send(s) => Some(show(&s.command)),
-            _ => None,
-        })
+    let sent: Vec<String> = caspar_playout::effect::sent(effects)
+        .into_iter()
+        .map(|(_, command)| show(command))
         .collect();
     if sent.is_empty() {
         format!("  {name}")

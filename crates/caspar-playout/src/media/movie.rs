@@ -204,10 +204,7 @@ impl Movie {
             self.sent_seek = c.seek;
             self.play_movie(c.channel, c.auto_play)
         };
-        let mut out = ctx.send(|_| {
-            c.transform
-                .wrap_play(c.channel, c.videolayer, vec![content.clone()])
-        });
+        let mut out = ctx.play(&c.transform.take(c.channel, c.videolayer, content));
         if ctx.mark_used_items {
             out.push(Effect::MarkUsed);
         }
@@ -270,7 +267,9 @@ impl Movie {
         if !self.command.auto_play {
             return Vec::new();
         }
-        let out = ctx.send_each(vec![self.play_movie(self.command.channel, false)]);
+        let c = &self.command;
+        let content = self.play_movie(c.channel, false);
+        let out = ctx.play(&c.transform.take(c.channel, c.videolayer, content));
         self.sent_seek = self.command.seek;
         self.state.started();
         self.runs += 1;

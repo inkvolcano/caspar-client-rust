@@ -331,6 +331,9 @@ impl Listens {
 /// One rundown's items on air.
 pub struct OnAirHost {
     playout: Playout,
+    /// What keeps embedded transforms inside their items, shared by every
+    /// host of the window ([`sibling`](OnAirHost::sibling)).
+    takes: caspar_onair::SharedTakes,
     started: Instant,
     /// Added to the clock by [`advance`](OnAirHost::advance).
     offset_ms: u64,
@@ -405,15 +408,34 @@ impl OnAirHost {
         Self::with_registry(ClientCore::osc_registry().clone())
     }
 
+    /// A host for another rundown of the same window: on the same clock, and
+    /// what plays there plays through the same [`caspar_onair::SharedTakes`],
+    /// so that an item starts clean whichever rundown the last one was in.
+    pub fn sibling(&self) -> Self {
+        let mut host = Self::new();
+        host.started = self.started;
+        host.offset_ms = self.offset_ms;
+        host.takes = self.takes.clone();
+        host.playout.share_takes(&host.takes);
+        host.shots.share_takes(&host.takes);
+        host
+    }
+
     /// With the movie subscriptions in `registry` instead of the client's.
     pub fn with_registry(registry: Arc<OscSubscriptionRegistry>) -> Self {
+        let takes = caspar_onair::SharedTakes::default();
+        let mut playout = Playout::new();
+        playout.share_takes(&takes);
+        let mut shots = caspar_onair::Engine::new();
+        shots.share_takes(&takes);
         OnAirHost {
-            playout: Playout::new(),
+            playout,
+            takes,
             started: Instant::now(),
             offset_ms: 0,
             movies: MovieOsc::new(registry),
             rows_generation: None,
-            shots: caspar_onair::Engine::new(),
+            shots,
             shot_keys: BTreeMap::new(),
             shot_requests: Vec::new(),
             shot_info: BTreeMap::new(),
@@ -1338,6 +1360,7 @@ fn playout_events(item: ItemId, effects: Vec<caspar_playout::Effect>) -> Vec<Eve
             // status line and HTTP log entry); the item's timers and sends
             // are the engine's, which made them already.
             caspar_playout::Effect::Send(_)
+            | caspar_playout::Effect::Take { .. }
             | caspar_playout::Effect::Cancel(_)
             | caspar_playout::Effect::SchedulePlayAndStop { .. }
             | caspar_playout::Effect::ScheduleUpdate { .. }

@@ -247,7 +247,7 @@ impl Window {
     fn record(&mut self, at: u64, events: Vec<WindowEvent>) {
         for event in &events {
             if let Some((device, command)) = event.sent() {
-                if device == MAIN {
+                if device == MAIN && !is_reset(command) {
                     self.sent.push((at, command.trim().to_string()));
                 }
             }
@@ -608,6 +608,14 @@ struct Received {
     line: String,
 }
 
+/// The `MIXER c-l CLEAR` that every item sends ahead of its content, which
+/// this test leaves out of what it compares.
+fn is_reset(line: &str) -> bool {
+    let address = line.trim_end().strip_suffix(" CLEAR");
+    let address = address.and_then(|line| line.strip_prefix("MIXER "));
+    address.is_some_and(|address| address.contains('-'))
+}
+
 /// A CasparCG server as far as this test needs one (see
 /// `rundown_to_servers.rs`).
 fn serve(listener: TcpListener) -> mpsc::UnboundedReceiver<Received> {
@@ -628,7 +636,9 @@ fn serve(listener: TcpListener) -> mpsc::UnboundedReceiver<Received> {
                 }
                 verb => format!("202 {verb} OK\r\n"),
             };
-            let _ = heard.send(Received { at, line });
+            if !is_reset(&line) {
+                let _ = heard.send(Received { at, line });
+            }
             if writer.write_all(reply.as_bytes()).await.is_err() {
                 return;
             }

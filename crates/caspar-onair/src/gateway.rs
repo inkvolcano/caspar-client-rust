@@ -43,6 +43,7 @@ use caspar_rundown_tabs::{Out, TabId, Workspace};
 use crate::env::Env;
 use crate::osc::MovieOscMessage;
 use crate::player::{Event, Playout, PlayoutSource};
+use crate::takes::SharedTakes;
 
 /// How many rounds of tab-to-tab hand-overs one call follows (here and in
 /// the window's own loop). Each round is
@@ -110,12 +111,21 @@ fn for_workspace(effect: &Effect) -> bool {
 #[derive(Debug, Default)]
 pub struct TabsPlayout {
     playouts: BTreeMap<TabId, Playout>,
+    takes: SharedTakes,
 }
 
 impl TabsPlayout {
     /// Nothing on air yet; a tab gets its [`Playout`] when first played.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    fn tab(&mut self, tab: TabId) -> &mut Playout {
+        self.playouts.entry(tab).or_insert_with(|| {
+            let mut playout = Playout::new();
+            playout.share_takes(&self.takes);
+            playout
+        })
     }
 
     /// The tab's items on air, if anything of it was ever played.
@@ -149,7 +159,7 @@ impl TabsPlayout {
     ) -> Vec<WindowEvent> {
         let mut first = Vec::new();
         if let Some(entry) = workspace.tab_mut(tab) {
-            let events = self.playouts.entry(tab).or_default().execute(
+            let events = self.tab(tab).execute(
                 &mut entry.rundown,
                 host,
                 env,
@@ -309,13 +319,9 @@ impl TabsPlayout {
                 let Some(entry) = workspace.tab_mut(tab) else {
                     continue;
                 };
-                let reported = self.playouts.entry(tab).or_default().settle(
-                    &mut entry.rundown,
-                    host,
-                    env,
-                    now_ms,
-                    effects,
-                );
+                let reported = self
+                    .tab(tab)
+                    .settle(&mut entry.rundown, host, env, now_ms, effects);
                 pending.extend(reported.into_iter().map(|event| (tab, event)));
             }
         }

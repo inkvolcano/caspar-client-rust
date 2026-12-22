@@ -298,7 +298,9 @@ fn the_group_plays_as_the_original_plays_it_command_for_command() {
         both(9_960 + 200 + 2_000, HEADLINES),
     ]
     .concat();
-    assert_eq!(run.sent, expected);
+    let mut sent = run.sent;
+    sent.retain(|(_, _, line)| !is_reset(line));
+    assert_eq!(sent, expected);
 
     // The chain is finished and nothing is left to fire.
     assert!(run.player.rundown().auto_play_queues().is_empty());
@@ -314,6 +316,14 @@ fn the_group_plays_as_the_original_plays_it_command_for_command() {
 struct Received {
     at: Instant,
     line: String,
+}
+
+/// The `MIXER c-l CLEAR` that every item sends ahead of its content, which
+/// this test leaves out of what it compares.
+fn is_reset(line: &str) -> bool {
+    let address = line.trim_end().strip_suffix(" CLEAR");
+    let address = address.and_then(|line| line.strip_prefix("MIXER "));
+    address.is_some_and(|address| address.contains('-'))
 }
 
 /// A CasparCG server as far as this test needs one: it accepts the client,
@@ -337,7 +347,9 @@ fn serve(listener: TcpListener) -> mpsc::UnboundedReceiver<Received> {
                 }
                 verb => format!("202 {verb} OK\r\n"),
             };
-            let _ = heard.send(Received { at, line });
+            if !is_reset(&line) {
+                let _ = heard.send(Received { at, line });
+            }
             if writer.write_all(reply.as_bytes()).await.is_err() {
                 return;
             }

@@ -16,7 +16,8 @@ oracles, `caspar-e2e`); these tests are about the server agreeing.
 | `versions` | the client connects; then a file recorder started with the client's own `ADD ... FILE` | the `VERSION` reply is what the database stores for the server; the channel's audio levels and the recorder's `file/path` (equal to the output name, case ignored, as `RundownFileRecorderWidget` needs), `file/fps` above 0 and `file/frame` arrive on the client's OSC filter paths (`Osc::AUDIOCHANNEL_FILTER`, `FILERECORDER_*`) |
 | `restart` | `Clip`/`Chain` playing when the server is killed (`kill -9`) and started again from `$CASPAR_WORK` (item 325) | the drop is seen at once; the client is back within 5 s of the server answering; nothing played while it was down, nor the chain's still (its clip's end never came), is on the restarted server; rows played again go to air |
 | `osc_timers` | the group "Chain" (movie with AutoPlay, then a still) | the server's own OSC `file/time` reports reach the movie item through the client's OSC listener and its subscriptions; progress runs 0 to 4 s, and the still goes to air as the clip ends (3.5-5.5 s after the key press), with nothing sent after the chain |
-| `transforms` | every embedded transform, each on a rundown of one item: 30 settings (each property alone, some at their edges, and a few together) on a still, a movie, a template, a web page, an image scroller and an audio clip; the volume; entrances of all six properties, alone and with a fill; all 42 entrance curves; all 29 blend modes; a keyer; and Extract Transforms' rows | the server refuses nothing; every `MIXER` query gives the item's value or the default, on a layer left full of odd values; the layers beside it and channel 2 are as they were; **a picture taken off the channel** (`ADD 1 IMAGE`) shows the item where `TransformData::outline` says, in the right colours; the sound is as loud as the volume says (OSC) |
+| `transforms` | every embedded transform, each on a rundown of one item: 31 settings (none at all, each property alone, some at their edges, and a few together) on a still, a movie, a template, a web page, an image scroller and an audio clip; the volume; entrances of all six properties, alone and with a fill; all 42 entrance curves; all 29 blend modes; a keyer; and Extract Transforms' rows | the server refuses nothing; every `MIXER` query gives the item's value or the default, on a layer left full of odd values; the layers beside it and channel 2 are as they were; **a picture taken off the channel** (`ADD 1 IMAGE`) shows the item where `TransformData::outline` says, in the right colours; the sound is as loud as the volume says (OSC) |
+| `transitions` | one item after another on a layer, with channel 1 recorded frame by frame: CUT, MIX, PUSH, SLIDE and WIPE in both directions into a still, a clip, a colour, a web page and Fade to Black; MIX with all 42 curves; hand-overs between items with different embedded transforms, played and loaded first; an AutoPlay chain of two clips; mixer rows before and after an item | every frame shows what the transition should show at that moment; until the new item is there every frame shows the old one with its own transforms, and then the new one with its own; the next item starts clean; a mixer row works on what is on air |
 
 The tests are `#[ignore]`d, so `cargo test --workspace` skips them. They run
 in `.github/workflows/real-server.yml` on pull requests and pushes to `main`
@@ -117,8 +118,18 @@ servers here.
   no fill stood three quarters off the screen, because the server puts the
   anchor point at the fill's position; an entrance's From was never sent; five
   entrance curves and ten blend modes went out under names the server does not
-  know. All fixed in the client (`caspar-playout`'s `DIFFERENCES.md`, C++
-  known issues 113 to 117).
+  know. All fixed in both clients (C++ known issues 113 to 117).
+- Hand-overs (`transitions`): an item's transforms stayed on the layer for the
+  next one and moved the picture on air before the new one was there. Fixed in
+  both clients (C++ known issue 118). The settings and the `PLAY` are commands
+  of their own, so about once in fifty hand-overs the server still draws one
+  frame between them; the test tries such a case again.
+- What the server does with transitions: a CUT waits for as many frames as it
+  is given; 2.4 wipes the other way round from its slide, and 2.5.0 does not
+  draw a WIPE (CasparCG/server issue 1847); during a transition both pictures
+  are one layer with one set of mixer settings; a web page is empty until the
+  browser has loaded it, half a second or so; a Fade to Black with SLIDE or
+  WIPE goes black only at its end.
 - What the server itself does not do: 2.5.0 weighs blue as green when it
   takes colour out (`shader.cpp` passes the green share twice), so a blue
   picture with Saturation 0 is far lighter on 2.5.0 than on 2.4.3;

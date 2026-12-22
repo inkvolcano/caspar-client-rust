@@ -94,6 +94,10 @@ playMovie|1|10|AMB|MIX|20|Linear|RIGHT|0|0|0|0
   [PLAY 1-10 "AMB" MIX 20 Linear RIGHT   ]
 playMovie|1|10|AMB|MIX|20|EaseInSine|LEFT|25|250|1|0
   [PLAY 1-10 "AMB" MIX 20 EaseInSine LEFT SEEK 25 LENGTH 250 LOOP]
+playMovie|1|10|AMB|MIX|20|EaseOutInBack|LEFT|0|0|0|0
+  [PLAY 1-10 "AMB" MIX 20 EaseOutIntBack LEFT   ]
+playMovie|1|10|AMB|MIX|20|EaseOutInBack|LEFT|0|0|0|1
+  [LOADBG 1-10 "AMB" MIX 20 EaseOutIntBack LEFT    AUTO]
 playMovie|1|10|AMB|MIX|20|Linear|RIGHT|25|250|1|1
   [LOADBG 1-10 "AMB" MIX 20 Linear RIGHT SEEK 25 LENGTH 250 LOOP AUTO]
 loadMovie|1|10|AMB|CUT|0|Linear|RIGHT|0|0|0|0|0

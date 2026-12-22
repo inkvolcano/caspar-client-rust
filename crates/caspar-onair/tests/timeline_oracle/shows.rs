@@ -232,6 +232,28 @@ impl Generator<'_> {
         *self.rng.pick(&[10, 10, 10, 20, 30])
     }
 
+    /// Embedded transforms: from few values, so that some items follow one
+    /// with the same.
+    fn transforms(&mut self, row: &mut Vec<(&'static str, String)>) {
+        if !self.rng.chance(35) {
+            return;
+        }
+        let mut transforms = String::new();
+        if self.rng.chance(60) {
+            transforms += self
+                .rng
+                .pick(&["<opacity>0.5</opacity>", "<rotation>30</rotation>"]);
+        }
+        if self.rng.chance(40) {
+            let property = self.rng.pick(&["opacity", "volume"]);
+            transforms += &format!(
+                "<entrance><property>{property}</property><from>0</from><to>1</to>\
+                 <duration>12</duration><tween>EaseInSine</tween></entrance>"
+            );
+        }
+        row.push(("transform", transforms));
+    }
+
     fn movie(&mut self) -> Row {
         let id = self.id();
         let frames = self.rng.range(20, 260);
@@ -263,6 +285,7 @@ impl Generator<'_> {
             ("autoplay", auto_play),
         ]));
         self.auto_loop(&mut row);
+        self.transforms(&mut row);
         row.extend(fields(&[
             ("color", "Transparent".into()),
             ("timecode", String::new()),
@@ -289,6 +312,7 @@ impl Generator<'_> {
             ("autoplay", auto_play),
         ]));
         self.auto_loop(&mut row);
+        self.transforms(&mut row);
         row.push(("color", "Transparent".into()));
         self.leaf(id, row)
     }
@@ -321,6 +345,7 @@ impl Generator<'_> {
             ("newlinebehavior", "2".into()),
         ]));
         self.auto_loop(&mut row);
+        self.transforms(&mut row);
         row.extend(fields(&[
             (
                 "templatedata",
@@ -773,6 +798,7 @@ const SIMPLER: &[(&str, &str)] = &[
     ("duration", "0"),
     ("autoplay", "false"),
     ("loop", "false"),
+    ("transform", ""),
     ("transition", "CUT"),
     ("transitionDuration", "0"),
     ("triggeronnext", "false"),

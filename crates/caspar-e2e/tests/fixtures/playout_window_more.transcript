@@ -4,7 +4,9 @@
 LOADBG 1-10 "CG1080I50" CUT 0 Linear RIGHT
 shadow: LOADBG 1-10 "CG1080I50" CUT 0 Linear RIGHT
 == key F2
+MIXER 1-10 CLEAR
 PLAY 1-10
+shadow: MIXER 1-10 CLEAR
 shadow: PLAY 1-10
 == key F4
 PAUSE 1-10
@@ -21,8 +23,10 @@ PLAY 2-10 "CG1080I50" CUT 0 Linear RIGHT
 STOP 1-10
 shadow: STOP 1-10
 == pulse 2
+MIXER 1-10 CLEAR
 PLAY 1-10 "CG1080I50" CUT 0 Linear RIGHT
 CLEAR 2-10
+shadow: MIXER 1-10 CLEAR
 shadow: PLAY 1-10 "CG1080I50" CUT 0 Linear RIGHT
 == key F10
 CLEAR 1-10
@@ -31,14 +35,18 @@ shadow: CLEAR 1-10
 CLEAR 1-10
 shadow: CLEAR 1-10
 == keyheld shift F2
+MIXER 2-10 CLEAR
 PLAY 2-10 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 2-10 CLEAR
 shadow: PLAY 2-10 "CG1080I50" CUT 0 Linear RIGHT
 == keyheld shift F3
 LOADBG 2-10 "CG1080I50" CUT 0 Linear RIGHT
 shadow: LOADBG 2-10 "CG1080I50" CUT 0 Linear RIGHT
 == key F2
 CLEAR 2-10
+MIXER 1-10 CLEAR
 PLAY 1-10
+shadow: MIXER 1-10 CLEAR
 shadow: PLAY 1-10
 == key F12
 CLEAR 1
@@ -50,7 +58,9 @@ shadow: MIXER 1 CLEAR
 LOADBG 1-11 "AMB" CUT 0 Linear RIGHT
 shadow: LOADBG 1-11 "AMB" CUT 0 Linear RIGHT
 == key F2
+MIXER 1-11 CLEAR
 PLAY 1-11
+shadow: MIXER 1-11 CLEAR
 shadow: PLAY 1-11
 == key F4
 PAUSE 1-11
@@ -60,7 +70,9 @@ RESUME 1-11
 shadow: RESUME 1-11
 == key F5
 == key F6
+MIXER 1-11 CLEAR
 PLAY 1-11 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 1-11 CLEAR
 shadow: PLAY 1-11 "AMB" CUT 0 Linear RIGHT
 == key F7
 == key F8
@@ -69,8 +81,10 @@ PLAY 2-11 "AMB" CUT 0 Linear RIGHT
 STOP 1-11
 shadow: STOP 1-11
 == pulse 2
+MIXER 1-11 CLEAR
 PLAY 1-11 "AMB" CUT 0 Linear RIGHT
 CLEAR 2-11
+shadow: MIXER 1-11 CLEAR
 shadow: PLAY 1-11 "AMB" CUT 0 Linear RIGHT
 == key F10
 CLEAR 1-11
@@ -79,14 +93,18 @@ shadow: CLEAR 1-11
 CLEAR 1-11
 shadow: CLEAR 1-11
 == keyheld shift F2
+MIXER 2-11 CLEAR
 PLAY 2-11 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 2-11 CLEAR
 shadow: PLAY 2-11 "AMB" CUT 0 Linear RIGHT
 == keyheld shift F3
 LOADBG 2-11 "AMB" CUT 0 Linear RIGHT
 shadow: LOADBG 2-11 "AMB" CUT 0 Linear RIGHT
 == key F2
 CLEAR 2-11
+MIXER 1-11 CLEAR
 PLAY 1-11
+shadow: MIXER 1-11 CLEAR
 shadow: PLAY 1-11
 == key F12
 CLEAR 1
@@ -98,7 +116,9 @@ shadow: MIXER 1 CLEAR
 CG 1-12 ADD 1 CASPAR_TEXT "0" "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
 shadow: CG 1-12 ADD 1 CASPAR_TEXT "0" "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
 == key F2
+MIXER 1-12 CLEAR
 CG 1-12 PLAY 1
+shadow: MIXER 1-12 CLEAR
 shadow: CG 1-12 PLAY 1
 == key F4
 == key F4
@@ -117,8 +137,10 @@ CG 2-12 ADD 1 "CASPAR_TEXT" 1 "<templateData><componentData id=\"f0\"><data id=\
 CG 1-12 STOP 1
 shadow: CG 1-12 STOP 1
 == pulse 2
+MIXER 1-12 CLEAR
 CG 1-12 ADD 1 "CASPAR_TEXT" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
 CLEAR 2-12
+shadow: MIXER 1-12 CLEAR
 shadow: CG 1-12 ADD 1 "CASPAR_TEXT" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
 == key F10
 CG 1-12 REMOVE 1
@@ -127,14 +149,18 @@ shadow: CG 1-12 REMOVE 1
 CLEAR 1-12
 shadow: CLEAR 1-12
 == keyheld shift F2
+MIXER 2-12 CLEAR
 CG 2-12 ADD 1 "CASPAR_TEXT" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
+shadow: MIXER 2-12 CLEAR
 shadow: CG 2-12 ADD 1 "CASPAR_TEXT" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
 == keyheld shift F3
 CG 2-12 ADD 1 CASPAR_TEXT "0" "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
 shadow: CG 2-12 ADD 1 CASPAR_TEXT "0" "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
 == key F2
 CLEAR 2-12
+MIXER 1-12 CLEAR
 CG 1-12 PLAY 1
+shadow: MIXER 1-12 CLEAR
 shadow: CG 1-12 PLAY 1
 == key F12
 CLEAR 1
@@ -143,19 +169,25 @@ shadow: CLEAR 1
 shadow: MIXER 1 CLEAR
 == select 3
 == key F2
+MIXER 1-13 CLEAR
 PLAY 1-13 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 1-13 CLEAR
 shadow: PLAY 1-13 "AMB" CUT 0 Linear RIGHT
 == wait 1000
 == movie 1 13 AMB.mov 1 2 0 2 25
 == wait 500
 == movie 1 13 AMB.mov 1.96 2 0 2 25
+MIXER 1-22 CLEAR
 PLAY 1-22 "GO1080P25" CUT 0 Linear RIGHT
+shadow: MIXER 1-22 CLEAR
 shadow: PLAY 1-22 "GO1080P25" CUT 0 Linear RIGHT
 == wait 1500
 == movie 1 22 GO1080P25.mov 1 2 0 2 25
 == wait 500
 == movie 1 22 GO1080P25.mov 1.96 2 0 2 25
+MIXER 1-14 CLEAR
 PLAY 1-14 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 1-14 CLEAR
 shadow: PLAY 1-14 "CG1080I50" CUT 0 Linear RIGHT
 == wait 2500
 == key F1
@@ -171,7 +203,9 @@ shadow: MIXER 1 CLEAR
 LOADBG 1-22 "GO1080P25" CUT 0 Linear RIGHT
 shadow: LOADBG 1-22 "GO1080P25" CUT 0 Linear RIGHT
 == key F2
+MIXER 1-22 CLEAR
 PLAY 1-22 "GO1080P25" CUT 0 Linear RIGHT
+shadow: MIXER 1-22 CLEAR
 shadow: PLAY 1-22 "GO1080P25" CUT 0 Linear RIGHT
 == key F4
 PAUSE 1-22
@@ -180,10 +214,14 @@ shadow: PAUSE 1-22
 RESUME 1-22
 shadow: RESUME 1-22
 == key F5
+MIXER 1-22 CLEAR
 PLAY 1-22 "GO1080P25" CUT 0 Linear RIGHT
+shadow: MIXER 1-22 CLEAR
 shadow: PLAY 1-22 "GO1080P25" CUT 0 Linear RIGHT
 == key F6
+MIXER 1-22 CLEAR
 LOADBG 1-22 "GO1080P25" CUT 0 Linear RIGHT    AUTO
+shadow: MIXER 1-22 CLEAR
 shadow: LOADBG 1-22 "GO1080P25" CUT 0 Linear RIGHT    AUTO
 == key F7
 == key F8
@@ -192,7 +230,9 @@ PLAY 2-22 "GO1080P25" CUT 0 Linear RIGHT
 STOP 1-22
 shadow: STOP 1-22
 == pulse 2
+MIXER 1-22 CLEAR
 LOADBG 1-22 "GO1080P25" CUT 0 Linear RIGHT    AUTO
+shadow: MIXER 1-22 CLEAR
 shadow: LOADBG 1-22 "GO1080P25" CUT 0 Linear RIGHT    AUTO
 == key F10
 CLEAR 1-22
@@ -201,13 +241,17 @@ shadow: CLEAR 1-22
 CLEAR 1-22
 shadow: CLEAR 1-22
 == keyheld shift F2
+MIXER 2-22 CLEAR
 PLAY 2-22 "GO1080P25" CUT 0 Linear RIGHT
+shadow: MIXER 2-22 CLEAR
 shadow: PLAY 2-22 "GO1080P25" CUT 0 Linear RIGHT
 == keyheld shift F3
 LOADBG 2-22 "GO1080P25" CUT 0 Linear RIGHT
 shadow: LOADBG 2-22 "GO1080P25" CUT 0 Linear RIGHT
 == key F2
+MIXER 1-22 CLEAR
 PLAY 1-22 "GO1080P25" CUT 0 Linear RIGHT
+shadow: MIXER 1-22 CLEAR
 shadow: PLAY 1-22 "GO1080P25" CUT 0 Linear RIGHT
 == key F12
 CLEAR 1
@@ -219,7 +263,9 @@ shadow: MIXER 1 CLEAR
 LOADBG 1-14 "CG1080I50" CUT 0 Linear RIGHT
 shadow: LOADBG 1-14 "CG1080I50" CUT 0 Linear RIGHT
 == key F2
+MIXER 1-14 CLEAR
 PLAY 1-14
+shadow: MIXER 1-14 CLEAR
 shadow: PLAY 1-14
 == key F4
 == key F4
@@ -232,8 +278,10 @@ PLAY 2-14 "CG1080I50" CUT 0 Linear RIGHT
 STOP 1-14
 shadow: STOP 1-14
 == pulse 2
+MIXER 1-14 CLEAR
 PLAY 1-14 "CG1080I50" CUT 0 Linear RIGHT
 CLEAR 2-14
+shadow: MIXER 1-14 CLEAR
 shadow: PLAY 1-14 "CG1080I50" CUT 0 Linear RIGHT
 == key F10
 CLEAR 1-14
@@ -242,14 +290,18 @@ shadow: CLEAR 1-14
 CLEAR 1-14
 shadow: CLEAR 1-14
 == keyheld shift F2
+MIXER 2-14 CLEAR
 PLAY 2-14 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 2-14 CLEAR
 shadow: PLAY 2-14 "CG1080I50" CUT 0 Linear RIGHT
 == keyheld shift F3
 LOADBG 2-14 "CG1080I50" CUT 0 Linear RIGHT
 shadow: LOADBG 2-14 "CG1080I50" CUT 0 Linear RIGHT
 == key F2
 CLEAR 2-14
+MIXER 1-14 CLEAR
 PLAY 1-14
+shadow: MIXER 1-14 CLEAR
 shadow: PLAY 1-14
 == key F12
 CLEAR 1
@@ -259,14 +311,22 @@ shadow: MIXER 1 CLEAR
 == select 6
 == mark
 == key F2
+MIXER 1-15 CLEAR	+0
 PLAY 1-15 "AMB" CUT 0 Linear RIGHT	+0
+shadow: MIXER 1-15 CLEAR
 shadow: PLAY 1-15 "AMB" CUT 0 Linear RIGHT
 == wait 2500
+MIXER 1-15 CLEAR	+1000
 PLAY 1-15 "AMB" CUT 0 Linear RIGHT	+1000
+MIXER 1-15 CLEAR	+2000
 PLAY 1-15 "AMB" CUT 0 Linear RIGHT	+2000
+MIXER 1-15 CLEAR	+3000
 PLAY 1-15 "AMB" CUT 0 Linear RIGHT	+3000
+shadow: MIXER 1-15 CLEAR
 shadow: PLAY 1-15 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 1-15 CLEAR
 shadow: PLAY 1-15 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 1-15 CLEAR
 shadow: PLAY 1-15 "AMB" CUT 0 Linear RIGHT
 == unmark
 == key F1

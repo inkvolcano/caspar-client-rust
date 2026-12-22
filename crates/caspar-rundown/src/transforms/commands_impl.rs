@@ -209,7 +209,6 @@ impl TransformCommand for Command {
                 c.set_position_y(y);
                 c.set_scale_x(scale_x);
                 c.set_scale_y(scale_y);
-                // The original leaves mipmap off; see DIFFERENCES.md.
                 c.set_use_mipmap(mipmap);
                 c.set_defer(true);
             }

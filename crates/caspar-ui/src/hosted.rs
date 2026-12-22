@@ -678,7 +678,10 @@ impl HostedPanels {
         let mut outside = None;
         for tab in tabs {
             let tab_effects = effects.remove(&tab).unwrap_or_default();
-            let onair = self.onair.entry(tab).or_default();
+            let onair = self
+                .onair
+                .entry(tab)
+                .or_insert_with(|| self.shots.sibling());
             onair.poll_programs();
             if tab_effects.is_empty() && !onair.due() {
                 continue;
@@ -808,7 +811,10 @@ impl HostedPanels {
         if let Some(item) = item {
             self.rundown.model.clear_stopped(tab, item);
         }
-        let onair = self.onair.entry(tab).or_default();
+        let onair = self
+            .onair
+            .entry(tab)
+            .or_insert_with(|| self.shots.sibling());
         let events = self.rundown.model.edit_tab(tab, |rundown| {
             onair.execute(rundown, &outside, playout, source, item, preview_active)
         });
@@ -835,7 +841,10 @@ impl HostedPanels {
             }
         }
         let played = !effects.is_empty();
-        let onair = self.onair.entry(tab).or_default();
+        let onair = self
+            .onair
+            .entry(tab)
+            .or_insert_with(|| self.shots.sibling());
         // The movie rows' generation, while the tab's rows were built from
         // every edit (`None` otherwise: the resync walks the rows).
         let model = &self.rundown.model;
@@ -1180,7 +1189,10 @@ impl HostedPanels {
     fn stop_all_auto_loops(&mut self, services: Option<&Services>) {
         let outside = outside_for(&self.outside_override, services, self.preview_redirect);
         for tab in self.rundown.model.tab_ids() {
-            let onair = self.onair.entry(tab).or_default();
+            let onair = self
+                .onair
+                .entry(tab)
+                .or_insert_with(|| self.shots.sibling());
             onair.take_stop_all();
             let Some(rundown) = self.rundown.model.rundown_of_mut(tab) else {
                 continue;
@@ -1257,7 +1269,10 @@ impl HostedPanels {
             if Some(tab) == origin {
                 continue;
             }
-            let onair = self.onair.entry(tab).or_default();
+            let onair = self
+                .onair
+                .entry(tab)
+                .or_insert_with(|| self.shots.sibling());
             let Some(rundown) = self.rundown.model.rundown_of_mut(tab) else {
                 continue;
             };

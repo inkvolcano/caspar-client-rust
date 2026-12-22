@@ -20,7 +20,7 @@ crate does not exist yet.
 
 Rust checkouts scanned: `caspar-client-rust`.
 
-Rust sources scanned: 1 checkout(s), 40 crates, 32,867 string literals. C++: 1,841 user-visible strings.
+Rust sources scanned: 1 checkout(s), 40 crates, 32,886 string literals. C++: 1,841 user-visible strings.
 
 ## Hand-checked findings
 
@@ -45,7 +45,7 @@ Rows read against both sources. The rest of the report is mechanical.
 | caspar-panel-rundown, caspar-common |  |  | 1 |  |  |  |  |  |  | 1 | 100% |
 | caspar-panel-settings, caspar-settings | 467 |  | 56 | 2 | 2 | 4 |  |  |  | 531 | 99% |
 | caspar-panel-status | 62 |  | 21 |  |  | 2 |  |  |  | 85 | 100% |
-| caspar-playout | 43 |  | 1 | 1 |  | 1 |  |  |  | 46 | 97% |
+| caspar-playout | 42 |  | 1 | 2 |  | 1 |  |  |  | 46 | 95% |
 | caspar-preview | 51 |  | 11 |  |  |  |  |  |  | 62 | 100% |
 | caspar-push | 54 |  | 3 | 2 |  |  |  |  |  | 59 | 96% |
 | caspar-rundown | 2 |  | 1 |  |  |  |  |  |  | 3 | 100% |
@@ -53,7 +53,7 @@ Rows read against both sources. The rest of the report is mechanical.
 | caspar-ui, caspar-client | 124 |  | 4 |  |  |  |  |  |  | 128 | 100% |
 | caspar-ui, caspar-panel-rundown | 4 |  |  |  |  | 2 |  |  |  | 6 | 100% |
 | caspar-updater | 43 |  | 13 |  |  |  |  |  |  | 56 | 100% |
-| **all** | 1659 | 0 | 159 | 5 | 2 | 14 | 1 | 1 | 0 | 1841 | 99% |
+| **all** | 1658 | 0 | 159 | 6 | 2 | 14 | 1 | 1 | 0 | 1841 | 99% |
 
 "Same wording" counts exact, mnemonic, format, fragments and not shown. Strings found only in another crate count
 as ported (the column "Found in" below names that crate); a host crate often draws text that the
@@ -68,7 +68,8 @@ original keeps in the widget's own file.
 | caspar-panel-settings, caspar-settings | `src/Widgets/SettingsDialog.cpp:2255` | pixels | `caspar-panel-settings/src/catalog.rs:589` | (differs in case or spacing only) |
 | caspar-panel-settings, caspar-settings | `src/Widgets/SettingsDialog.cpp:2277` | seconds | `caspar-panel-settings/src/catalog.rs:593` | (differs in case or spacing only) |
 | caspar-panel-inspector | `src/Widgets/Inspector/InspectorTransformWidget.cpp:87` | Bright | `caspar-panel-inspector/src/form.rs:526` | right |
-| caspar-playout | `src/Widgets/Rundown/RundownTemplateWidget.ui:75` | Template | `caspar-playout/src/media/template.rs:523` | (differs in case or spacing only) |
+| caspar-playout | `src/Widgets/Rundown/RundownCommitWidget.ui:75` | Commit | `caspar-playout/src/takes.rs:219` | (differs in case or spacing only) |
+| caspar-playout | `src/Widgets/Rundown/RundownTemplateWidget.ui:75` | Template | `caspar-playout/src/media/template.rs:520` | (differs in case or spacing only) |
 
 ## Missing from crates that exist
 
@@ -1896,11 +1897,11 @@ None.
 
 </details>
 
-<details><summary><code>src/Widgets/Rundown/RundownCommitWidget.ui</code>: 1/1 same wording (caspar-playout)</summary>
+<details><summary><code>src/Widgets/Rundown/RundownCommitWidget.ui</code>: 0/1 same wording (caspar-playout)</summary>
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 75 | text | Commit | exact | `caspar-core/src/event_manager.rs:47` |
+| 75 | text | Commit | case | `caspar-playout/src/takes.rs:219` |
 
 </details>
 
@@ -1908,7 +1909,7 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 75 | text | Contrast | exact | `caspar-playout/src/media/transform.rs:250` |
+| 75 | text | Contrast | exact | `caspar-playout/src/media/transform.rs:235` |
 
 </details>
 
@@ -2150,7 +2151,7 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 75 | text | Saturation | exact | `caspar-playout/src/media/transform.rs:251` |
+| 75 | text | Saturation | exact | `caspar-playout/src/media/transform.rs:236` |
 
 </details>
 
@@ -2190,7 +2191,7 @@ None.
 
 | Line | Where | Text | Status | Found in |
 |---:|---|---|---|---|
-| 75 | text | Template | case | `caspar-playout/src/media/template.rs:523` |
+| 75 | text | Template | case | `caspar-playout/src/media/template.rs:520` |
 
 </details>
 

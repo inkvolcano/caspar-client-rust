@@ -17,22 +17,17 @@
 
 mod common;
 
-use std::path::PathBuf;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use caspar_amcp::notify::DeviceEvent;
 use caspar_commands::transform::{
     Anchor, Clip, Crop, Entrance, Fill, Levels, Perspective, BLEND_NAMES,
 };
 use caspar_commands::xml_writer::XmlWriter;
 use caspar_commands::TransformData;
-use caspar_core::interfaces::{OscValue, SharedDevice};
-use caspar_core::Subscription;
-use caspar_onair::{CoreEnv, CoreHost, Event, OnAir};
-use caspar_rundown::{ActionSource, CommandRundown, PlayoutType, TriggerBanks};
+use caspar_core::interfaces::OscValue;
+use caspar_rundown::{CommandRundown, TriggerBanks};
+use common::stage::*;
 use common::*;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const LAYER: i32 = 10;
 /// Layers the item must not touch.
@@ -42,12 +37,6 @@ const ASPECT: f32 = 16.0 / 9.0;
 // ---------------------------------------------------------------------------
 // The cases
 // ---------------------------------------------------------------------------
-
-fn only(set: impl FnOnce(&mut TransformData)) -> TransformData {
-    let mut t = TransformData::default();
-    set(&mut t);
-    t
-}
 
 const SMALL: Fill = Fill {
     x: 0.1,
@@ -78,6 +67,7 @@ fn cases() -> Vec<(&'static str, TransformData)> {
         mipmap: false,
     };
     vec![
+        ("no transform at all", TransformData::default()),
         ("fill", only(|t| t.fill = Some(SMALL))),
         (
             "fill, mirrored",
@@ -253,9 +243,6 @@ enum Content {
     Audio,
 }
 
-/// Where the HTML item's page is served.
-const PAGE_PORT: u16 = 5298;
-
 impl Content {
     fn available(self) -> bool {
         match self {
@@ -303,284 +290,9 @@ fn rundown_of(content: Content, transform: &TransformData) -> CommandRundown {
     rundown
 }
 
-async fn serve_the_page() {
-    let listener = tokio::net::TcpListener::bind((HOST, PAGE_PORT))
-        .await
-        .unwrap_or_else(|e| panic!("port {PAGE_PORT} for the HTML item's page: {e}"));
-    let page = include_str!("../server/template/CORNERS.html");
-    tokio::spawn(async move {
-        while let Ok((mut socket, _)) = listener.accept().await {
-            tokio::spawn(async move {
-                let mut request = [0; 4096];
-                let _ = socket.read(&mut request).await;
-                let head = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\
-                     Connection: close\r\n\r\n",
-                    page.len()
-                );
-                let _ = socket.write_all(head.as_bytes()).await;
-                let _ = socket.write_all(page.as_bytes()).await;
-            });
-        }
-    });
-}
-
-// ---------------------------------------------------------------------------
-// The stage: the client, the server and what is on it
-// ---------------------------------------------------------------------------
-
-struct Stage {
-    probe: Probe,
-    client: Client,
-    device: SharedDevice,
-    snaps: PathBuf,
-    taken: usize,
-}
-
-impl Stage {
-    async fn set() -> Stage {
-        let mut probe = Probe::connect().await;
-        probe.reset().await;
-        let client = Client::start(&[]).await;
-        let device = client.devices.device_by_name(SERVER).expect("the server");
-        let work = std::env::var_os("CASPAR_WORK")
-            .expect("CASPAR_WORK names the folder start.sh ran the server in");
-        let snaps = PathBuf::from(work).join("media/snaps");
-        std::fs::create_dir_all(&snaps).unwrap();
-        Stage {
-            probe,
-            client,
-            device,
-            snaps,
-            taken: 0,
-        }
-    }
-
-    async fn strike(mut self) {
-        self.probe.reset().await;
-        let _ = std::fs::remove_dir_all(&self.snaps);
-        self.client.stop();
-    }
-
-    /// An empty stage where every layer has odd mixer values, as after other
-    /// items.
-    async fn dirty(&mut self) {
-        self.probe.reset().await;
-        for layer in ["1-9", "1-10", "1-11", "2-10"] {
-            for value in [
-                "FILL 0.3 0.1 0.6 0.7",
-                "CLIP 0.05 0.05 0.8 0.85",
-                "CROP 0.1 0.15 0.9 0.95",
-                "ANCHOR 0.3 0.4",
-                "ROTATION 12",
-                "PERSPECTIVE 0.1 0 0.9 0 1 0.9 0 1",
-                "OPACITY 0.9",
-                "BRIGHTNESS 0.8",
-                "CONTRAST 0.7",
-                "SATURATION 0.6",
-                "VOLUME 0.45",
-                "LEVELS 0.1 0.9 1.2 0.1 0.8",
-                "BLEND Screen",
-            ] {
-                self.probe.ok(&format!("MIXER {layer} {value}")).await;
-            }
-        }
-    }
-
-    /// Plays every row of the rundown's group from the top and waits until
-    /// the server has answered all of it. Gives back what was sent, and what
-    /// the server refused.
-    async fn play(&mut self, rundown: CommandRundown) -> (Vec<String>, Vec<String>) {
-        let rows = {
-            let tree = rundown.tree();
-            tree.children(Some(tree.top_level()[0])).to_vec()
-        };
-        let mut replies = self.device.subscribe();
-        let env = CoreEnv::new(
-            Arc::clone(&self.client.database),
-            self.client.devices.clone(),
-        );
-        let host = CoreHost::new(env.clone(), Arc::clone(&self.client.events));
-        let (on_air, mut events) = OnAir::spawn(rundown, Arc::new(env), Arc::new(host));
-        for row in rows {
-            on_air.execute(PlayoutType::Play, ActionSource::KeyPress, Some(row), false);
-        }
-        let mut sent = Vec::new();
-        let mut refused = Vec::new();
-        let mut answered = 0;
-        within("the server's replies", 10, async {
-            while sent.is_empty() || answered < sent.len() {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-                while let Ok(event) = events.try_recv() {
-                    if let Event::Send { command, .. } = event {
-                        sent.push(command);
-                    }
-                }
-                take(&mut replies, |event| match event {
-                    DeviceEvent::Received(_) => answered += 1,
-                    DeviceEvent::CommandFailed { line, .. } => refused.push(line),
-                    _ => {}
-                });
-            }
-        })
-        .await;
-        (sent, refused)
-    }
-
-    async fn number(&mut self, layer: &str, property: &str) -> f32 {
-        self.values(layer, property).await[0]
-    }
-
-    async fn values(&mut self, layer: &str, property: &str) -> Vec<f32> {
-        let reply = self.probe.ok(&format!("MIXER {layer} {property}")).await;
-        reply
-            .data
-            .split_whitespace()
-            .map(|n| n.parse().unwrap_or_else(|_| panic!("{property}: {n}")))
-            .collect()
-    }
-
-    /// Everything the mixer says about a layer.
-    async fn mixer(&mut self, layer: &str) -> Vec<(&'static str, Vec<f32>)> {
-        let mut all = Vec::new();
-        for property in [
-            "FILL",
-            "CLIP",
-            "CROP",
-            "ANCHOR",
-            "ROTATION",
-            "PERSPECTIVE",
-            "OPACITY",
-            "BRIGHTNESS",
-            "CONTRAST",
-            "SATURATION",
-            "VOLUME",
-            "LEVELS",
-            "KEYER",
-        ] {
-            all.push((property, self.values(layer, property).await));
-        }
-        let blend = self.blend(layer).await;
-        let index = BLEND_NAMES
-            .iter()
-            .position(|name| name.eq_ignore_ascii_case(&blend));
-        all.push(("BLEND", vec![index.map_or(-1.0, |i| i as f32)]));
-        all
-    }
-
-    async fn blend(&mut self, layer: &str) -> String {
-        let reply = self.probe.ok(&format!("MIXER {layer} BLEND")).await;
-        reply.data.trim().replace('_', "")
-    }
-
-    /// A picture of channel 1 as it is now.
-    async fn picture(&mut self) -> image::RgbaImage {
-        self.taken += 1;
-        let name = format!("{}-{}", std::process::id(), self.taken);
-        self.probe.ok(&format!("ADD 1 IMAGE snaps/{name}")).await;
-        let file = self.snaps.join(format!("{name}.png"));
-        // The server writes it in the background: read it until it is whole.
-        let picture = until("the server's picture", 10, || {
-            let bytes = std::fs::read(&file).ok()?;
-            image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).ok()
-        })
-        .await;
-        let _ = std::fs::remove_file(&file);
-        picture.to_rgba8()
-    }
-
-    /// Takes pictures until `look` finds nothing wrong, for as long as
-    /// content may take to come up; else what was wrong with the last one.
-    async fn looks(&mut self, look: impl Fn(&image::RgbaImage) -> Vec<String>) -> Vec<String> {
-        let start = Instant::now();
-        loop {
-            let picture = self.picture().await;
-            let wrong = look(&picture);
-            if wrong.is_empty() || start.elapsed() > Duration::from_secs(4) {
-                if !wrong.is_empty() {
-                    if let Some(folder) = std::env::var_os("TRANSFORM_PICTURES") {
-                        let file = format!("{}.png", self.taken);
-                        let _ = picture.save(PathBuf::from(folder).join(file));
-                    }
-                }
-                return wrong;
-            }
-        }
-    }
-}
-
-fn take(replies: &mut Subscription<DeviceEvent>, mut with: impl FnMut(DeviceEvent)) {
-    while let Some(event) = replies.try_recv() {
-        with(event);
-    }
-}
-
 // ---------------------------------------------------------------------------
 // What should be there
 // ---------------------------------------------------------------------------
-
-/// What the mixer should say of an item with this transform once its
-/// entrance has ended. An item with an entrance and nothing else sets only
-/// the entrance's property; `before` is what the layer had.
-fn expected_mixer(
-    t: &TransformData,
-    before: &[(&'static str, Vec<f32>)],
-) -> Vec<(&'static str, Vec<f32>)> {
-    let mut all = if t.has_any_transform() {
-        let (fill, anchor) = t.placement();
-        let clip = t.clip.unwrap_or_default();
-        let crop = t.crop.unwrap_or_default();
-        let p = t.perspective.unwrap_or_default();
-        let l = t.levels.unwrap_or_default();
-        vec![
-            ("FILL", vec![fill.x, fill.y, fill.scale_x, fill.scale_y]),
-            ("CLIP", vec![clip.x, clip.y, clip.width, clip.height]),
-            ("CROP", vec![crop.left, crop.top, crop.right, crop.bottom]),
-            ("ANCHOR", vec![anchor.x, anchor.y]),
-            ("ROTATION", vec![t.rotation.unwrap_or(0.0)]),
-            (
-                "PERSPECTIVE",
-                vec![
-                    p.ul_x, p.ul_y, p.ur_x, p.ur_y, p.lr_x, p.lr_y, p.ll_x, p.ll_y,
-                ],
-            ),
-            ("OPACITY", vec![t.opacity.unwrap_or(1.0)]),
-            ("BRIGHTNESS", vec![t.brightness.unwrap_or(1.0)]),
-            ("CONTRAST", vec![t.contrast.unwrap_or(1.0)]),
-            ("SATURATION", vec![t.saturation.unwrap_or(1.0)]),
-            ("VOLUME", vec![t.volume.unwrap_or(1.0)]),
-            (
-                "LEVELS",
-                vec![l.min_in, l.max_in, l.gamma, l.min_out, l.max_out],
-            ),
-            ("KEYER", vec![f32::from(u8::from(t.keyer == Some(true)))]),
-            ("BLEND", vec![t.blend_mode.unwrap_or(0) as f32]),
-        ]
-    } else {
-        before.to_vec()
-    };
-    if let Some(e) = &t.entrance {
-        let entry = all
-            .iter_mut()
-            .find(|(property, _)| property.eq_ignore_ascii_case(&e.property));
-        entry.expect("a property the mixer has").1 = vec![e.to];
-    }
-    all
-}
-
-fn differences(
-    wanted: &[(&'static str, Vec<f32>)],
-    got: &[(&'static str, Vec<f32>)],
-) -> Vec<String> {
-    wanted
-        .iter()
-        .zip(got)
-        .filter(|((_, w), (_, g))| {
-            w.len() != g.len() || w.iter().zip(g).any(|(w, g)| (w - g).abs() > 0.0005)
-        })
-        .map(|((name, w), (_, g))| format!("{name} is {g:?}, not {w:?}"))
-        .collect()
-}
 
 type Rgb = [f32; 3];
 
@@ -757,12 +469,6 @@ fn picture_faults(
 /// Plays one item with one transform and lists everything wrong.
 async fn faults_of(stage: &mut Stage, content: Content, t: &TransformData) -> Vec<String> {
     stage.dirty().await;
-    // An entrance alone leaves the other mixer values as they are, so that
-    // one starts from a clean layer.
-    if !t.has_any_transform() {
-        stage.probe.ok("MIXER 1-10 CLEAR").await;
-    }
-    let before = stage.mixer("1-10").await;
     let mut neighbours = Vec::new();
     for layer in NEIGHBOURS {
         neighbours.push(stage.mixer(layer).await);
@@ -781,10 +487,7 @@ async fn faults_of(stage: &mut Stage, content: Content, t: &TransformData) -> Ve
     if t.entrance.is_some() {
         tokio::time::sleep(Duration::from_millis(400)).await;
     }
-    faults.extend(differences(
-        &expected_mixer(t, &before),
-        &stage.mixer("1-10").await,
-    ));
+    faults.extend(differences(&expected_mixer(t), &stage.mixer("1-10").await));
     for (layer, before) in NEIGHBOURS.iter().zip(&neighbours) {
         let now = stage.mixer(layer).await;
         faults.extend(
@@ -820,22 +523,6 @@ async fn faults_of(stage: &mut Stage, content: Content, t: &TransformData) -> Ve
         faults.push(format!("sent:\n      {}", sent.join("\n      ")));
     }
     faults
-}
-
-fn report(all: Vec<(String, Vec<String>)>) {
-    let failed: Vec<String> = all
-        .iter()
-        .filter(|(_, faults)| !faults.is_empty())
-        .map(|(name, faults)| format!("{name}\n    {}", faults.join("\n    ")))
-        .collect();
-    assert!(
-        failed.is_empty(),
-        "{} of {} are not as they should be:\n\n{}",
-        failed.len(),
-        all.len(),
-        failed.join("\n\n")
-    );
-    eprintln!("{} cases are as they should be", all.len());
 }
 
 async fn every_case_on(content: Content) {
@@ -1006,36 +693,9 @@ async fn every_entrance_runs_from_its_from_to_its_to() {
 #[ignore = "needs a CasparCG server; see tests/real_server/README.md"]
 async fn every_entrance_curve_bends_as_it_is_called() {
     const FRAMES: i32 = 40;
-    let mut kinds = Vec::new();
-    // The Inspector's list (`ENTRANCE_TWEENS`).
-    for shape in [
-        "Quad",
-        "Cubic",
-        "Quart",
-        "Quint",
-        "Sine",
-        "Exponential",
-        "Circ",
-        "Elastic",
-        "Back",
-        "Bounce",
-    ] {
-        // Where each half of the run lies: -1 below straight, 1 above.
-        for (way, first, second) in [
-            ("EaseIn", -1.0, -1.0),
-            ("EaseOut", 1.0, 1.0),
-            ("EaseInOut", -1.0, 1.0),
-            ("EaseOutIn", 1.0, -1.0),
-        ] {
-            kinds.push((format!("{way}{shape}"), first, second));
-        }
-    }
-    kinds.push(("Linear".into(), 0.0, 0.0));
-    kinds.push(("EaseNone".into(), 0.0, 0.0));
-
     let mut stage = Stage::set().await;
     let mut all = Vec::new();
-    for (tween, first, second) in kinds {
+    for (tween, first, second) in curves() {
         stage.probe.reset().await;
         let t = |tween: &str| {
             only(|t| t.entrance = Some(entrance("brightness", 2.0, 3.0, FRAMES, tween)))
@@ -1242,10 +902,7 @@ async fn extracted_rows_look_as_the_item_did() {
         rundown.take_effects();
         let (sent, refused) = stage.play(rundown).await;
         let mut faults: Vec<String> = refused;
-        faults.extend(differences(
-            &expected_mixer(&t, &[]),
-            &stage.mixer("1-10").await,
-        ));
+        faults.extend(differences(&expected_mixer(&t), &stage.mixer("1-10").await));
         let mut wrong = stage
             .looks(|picture| picture_faults(picture, Content::Still, &t, 3.0))
             .await;

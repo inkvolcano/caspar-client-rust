@@ -168,11 +168,10 @@ fn absorb_is_one_undo_step() {
 
 // ----- extract -----
 
-// difference: rundown/extracted-fill-keeps-mipmap
 // difference: rundown/extract-transforms-status-line-counts-commit
 // difference: rundown/rows-extract-makes-read-volume-saturation
 #[test]
-fn extract_puts_rows_above_the_item_last_first_with_a_commit() {
+fn extract_puts_rows_below_the_item_with_a_commit_last() {
     let mut r = rundown("G[x m]", &[("m", "MOVIE")]);
     set(
         &mut r,
@@ -195,16 +194,16 @@ fn extract_puts_rows_above_the_item_last_first_with_a_commit() {
         types_in(&r, "G"),
         [
             "OPACITY", // x
-            "ANCHOR",  // the middle the rotation turned about
-            "VOLUME",
-            "SATURATION",
-            "CONTRAST",
-            "BRIGHTNESS",
-            "ROTATION",
-            "OPACITY",
+            "MOVIE",
             "FILL",
+            "OPACITY",
+            "ROTATION",
+            "BRIGHTNESS",
+            "CONTRAST",
+            "SATURATION",
+            "VOLUME",
+            "ANCHOR", // the middle the rotation turned about
             "COMMIT",
-            "MOVIE"
         ]
     );
     assert!(cmd(&mut r, "m").transforms.is_empty());
@@ -215,11 +214,11 @@ fn extract_puts_rows_above_the_item_last_first_with_a_commit() {
 
     let g = id(&r, "G");
     let rows = r.tree().children(Some(g)).to_vec();
-    let fill = r.tree().item(rows[8]);
+    let fill = r.tree().item(rows[2]);
     assert_eq!((fill.label.as_str(), fill.name.as_str()), ("FILL", "FILL"));
     assert_eq!(fill.device_name, "srv");
     assert_eq!(fill.command.transforms, vec![FILL]);
-    for &row in &rows[1..10] {
+    for &row in &rows[2..] {
         let c = r.tree().command(row);
         assert_eq!((c.channel, c.videolayer), (2, 30));
     }
@@ -235,11 +234,10 @@ fn extract_takes_the_effective_channel_as_the_new_rows_channel() {
     pick(&mut r, "m");
     r.extract_transforms();
     let g = id(&r, "G");
-    let first = r.tree().children(Some(g))[0];
+    let first = r.tree().children(Some(g))[1];
     assert_eq!(r.tree().command(first).channel, 4);
 }
 
-// difference: rundown/extract-transforms-keeps-what-cannot-make
 #[test]
 fn extract_makes_rows_of_clip_crop_and_anchor_too() {
     // The original cleared these three without making rows for them.
@@ -262,12 +260,11 @@ fn extract_makes_rows_of_clip_crop_and_anchor_too() {
     assert_eq!(r.extract_transforms(), Some(4));
     assert_eq!(
         types_in(&r, "G"),
-        ["ANCHOR", "CROP", "CLIP", "FILL", "COMMIT", "MOVIE"]
+        ["MOVIE", "FILL", "CLIP", "CROP", "ANCHOR", "COMMIT"]
     );
     assert!(cmd(&mut r, "m").transforms.is_empty());
 }
 
-// difference: rundown/extracted-rotation-stays-in-place
 #[test]
 fn an_extracted_rotation_brings_the_anchor_and_fill_it_played_with() {
     let mut r = rundown("G[m]", &[("m", "MOVIE")]);
@@ -276,15 +273,15 @@ fn an_extracted_rotation_brings_the_anchor_and_fill_it_played_with() {
     assert_eq!(r.extract_transforms(), Some(3));
     assert_eq!(
         types_in(&r, "G"),
-        ["ANCHOR", "ROTATION", "FILL", "COMMIT", "MOVIE"]
+        ["MOVIE", "FILL", "ROTATION", "ANCHOR", "COMMIT"]
     );
     let rows = r.tree().children(Some(id(&r, "G"))).to_vec();
     assert_eq!(
-        r.tree().command(rows[0]).transforms,
+        r.tree().command(rows[3]).transforms,
         [Transform::Anchor { x: 0.5, y: 0.5 }]
     );
     assert_eq!(
-        r.tree().command(rows[2]).transforms,
+        r.tree().command(rows[1]).transforms,
         [Transform::Fill {
             x: 0.5,
             y: 0.5,
@@ -334,7 +331,7 @@ fn absorbing_what_was_extracted_gives_the_item_back() {
     r.extract_transforms();
     r.absorb_transforms();
     // The Commit is not a transform row and stays.
-    assert_eq!(types_in(&r, "G"), ["COMMIT", "MOVIE"]);
+    assert_eq!(types_in(&r, "G"), ["MOVIE", "COMMIT"]);
     let mut got = cmd(&mut r, "m").transforms.clone();
     got.sort_by_key(Transform::extract_rank);
     assert_eq!(got, values);

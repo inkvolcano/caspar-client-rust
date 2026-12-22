@@ -125,6 +125,7 @@ impl Stage {
     fn record(&mut self, events: Vec<Event>) {
         for event in events {
             match event {
+                Event::Send { command, .. } if is_reset(&command) => {}
                 Event::Send { device, command } => self
                     .sent
                     .push((self.now, format!("{device}: {}", command.trim()))),

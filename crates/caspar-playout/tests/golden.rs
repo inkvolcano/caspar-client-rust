@@ -4,15 +4,10 @@
 //! what they produced to `golden/media.golden`. These tests run the Rust port
 //! over the same cases and require the same output, character for character.
 //!
-//! Embedded transforms differ on purpose in two places; `transform_differences`
-//! applies those to the golden lines first.
-//!
 //! Regenerate with `oracle/playout/build.sh /path/to/casparcg-client`.
 
 use caspar_amcp::commands::Corners;
 use caspar_playout::media::{ndi_input, solid_color, template, transform};
-
-mod transform_differences;
 
 const CASES: &str = include_str!("golden/media.cases");
 const GOLDEN: &str = include_str!("golden/media.golden");
@@ -149,7 +144,12 @@ fn run(line: &str) -> Vec<String> {
         "transform" => {
             let channel = a[1].parse().unwrap();
             let videolayer = a[2].parse().unwrap();
-            parse_transform(a[3]).wrap_play(channel, videolayer, Vec::new())
+            parse_transform(a[3])
+                .take(channel, videolayer, String::new())
+                .lines()
+                .filter(|line| !line.is_empty())
+                .cloned()
+                .collect()
         }
         "templateData" => {
             let models = a[5]
@@ -185,33 +185,6 @@ fn run(line: &str) -> Vec<String> {
     }
 }
 
-/// The golden file with the deliberate differences applied, case by case.
-fn wanted() -> Vec<String> {
-    let mut out = Vec::new();
-    let mut lines = GOLDEN.lines().peekable();
-    while let Some(case) = lines.next() {
-        out.push(case.to_string());
-        let mut sent = Vec::new();
-        while let Some(line) = lines.next_if(|l| l.starts_with("  ")) {
-            sent.push(line.to_string());
-        }
-        let a: Vec<&str> = case.split('|').collect();
-        if a[0] == "transform" {
-            sent = transform_differences::port_lines(
-                &parse_transform(a[3]),
-                a[1].parse().unwrap(),
-                a[2].parse().unwrap(),
-                ("  [", "]"),
-                sent,
-            );
-        }
-        out.extend(sent);
-    }
-    out
-}
-
-// difference: playout/rotation-stays-in-place
-// difference: playout/entrance-starts-from-its-from-value
 #[test]
 fn media_matches_the_original() {
     let mut got = String::new();
@@ -227,9 +200,8 @@ fn media_matches_the_original() {
             got.push('\n');
         }
     }
-    let wanted = wanted();
-    for (n, (g, want)) in got.lines().zip(&wanted).enumerate() {
+    for (n, (g, want)) in got.lines().zip(GOLDEN.lines()).enumerate() {
         assert_eq!(g, want, "golden line {}", n + 1);
     }
-    assert_eq!(got.lines().count(), wanted.len());
+    assert_eq!(got.lines().count(), GOLDEN.lines().count());
 }

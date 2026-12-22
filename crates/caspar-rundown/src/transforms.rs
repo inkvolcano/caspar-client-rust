@@ -266,7 +266,7 @@ impl<C: RundownCommand + TransformCommand> Rundown<C> {
     ///
     /// The item's fill, opacity, rotation, clip, crop, anchor, brightness,
     /// contrast, saturation and volume become deferred rows on its channel and layer, with a
-    /// Commit after them, all just above the item; the extracted values are
+    /// Commit after them, all just below the item; the extracted values are
     /// cleared from it. Returns how many transform rows were made, not
     /// counting the Commit (the status line does count it), or `None` when
     /// the current item is not a media item in a group or has no transform
@@ -286,34 +286,29 @@ impl<C: RundownCommand + TransformCommand> Rundown<C> {
         let mut values = self.tree.command_mut(current).take_extractable_transforms();
         values.sort_by_key(Transform::extract_rank);
 
-        // Each row goes in at the item's original row, so each new row lands
-        // above the ones before it: the first extracted ends up last.
-        let insert_row = self.tree.row(current).unwrap_or(0);
-        let mut extracted = 0;
-        for value in &values {
-            let type_name = value.item_type();
-            if let Some(command) = C::transform_row(type_name, Some(value), channel, videolayer) {
-                let row = Item::new(type_name, type_name, type_name, &device_name, command);
-                self.tree.insert(Some(parent), insert_row, row);
-                extracted += 1;
-            }
-        }
-
-        // The Commit goes directly above the item.
-        let mut inserted = extracted;
+        // The rows go below the item, a Commit last: a mixer row works on
+        // what is on air when it is played, and an item starts on a clean
+        // layer.
+        let mut rows: Vec<_> = values
+            .iter()
+            .filter_map(|value| {
+                let type_name = value.item_type();
+                let command = C::transform_row(type_name, Some(value), channel, videolayer)?;
+                Some((type_name, command))
+            })
+            .collect();
+        let extracted = rows.len();
         if extracted > 0 {
-            if let Some(command) = C::transform_row(types::COMMIT, None, channel, videolayer) {
-                let insert_row = self.tree.row(current).unwrap_or(0);
-                let row = Item::new(
-                    types::COMMIT,
-                    types::COMMIT,
-                    types::COMMIT,
-                    &device_name,
-                    command,
-                );
-                self.tree.insert(Some(parent), insert_row, row);
-                inserted += 1;
-            }
+            let commit = C::transform_row(types::COMMIT, None, channel, videolayer);
+            rows.extend(commit.map(|command| (types::COMMIT, command)));
+        }
+        let inserted = rows.len();
+        let below = self.tree.row(current).map_or(0, |row| row + 1);
+        for (at, (type_name, command)) in rows.into_iter().enumerate() {
+            let row = Item::new(type_name, type_name, type_name, &device_name, command);
+            self.tree.insert(Some(parent), below + at, row);
+        }
+        if inserted > 0 {
             self.effects.push(Effect::StructureChanged);
         }
 

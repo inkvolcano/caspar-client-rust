@@ -88,11 +88,11 @@ impl FakeServer {
     }
 
     /// The lines received after `mark`, leaving out the client's library and
-    /// status polling, which runs on its own timers.
+    /// status polling, which runs on its own timers, and the layer resets.
     pub fn since(&self, mark: usize) -> Vec<String> {
         self.lines.lock().unwrap()[mark..]
             .iter()
-            .filter(|line| !is_polling(line))
+            .filter(|line| !is_polling(line) && !is_reset(line))
             .cloned()
             .collect()
     }
@@ -111,6 +111,14 @@ pub fn is_polling(line: &str) -> bool {
         "THUMBNAIL RETRIEVE",
     ];
     POLLS.iter().any(|poll| line.starts_with(poll))
+}
+
+/// The `MIXER c-l CLEAR` that every item sends ahead of its content, which
+/// these tests leave out of what they compare.
+fn is_reset(line: &str) -> bool {
+    let address = line.trim_end().strip_suffix(" CLEAR");
+    let address = address.and_then(|line| line.strip_prefix("MIXER "));
+    address.is_some_and(|address| address.contains('-'))
 }
 
 fn serve(socket: TcpStream, seen: &Mutex<Vec<String>>, clips: &[Clip], fail: &Mutex<Option<u16>>) {
