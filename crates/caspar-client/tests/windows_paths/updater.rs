@@ -158,8 +158,9 @@ mod run {
             .split_inclusive("\r\n")
             .map(|line| match line.strip_prefix("start \"\" ") {
                 Some(rest) => format!(
-                    "copy /y {} \"%TEMP%\\started.txt\" >nul\r\n",
-                    rest.trim_end()
+                    "copy /y {} \"%TEMP%\\{}\" >nul\r\n",
+                    rest.trim_end(),
+                    marker_name()
                 ),
                 None => line.to_string(),
             })
@@ -187,8 +188,18 @@ mod run {
         output.status.code().unwrap_or(-1)
     }
 
+    /// The file that shows what the script started: one for each test, which
+    /// run side by side in processes or threads of their own.
+    fn marker_name() -> String {
+        let thread: String = format!("{:?}", std::thread::current().id())
+            .chars()
+            .filter(char::is_ascii_digit)
+            .collect();
+        format!("started-{}-{thread}.txt", std::process::id())
+    }
+
     fn started() -> String {
-        let marker = std::env::temp_dir().join("started.txt");
+        let marker = std::env::temp_dir().join(marker_name());
         let text = std::fs::read_to_string(&marker).unwrap_or_else(|_| "<nothing>".into());
         let _ = std::fs::remove_file(marker);
         text
