@@ -754,6 +754,46 @@ impl ContextImpl {
 
 // ----------------------------------------------------------------------------
 
+// caspar: debug builds panic at once when a closure given to `Context::data`,
+// `input`, `memory` and the like calls back into the same `Context`. A read
+// inside a read works until another thread asks for a repaint in between: that
+// write waits for the first read, the second read waits behind the write, and the
+// window hangs for good.
+#[cfg(debug_assertions)]
+struct NestedLock(*const ());
+
+#[cfg(debug_assertions)]
+thread_local! {
+    static LOCKED: std::cell::RefCell<Vec<*const ()>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(debug_assertions)]
+impl NestedLock {
+    #[track_caller]
+    fn enter(context: *const ()) -> Self {
+        LOCKED.with_borrow_mut(|locked| {
+            assert!(
+                !locked.contains(&context),
+                "egui's Context is locked already: a closure given to ctx.data(), input(), \
+                 memory() etc. must not use the Context again (it can hang the window)"
+            );
+            locked.push(context);
+        });
+        Self(context)
+    }
+}
+
+#[cfg(debug_assertions)]
+impl Drop for NestedLock {
+    fn drop(&mut self) {
+        LOCKED.with_borrow_mut(|locked| {
+            if let Some(at) = locked.iter().rposition(|c| *c == self.0) {
+                locked.remove(at);
+            }
+        });
+    }
+}
+
 /// Your handle to egui.
 ///
 /// This is the first thing you need when working with egui.
@@ -939,12 +979,20 @@ impl Context {
     }
 
     /// Do read-only (shared access) transaction on Context
+    #[cfg_attr(debug_assertions, track_caller)]
     fn read<R>(&self, reader: impl FnOnce(&ContextImpl) -> R) -> R {
+        // caspar: see `NestedLock`.
+        #[cfg(debug_assertions)]
+        let _nested = NestedLock::enter(std::sync::Arc::as_ptr(&self.0).cast());
         reader(&self.0.read())
     }
 
     /// Do read-write (exclusive access) transaction on Context
+    #[cfg_attr(debug_assertions, track_caller)]
     fn write<R>(&self, writer: impl FnOnce(&mut ContextImpl) -> R) -> R {
+        // caspar: see `NestedLock`.
+        #[cfg(debug_assertions)]
+        let _nested = NestedLock::enter(std::sync::Arc::as_ptr(&self.0).cast());
         writer(&mut self.0.write())
     }
 

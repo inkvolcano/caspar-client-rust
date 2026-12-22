@@ -173,15 +173,18 @@ async fn a_refused_attempt_waits_the_reconnect_interval() {
         .local_addr()
         .unwrap()
         .port();
-    // Windows tries a refused connection again for up to two seconds before
-    // it says so: how long this machine takes.
+    // One attempt tries the address twice (as QTcpSocket does), and Windows
+    // takes up to two seconds to say a try was refused: how long that is here.
     let started = std::time::Instant::now();
     assert!(TcpStream::connect(("127.0.0.1", port)).await.is_err());
-    let refused = started.elapsed();
-    let (device, _events) =
-        RepositoryDevice::with_reconnect_interval("127.0.0.1", port, Duration::from_millis(1500));
+    let attempt = 2 * started.elapsed();
+    let (device, _events) = RepositoryDevice::with_reconnect_interval(
+        "127.0.0.1",
+        port,
+        attempt + Duration::from_millis(1500),
+    );
     device.connect_device();
-    tokio::time::sleep(refused + Duration::from_millis(150)).await;
+    tokio::time::sleep(attempt + Duration::from_millis(150)).await;
     let listener = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
     assert!(
         tokio::time::timeout(Duration::from_millis(700), listener.accept())

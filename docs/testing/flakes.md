@@ -111,8 +111,9 @@ every night. None was a bug in the client.
 ## ci red on main (2026-12-11 to 12-21)
 
 `ci` failed on every push to main: 81 tests on Windows, 28 on macOS, and
-different timing tests each time on Linux. Two were bugs in the client (the
-first two rows); the rest were the tests' own.
+different timing tests each time on Linux. The rows that say
+"client bug", the first two rows and the native settings were faults in the
+client; the rest were the tests' own.
 
 | What failed | Where | Cause | Fix |
 | --- | --- | --- | --- |
@@ -131,6 +132,9 @@ first two rows); the rest were the tests' own.
 | Startup tests | Linux | The window was looked for before it was on screen, or GTK's hidden one was found. | They wait for the visible window by its title. |
 | Reverse native settings: "Build the Qt reader" | Windows | Visual Studio 2026, as for the Settings differential above. | The same `msvc_stdext.h`, and MSVC's `link.exe` named. |
 | Settings differential and Reverse native settings | Windows, macOS | Qt's registry `childGroups()` lists subkeys the port left out; on macOS Qt also reads NSGlobalDomain and reads plist integers as `longlong`. | Ported in `caspar-settings`. |
+| `caspar-leaks`: `reconnecting_a_server_gives_everything_back` never ended | Windows | A client bug: `os_window::input_blocked` used the egui `Context` inside its own `data` closure. A repaint request from another thread in between locked both for good and froze the window. | The key is made before the closure, and debug builds of the patched egui panic at once on any such nesting (`third_party/README.md`). |
+| `caspar-repository`: `a_refused_attempt_waits_the_reconnect_interval` | Windows | Windows takes about two seconds to report a refused port, longer than the test's interval. | The test measures a refused attempt first and counts from there. |
+| `caspar-ui`: `a_repository_rundown_that_is_not_rundown_data_says_so` | Linux, seldom | A client bug: when the download landed while the dialog was being accepted or a command was run, the warning was thrown away. | `RepositoryHost` keeps it for the next frame. |
 
 Four other workflows were red on main as well:
 

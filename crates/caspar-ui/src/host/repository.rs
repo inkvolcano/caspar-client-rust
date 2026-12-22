@@ -297,6 +297,9 @@ pub struct RepositoryHost {
     /// Whether the active rundown was a repository rundown when the menus
     /// were last told.
     shown: Option<bool>,
+    /// What a command or the dialog's OK had to say, kept for the next
+    /// [`RepositoryHost::pump`]: a download may already have landed there.
+    unsaid: Vec<StatusMessage>,
     /// Where repositories listen for RRUP: [`caspar_repository::DEFAULT_PORT`].
     rrup_port: u16,
 }
@@ -317,6 +320,7 @@ impl RepositoryHost {
             dialog: None,
             sources: HashMap::new(),
             shown: None,
+            unsaid: Vec::new(),
             rrup_port: caspar_repository::DEFAULT_PORT,
         }
     }
@@ -395,7 +399,7 @@ impl RepositoryHost {
                 // The workspace asks for the dialog (it does not when the
                 // tab limit is reached).
                 vm.apply(RundownAction::Rundown(Menu::OpenFromRepository));
-                let _ = self.pump(vm, config);
+                self.unsaid = self.pump(vm, config);
                 Handled::Yes
             }
             MenuCommand::InsertRepositoryChanges => {
@@ -440,7 +444,7 @@ impl RepositoryHost {
     /// repository rundown, the downloads and every repository's changes.
     /// What the rundowns do with them comes out as their effects.
     pub fn pump(&mut self, vm: &mut CoreRundownVm, config: &Config) -> Vec<StatusMessage> {
-        let mut messages = Vec::new();
+        let mut messages = std::mem::take(&mut self.unsaid);
         if vm.take_url_dialog() {
             self.open_dialog(config.get("RundownRepository"));
         }
@@ -509,7 +513,7 @@ impl RepositoryHost {
             return;
         };
         vm.open_from_url_accepted(&dialog.path());
-        let _ = self.pump(vm, config);
+        self.unsaid = self.pump(vm, config);
     }
 
     /// The dialog, while it is up.
