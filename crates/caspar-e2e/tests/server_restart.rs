@@ -230,6 +230,17 @@ impl Client {
     }
 }
 
+fn rundown() -> CommandRundown {
+    let mut rundown = CommandRundown::new(TriggerBanks::default());
+    rundown.open_xml(&rundown_xml()).expect("the rundown opens");
+    rundown.take_effects();
+    rundown
+}
+
+fn on_air() -> OnAirHost {
+    OnAirHost::with_registry(std::sync::Arc::clone(ClientCore::osc_registry()))
+}
+
 /// What was played, by connection: `(connection, ms from zero, line)`,
 /// without what the client asks on connect.
 fn heard(lines: &[Line], zero: Instant) -> Vec<(usize, u64, String)> {
@@ -300,14 +311,10 @@ fn a_server_restart_mid_show_loses_what_was_due_and_replays_nothing() {
     let handle = core.handle().unwrap();
     let _runtime = handle.enter();
 
-    let mut rundown = CommandRundown::new(TriggerBanks::default());
-    rundown.open_xml(&rundown_xml()).expect("the rundown opens");
-    rundown.take_effects();
-
     let mut client = Client {
-        on_air: OnAirHost::with_registry(std::sync::Arc::clone(ClientCore::osc_registry())),
+        on_air: on_air(),
         core,
-        rundown,
+        rundown: rundown(),
         feed,
         status: ServerStatusModel::new(ServerStatusSettings::default()),
         zero: Instant::now(),
@@ -334,6 +341,14 @@ fn a_server_restart_mid_show_loses_what_was_due_and_replays_nothing() {
             .pump(&client.core.devices, &mut client.status, 0);
         std::thread::sleep(Duration::from_millis(10));
     }
+    // A rehearsal, with a rundown and playout of its own: the first two stills
+    // of the chain. A program's code is read from disk when it first runs, and
+    // a runner's slow disk held the show's first still up for 0.9 s.
+    client.zero = Instant::now();
+    client.play("Chain");
+    client.run_until(STEP_MS + 200);
+    client.rundown = rundown();
+    client.on_air = on_air();
     // The show starts once the reconnect timer started with the connecting
     // attempt has run out (it fires while connected and does nothing), so
     // the drop below is retried one interval after the drop itself. A drop
@@ -350,6 +365,7 @@ fn a_server_restart_mid_show_loses_what_was_due_and_replays_nothing() {
     client.zero = Instant::now();
     client.states.clear();
     client.media.clear();
+    client.frames.clear();
     client.play("Chain");
     client.play("Hold");
     let looper = client.item("Looper");
