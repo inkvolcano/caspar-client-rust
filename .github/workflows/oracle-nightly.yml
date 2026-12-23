@@ -97,6 +97,18 @@ jobs:
           # PreviewWidget on WebEngine and three CMake oracles stop linking
           # (2026-12-20); template_view is skipped instead (run-oracles.sh).
 
+      # The fonts and fontconfig the committed golden files were made with
+      # (tools/ci/fontconfig/README.md). With the runner's own (DejaVu Sans
+      # as sans-serif, hinted) eight Rust tests differed from the regenerated
+      # files on widths and glyph colours alone (2026-12-21 to 12-23).
+      - name: Fonts as the golden files were made
+        run: |
+          sudo apt-get install -y --no-install-recommends $(cat tools/ci/fontconfig/packages.txt)
+          sudo cp tools/ci/fontconfig/*.conf /etc/fonts/conf.d/
+          sudo fc-cache -f
+          fc-match sans-serif
+          fc-match monospace
+
       # The oracles call cargo (the differential and reverse ones, smoke_rust),
       # so the toolchain and cache come first.
       - uses: dtolnay/rust-toolchain@stable
@@ -165,7 +177,10 @@ jobs:
           # LibraryWidget (item 366): some 0.05 s a case on 4 cores.
           LIBRARY_ORACLE: ${{ github.workspace }}/oracle/build/library_differential/harness
           LIBRARY_DIFF_CASES: "2000"
-        run: xvfb-run -a cargo test --workspace --all-features --no-fail-fast
+        # A 1920x1080 true-colour screen, as ci.yml gives the XTest tests:
+        # x11_xdnd puts windows at x 1600..1900, and xvfb-run's default is an
+        # 8-bit 640x480 one.
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" cargo test --workspace --all-features --no-fail-fast
 
       # One open issue labelled golden-drift tracks what the original changed:
       # opened on new drift, rewritten when the drift changes, left alone when
