@@ -17,7 +17,10 @@
 //!
 //! `SETTINGS_WINDOW_REPORT=<file>` writes every line's Rust result next to
 //! the original's.
-#![allow(clippy::disallowed_methods)] // waits, off any window's thread
+#![allow(
+    clippy::disallowed_methods,
+    reason = "a test waits for the web server, which starts in the background"
+)]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
