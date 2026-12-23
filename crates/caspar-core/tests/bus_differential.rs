@@ -1391,6 +1391,34 @@ fn first_difference(case: &Case, expected: &str, actual: &str) -> Option<String>
     Some(report)
 }
 
+/// Whether the transcripts part because the original started a second
+/// thumbnail worker for a server whose first one was still fetching: in the
+/// step where they first differ, the original ends with more workers than
+/// the port. From there the retrieves and the worker count part on purpose.
+// difference: core/one-thumbnail-worker-per-server
+fn second_thumbnail_worker(expected: &str, actual: &str) -> bool {
+    let e: Vec<&str> = expected.lines().collect();
+    let a: Vec<&str> = actual.lines().collect();
+    let Some(at) = e.iter().zip(a.iter()).position(|(x, y)| x != y) else {
+        return false;
+    };
+    let step_start = e[..at]
+        .iter()
+        .rposition(|l| l.starts_with('['))
+        .unwrap_or(0);
+    // The step's "workers" count, after its io and events.
+    let workers = |lines: &[&str]| {
+        lines
+            .iter()
+            .skip(step_start + 1)
+            .take_while(|l| !l.starts_with('['))
+            .find_map(|l| l.strip_prefix("st timer "))
+            .and_then(|l| l.rsplit(' ').next())
+            .and_then(|n| n.parse::<usize>().ok())
+    };
+    matches!((workers(&e), workers(&a)), (Some(c), Some(r)) if c > r)
+}
+
 /// Cases where the original started a second thumbnail worker for a server
 /// whose first one was still fetching. Here the newer list joins the running
 /// worker, so the retrieves and the worker count part from the C++ transcript
@@ -1416,6 +1444,12 @@ fn cases_match_the_original() {
             assert!(
                 differs.is_some(),
                 "{} now matches: take it off SECOND_THUMBNAIL_WORKER",
+                case.name
+            );
+            // The test live_random_cases relies on to excuse such cases.
+            assert!(
+                second_thumbnail_worker(expected, &run_case(case)),
+                "{} is not recognised as a second thumbnail worker",
                 case.name
             );
             continue;
@@ -1501,6 +1535,7 @@ fn live_random_cases() {
 
     let next = Mutex::new(0usize);
     let failures = Mutex::new(Vec::new());
+    let excused = Mutex::new(Vec::<String>::new());
     std::thread::scope(|scope| {
         for _ in 0..std::thread::available_parallelism().map_or(2, |n| n.get()) {
             scope.spawn(|| loop {
@@ -1521,13 +1556,24 @@ fn live_random_cases() {
                         std::fs::write(dump.join(format!("{}.rust", case.name)), &actual).unwrap();
                     }
                 }
-                if let Some(report) = first_difference(case, &expected, &actual) {
+                if second_thumbnail_worker(&expected, &actual) {
+                    excused.lock().unwrap().push(case.name.clone());
+                } else if let Some(report) = first_difference(case, &expected, &actual) {
                     failures.lock().unwrap().push(report);
                 }
             });
         }
     });
     let failures = failures.into_inner().unwrap();
+    let excused = excused.into_inner().unwrap();
+    if !excused.is_empty() {
+        eprintln!(
+            "{} cases part where the original starts a second thumbnail worker \
+             (difference core/one-thumbnail-worker-per-server): {}",
+            excused.len(),
+            excused.join(" ")
+        );
+    }
     assert!(
         failures.is_empty(),
         "seed {seed:x}: {} of {count} cases differ; first:\n{}",
