@@ -149,7 +149,20 @@ if command -v hdiutil >/dev/null; then
     APP_MB=$(du -sm "$FOLDER" | cut -f1)
     SIZE="$((APP_MB * 13 / 10 + 50))m"
     echo "App folder is ${APP_MB} MB; disk image $SIZE"
-    hdiutil create -size "$SIZE" -volname "$NAME" -srcfolder "$FOLDER" -ov -format UDZO "$DMG"
+    # `create` mounts the image to fill it, and fails with "Resource busy" when
+    # Spotlight or XProtect still reads that volume as it is unmounted
+    # (docs/testing/flakes.md; detach.sh does the same for our own mounts).
+    for attempt in 1 2 3 4 5; do
+        if hdiutil create -size "$SIZE" -volname "$NAME" -srcfolder "$FOLDER" -ov -format UDZO "$DMG"; then
+            break
+        fi
+        if [ "$attempt" = 5 ]; then
+            echo "hdiutil create failed $attempt times" >&2
+            exit 1
+        fi
+        echo "hdiutil create failed (attempt $attempt), retrying"
+        sleep 3
+    done
     hdiutil verify "$DMG"
 else
     echo "hdiutil not found: this needs macOS" >&2

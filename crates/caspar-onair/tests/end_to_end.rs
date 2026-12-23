@@ -206,6 +206,35 @@ async fn a_rundown_plays_on_its_server_and_the_shadow_in_order_and_on_time() {
 
     let env = CoreEnv::new(Arc::clone(&database), devices.clone());
     let host = CoreHost::new(env.clone(), Arc::new(EventManager::new()));
+
+    // A rehearsal, with a rundown of its own: one still, now and once more
+    // from a timer. A program's code is read from disk when it first runs, and
+    // a runner's slow disk held the show's first play up for 0.4 s.
+    let mut rehearsal: Rundown<TestCommand> = Rundown::new(TriggerBanks::new());
+    let rehearsed = add(
+        &mut rehearsal,
+        None,
+        movie("rehearsal", |c| c.duration = 100),
+    );
+    let (warm_up, _) = OnAir::spawn(
+        rehearsal,
+        Arc::new(env.clone()),
+        Arc::new(CoreHost::new(env.clone(), Arc::new(EventManager::new()))),
+    );
+    warm_up.execute(
+        PlayoutType::Play,
+        ActionSource::KeyPress,
+        Some(rehearsed),
+        false,
+    );
+    for server in [&mut main, &mut backup] {
+        for wanted in ["PLAY", "STOP"] {
+            let (_, line) = within("the rehearsal", server.lines.recv()).await.unwrap();
+            assert!(line.starts_with(wanted), "the rehearsal sent {line:?}");
+        }
+    }
+    drop(warm_up);
+
     let (onair, mut events) = OnAir::spawn(rundown, Arc::new(env), Arc::new(host));
 
     // The operator: Play on both groups and Play Now on the loop, at once.
