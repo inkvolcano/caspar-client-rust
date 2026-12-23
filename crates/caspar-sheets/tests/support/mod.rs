@@ -113,7 +113,12 @@ fn sorted_files(line: &str) -> String {
     };
     let mut entries: Vec<&str> = line[start..end].split(BETWEEN).collect();
     entries.sort_unstable();
-    format!("{}{}{}", &line[..start], entries.join(BETWEEN), &line[end..])
+    format!(
+        "{}{}{}",
+        &line[..start],
+        entries.join(BETWEEN),
+        &line[end..]
+    )
 }
 
 /// Compare line by line. A failure names every case that differs (up to
