@@ -17,8 +17,10 @@
 //!
 //! `SETTINGS_WINDOW_REPORT=<file>` writes every line's Rust result next to
 //! the original's.
+#![allow(clippy::disallowed_methods)] // waits, off any window's thread
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::{Duration, Instant};
 
 use caspar_core::client::DatabaseSource;
 use caspar_ui::services::Services;
@@ -681,6 +683,13 @@ fn run(case: &Case) -> Result<Outcome, String> {
     let bindings_after = window.services().gpi().map(|g| g.binding_changes());
     if bindings_after != bindings_before {
         signals.push("dialog:gpiBindingChanged".into());
+    }
+    // The web server starts on the runtime, a moment after OK.
+    if case.effects.contains("cache-server=running") {
+        let until = Instant::now() + Duration::from_secs(5);
+        while !probe(window.harness.state()).cache && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
     let now = probe(window.harness.state());
     let mut effects = Vec::new();
