@@ -622,10 +622,13 @@ int main(int argc, char* argv[])
         return 2;
     }
 
-    // Four ports in a row that nothing on 127.0.0.1-6 listens on.
+    // Four ports in a row that nothing on 127.0.0.1-6 listens on, below
+    // Linux's ephemeral range (32768 and up): a port found free there could
+    // be taken by an outgoing connection before the case listened on it
+    // ("cannot listen on 127.0.0.1:49758", Oracle nightly 2026-12-23).
     for (int attempt = 0; attempt < 50 && portBase == 0; attempt++)
     {
-        const int base = 20000 + (int(getpid()) * 7 + attempt * 97) % 40000;
+        const int base = 20000 + (int(getpid()) * 7 + attempt * 97) % 12000;
         bool free = true;
         for (int a = 1; a <= 6 && free; a++)
             for (int p = 0; p < 4 && free; p++)
