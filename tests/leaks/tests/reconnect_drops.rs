@@ -24,13 +24,16 @@ struct Drops {
 }
 
 impl Drops {
-    fn wait(&mut self, n: usize, connected: bool) {
+    /// Until the client is on the server's `connections`th connection. The
+    /// moment without one is not looked for: it lasts 20 ms, and a busy
+    /// machine can sleep through it.
+    fn wait(&mut self, n: usize, connections: usize) {
         let started = Instant::now();
-        while self.device.is_connected() != connected {
+        while self.server.accepted() < connections || !self.device.is_connected() {
             assert!(
                 started.elapsed() < Duration::from_secs(10),
-                "cycle {n}: still {}connected",
-                if connected { "not " } else { "" }
+                "cycle {n}: not connected, {} of {connections} connections",
+                self.server.accepted()
             );
             std::thread::sleep(Duration::from_millis(1));
         }
@@ -39,9 +42,12 @@ impl Drops {
 
 impl Scenario for Drops {
     fn cycle(&mut self, n: usize) {
+        let accepted = self.server.accepted();
+        // One the server has not in hand yet would not be dropped.
+        self.runtime
+            .block_on(self.server.served(accepted, Duration::from_secs(10)));
         self.server.drop_connections();
-        self.wait(n, false);
-        self.wait(n, true);
+        self.wait(n, accepted + 1);
         let command = format!("PLAY 1-10 \"CLIP{}\"", n % 7);
         self.device.write(&command);
         let line = self
@@ -78,7 +84,7 @@ fn a_server_that_keeps_dropping_costs_nothing() {
         device,
         events,
     };
-    scenario.wait(0, true);
+    scenario.wait(0, 1);
     let report = cycle(
         "server-drops-reconnect",
         cycles(),

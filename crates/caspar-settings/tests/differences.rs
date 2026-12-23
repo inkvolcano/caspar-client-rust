@@ -116,12 +116,12 @@ fn payloads_this_crate_does_not_decode_are_written_back_unchanged() {
     );
 }
 
-// difference: settings/integers-from-cfpreferences
+/// CFNumber never reports the `kCFNumberIntType` Qt looks for.
 #[test]
-fn a_cfnumber_that_fits_an_int_reads_as_one() {
+fn every_cfnumber_reads_as_a_long_long() {
     let int = |n: i64| mac::from_plist(&plist::Value::Integer(n.into()));
-    assert_eq!(int(42), Value::Int(42));
-    assert_eq!(int(-5), Value::Int(-5));
+    assert_eq!(int(42), Value::LongLong(42));
+    assert_eq!(int(-5), Value::LongLong(-5));
     assert_eq!(int(1 << 40), Value::LongLong(1 << 40));
     assert_eq!(int(1 << 40).to_qstring(), "1099511627776");
 }

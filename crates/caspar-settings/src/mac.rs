@@ -3,7 +3,9 @@
 //! `QSettings("CasparCG", "TemplatePush")` is the preferences domain
 //! `com.casparcg.TemplatePush`, kept by the system in
 //! `~/Library/Preferences/com.casparcg.TemplatePush.plist`, with
-//! `com.casparcg` (the organisation's suite) as a fallback for reading.
+//! `com.casparcg` (the organisation's suite) as a fallback for reading, then
+//! the preferences every application shares (`NSGlobalDomain`), then the same
+//! three for every user of the Mac. Qt lists those shared keys too.
 //!
 //! Keys have `/` and `.` swapped (and `.` in a key becomes a middle dot).
 //! Values become property-list types: a byte array is `<data>`, a string is a
@@ -148,15 +150,14 @@ pub fn from_plist(value: &plist::Value) -> Value {
     match value {
         plist::Value::String(s) => string_to_variant(s),
         plist::Value::Real(d) => Value::Double(*d),
-        plist::Value::Integer(i) => match i.as_signed() {
-            // CFPreferences hands back 64-bit numbers, which Qt reads as
-            // qint64 unless the number is a C int.
-            Some(n) => match i32::try_from(n) {
-                Ok(small) => Value::Int(small),
-                Err(_) => Value::LongLong(n),
-            },
-            None => Value::ULongLong(i.as_unsigned().unwrap_or(0)),
-        },
+        // Qt asks for an `int` only where CFNumber reports
+        // `kCFNumberIntType`, and CFNumber reports the sized type it stored
+        // (`kCFNumberSInt32Type`), never that one: every whole number read
+        // from the preferences is a `qlonglong`, also one set as an `int`.
+        plist::Value::Integer(i) => Value::LongLong(
+            i.as_signed()
+                .unwrap_or_else(|| i.as_unsigned().unwrap_or(0) as i64),
+        ),
         plist::Value::Array(items) => {
             let list: Vec<Value> = items.iter().map(from_plist).collect();
             if list.iter().all(|v| matches!(v, Value::String(_))) {
@@ -187,7 +188,17 @@ pub fn from_plist(value: &plist::Value) -> Value {
         }
         plist::Value::Dictionary(dict) => Value::Map(
             dict.iter()
-                .map(|(k, v)| (k.clone(), from_plist(v)))
+                .map(|(k, v)| {
+                    // An array inside a dictionary stays a QVariantList, also
+                    // one of nothing but strings.
+                    let v = match v {
+                        plist::Value::Array(items) => {
+                            Value::List(items.iter().map(from_plist).collect())
+                        }
+                        v => from_plist(v),
+                    };
+                    (k.clone(), v)
+                })
                 .collect::<BTreeMap<_, _>>(),
         ),
         // QDateTime::fromCFDate; this crate has no date type, so the ISO 8601
@@ -303,47 +314,94 @@ mod native {
     use core_foundation::propertylist::{create_data, create_with_data, CFPropertyList};
     use core_foundation::string::CFString;
     use core_foundation_sys::preferences::{
-        kCFPreferencesAnyHost, kCFPreferencesCurrentUser, CFPreferencesAppSynchronize,
-        CFPreferencesCopyKeyList, CFPreferencesCopyValue, CFPreferencesSetValue,
+        kCFPreferencesAnyApplication, kCFPreferencesAnyHost, kCFPreferencesAnyUser,
+        kCFPreferencesCurrentHost, kCFPreferencesCurrentUser, CFPreferencesCopyKeyList,
+        CFPreferencesCopyValue, CFPreferencesSetValue, CFPreferencesSynchronize,
     };
-    use core_foundation_sys::propertylist::kCFPropertyListXMLFormat_v1_0;
+    use core_foundation_sys::propertylist::kCFPropertyListBinaryFormat_v1_0;
+    use core_foundation_sys::string::CFStringRef;
 
     use super::{domains, from_plist, mac_key, qt_key, to_plist};
     use crate::store::{Backend, Status};
     use crate::value::Value;
 
-    /// The live preferences domain for `QSettings(organization, application)`.
+    /// The live preferences for `QSettings(organization, application)`.
     pub struct PreferencesSettings {
-        /// Application id, then the organisation's suite: the search order.
-        ids: Vec<String>,
+        /// Application id, then the organisation's suite, then `None` for the
+        /// preferences every application shares: the search order.
+        ids: Vec<Option<CFString>>,
+        /// `ids[0]`, the domain that is written, as text.
+        name: String,
         status: Status,
     }
 
+    /// One place Qt looks for a key.
+    struct Domain {
+        application: CFStringRef,
+        user: CFStringRef,
+        host: CFStringRef,
+    }
+
     impl PreferencesSettings {
-        /// Opens the domains `QSettings(organization, application)` reads:
-        /// the application's, then the organisation's suite.
+        /// Opens the domains `QSettings(organization, application)` reads.
         pub fn open(organization: &str, application: &str) -> Self {
             let (app, suite) = domains(organization, application);
-            let mut ids = Vec::new();
-            ids.extend(app);
-            ids.push(suite);
-            PreferencesSettings {
+            let mut names = Vec::new();
+            names.extend(app);
+            names.push(suite);
+            let name = names[0].clone();
+            let mut ids: Vec<_> = names.iter().map(|n| Some(CFString::new(n))).collect();
+            ids.push(None);
+            let mut settings = PreferencesSettings {
                 ids,
+                name,
                 status: Status::NoError,
-            }
+            };
+            // The constructor syncs, so what others saved since is seen.
+            let _ = settings.sync();
+            settings
         }
 
-        fn copy(id: &str, key: &str) -> Option<plist::Value> {
-            let id = CFString::new(id);
-            let key = CFString::new(key);
-            // SAFETY: the key and application id are live CFStrings for the
-            // whole call; the user/host constants are the framework's own.
+        /// `QMacSettingsPrivate::domains` with each of its hosts: the current
+        /// user's, then every user's. The first two are the written domain.
+        fn domains(&self) -> Vec<Domain> {
+            let mut all = Vec::new();
+            // SAFETY: constants of the framework, valid for the process's life.
+            let (users, hosts, any_application) = unsafe {
+                (
+                    [kCFPreferencesCurrentUser, kCFPreferencesAnyUser],
+                    [kCFPreferencesCurrentHost, kCFPreferencesAnyHost],
+                    kCFPreferencesAnyApplication,
+                )
+            };
+            for user in users {
+                for id in &self.ids {
+                    let application = match id {
+                        Some(id) => id.as_concrete_TypeRef(),
+                        None => any_application,
+                    };
+                    for host in hosts {
+                        all.push(Domain {
+                            application,
+                            user,
+                            host,
+                        });
+                    }
+                }
+            }
+            all
+        }
+
+        fn copy(domain: &Domain, key: &CFString) -> Option<Value> {
+            // SAFETY: the key and the domain's application id (kept alive by
+            // `self.ids`) are live CFStrings for the whole call; the user and
+            // host constants are the framework's own.
             let raw = unsafe {
                 CFPreferencesCopyValue(
                     key.as_concrete_TypeRef(),
-                    id.as_concrete_TypeRef(),
-                    kCFPreferencesCurrentUser,
-                    kCFPreferencesAnyHost,
+                    domain.application,
+                    domain.user,
+                    domain.host,
                 )
             };
             if raw.is_null() {
@@ -352,20 +410,39 @@ mod native {
             // SAFETY: a non-null property list from a Copy function, so this
             // owns one reference, which the wrapper releases when dropped.
             let value = unsafe { CFPropertyList::wrap_under_create_rule(raw) };
-            cf_to_plist(&value)
+            cf_to_plist(&value).map(|v| from_plist(&v))
+        }
+
+        /// `CFPreferencesSetValue` in the written domain; `None` removes.
+        fn write(&self, key: &str, value: Option<&CFPropertyList>) {
+            let id = self.ids[0].as_ref().expect("the written domain is named");
+            let key = CFString::new(&mac_key(key));
+            let value = value.map_or(std::ptr::null(), |v| v.as_concrete_TypeRef());
+            // SAFETY: key, value (or null, which removes the key) and id are
+            // live CF objects for the call; CFPreferences retains what it keeps.
+            unsafe {
+                CFPreferencesSetValue(
+                    key.as_concrete_TypeRef(),
+                    value,
+                    id.as_concrete_TypeRef(),
+                    kCFPreferencesCurrentUser,
+                    kCFPreferencesAnyHost,
+                );
+            }
         }
     }
 
     fn cf_to_plist(value: &CFPropertyList) -> Option<plist::Value> {
         // Wrap the value in a one-entry array so a bare string or number is a
-        // valid property list document.
+        // valid property list document. Binary, as XML cannot hold the control
+        // characters a setting may contain.
         let array = CFArray::from_CFTypes(&[value.as_CFType()]);
         let data = create_data(
             array.as_concrete_TypeRef() as *const c_void,
-            kCFPropertyListXMLFormat_v1_0,
+            kCFPropertyListBinaryFormat_v1_0,
         )
         .ok()?;
-        match plist::Value::from_reader_xml(data.bytes()).ok()? {
+        match plist::Value::from_reader(io::Cursor::new(data.bytes())).ok()? {
             plist::Value::Array(mut items) if items.len() == 1 => items.pop(),
             _ => None,
         }
@@ -374,7 +451,7 @@ mod native {
     fn plist_to_cf(value: &plist::Value) -> Option<CFPropertyList> {
         let mut bytes = Vec::new();
         plist::Value::Array(vec![value.clone()])
-            .to_writer_xml(&mut bytes)
+            .to_writer_binary(&mut bytes)
             .ok()?;
         let data = CFData::from_buffer(&bytes);
         let (raw, _) = create_with_data(data, 0).ok()?;
@@ -397,15 +474,11 @@ mod native {
     impl Backend for PreferencesSettings {
         fn all_keys(&self) -> Vec<String> {
             let mut keys = Vec::new();
-            for id in &self.ids {
-                let cf_id = CFString::new(id);
-                // SAFETY: the application id is a live CFString for the call.
+            for domain in self.domains() {
+                // SAFETY: the domain's application id is a live CFString (kept
+                // alive by `self.ids`), the rest are the framework's constants.
                 let raw = unsafe {
-                    CFPreferencesCopyKeyList(
-                        cf_id.as_concrete_TypeRef(),
-                        kCFPreferencesCurrentUser,
-                        kCFPreferencesAnyHost,
-                    )
+                    CFPreferencesCopyKeyList(domain.application, domain.user, domain.host)
                 };
                 if raw.is_null() {
                     continue;
@@ -424,64 +497,45 @@ mod native {
         }
 
         fn get(&self, key: &str) -> Option<Value> {
-            let k = mac_key(key);
-            self.ids
+            let key = CFString::new(&mac_key(key));
+            self.domains()
                 .iter()
-                .find_map(|id| Self::copy(id, &k))
-                .map(|v| from_plist(&v))
+                .find_map(|domain| Self::copy(domain, &key))
         }
 
         fn set(&mut self, key: &str, value: Value) {
-            let Some(cf) = plist_to_cf(&to_plist(&value)) else {
-                self.status = Status::AccessError;
-                return;
-            };
-            let id = CFString::new(&self.ids[0]);
-            let k = CFString::new(&mac_key(key));
-            // SAFETY: key, value and id are live CF objects for the call;
-            // CFPreferences retains what it keeps.
-            unsafe {
-                CFPreferencesSetValue(
-                    k.as_concrete_TypeRef(),
-                    cf.as_concrete_TypeRef(),
-                    id.as_concrete_TypeRef(),
-                    kCFPreferencesCurrentUser,
-                    kCFPreferencesAnyHost,
-                );
+            match plist_to_cf(&to_plist(&value)) {
+                Some(cf) => self.write(key, Some(&cf)),
+                None => self.status = Status::AccessError,
             }
         }
 
         fn remove(&mut self, key: &str) {
             let prefix = format!("{key}/");
-            let doomed: Vec<String> = self
-                .all_keys()
-                .into_iter()
-                .filter(|k| k == key || k.starts_with(&prefix))
-                .collect();
-            let id = CFString::new(&self.ids[0]);
-            for k in doomed {
-                let k = CFString::new(&mac_key(&k));
-                // SAFETY: key and id are live CFStrings for the call; a null
-                // value is how CFPreferencesSetValue removes a key.
-                unsafe {
-                    CFPreferencesSetValue(
-                        k.as_concrete_TypeRef(),
-                        std::ptr::null(),
-                        id.as_concrete_TypeRef(),
-                        kCFPreferencesCurrentUser,
-                        kCFPreferencesAnyHost,
-                    );
+            self.write(key, None);
+            for k in self.all_keys() {
+                if k.starts_with(&prefix) {
+                    self.write(&k, None);
                 }
             }
         }
 
         fn sync(&mut self) -> io::Result<()> {
-            let id = CFString::new(&self.ids[0]);
-            // SAFETY: the application id is a live CFString for the call.
-            let ok = unsafe { CFPreferencesAppSynchronize(id.as_concrete_TypeRef()) };
-            if ok == 0 {
+            let mut written = true;
+            for (i, domain) in self.domains().iter().enumerate() {
+                // SAFETY: as in `all_keys`.
+                let ok = unsafe {
+                    CFPreferencesSynchronize(domain.application, domain.user, domain.host)
+                };
+                // Only the file that is written counts: (application, current
+                // user, any host).
+                if i == 1 {
+                    written = ok != 0;
+                }
+            }
+            if !written {
                 self.status = Status::AccessError;
-                return Err(io::Error::other("CFPreferencesAppSynchronize failed"));
+                return Err(io::Error::other("CFPreferencesSynchronize failed"));
             }
             Ok(())
         }
@@ -492,7 +546,7 @@ mod native {
 
         fn location(&self) -> String {
             let home = crate::paths::home_path();
-            format!("{home}/Library/Preferences/{}.plist", self.ids[0])
+            format!("{home}/Library/Preferences/{}.plist", self.name)
         }
     }
 

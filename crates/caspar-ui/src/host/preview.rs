@@ -1039,6 +1039,11 @@ mod tests {
     fn with_a_database_the_panels_run_on_the_client() {
         let client = crate::services::Services::start(&caspar_core::client::DatabaseSource::Memory)
             .expect("database");
+        // A new database on Windows starts with the server "Localhost".
+        for seeded in client.core.database.get_devices() {
+            client.core.database.delete_device(seeded.id);
+        }
+        client.core.devices.refresh();
         let mut panels = MediaPanels::new(&Config::schema_defaults(), Some(&client), false);
         panels.services.settings.set("StreamQuality", "3");
         assert_eq!(

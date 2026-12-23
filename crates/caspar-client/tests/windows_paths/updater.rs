@@ -146,7 +146,7 @@ mod run {
         zip.finish().unwrap();
     }
 
-    /// Runs the script as the client starts it (`cmd.exe /c <script>`),
+    /// Runs the script as the client starts it (`platform::start_script`),
     /// with its last `start` turned into a copy that shows which file it
     /// would have started.
     fn run(script: &Path, text: &str) -> i32 {
@@ -158,15 +158,20 @@ mod run {
             .split_inclusive("\r\n")
             .map(|line| match line.strip_prefix("start \"\" ") {
                 Some(rest) => format!(
-                    "copy /y {} \"%TEMP%\\started.txt\" >nul\r\n",
-                    rest.trim_end()
+                    "copy /y {} \"%TEMP%\\{}\" >nul\r\n",
+                    rest.trim_end(),
+                    marker_name()
                 ),
                 None => line.to_string(),
             })
             .collect();
         std::fs::write(script, encode(&text)).unwrap();
-        let mut child = Command::new("cmd.exe")
-            .args(["/c", &native(script)])
+        use std::os::windows::process::CommandExt;
+        let mut child = caspar_updater::platform::script_command(&native(script))
+            // CREATE_NO_WINDOW, as the client starts it: a console of its own,
+            // in the machine's OEM code page. The one a CI step runs in can be
+            // set to UTF-8.
+            .creation_flags(0x0800_0000)
             // A test run from PowerShell 7 (pwsh, CI's default shell) hands
             // down its PSModulePath, and the script's Windows PowerShell 5.1
             // then loads PowerShell 7's Archive module: Expand-Archive fails
@@ -183,8 +188,18 @@ mod run {
         output.status.code().unwrap_or(-1)
     }
 
+    /// The file that shows what the script started: one for each test, which
+    /// run side by side in processes or threads of their own.
+    fn marker_name() -> String {
+        let thread: String = format!("{:?}", std::thread::current().id())
+            .chars()
+            .filter(char::is_ascii_digit)
+            .collect();
+        format!("started-{}-{thread}.txt", std::process::id())
+    }
+
     fn started() -> String {
-        let marker = std::env::temp_dir().join("started.txt");
+        let marker = std::env::temp_dir().join(marker_name());
         let text = std::fs::read_to_string(&marker).unwrap_or_else(|_| "<nothing>".into());
         let _ = std::fs::remove_file(marker);
         text

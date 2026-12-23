@@ -311,6 +311,11 @@ fn a_repository_rundown_that_is_not_rundown_data_says_so() {
     host.accept_dialog(&mut vm, &config);
     let news = vm.active_tab().unwrap();
 
+    // The download may land while a command is being run, not in a frame:
+    // what it has to say must still come out in the next frame.
+    std::thread::sleep(Duration::from_millis(300));
+    host.run(Command::OpenRundownFromRepository, &config, &mut vm);
+
     // The original leaves the empty tab without a word; here the status bar
     // names what came.
     let mut said = Vec::new();

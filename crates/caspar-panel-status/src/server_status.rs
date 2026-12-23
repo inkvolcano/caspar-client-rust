@@ -2496,7 +2496,9 @@ mod tests {
         assert_eq!(m.warnings[0].title, "Not Started");
         assert_eq!(
             m.warnings[0].text,
+            // QDir::toNativeSeparators.
             format!("scanner.exe did not start: {SCANNER}\ncasparcg.exe did not start: {SERVER}")
+                .replace('/', std::path::MAIN_SEPARATOR_STR)
         );
     }
 

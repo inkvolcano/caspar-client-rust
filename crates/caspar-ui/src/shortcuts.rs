@@ -1238,8 +1238,14 @@ mod tests {
         // logical key), with the \ key cap as the physical key; Qt's
         // possibleKeys tries both, so View > Split Vertical fires.
         let mut k = Keyboard::new(&config(), &menu_bar());
-        // As egui-winit reports Ctrl off macOS: ctrl and command both set.
-        let held = egui::Modifiers::CTRL | egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+        // As egui-winit reports Qt's Ctrl: ctrl and command both set, and on
+        // macOS the Command key.
+        let ctrl = if cfg!(target_os = "macos") {
+            egui::Modifiers::MAC_CMD
+        } else {
+            egui::Modifiers::CTRL
+        };
+        let held = ctrl | egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
         let mut last = held;
         let events = [egui::Event::Key {
             key: egui::Key::Pipe,

@@ -466,13 +466,14 @@ fn written_lately(folder: &Path) -> bool {
         })
 }
 
-/// Bytes in the files of `folder`.
+/// Bytes in the files of `folder`. The files themselves are asked: Windows'
+/// folder listing gives a file still being written its length when opened.
 fn folder_bytes(folder: &Path) -> Option<u64> {
     let entries = std::fs::read_dir(folder).ok()?;
     Some(
         entries
             .filter_map(Result::ok)
-            .filter_map(|e| e.metadata().ok())
+            .filter_map(|e| std::fs::metadata(e.path()).ok())
             .filter(|m| m.is_file())
             .map(|m| m.len())
             .sum(),

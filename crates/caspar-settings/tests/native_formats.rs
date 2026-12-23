@@ -225,7 +225,7 @@ fn mac_values_map_as_macvalue_and_qtvalue() {
     );
     assert_eq!(
         mac::from_plist(&plist::Value::Integer(5.into())),
-        Value::Int(5)
+        Value::LongLong(5)
     );
     assert_eq!(
         mac::from_plist(&plist::Value::Real(0.5)),
@@ -239,6 +239,16 @@ fn mac_values_map_as_macvalue_and_qtvalue() {
     assert_eq!(
         mac::from_plist(&plist::Value::Array(vec![plist::Value::Boolean(false)])),
         Value::List(vec![Value::Bool(false)])
+    );
+    // Inside a dictionary every array is a QVariantList.
+    let mut dict = plist::Dictionary::new();
+    dict.insert(
+        "k".into(),
+        plist::Value::Array(vec![plist::Value::String("a".into())]),
+    );
+    assert_eq!(
+        mac::from_plist(&plist::Value::Dictionary(dict)),
+        Value::Map([("k".into(), Value::List(vec!["a".into()]))].into())
     );
 }
 
@@ -403,13 +413,50 @@ fn native_store_round_trip() {
             s.value("list").map(|v| v.to_string_list()),
             Some(vec!["a".to_string(), "@b".to_string()])
         );
-        let mut keys = s.all_keys();
-        keys.sort();
+        // On macOS the keys every application shares are listed too, as Qt
+        // lists them.
+        let own = |s: &Settings| {
+            let mut keys = s.all_keys();
+            keys.retain(|k| {
+                !cfg!(target_os = "macos")
+                    || ["group/count", "list", "source", "targets"].contains(&k.as_str())
+            });
+            keys.sort();
+            keys
+        };
+        let keys = own(&s);
         assert_eq!(keys, vec!["group/count", "list", "source", "targets"]);
         for k in ["source", "targets", "list", "group"] {
             s.remove(k);
         }
         s.sync().unwrap();
-        assert!(s.all_keys().is_empty());
+        assert!(own(&s).is_empty());
     }
+}
+
+/// Found by the random comparison with Qt 6.5.3 on Windows (seed 50981909692):
+/// `QString::fromWCharArray` decodes the text, byte order mark and all.
+#[test]
+fn registry_texts_lose_a_byte_order_mark_as_in_qt() {
+    let bytes = |s: &str| -> Vec<u8> { s.encode_utf16().flat_map(u16::to_le_bytes).collect() };
+    let read = |kind, s: &str| registry::decode(kind, &bytes(s)).unwrap();
+
+    assert_eq!(read(RegType::Sz, "\u{feff}\0"), Value::from(""));
+    assert_eq!(
+        read(RegType::Sz, "\u{feff}a\u{feff}\0"),
+        Value::from("a\u{feff}")
+    );
+    assert_eq!(read(RegType::Binary, "\u{feff}a"), Value::from("a"));
+    // A swapped mark swaps what follows.
+    assert_eq!(read(RegType::Sz, "\u{fffe}\u{4100}\0"), Value::from("A"));
+    let list = |items: &[&str]| Value::StringList(items.iter().map(|s| s.to_string()).collect());
+    assert_eq!(
+        read(RegType::MultiSz, "true\0\u{feff}b\0\0"),
+        list(&["true", "b"])
+    );
+    // Qt then looks for the next text one place too early and stops.
+    assert_eq!(
+        read(RegType::MultiSz, "a\0\u{feff}b\0c\0\0"),
+        list(&["a", "b"])
+    );
 }

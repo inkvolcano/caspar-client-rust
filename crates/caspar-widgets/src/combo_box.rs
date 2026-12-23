@@ -1274,6 +1274,8 @@ mod tests {
     #[test]
     fn a_click_focus_box_is_not_a_tab_stop() {
         let ctx = egui::Context::default();
+        // The list over the box, which the late release closes.
+        set_combo_lists_drop_below(&ctx, false);
         let mut time = 0.0;
         let mut frame = |events: Vec<egui::Event>| {
             time += 0.5;

@@ -579,6 +579,13 @@ mod tests {
         assert_eq!(style.visuals.text_cursor.on_duration, 0.5);
         assert_eq!(style.visuals.text_cursor.off_duration, 0.5);
         assert!(ctx.options(|o| o.input_options.max_click_duration.is_infinite()));
-        assert_eq!(caspar_common::menu::submenu_popup_delay(&ctx), 0.225);
+        let delay = if cfg!(windows) {
+            0.4 // QWindowsStyle's own, with nothing read
+        } else if cfg!(target_os = "macos") {
+            0.1
+        } else {
+            0.225
+        };
+        assert_eq!(caspar_common::menu::submenu_popup_delay(&ctx), delay);
     }
 }

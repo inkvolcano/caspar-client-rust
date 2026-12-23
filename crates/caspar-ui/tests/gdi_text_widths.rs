@@ -51,8 +51,8 @@ fn samples() -> Vec<Sample> {
                 "Bold" => (Weight::Bold, false),
                 "Semibold" => (Weight::Semibold, false),
                 "Light" => (Weight::Light, false),
-                "Italic" => (theme::body_weight(), true),
-                _ => (theme::body_weight(), false),
+                "Italic" => (Weight::Regular, true),
+                _ => (Weight::Regular, false),
             };
             let cols: Vec<&str> = qt.split('\t').collect();
             Sample {

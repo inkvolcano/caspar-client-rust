@@ -689,6 +689,10 @@ mod tests {
         let services =
             Services::start(&caspar_core::client::DatabaseSource::Memory).expect("database");
         let database = services.core.database.clone();
+        // A new database on Windows starts with the server "Localhost".
+        for seeded in database.get_devices() {
+            database.delete_device(seeded.id);
+        }
         database.insert_device(&device("A", "10.0.0.1")).unwrap();
         database.insert_device(&device("B", "10.0.0.2")).unwrap();
         let log = Arc::new(Mutex::new(Vec::new()));

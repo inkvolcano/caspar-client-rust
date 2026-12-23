@@ -241,7 +241,14 @@ fn outside(servers: &FakeServers, gpo: Option<Arc<dyn Fn(i32) + Send + Sync>>) -
 }
 
 fn host() -> OnAirHost {
-    OnAirHost::with_registry(Arc::new(OscSubscriptionRegistry::new()))
+    host_with(Arc::new(OscSubscriptionRegistry::new()))
+}
+
+/// A host whose clock only `advance` moves.
+fn host_with(registry: Arc<OscSubscriptionRegistry>) -> OnAirHost {
+    let mut host = OnAirHost::with_registry(registry);
+    host.stop_clock();
+    host
 }
 
 fn rundown(items: Vec<Item<TestCommand>>) -> (Rundown<TestCommand>, Vec<ItemId>) {
@@ -312,6 +319,9 @@ fn a_file_dialog_left_open_does_not_move_a_timer() {
     let mut onair = host();
     let (mut rundown, ids) = rundown(vec![still("LOGO", 500)]);
     rundown.select(Some(ids[0]), &ids[..1]);
+    // The host's clock is the real one plus what `advance` adds, so times
+    // are read from it, not counted from the frames.
+    let earliest = onair.now_ms() + 500;
     onair.execute(
         &mut rundown,
         &outside,
@@ -321,23 +331,29 @@ fn a_file_dialog_left_open_does_not_move_a_timer() {
         false,
     );
     onair.frame(&mut rundown, &outside, Vec::new());
+    let latest = onair.now_ms() + 500;
     assert!(servers.take()[0].starts_with("PLAY 1-20"));
     let request = Request::open_file("Open Rundown");
-    let mut stopped_at = None;
+    let mut stopped = false;
+    let mut frame_before = onair.now_ms();
     // Frames every 10 ms, each asking again for the dialog, as the window does.
-    for frame in 1..=100u64 {
+    for _ in 0..100 {
         let asked = std::time::Instant::now();
         assert!(picker.ask(&request).is_pending());
         assert!(asked.elapsed() < std::time::Duration::from_millis(50));
         onair.advance(10);
+        let this_frame = onair.now_ms();
         onair.frame(&mut rundown, &outside, Vec::new());
         if servers.take().iter().any(|c| c == "STOP 1-20") {
-            stopped_at = Some(frame * 10);
+            stopped = true;
+            assert!(onair.now_ms() >= earliest, "the Duration ran out early");
+            assert!(frame_before < latest, "a frame passed after the Duration");
             break;
         }
+        frame_before = this_frame;
     }
     assert!(picker.is_open(), "the dialog is still up");
-    assert_eq!(stopped_at, Some(500), "the Duration ran out on time");
+    assert!(stopped, "the Duration ran out");
 }
 
 #[test]
@@ -444,7 +460,7 @@ fn a_movie_row_hears_its_server() {
     let servers = FakeServers::default();
     let outside = outside(&servers, None);
     let registry = Arc::new(OscSubscriptionRegistry::new());
-    let mut onair = OnAirHost::with_registry(registry.clone());
+    let mut onair = host_with(registry.clone());
     let (mut rundown, ids) = rundown(vec![movie("AMB")]);
     rundown.select(Some(ids[0]), &ids[..1]);
 
@@ -524,7 +540,7 @@ fn an_audio_row_hears_its_server_with_its_paused_and_loop_flags() {
     let servers = FakeServers::default();
     let outside = outside(&servers, None);
     let registry = Arc::new(OscSubscriptionRegistry::new());
-    let mut onair = OnAirHost::with_registry(registry.clone());
+    let mut onair = host_with(registry.clone());
     let (mut rundown, ids) = rundown(vec![audio("BED")]);
     rundown.select(Some(ids[0]), &ids[..1]);
     // Listening starts with the rundown, before any play
@@ -600,7 +616,7 @@ fn a_file_recorder_row_hears_its_file_and_turns_red_while_it_records() {
     let servers = FakeServers::default();
     let outside = outside(&servers, None);
     let registry = Arc::new(OscSubscriptionRegistry::new());
-    let mut onair = OnAirHost::with_registry(registry.clone());
+    let mut onair = host_with(registry.clone());
     let (mut rundown, ids) = rundown(vec![recorder("Show.mxf")]);
     rundown.select(Some(ids[0]), &ids[..1]);
     onair.frame(&mut rundown, &outside, Vec::new());
@@ -1035,7 +1051,7 @@ fn osc_heard_while_the_window_was_held_up_comes_before_the_frozen_check() {
     let servers = FakeServers::default();
     let outside = outside(&servers, None);
     let registry = Arc::new(OscSubscriptionRegistry::new());
-    let mut onair = OnAirHost::with_registry(registry.clone());
+    let mut onair = host_with(registry.clone());
     let (mut rundown, ids) = rundown(vec![movie("AMB")]);
     onair.execute(
         &mut rundown,

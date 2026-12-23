@@ -537,10 +537,14 @@ impl Window {
                 editor.click_accesskit();
                 let _ = editor;
                 self.frames(2);
-                // Ctrl as egui-winit reports it on Windows and Linux: ctrl
-                // and command both set.
-                let mods =
-                    egui::Modifiers::CTRL | egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+                // Qt's Ctrl as egui-winit reports it: ctrl and command both
+                // set, and on macOS the Command key.
+                let ctrl = if cfg!(target_os = "macos") {
+                    egui::Modifiers::MAC_CMD
+                } else {
+                    egui::Modifiers::CTRL
+                };
+                let mods = ctrl | egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
                 self.harness.key_press_modifiers(mods, egui::Key::F12);
             }
             other => return Err(format!("no way to change a {other}")),
@@ -611,6 +615,23 @@ fn probe(services: &Services) -> Probes {
 
 fn run(case: &Case) -> Result<Outcome, String> {
     let mut window = Window::open();
+    if case.effects.contains("cache-server") {
+        // Port 3000 can be another test's; the case is about the server
+        // starting, not where.
+        let port = std::net::TcpListener::bind("0.0.0.0:0")
+            .and_then(|l| l.local_addr())
+            .map_err(|e| e.to_string())?
+            .port();
+        window
+            .services()
+            .core
+            .database
+            .update_configuration(&caspar_db::ConfigurationModel::new(
+                0,
+                "SheetsHostCachePort",
+                port.to_string(),
+            ));
+    }
     // OK alone first, as the oracle's baseline.
     window.services().open_settings("");
     window.frames(2);

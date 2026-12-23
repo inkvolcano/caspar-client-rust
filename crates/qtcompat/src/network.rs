@@ -342,7 +342,7 @@ mod tls {
             // OpenSSL reports an untrusted chain before an expired one; webpki
             // the other way round. Look at the chain again at a time the
             // certificate was valid to see which Qt would name.
-            let mut error = error;
+            let mut error = in_rustls_words(error, end_entity, now);
             if is_time_error(&error) {
                 if let Some(valid_at) = der::validity(end_entity).map(|(from, _)| from) {
                     if let Err(rustls::Error::InvalidCertificate(again)) =
@@ -354,6 +354,7 @@ mod tls {
                             UnixTime::since_unix_epoch(std::time::Duration::from_secs(valid_at)),
                         )
                     {
+                        let again = in_rustls_words(again, end_entity, now);
                         if !is_time_error(&again) {
                             error = again;
                         }
@@ -395,6 +396,44 @@ mod tls {
         fn root_hint_subjects(&self) -> Option<&[DistinguishedName]> {
             self.inner.root_hint_subjects()
         }
+    }
+
+    /// The operating system's refusal as rustls's own error. macOS's verifier
+    /// gives the `OSStatus` of most refusals only as text ("...: -67818"), and
+    /// Windows calls a certificate that is not valid yet expired.
+    fn in_rustls_words(
+        error: CertificateError,
+        end_entity: &CertificateDer<'_>,
+        now: UnixTime,
+    ) -> CertificateError {
+        let error = match &error {
+            CertificateError::Other(OtherError(text)) => os_status(&text.to_string())
+                .and_then(from_os_status)
+                .unwrap_or(error),
+            _ => error,
+        };
+        let early = || der::validity(end_entity).is_some_and(|(from, _)| now.as_secs() < from);
+        if is_time_error(&error) && early() {
+            return CertificateError::NotValidYet;
+        }
+        error
+    }
+
+    /// The code at the end of the macOS verifier's text.
+    pub(crate) fn os_status(text: &str) -> Option<i32> {
+        text.rsplit(": ").next()?.trim_end_matches(')').parse().ok()
+    }
+
+    /// The `errSec...` codes (Security/SecBase.h) Qt has words for.
+    pub(crate) fn from_os_status(code: i32) -> Option<CertificateError> {
+        Some(match code {
+            -67818 => CertificateError::Expired,
+            -67819 => CertificateError::NotValidYet,
+            // errSecNotTrusted, errSecCreateChainFailed
+            -67843 | -25318 => CertificateError::UnknownIssuer,
+            -67602 => CertificateError::NotValidForName,
+            _ => return None,
+        })
     }
 
     fn is_time_error(error: &CertificateError) -> bool {
@@ -581,6 +620,23 @@ mod tests {
         assert_eq!(redirect_method("POST", 307), "POST");
         assert_eq!(redirect_method("HEAD", 303), "HEAD");
         assert!(is_redirect_status(305) && !is_redirect_status(304));
+    }
+
+    #[cfg(feature = "tls")]
+    #[test]
+    fn a_macos_refusal_is_read_from_its_code() {
+        use rustls::CertificateError;
+        let read = |text: &str| tls::os_status(text).and_then(tls::from_os_status);
+        assert_eq!(
+            read("\u{201c}localhost\u{201d} certificate is expired: -67818"),
+            Some(CertificateError::Expired)
+        );
+        assert_eq!(
+            read("\u{201c}localhost\u{201d} certificate is not trusted: -67843"),
+            Some(CertificateError::UnknownIssuer)
+        );
+        assert_eq!(read("not standards compliant: -67901"), None);
+        assert_eq!(read("no code"), None);
     }
 
     #[test]

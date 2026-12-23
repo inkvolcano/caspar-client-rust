@@ -235,8 +235,11 @@ fn play(
     };
     let mut modifiers = Modifiers::NONE;
     modifiers.shift = p.qt_mods.contains('S');
-    modifiers.ctrl = p.qt_mods.contains('C');
-    modifiers.command = modifiers.ctrl;
+    // Qt's Ctrl is the Command key on macOS.
+    let ctrl = p.qt_mods.contains('C');
+    modifiers.ctrl = ctrl && !cfg!(target_os = "macos");
+    modifiers.mac_cmd = ctrl && cfg!(target_os = "macos");
+    modifiers.command = ctrl;
     modifiers.alt = p.qt_mods.contains('A');
     let Some(key) = logical(p.keysym).or_else(|| physical(p.code)) else {
         return ("-".into(), "-".into());

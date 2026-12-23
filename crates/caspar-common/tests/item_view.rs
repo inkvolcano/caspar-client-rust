@@ -37,6 +37,7 @@ fn cases() -> Vec<Case> {
                 // Recorded with the Fusion style (Windows answers the same).
                 cfg.arrows_into_children = true;
                 cfg.movement_without_selection = true;
+                cfg.enter_activates = true;
                 if rest.contains("drag=1") {
                     cfg = cfg.with_drag();
                 }

@@ -105,6 +105,16 @@ def text_of(acc):
     return acc.queryText().getText(0, -1)
 
 
+def wait_text(acc, done, timeout=15):
+    """The field's text once `done` holds for it, or what it is in the end."""
+    deadline = time.time() + timeout
+    while True:
+        text = text_of(acc)
+        if done(text) or time.time() > deadline:
+            return text
+        time.sleep(0.1)
+
+
 def keys(*args):
     # A new virtual keyboard sends its keymap first; a key right after it is
     # lost by every client (Qt too), so each run waits 300 ms first.
@@ -226,7 +236,10 @@ def check_ime(home, db, label, extra_env):
                 "[Groups/0/Items/1]\nName=pinyin\nLayout=\n\n[GroupOrder]\n0=Default\n")
     with open(os.path.join(conf, "config"), "w") as f:
         f.write("[Behavior]\nActiveByDefault=True\n")
-    im = subprocess.Popen(["fcitx5", "--disable=notificationitem"], env=dict(os.environ, HOME=im_home),
+    # GitHub's runners set XDG_CONFIG_HOME, which goes before HOME: fcitx5 then
+    # read the runner's own (empty) settings and typed plain letters.
+    im = subprocess.Popen(["fcitx5", "--disable=notificationitem"],
+                          env=dict(os.environ, HOME=im_home, XDG_CONFIG_HOME=os.path.join(im_home, ".config")),
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(3)
     log = os.path.join(OUT, f"{KIND}-ime-{label}.log")
@@ -248,9 +261,13 @@ def check_ime(home, db, label, extra_env):
                 return
             time.sleep(0.5)
         keys("nihao")
+        if KIND == "rust":
+            # The first word loads the dictionary, which can take a slow
+            # runner longer than the wait in keys().
+            wait_text(target, lambda text: text.replace(" ", "") == "nihao")
         subprocess.run(["grim", os.path.join(OUT, f"{KIND}-ime-{label}.png")], check=False)
         keys("-k", "space")
-        got = text_of(target)
+        got = wait_text(target, lambda text: text == "你好") if KIND == "rust" else text_of(target)
         ok = got == "你好" if KIND == "rust" else None
         record(f"input method, Pinyin 'nihao' + Space ({label})", ok, repr(got))
     finally:

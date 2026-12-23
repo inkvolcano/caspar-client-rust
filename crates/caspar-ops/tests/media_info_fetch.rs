@@ -210,7 +210,11 @@ fn no_scanner_listening_does_not_answer() {
         let started = Instant::now();
         let reply = media_info_client::fetch(&MediaInfoClient::new().network(), &req).await;
         assert_eq!(reply, Err(()));
-        assert!(started.elapsed() < TIMEOUT);
+        // Refused, not timed out. Windows tries a refused connection again
+        // for two seconds before it says so.
+        if !cfg!(windows) {
+            assert!(started.elapsed() < TIMEOUT);
+        }
     });
 }
 

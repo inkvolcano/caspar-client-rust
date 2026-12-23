@@ -2313,6 +2313,10 @@ mod tests {
             crate::services::Services::start(&caspar_core::client::DatabaseSource::Memory)
                 .expect("database");
         let db = &services.core.database;
+        // A new database on Windows starts with the server "Localhost".
+        for seeded in db.get_devices() {
+            db.delete_device(seeded.id);
+        }
         for (name, address) in [("Studio A", "127.0.0.1"), ("Studio B", "127.0.0.2")] {
             db.insert_device(&caspar_db::DeviceModel {
                 name: name.into(),
