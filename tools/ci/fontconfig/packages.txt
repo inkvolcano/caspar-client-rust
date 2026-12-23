@@ -1,0 +1,16 @@
+fonts-crosextra-caladea
+fonts-crosextra-carlito
+fonts-dejavu-core
+fonts-dejavu-mono
+fonts-freefont-ttf
+fonts-inter
+fonts-ipafont-gothic
+fonts-jetbrains-mono
+fonts-liberation
+fonts-liberation2
+fonts-noto-color-emoji
+fonts-opensymbol
+fonts-tlwg-loma-otf
+fonts-unifont
+fonts-urw-base35
+fonts-wqy-zenhei

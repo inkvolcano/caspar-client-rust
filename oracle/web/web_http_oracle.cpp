@@ -125,9 +125,12 @@ int main(int argc, char** argv)
         // goes out, nothing answers and the run never ends. An interface
         // that is nowhere keeps the case and its quick failure, as the Rust
         // replay in crates/caspar-web/tests/differential.rs does; the log
-        // names eth0 again.
+        // names eth0 again. Likewise `localhost.` (trailing dot): not found
+        // where the golden files were made, but systemd-resolved (GitHub's
+        // runners) answers it, so it goes to a name that is nowhere.
         QString url = QString::fromUtf8(QByteArray::fromHex(f[3])).replace("PORT", portText)
-                          .replace("%25eth0]", "%25nosuchif0]");
+                          .replace("%25eth0]", "%25nosuchif0]")
+                          .replace("localhost.:", "localhost.invalid.:");
         printf("== %s\n", f[1].constData());
         if (f[2] == "GET")
             request->sendGet(url, query);
@@ -146,7 +149,7 @@ int main(int argc, char** argv)
         wire.replace("zstd, br, gzip, deflate", "gzip, deflate");
         wire.replace(portText, "PORT");
         printf("wire %s\n", wire.toHex().constData());
-        printf("log %s %s %d %s\n", qPrintable(method), QString(url).replace(portText, "PORT").replace("%25nosuchif0]", "%25eth0]").toUtf8().toHex().constData(),
+        printf("log %s %s %d %s\n", qPrintable(method), QString(url).replace(portText, "PORT").replace("%25nosuchif0]", "%25eth0]").replace("localhost.invalid.:", "localhost.:").toUtf8().toHex().constData(),
                status, body.toUtf8().toHex().constData());
         fflush(stdout);
         QTimer::singleShot(0, next);

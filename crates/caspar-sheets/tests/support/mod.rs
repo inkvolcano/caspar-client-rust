@@ -96,6 +96,26 @@ pub fn unescape(text: &str) -> Vec<u8> {
     out
 }
 
+/// A golden line with the entries of its `"files": [...]` listing sorted.
+/// The original lists a template pack in filesystem order, which differs
+/// between machines (sub/b.css before a.html on GitHub's runners), and the
+/// port sorts it: difference ops/template-installer-listings. Everything
+/// but the entries' order still has to match.
+fn sorted_files(line: &str) -> String {
+    const OPEN: &str = "\"files\": [\\n        {";
+    const CLOSE: &str = "}\\n    ]";
+    const BETWEEN: &str = "},\\n        {";
+    let Some(start) = line.find(OPEN).map(|i| i + OPEN.len()) else {
+        return line.to_string();
+    };
+    let Some(end) = line[start..].find(CLOSE).map(|i| start + i) else {
+        return line.to_string();
+    };
+    let mut entries: Vec<&str> = line[start..end].split(BETWEEN).collect();
+    entries.sort_unstable();
+    format!("{}{}{}", &line[..start], entries.join(BETWEEN), &line[end..])
+}
+
 /// Compare line by line. A failure names every case that differs (up to
 /// twenty), so one run of the random cases shows all of them.
 pub fn assert_golden(mode: &str, actual: &str) {
@@ -107,7 +127,7 @@ pub fn assert_golden(mode: &str, actual: &str) {
         if want.starts_with("case ") {
             case = want.to_string();
         }
-        if got != want && case != last_case {
+        if got != want && sorted_files(got) != sorted_files(want) && case != last_case {
             last_case = case.clone();
             let cut = |s: &str| s.chars().take(400).collect::<String>();
             differ.push(format!(
