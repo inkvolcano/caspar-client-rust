@@ -9,6 +9,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus};
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use x11rb::connection::Connection;
@@ -16,6 +17,17 @@ use x11rb::protocol::xproto::{
     AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, MapState, Window,
 };
 use x11rb::rust_connection::RustConnection;
+
+/// One client at a time. Every start listens on the same ports (OSC web
+/// socket 4250 among them): two at once and the second can open a message
+/// box about a port it cannot listen on, which keeps it from closing (the
+/// Oracle nightly runs these tests side by side under `cargo test`; ci.yml
+/// keeps them apart through .config/nextest.toml).
+static ONE_CLIENT: Mutex<()> = Mutex::new(());
+
+fn one_client() -> MutexGuard<'static, ()> {
+    ONE_CLIENT.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 fn display() -> bool {
     if std::env::var_os("DISPLAY").is_none() {
@@ -95,6 +107,44 @@ fn window_of(conn: &RustConnection, root: Window, pid: u32) -> Option<Window> {
     None
 }
 
+/// The titles of every shown window of `pid`, for a failure message: a
+/// message box that keeps the client from closing names itself here.
+fn titles_of(conn: &RustConnection, root: Window, pid: u32, out: &mut Vec<String>) {
+    let Some(pid_atom) = conn
+        .intern_atom(false, b"_NET_WM_PID")
+        .ok()
+        .and_then(|c| c.reply().ok())
+        .map(|r| r.atom)
+    else {
+        return;
+    };
+    let Some(tree) = conn.query_tree(root).ok().and_then(|c| c.reply().ok()) else {
+        return;
+    };
+    for window in tree.children {
+        let pid_of = conn
+            .get_property(false, window, pid_atom, AtomEnum::CARDINAL, 0, 1)
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .and_then(|p| p.value32().and_then(|mut v| v.next()));
+        let shown = conn
+            .get_window_attributes(window)
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .is_some_and(|a| a.map_state == MapState::VIEWABLE);
+        if shown && pid_of == Some(pid) {
+            let title = conn
+                .get_property(false, window, AtomEnum::WM_NAME, AtomEnum::ANY, 0, 256)
+                .ok()
+                .and_then(|c| c.reply().ok())
+                .map(|t| String::from_utf8_lossy(&t.value).into_owned())
+                .unwrap_or_default();
+            out.push(title);
+        }
+        titles_of(conn, window, pid, out);
+    }
+}
+
 /// Closes the window as a window manager's close button does
 /// (`WM_DELETE_WINDOW`) and waits for the process to end.
 fn close(child: &mut Child) -> ExitStatus {
@@ -130,8 +180,10 @@ fn close(child: &mut Child) -> ExitStatus {
             return status;
         }
         if Instant::now() > until {
+            let mut titles = Vec::new();
+            titles_of(&conn, root, child.id(), &mut titles);
             let _ = child.kill();
-            panic!("the client did not close");
+            panic!("the client did not close; its shown windows: {titles:?}");
         }
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -155,6 +207,7 @@ fn markers_and_exit_code_of_a_normal_session() {
     if !display() {
         return;
     }
+    let _one = one_client();
     let home = home("normal");
     let dir = client_dir(&home);
     let mut child = start(&home, &home, &["--dbmemory"]);
@@ -199,6 +252,7 @@ fn a_session_that_did_not_close() {
     if !display() {
         return;
     }
+    let _one = one_client();
     let home = home("did-not-close");
     let dir = client_dir(&home);
     std::fs::create_dir_all(&dir).unwrap();
@@ -233,6 +287,7 @@ fn sqlitepath_relative_to_the_working_folder() {
     if !display() {
         return;
     }
+    let _one = one_client();
     let home = home("sqlitepath");
     let work = home.join("work");
     std::fs::create_dir_all(&work).unwrap();
@@ -253,6 +308,7 @@ fn rundown_relative_to_the_working_folder() {
     if !display() {
         return;
     }
+    let _one = one_client();
     let home = home("rundown");
     let work = home.join("work");
     std::fs::create_dir_all(&work).unwrap();
@@ -279,6 +335,7 @@ fn rundown_that_is_not_there() {
     if !display() {
         return;
     }
+    let _one = one_client();
     let home = home("rundown-missing");
     let mut child = start(&home, &home, &["-t", "db.s3db", "--rundown=missing.xml"]);
     wait_for("the rundown", Duration::from_secs(30), || {
