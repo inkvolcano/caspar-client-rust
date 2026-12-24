@@ -11,6 +11,7 @@
 //! perf-gates history --file history.jsonl [--append run.json]
 //!                    [--render HISTORY.md] [--last 60]
 //!                    [--baseline nightly --baseline-out base.json]
+//!                    [--baseline-commit-out commit.txt]
 //! perf-gates osc-sender --port N --frames N
 //! perf-gates alloc-window [--sample N]
 //! ```
@@ -312,6 +313,10 @@ fn history_command(options: &Options) -> Result<(), String> {
         match history::baseline(&runs, baseline, last) {
             Some(base) => base.write(Path::new(out))?,
             None => eprintln!("perf-gates: no {baseline} runs in the history yet"),
+        }
+        if let Some(out) = options.one("baseline-commit-out") {
+            let commit = history::oldest_commit(&runs, baseline, last).unwrap_or_default();
+            std::fs::write(out, commit).map_err(|e| format!("{out}: {e}"))?;
         }
     }
     if let Some(append) = options.one("append") {

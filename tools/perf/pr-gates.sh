@@ -11,7 +11,7 @@
 # fails both times. Needs a display: run it under xvfb-run on Linux.
 #
 # Environment: ROUNDS (5), OSC_SECONDS (10), IDLE_SECONDS (30), HEAD_COMMIT,
-# BASE_COMMIT. Exit status: 0 passed, 1 a gate failed, 2 an error.
+# BASE_COMMIT, ONLY (the workloads to run, comma separated; all of them). Exit status: 0 passed, 1 a gate failed, 2 an error.
 set -euo pipefail
 
 if [ $# -eq 2 ]; then
@@ -27,7 +27,7 @@ rounds=${ROUNDS:-5}
 common=(--rounds "$rounds" --osc-seconds "${OSC_SECONDS:-10}" --idle-seconds "${IDLE_SECONDS:-30}")
 
 run() { # side bin-dir pass [only]
-  local side=$1 bin=$2 pass=$3 only=${4:-}
+  local side=$1 bin=$2 pass=$3 only=${4:-${ONLY:-}}
   local commit_var
   if [ "$side" = head ]; then commit_var=${HEAD_COMMIT:-}; else commit_var=${BASE_COMMIT:-}; fi
   local args=(run --out "$out/$side-$pass.json" --label "$side" --commit "$commit_var"

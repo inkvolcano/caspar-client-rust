@@ -37,6 +37,11 @@ use tokio::sync::mpsc;
 /// How late a command may arrive on a loaded test machine.
 const LATE: u64 = 250;
 
+/// How early a command may look. The engine's clock counts whole milliseconds,
+/// as the C++ client's does, so a delay runs from the start of the millisecond
+/// the key press or report fell in: up to 1 ms before the moment noted here.
+const EARLY: u64 = 1;
+
 /// When the Rundown panel panics, in milliseconds after Play.
 const PANIC_AT: u64 = 300;
 
@@ -270,7 +275,7 @@ fn a_panel_panic_during_autoplay_does_not_stop_playout() {
     assert_eq!(texts, wanted);
     for ((at, line), (due, _)) in read.iter().zip(&expected) {
         assert!(
-            *at >= *due && *at <= due + LATE,
+            *at + EARLY >= *due && *at <= due + LATE,
             "read {line:?} at {at} ms, due at {due} ms"
         );
     }

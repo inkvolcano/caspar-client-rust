@@ -75,7 +75,16 @@ Every push to main is measured once and appended to `history.jsonl` on the
 The nightly run (02:41 UTC, or by hand with any idle period) leaves the window
 idle for an hour, so `idle_rss_growth_mb` covers "after an hour", and is
 compared with the last five nightly runs. Both record their run even when a
-gate fails, then fail the job so it is seen.
+gate fails.
+
+A push is compared with the last five pushes. Those ran on other machines, and
+GitHub's differ by up to 80 % on the same build, far more than the margins
+allow. So a push that fails there is measured again the way a pull request is:
+the oldest of those five commits is built in the same job, and
+`tools/perf/pr-gates.sh` runs the failed workloads of both builds in turns on
+that runner. The job fails when that comparison (or a budget) fails too. A
+nightly failure fails the job at once: confirming its idle hour would take
+four hours more.
 
 ## Running it yourself
 
