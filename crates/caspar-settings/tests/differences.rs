@@ -128,10 +128,11 @@ fn a_date_outside_four_digit_years_reads_as_expanded_iso_text() {
         at(UNIX_EPOCH + Duration::from_secs(253_402_300_800 + 86_400 + 3_661)),
         Value::String("+10000-01-02T01:01:01Z".into())
     );
-    assert_eq!(
-        at(UNIX_EPOCH - Duration::from_secs(62_167_219_200 + 365 * 86_400)),
-        Value::String("-00001-01-01T00:00:00Z".into())
-    );
+    // Windows' SystemTime starts in 1601, so no plist date before it exists
+    // there.
+    if let Some(time) = UNIX_EPOCH.checked_sub(Duration::from_secs(62_167_219_200 + 365 * 86_400)) {
+        assert_eq!(at(time), Value::String("-00001-01-01T00:00:00Z".into()));
+    }
     assert_eq!(
         at(UNIX_EPOCH + Duration::from_secs(253_402_300_799)),
         Value::String("9999-12-31T23:59:59Z".into())
