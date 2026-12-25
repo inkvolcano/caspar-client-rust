@@ -22,8 +22,11 @@ cp -r "$here/template" "$work/template"
 
 # The server needs an X display for its OpenGL mixer, even with no screen
 # consumer. Mesa's software renderer is enough.
+# -noreset: otherwise Xvfb starts over when its last client goes away, as when
+# tests/restart.rs kills the server, and a server started in that moment gives
+# up with "Failed to open X11 display".
 if [ -z "${DISPLAY:-}" ]; then
-  Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp >"$work/xvfb.log" 2>&1 &
+  Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp -noreset >"$work/xvfb.log" 2>&1 &
   echo $! >"$work/xvfb.pid"
   export DISPLAY=:99
   # Wait for its socket: on a busy machine one second is not always enough,

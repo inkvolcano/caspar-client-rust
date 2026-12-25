@@ -84,6 +84,15 @@ fn start_server() {
     std::fs::write(work.join("server.pid"), child.id().to_string()).unwrap();
 }
 
+/// The last lines the server wrote, for a failure's message: why it did not
+/// start is only there.
+fn end_of_log() -> String {
+    let log = std::fs::read(work().join("server.log")).unwrap_or_default();
+    let log = String::from_utf8_lossy(&log);
+    let lines: Vec<&str> = log.lines().collect();
+    lines[lines.len().saturating_sub(20)..].join("\n")
+}
+
 /// Whether the server answers AMCP and lists the clip (start.sh's check).
 async fn server_answers() -> bool {
     let Ok(Ok(mut socket)) = tokio::time::timeout(
@@ -163,13 +172,16 @@ async fn a_server_restart_mid_show_loses_what_was_played_while_it_was_down() {
     tokio::time::sleep(Duration::from_millis(500)).await;
 
     start_server();
-    let answering = within("the server to answer again", 90, async {
-        while !server_answers().await {
-            tokio::time::sleep(Duration::from_millis(200)).await;
-        }
-        Instant::now()
-    })
-    .await;
+    let started = Instant::now();
+    while !server_answers().await {
+        assert!(
+            started.elapsed() < Duration::from_secs(90),
+            "the restarted server did not answer within 90 s; the end of its log:\n{}",
+            end_of_log()
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    let answering = Instant::now();
     until("the client to reconnect", 10, || connected().then_some(())).await;
     let back = Instant::now();
     assert!(
