@@ -40,6 +40,10 @@ use caspar_ui::server_status_feed::ServerStatusFeed;
 const SERVER: &str = "A";
 /// One still of the chain to the next.
 const STEP_MS: u64 = 1_700;
+/// How early a command may look. The engine's clock counts whole milliseconds,
+/// as the C++ client's does, so a delay runs from the start of the millisecond
+/// the key press or report fell in: up to 1 ms before the moment noted here.
+const EARLY: u64 = 1;
 const CHAIN: [&str; 6] = ["C1", "C2", "C3", "C4", "C5", "C6"];
 /// When the server goes, and when it listens again: the client sees the
 /// drop at once and is back one reconnect interval later (about 7,500).
@@ -468,7 +472,7 @@ fn a_server_restart_mid_show_loses_what_was_due_and_replays_nothing() {
         let i = CHAIN.iter().position(|n| *n == name).unwrap();
         let (due, could) = (i as u64 * STEP_MS, could[i]);
         assert!(
-            *at >= due && *at <= could + 300,
+            *at + EARLY >= due && *at <= could + 300,
             "{name} went out at {at} ms, due at {due}, in a frame at {could}: \
              the chain's timers slipped"
         );

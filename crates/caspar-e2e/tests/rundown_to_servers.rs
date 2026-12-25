@@ -57,6 +57,11 @@ const SHOW: &str = include_str!("fixtures/show.xml");
 const MAIN: &str = "Studio A";
 const BACKUP: &str = "Backup";
 
+/// How early a command may look. The engine's clock counts whole milliseconds,
+/// as the C++ client's does, so a delay runs from the start of the millisecond
+/// the key press or report fell in: up to 1 ms before the moment noted here.
+const EARLY: Duration = Duration::from_millis(1);
+
 const STRAP: &str = "CG 1-20 ADD 1 \"STRAPS/LOWER_THIRD\" 1 \"<templateData>\
 <componentData id=\\\"f0\\\"><data id=\\\"text\\\" value=\\\"Evening News\\\"/></componentData>\
 <componentData id=\\\"f1\\\"><data id=\\\"text\\\" value=\\\"Live &amp; &quot;direct&quot;\\\"/></componentData>\
@@ -470,7 +475,7 @@ async fn the_group_goes_to_air_on_the_server_and_its_shadow() {
         // Ten frames after the key press, not before.
         let waited = dim.at.duration_since(pressed);
         assert!(
-            waited >= Duration::from_millis(400) && waited < Duration::from_millis(1_400),
+            waited + EARLY >= Duration::from_millis(400) && waited < Duration::from_millis(1_400),
             "{name}: the opacity came {waited:?} after the key press"
         );
     }
@@ -495,7 +500,7 @@ async fn the_group_goes_to_air_on_the_server_and_its_shadow() {
         assert_eq!(sponsor.line, SPONSOR, "{name}");
         let waited = sponsor.at.duration_since(ending);
         assert!(
-            waited >= Duration::from_millis(200) && waited < Duration::from_millis(1_200),
+            waited + EARLY >= Duration::from_millis(200) && waited < Duration::from_millis(1_200),
             "{name}: the card came {waited:?} after the end of the Bumper"
         );
 
@@ -505,7 +510,7 @@ async fn the_group_goes_to_air_on_the_server_and_its_shadow() {
         assert_eq!(headlines.line, HEADLINES.trim(), "{name}");
         let waited = headlines.at.duration_since(ending);
         assert!(
-            waited >= Duration::from_millis(2_200) && waited < Duration::from_millis(3_400),
+            waited + EARLY >= Duration::from_millis(2_200) && waited < Duration::from_millis(3_400),
             "{name}: Headlines came {waited:?} after the end of the Bumper"
         );
         assert!(headlines.at > sponsor.at, "{name}");

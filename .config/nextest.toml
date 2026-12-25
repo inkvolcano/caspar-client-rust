@@ -46,7 +46,7 @@ filter = """
 | (package(caspar-ui) & binary(panel_panic_during_autoplay))
 | (package(caspar-ui) & binary(onair_host) & test(=a_file_dialog_left_open_does_not_move_a_timer))
 | (package(caspar-e2e) & binary(server_restart))
-| (package(caspar-resilience) & binary(client))
+| (package(caspar-resilience) & (binary(client) | binary(playout)))
 | (package(caspar-leaks) & binary(reconnect_drops))
 """
 threads-required = "num-test-threads"

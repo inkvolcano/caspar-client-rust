@@ -56,6 +56,18 @@ pub fn baseline(runs: &[Results], label: &str, count: usize) -> Option<Results> 
     Some(pooled)
 }
 
+/// The commit of the oldest run [`baseline`] pools: the build to measure
+/// again when a run fails against that baseline, so that a slowdown spread
+/// over those runs still shows.
+pub fn oldest_commit<'a>(runs: &'a [Results], label: &str, count: usize) -> Option<&'a str> {
+    runs.iter()
+        .rev()
+        .filter(|r| r.label == label)
+        .take(count)
+        .last()
+        .map(|r| r.commit.as_str())
+}
+
 /// A Markdown table of the last `count` runs, newest first.
 pub fn render(runs: &[Results], count: usize) -> String {
     let mut out = String::from("# Performance history\n\n");
@@ -149,6 +161,9 @@ mod tests {
         assert_eq!(base.value("rundown_open_2000_ms"), Some(26.0));
         assert_eq!(base.commit, "last 2 nightly runs");
         assert!(baseline(&back, "pr", 5).is_none());
+        assert_eq!(oldest_commit(&back, "nightly", 2), Some("c3"));
+        assert_eq!(oldest_commit(&back, "main", 5), Some("c1"));
+        assert_eq!(oldest_commit(&back, "pr", 5), None);
 
         let table = render(&back, 2);
         let rows: Vec<&str> = table.lines().filter(|l| l.starts_with("| 19")).collect();

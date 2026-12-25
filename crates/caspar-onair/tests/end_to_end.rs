@@ -24,8 +24,13 @@ use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 
 /// How late a command may arrive: timer and scheduling slack of a loaded
-/// test machine. It may not be early at all.
+/// test machine.
 const LATE: u64 = 250;
+
+/// How early a command may look. The engine's clock counts whole milliseconds,
+/// as the C++ client's does, so a delay runs from the start of the millisecond
+/// the key press or report fell in: up to 1 ms before the moment noted here.
+const EARLY: u64 = 1;
 
 async fn within<T>(what: &str, future: impl std::future::Future<Output = T>) -> T {
     tokio::time::timeout(Duration::from_secs(10), future)
@@ -299,7 +304,7 @@ async fn a_rundown_plays_on_its_server_and_the_shadow_in_order_and_on_time() {
         assert_eq!(texts, wanted, "what {name} read");
         for ((at, line), (due, _)) in read.iter().zip(&expected) {
             assert!(
-                at >= due && *at <= due + LATE,
+                at + EARLY >= *due && *at <= due + LATE,
                 "{name} read {line:?} at {at} ms, due at {due} ms"
             );
         }
@@ -364,5 +369,5 @@ async fn a_server_that_is_down_is_skipped_and_the_shadow_still_plays() {
         .unwrap();
     assert_eq!(line, "PLAY 1-10 \"a\" CUT 0 Linear RIGHT");
     let at = at.saturating_duration_since(zero).as_millis() as u64;
-    assert!((100..=100 + LATE).contains(&at), "read at {at} ms");
+    assert!((100 - EARLY..=100 + LATE).contains(&at), "read at {at} ms");
 }

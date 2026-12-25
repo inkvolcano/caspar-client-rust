@@ -25,6 +25,10 @@ use common::{group, still, TestCommand};
 
 const INTERVAL: Duration = Duration::from_millis(300);
 const STEP: u64 = 300;
+/// How early a command may look. The engine's clock counts whole milliseconds,
+/// as the C++ client's does, so a delay runs from the start of the millisecond
+/// the key press or report fell in: up to 1 ms before the moment noted here.
+const EARLY: u64 = 1;
 const NAMES: [&str; 8] = [
     "one", "two", "three", "four", "five", "six", "seven", "eight",
 ];
@@ -177,7 +181,7 @@ async fn a_server_restart_in_the_middle_of_a_group_loses_only_what_was_due_while
     for (_, name, at) in &got {
         let due = STEP * NAMES.iter().position(|n| n == name).unwrap() as u64;
         assert!(
-            *at >= due && *at <= due + 250,
+            *at + EARLY >= due && *at <= due + 250,
             "{name} read at {at} ms, due at {due} ms"
         );
     }

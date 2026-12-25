@@ -21,6 +21,11 @@ use tokio::sync::mpsc;
 
 const LATE: u64 = 250;
 
+/// How early a command may look. The engine's clock counts whole milliseconds,
+/// as the C++ client's does, so a delay runs from the start of the millisecond
+/// the key press or report fell in: up to 1 ms before the moment noted here.
+const EARLY: u64 = 1;
+
 /// The real servers, except that a command naming "bad" panics on its way
 /// out.
 struct Faulty(CoreEnv);
@@ -170,7 +175,7 @@ async fn a_write_that_panics_does_not_stop_the_chain() {
     assert_eq!(texts, wanted);
     for ((at, line), (due, _)) in read.iter().zip(&expected) {
         assert!(
-            *at >= *due && *at <= due + LATE,
+            *at + EARLY >= *due && *at <= due + LATE,
             "read {line:?} at {at} ms, due at {due} ms"
         );
     }

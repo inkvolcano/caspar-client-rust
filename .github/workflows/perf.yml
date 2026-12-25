@@ -5,7 +5,9 @@
 #   more than its margin or goes over its budget (crates/caspar-perf-gates
 #   src/gates.rs). The table goes to the job summary.
 # * Pushes to main: measured once and recorded in history.jsonl on the
-#   perf-history branch, with HISTORY.md rendered from it.
+#   perf-history branch, with HISTORY.md rendered from it. When it is worse
+#   than the last five runs, which other runners made, the oldest of their
+#   commits is measured on this runner too, and that comparison decides.
 # * Nightly: the same with an hour's idle window, compared with the last five
 #   nightly runs, and recorded.
 
@@ -140,7 +142,8 @@ jobs:
           fi
           touch perf-out/history.jsonl
           target/release/perf-gates history --file perf-out/history.jsonl \
-            --baseline "$LABEL" --baseline-out perf-out/baseline.json --last 5
+            --baseline "$LABEL" --baseline-out perf-out/baseline.json --last 5 \
+            --baseline-commit-out perf-out/baseline-commit.txt
 
       - name: Measure
         run: |
@@ -149,7 +152,8 @@ jobs:
             --rounds 5 --idle-seconds "$IDLE_SECONDS"
 
       # Against the last five runs of the same kind. Recorded either way, so
-      # the history shows the regression; the job fails so it is seen.
+      # the history shows the regression; the job fails so it is seen (a push
+      # to main only when "Confirm on this runner" fails too).
       - name: Gates
         id: gates
         continue-on-error: true
@@ -157,7 +161,7 @@ jobs:
           base=()
           if [ -f perf-out/baseline.json ]; then base=(--base perf-out/baseline.json); fi
           target/release/perf-gates compare --head perf-out/run.json "${base[@]}" \
-            --summary perf-out/summary.md
+            --summary perf-out/summary.md --failed-workloads perf-out/failed.txt
       - name: Job summary
         if: always()
         run: cat perf-out/summary.md >> "$GITHUB_STEP_SUMMARY" || true
@@ -190,6 +194,40 @@ jobs:
             sleep $((attempt * 5))
           done
 
+      # The last five runs came from other machines, and GitHub's differ by more
+      # than any margin. So a push that looks worse is measured again like a
+      # pull request: in turns with the oldest of those five commits, on this
+      # runner. The nightly run is not: its idle hour would take four more.
+      - name: Confirm on this runner
+        if: steps.gates.outcome == 'failure' && github.event_name == 'push'
+        run: |
+          base=$(cat perf-out/baseline-commit.txt)
+          failed=$(tr -d '\n' < perf-out/failed.txt)
+          if [ -z "$base" ] || [ -z "$failed" ]; then
+            echo "::error::Nothing to confirm with; see the Gates step."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/head" "$RUNNER_TEMP/base"
+          cp target/release/caspar-client target/release/perf-gates "$RUNNER_TEMP/head/"
+          git fetch -q --unshallow origin "$GITHUB_SHA"
+          git worktree add --detach "$RUNNER_TEMP/base-src" "$base"
+          cargo build --release --locked \
+            --manifest-path "$RUNNER_TEMP/base-src/Cargo.toml" \
+            --target-dir target -p caspar-client -p caspar-perf-gates
+          cp target/release/caspar-client target/release/perf-gates "$RUNNER_TEMP/base/"
+          status=0
+          ONLY="$failed" HEAD_COMMIT="$(git rev-parse --short HEAD)" BASE_COMMIT="$base" \
+            xvfb-run -a -s "-screen 0 1920x1080x24" \
+            tools/perf/pr-gates.sh "$RUNNER_TEMP/head" "$RUNNER_TEMP/base" perf-out/confirm || status=$?
+          {
+            echo "# Measured again on this runner, against $base"
+            cat perf-out/confirm/summary.md
+          } >> "$GITHUB_STEP_SUMMARY" || true
+          if [ "$status" -ne 0 ]; then
+            echo "::error::A performance gate failed on the same runner too; see the job summary."
+          fi
+          exit "$status"
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -198,7 +236,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Fail on a gate
-        if: steps.gates.outcome == 'failure'
+        if: steps.gates.outcome == 'failure' && github.event_name != 'push'
         run: |
           echo "::error::A performance gate failed; see the job summary."
           exit 1
