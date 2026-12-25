@@ -23,6 +23,12 @@ use caspar_rundown::{
 #[derive(Clone, Debug, PartialEq)]
 struct Row(Command);
 
+impl caspar_rundown::Share for Row {
+    fn copy_differs(&self) -> bool {
+        self.0.copy_differs()
+    }
+}
+
 impl RundownCommand for Row {
     fn channel(&self) -> i32 {
         self.0.base().channel()
@@ -82,7 +88,8 @@ fn to_row(x: &XmlItem) -> ItemData<Row> {
             &x.name,
             &x.device_name,
             Row(x.command.clone()),
-        ),
+        )
+        .into(),
         expanded: x.expanded,
         children: x.children.iter().map(to_row).collect(),
     }

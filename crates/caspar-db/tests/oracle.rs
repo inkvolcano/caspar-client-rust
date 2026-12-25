@@ -585,6 +585,17 @@ fn api(db: &Database) -> String {
         &db.get_library_by_device_id(id_a),
         library,
     );
+    // Not in the original: the names alone are those of the whole entries.
+    let all = db.get_library_by_device_id(id_a);
+    for kind in ["MOVIE", "STILL", "AUDIO", "TEMPLATE", "DATA", "movie", ""] {
+        let names: Vec<_> = all
+            .iter()
+            .filter(|m| m.r#type == kind)
+            .map(|m| m.name.clone())
+            .collect();
+        assert_eq!(db.get_library_names(id_a, kind), names, "{kind}");
+    }
+    assert!(!db.get_library_names(id_a, "MOVIE").is_empty());
     out.list(
         "getLibraryByDeviceIdAndFilter(A, )",
         &db.get_library_by_device_id_and_filter(id_a, ""),

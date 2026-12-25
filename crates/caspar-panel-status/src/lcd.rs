@@ -158,11 +158,11 @@ fn qt_segments(c: char) -> &'static [u8] {
 
 /// `QLCDNumberPrivate::drawSegment` for a `Flat` number: the segment's
 /// polygon, in pixels from the digit's top left.
-fn qt_segment(segment: u8, seg_len: i32) -> Vec<(i32, i32)> {
+fn qt_segment<P>(segment: u8, seg_len: i32, point: impl Fn(i32, i32) -> P) -> Vec<P> {
     let w = seg_len / 5;
     let l = seg_len;
-    let at = |dx: i32, dy: i32, points: &[(i32, i32)]| -> Vec<(i32, i32)> {
-        points.iter().map(|(x, y)| (dx + x, dy + y)).collect()
+    let at = |dx: i32, dy: i32, points: &[(i32, i32)]| -> Vec<P> {
+        points.iter().map(|(x, y)| point(dx + x, dy + y)).collect()
     };
     match segment {
         0 => at(0, 0, &[(l - 1, 0), (l - w - 1, w), (w, w), (0, 0)]),
@@ -240,10 +240,9 @@ pub fn qt_number(painter: &Painter, rect: Rect, text: &str, digit_count: usize, 
         let left = rect.left() + (x_offset + x_advance * i as i32) as f32;
         let top = rect.top() + y_offset as f32;
         for &segment in qt_segments(c) {
-            let points = qt_segment(segment, seg_len)
-                .into_iter()
-                .map(|(x, y)| pos2(left + x as f32, top + y as f32))
-                .collect();
+            let points = qt_segment(segment, seg_len, |x, y| {
+                pos2(left + x as f32, top + y as f32)
+            });
             painter.add(Shape::convex_polygon(points, colour, Stroke::NONE));
         }
     }
@@ -302,7 +301,7 @@ mod tests {
     fn qt_segment_lengths() {
         // A 40x44 two-digit clock LCD: xSegLen 200/13 = 15, ySegLen 220/12
         // = 18, so segments are 15 px long and 3 px thick.
-        let top = super::qt_segment(0, 15);
+        let top = super::qt_segment(0, 15, |x, y| (x, y));
         assert_eq!(top, vec![(14, 0), (11, 3), (3, 3), (0, 0)]);
         assert_eq!(super::qt_segments(':'), &[8, 9]);
     }

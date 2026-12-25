@@ -4,6 +4,7 @@
 
 use caspar_common::tool_tip::QtToolTip;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use crate::host::{InspectorEvent, ItemId, ItemKind, LibraryItem, ListKind, Value};
 use crate::section::{self, Ctx, Section, DARKORANGE, FIREBRICK};
@@ -227,12 +228,12 @@ pub struct OutputSection {
     all: Vec<ItemId>,
     force_milliseconds: bool,
     library_filter: String,
-    target_names: HashMap<String, Vec<String>>,
+    target_names: HashMap<String, Rc<[String]>>,
     devices: Vec<String>,
 
     device_index: i32,
     device_enabled: bool,
-    targets: Vec<String>,
+    targets: Rc<[String]>,
     target_text: String,
     target_previous: String,
     target_enabled: bool,
@@ -403,7 +404,7 @@ impl OutputSection {
     }
 
     fn fill_target_combo(&mut self, cx: &Ctx, item_type: &str, device_name: &str) {
-        self.targets.clear();
+        self.targets = Rc::default();
         let Some(model) = self.model.clone() else {
             return;
         };
@@ -422,7 +423,7 @@ impl OutputSection {
             let names = self
                 .target_names
                 .entry(key)
-                .or_insert_with(|| cx.host.library_names(device.id, kind))
+                .or_insert_with(|| cx.host.library_names(device.id, kind).into())
                 .clone();
             self.targets = names;
         }
@@ -649,7 +650,7 @@ impl Section for OutputSection {
 
     fn library_item_selected(&mut self, cx: &mut Ctx, library: &LibraryItem) {
         self.model = Some(library.clone());
-        self.targets.clear();
+        self.targets = Rc::default();
         self.disable_all();
         self.device_index = self
             .devices
@@ -666,7 +667,7 @@ impl Section for OutputSection {
 
     fn empty_rundown(&mut self, _cx: &mut Ctx) {
         self.model = None;
-        self.targets.clear();
+        self.targets = Rc::default();
         self.target_text.clear();
         self.disable_all();
         self.device_index = -1;
@@ -775,7 +776,7 @@ impl Section for OutputSection {
                                 width,
                                 warn,
                                 |ui| {
-                                    for name in &targets {
+                                    for name in targets.iter() {
                                         if ui.selectable_label(*name == current, name).clicked() {
                                             picked = Some(name.clone());
                                             ui.close();

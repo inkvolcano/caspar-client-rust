@@ -464,6 +464,11 @@ pub trait Rundown {
     fn parent(&self, item: ItemId) -> Option<ItemId>;
     /// The item's data.
     fn item(&self, item: ItemId) -> Option<&ItemData>;
+    /// Whether any row may have a "Fire at" time: `false` spares the walk
+    /// over all of them each second.
+    fn may_fire_at_a_time(&self) -> bool {
+        true
+    }
     /// The item's data, to change.
     fn item_mut(&mut self, item: ItemId) -> Option<&mut ItemData>;
     /// The selected row.

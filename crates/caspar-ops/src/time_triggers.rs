@@ -138,6 +138,10 @@ impl<Tz: TimeZone> TimeTriggers<Tz> {
         let previous = self.last_look.replace(now.clone());
 
         for (index, rundown) in rundowns.iter_mut().enumerate() {
+            if !rundown.may_fire_at_a_time() {
+                self.badges.retain(|(r, _), _| *r != index);
+                continue;
+            }
             for item in rundown.breadth_first() {
                 let Some(data) = rundown.item(item) else {
                     continue;

@@ -175,7 +175,22 @@ impl MovieOsc {
     /// (`LibraryModel::getName`): a name message for another file is
     /// dropped, compared without the extension and without case.
     pub fn receive(&mut self, message: MovieOscMessage, item_name: &str) -> Option<MovieOscUpdate> {
-        match message {
+        let own = match &message {
+            MovieOscMessage::Name(name) => names_file(name, item_name),
+            _ => false,
+        };
+        self.receive_named(&message, own)
+    }
+
+    /// [`MovieOsc::receive`] for a caller that has compared the names
+    /// already: `own` is whether a name message is for the item's file (not
+    /// read for the other messages).
+    pub(crate) fn receive_named(
+        &mut self,
+        message: &MovieOscMessage,
+        own: bool,
+    ) -> Option<MovieOscUpdate> {
+        match *message {
             MovieOscMessage::Time { time, total } => {
                 self.time = time;
                 self.total_time = total;
@@ -185,11 +200,11 @@ impl MovieOsc {
                 self.total_clip = length;
             }
             MovieOscMessage::FramesPerSecond(fps) => self.frames_per_second = fps,
-            MovieOscMessage::Name(name) => {
-                if !names_file(&name, item_name) {
+            MovieOscMessage::Name(ref name) => {
+                if !own {
                     return None;
                 }
-                self.name = name;
+                self.name.clone_from(name);
             }
             MovieOscMessage::Loop(looping) => {
                 self.looping = looping;

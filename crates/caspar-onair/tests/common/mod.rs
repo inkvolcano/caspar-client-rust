@@ -18,6 +18,8 @@ pub struct TestCommand {
     pub play: Option<PlayItem>,
 }
 
+impl caspar_rundown::Share for TestCommand {}
+
 impl RundownCommand for TestCommand {
     fn channel(&self) -> i32 {
         self.basic.channel()

@@ -515,22 +515,36 @@ impl OnAirHost {
         // Qt delivers posted events before timers: otherwise every playing
         // clip's frozen check would find its time standing still.
         let mut shot_outputs = Vec::new();
-        let mut rows = Vec::new();
-        for (owner, message) in self.movies.take() {
-            match (owner, message) {
-                // A row's copy is brought up to date once a pass, below.
-                (Owner::Row(item), Heard::Layer(message)) => rows.push((item, message)),
-                (Owner::Row(item), Heard::Recorder(message)) => {
-                    events.extend(self.playout.recorder_osc(rundown, item, message))
-                }
-                (Owner::Shot(key), Heard::Layer(message)) => {
-                    shot_outputs.extend(self.shots.movie_osc(key, message, env, now))
-                }
-                (Owner::Shot(key), Heard::Recorder(message)) => {
-                    shot_outputs.extend(self.shots.recorder_osc(key, message))
+        let heard = self.movies.take();
+        for (owners, message) in &heard {
+            for &owner in owners.iter() {
+                match (owner, message) {
+                    // A row's copy is brought up to date once a pass, below.
+                    (Owner::Row(_), Heard::Layer(_)) => {}
+                    (Owner::Row(item), Heard::Recorder(message)) => {
+                        events.extend(self.playout.recorder_osc(rundown, item, message.clone()))
+                    }
+                    (Owner::Shot(key), Heard::Layer(message)) => {
+                        shot_outputs.extend(self.shots.movie_osc(key, message.clone(), env, now))
+                    }
+                    (Owner::Shot(key), Heard::Recorder(message)) => {
+                        shot_outputs.extend(self.shots.recorder_osc(key, message.clone()))
+                    }
                 }
             }
         }
+        let rows = heard.iter().flat_map(|(owners, message)| {
+            let layer = match message {
+                Heard::Layer(message) => Some(message),
+                Heard::Recorder(_) => None,
+            };
+            layer.into_iter().flat_map(|message| {
+                owners.iter().filter_map(move |owner| match owner {
+                    Owner::Row(item) => Some((*item, message)),
+                    Owner::Shot(_) => None,
+                })
+            })
+        });
         events.extend(self.playout.movie_osc_all(
             rundown,
             host,
@@ -1377,7 +1391,9 @@ struct MovieOsc {
     registry: Arc<OscSubscriptionRegistry>,
     /// Address -> the subscription and the rows listening on it.
     subscriptions: BTreeMap<String, (OscSubscription, Listeners)>,
-    queue: Arc<Mutex<Vec<(Owner, Heard)>>>,
+    /// What was heard since the last frame, each message once with the rows
+    /// listening when it came.
+    queue: Arc<Mutex<Vec<HeardBy>>>,
     /// The listening rows (row, server, channel, layer, what it hears) as
     /// of a
     /// [`CoreRundownVm::tab_rows_generation`](crate::rundown_vm::CoreRundownVm::tab_rows_generation),
@@ -1409,7 +1425,10 @@ type ListeningRow = (ItemId, String, i32, i32, Listens);
 type Paths = Vec<(String, Part)>;
 
 /// The rows (and Shotbox copies) listening on one address.
-type Listeners = Arc<Mutex<Vec<Owner>>>;
+type Listeners = Arc<Mutex<Arc<[Owner]>>>;
+
+/// One message and those listening on its address when it came.
+type HeardBy = (Arc<[Owner]>, Heard);
 
 /// Which address: the four of `osc::filters`, in their order,
 /// `osc::loop_filter`, `osc::paused_filter` (audio rows), and the three of
@@ -1488,7 +1507,7 @@ impl MovieOsc {
         !lock(&self.queue).is_empty()
     }
 
-    fn take(&mut self) -> Vec<(Owner, Heard)> {
+    fn take(&mut self) -> Vec<HeardBy> {
         std::mem::take(&mut *lock(&self.queue))
     }
 
@@ -1639,10 +1658,10 @@ impl MovieOsc {
             .retain(|path, _| wanted.contains_key(path));
         for (path, (part, rows)) in wanted {
             if let Some((_, listeners)) = self.subscriptions.get(&path) {
-                *lock(listeners) = rows;
+                *lock(listeners) = rows.into();
                 continue;
             }
-            let listeners = Arc::new(Mutex::new(rows));
+            let listeners = Arc::new(Mutex::new(Arc::<[Owner]>::from(rows)));
             let queue = Arc::clone(&self.queue);
             let rows = Arc::clone(&listeners);
             let subscription =
@@ -1650,11 +1669,8 @@ impl MovieOsc {
                     let Some(message) = message(part, arguments) else {
                         return;
                     };
-                    let rows = lock(&rows).clone();
-                    let mut queue = lock(&queue);
-                    for row in rows {
-                        queue.push((row, message.clone()));
-                    }
+                    let rows = Arc::clone(&lock(&rows));
+                    lock(&queue).push((rows, message));
                 });
             self.subscriptions.insert(path, (subscription, listeners));
         }

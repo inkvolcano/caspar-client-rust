@@ -2,7 +2,7 @@
 //! list and are applied when the operator asks (Insert).
 
 use crate::effect::Effect;
-use crate::item::{ItemData, RundownCommand};
+use crate::item::{ItemData, RundownCommand, Share};
 use crate::rundown::Rundown;
 
 /// What a repository change does to the rundown.
@@ -16,7 +16,7 @@ pub enum RepositoryChangeKind {
 
 /// `RepositoryChangeModel`, with its item XML already read.
 /// One change the repository server sent, for one story.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub struct RepositoryChange<C> {
     /// Kind.
     pub kind: RepositoryChangeKind,
@@ -24,6 +24,16 @@ pub struct RepositoryChange<C> {
     pub story_id: String,
     /// The story's items, for `Add`.
     pub items: Vec<ItemData<C>>,
+}
+
+impl<C: Share> Clone for RepositoryChange<C> {
+    fn clone(&self) -> Self {
+        RepositoryChange {
+            kind: self.kind,
+            story_id: self.story_id.clone(),
+            items: self.items.clone(),
+        }
+    }
 }
 
 impl<C: RundownCommand> Rundown<C> {

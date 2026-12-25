@@ -1390,6 +1390,20 @@ impl Database {
         )
     }
 
+    /// The names alone of one server's entries of one type (`MOVIE`), as
+    /// [`Database::get_library_by_device_id`] orders them: the Inspector
+    /// lists a server's clips each time a row on another server is
+    /// selected, and reading whole entries took most of that.
+    pub fn get_library_names(&self, device_id: i32, kind: &str) -> Vec<String> {
+        let inner = self.lock();
+        select(
+            &inner.conn,
+            "SELECT l.Name FROM Library l, Device d, Type t WHERE l.DeviceId = d.Id AND l.TypeId = t.Id AND d.Id = :Id AND t.Value = :Kind ORDER BY l.Name, l.DeviceId",
+            &[(":Id", &device_id), (":Kind", &kind)],
+            |row| text(row, 0),
+        )
+    }
+
     /// `getLibraryByDeviceIdAndFilter`.
     pub fn get_library_by_device_id_and_filter(
         &self,

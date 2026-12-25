@@ -83,7 +83,7 @@ impl XmlCodec<BasicCommand> for TextCodec {
             rows.push((
                 depth,
                 ItemData {
-                    item,
+                    item: item.into(),
                     expanded,
                     children: Vec::new(),
                 },

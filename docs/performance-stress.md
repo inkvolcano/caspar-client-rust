@@ -153,7 +153,8 @@ after the window opens; memory stays at 320-345 MB throughout.
   and `tab_rows_generation`): 18 ms p95. After the latest `main` the OSC
   phase sits just over its 16.7 ms budget (18-19 ms) and collapsing groups
   just over its 50 ms latency budget (52-57 ms): each collapse builds its
-  tab again, which also starts the on-air row caches afresh.
+  tab again, which also starts the on-air row caches afresh (Both
+  fixed since: see "Round of 2026-12-25".)
 
 ## Start, auto-save, recovery and search at this size (items 287-289)
 
@@ -274,3 +275,50 @@ rundowns (ten need more than the container's 16 GB).
   show): the bundled fonts have no CJK glyphs, Qt falls back to the system's.
 * **Thumbnails** are not part of the show: the fake servers list none. A
   real server with 50,000 clips would have the client fetch each one.
+
+## Round of 2026-12-25
+
+Three runs of 6 s a phase for each build, old and new in turns on one
+4-core container with software rendering; the medians of the runs. The
+machine is slower than the one of the tables above, so compare the columns
+with each other only. Much of the input latency is llvmpipe drawing the
+frame.
+
+| Phase (p95) | Window ui ms, before | After | Input latency ms, before | After |
+|---|---:|---:|---:|---:|
+| OSC only | 21.0 | 12.6 | - | - |
+| Down arrow | 36.7 | 14.4 | 72.8 | 52.4 |
+| Typing | 22.3 | 14.2 | 59.8 | 50.3 |
+| Library filter | 31.6 | 22.1 | 55.5 | 46.2 |
+| Rundown search | 25.5 | 15.7 | 64.4 | 52.4 |
+| Next rundown tab | 25.6 | 14.4 | 59.0 | 46.8 |
+| Groups collapsed and expanded | 37.6 | 14.9 | 81.8 | 46.3 |
+| Find All | 74.4 | 50.8 | 145.7 | 136.6 |
+| Replace All | 291.3 | 166.7 | 407.4 | 251.1 |
+
+Opening the ten rundowns took 4.0 s (was 4.8 s), and the most memory the
+run used is 500 MB (was 794 MB).
+
+* **Each movie OSC message was queued once per row listening to it**, with
+  its text copied, and the on-air engine looked each row up three times for
+  it. A message is now queued once with the list of its rows, and a row is
+  looked up once (`OnAirHost::frame`, `Engine::movie_osc_ref`).
+* **Rows out of view still cost a widget each.** A run of them is now one
+  empty space (`tree_ui`), and the rundown's tables by row number use a
+  hasher made for them (`caspar_common::id_hash`).
+* **Opening or closing a group built every row of the tab again.** It now
+  sets the flag on the built row (`CoreRundownVm::fold`), so nothing that
+  waits for changed rows starts afresh.
+* **An undo step copied every row twice**, before and after the edit. Rows
+  are now shared between the rundown and its undo steps until they change
+  (`caspar_rundown::Shared`). A row whose signals nobody has taken yet is
+  still copied: `Clone` leaves the signals behind, and a shared row would
+  lose them (`Share::copy_differs`).
+* **Selecting a row on another server read that server's whole Library** to
+  list its clips; it now reads the names alone
+  (`Database::get_library_names`).
+* **The time triggers copied four texts of every row each second**, with or
+  without a "Fire at" time. Only the rows with one are read now.
+* **The icon cache was cloned for every icon drawn**, the pane frame was
+  read from the stylesheet on every frame, and the OSC monitor decoded both
+  addresses to UTF-16 for each comparison (29 % of the OSC thread).

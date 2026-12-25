@@ -31,6 +31,7 @@ use crate::tabs::{self, CloseEffect};
 use crate::timing::{self, Timing};
 use caspar_common::drag_look::{self, AutoScroll, ScrollBar, ScrollView};
 use caspar_common::drop_rules::{self, Place};
+use caspar_common::id_hash::IdMap;
 use caspar_common::page_keys;
 use qtcompat::color::Rgba;
 
@@ -52,9 +53,9 @@ struct ViewState {
     search: SearchState,
     hard_out_text: HashMap<TabId, String>,
     /// Rows flashing, by tab and row: row numbers repeat in every tab.
-    flashes: HashMap<TabRow, Flash>,
+    flashes: IdMap<TabRow, Flash>,
     /// The play count each row had when last drawn, by tab and row.
-    play_counts: HashMap<TabRow, u64>,
+    play_counts: IdMap<TabRow, u64>,
     /// Each gateway row's exit buttons as last built: the exits and the
     /// buttons' width, which `rebuildExitButtons` fixes when it builds them
     /// (see [`exit_buttons_width`]).
@@ -1899,10 +1900,12 @@ fn tree_ui(
     // do not fit, egui's own bars hidden.
     let full = ui.available_rect_before_wrap();
     let bar_style = settings.tree.scroll_bar;
-    let rows_height: f32 = rows::visible_rows(tab)
+    let rows = rows::visible_rows(tab);
+    let heights: Vec<f32> = rows
         .iter()
         .map(|row| rows::row_height(row.item, tab.compact_view))
-        .sum();
+        .collect();
+    let rows_height: f32 = heights.iter().sum();
     let strip_width = if rows_height > full.height() {
         bar_style.strip_width()
     } else {
@@ -1940,28 +1943,52 @@ fn tree_ui(
     )
     .show(&mut list_ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        let rows = rows::visible_rows(tab);
         // Only the rows in view are drawn: the others take their height,
         // as a QTreeWidget paints only what is on screen. With a
         // 2,000-item rundown drawing every row cost most of the frame
         // and with it the time from F2 to the server (work item 190).
         let view = ui.clip_rect().expand(rows::OFFSCREEN_MARGIN);
         let mut hits: Vec<RowHit> = Vec::new();
-        for (index, row) in rows.iter().enumerate() {
-            let top = ui.cursor().top();
-            let height = rows::row_height(row.item, tab.compact_view);
-            if top > view.bottom() || top + height < view.top() {
-                let (rect, _) =
-                    ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-                // What drawing the row keeps up to date: a play seen
-                // off screen does not flash later.
-                let key = TabRow::new(tab.id, row.item.id);
-                state.play_counts.insert(key, row.item.play_count);
-                state.flashes.remove(&key);
-                last_row_bottom = Some(rect.bottom());
-                note_rect(row, rect);
+        let mut index = 0;
+        while index < rows.len() {
+            let start = ui.cursor().top();
+            let out_of_view =
+                |top: f32, height: f32| top > view.bottom() || top + height < view.top();
+            let mut bottom = start;
+            let hidden = heights[index..]
+                .iter()
+                .take_while(|&&height| {
+                    let out = out_of_view(bottom, height);
+                    if out {
+                        bottom += height;
+                    }
+                    out
+                })
+                .count();
+            if hidden > 0 {
+                // One space for the whole run of rows out of view, which
+                // takes as many automatic ids as the rows would.
+                let size = vec2(ui.available_width(), bottom - start);
+                let (_, run) = ui.allocate_space(size);
+                ui.skip_ahead_auto_ids(hidden - 1);
+                let mut top = run.top();
+                for (row, &height) in rows[index..].iter().zip(&heights[index..]).take(hidden) {
+                    let rect = Rect::from_min_size(pos2(run.left(), top), vec2(size.x, height));
+                    top += height;
+                    // What drawing the row keeps up to date: a play seen
+                    // off screen does not flash later.
+                    let key = TabRow::new(tab.id, row.item.id);
+                    state.play_counts.insert(key, row.item.play_count);
+                    if !state.flashes.is_empty() {
+                        state.flashes.remove(&key);
+                    }
+                    note_rect(row, rect);
+                }
+                last_row_bottom = Some(top);
+                index += hidden;
                 continue;
             }
+            let row = &rows[index];
             let (rect, hovered) = row_ui(
                 ui,
                 RowContext {
@@ -1986,6 +2013,7 @@ fn tree_ui(
                 rect: rect.intersect(ui.clip_rect()),
                 hovered,
             });
+            index += 1;
         }
 
         // The space under the last row: past the end of the rundown. Only

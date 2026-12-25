@@ -63,7 +63,7 @@ pub use clone_sync::{CloneCommand, CloneSync};
 pub use edit::Place;
 pub use effect::{Effect, ScrollHint};
 pub use file::CommandRundown;
-pub use item::{GatewayProps, Item, ItemData, ItemKind, RundownCommand};
+pub use item::{GatewayProps, Item, ItemData, ItemKind, RundownCommand, Share, Shared};
 pub use playout::{ActionSource, PlayoutType, PlayoutTypeExt};
 pub use playout_engine::{AutoPlayQueue, Host};
 pub use remote::RundownControl;
