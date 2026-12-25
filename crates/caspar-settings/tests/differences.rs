@@ -116,6 +116,29 @@ fn payloads_this_crate_does_not_decode_are_written_back_unchanged() {
     );
 }
 
+// difference: settings/dates
+/// A binary plist can hold a date past the year 9999 or before the year 0,
+/// which `plist::Date::to_xml_format` cannot write (it panicked, fuzz
+/// nightly 2026-12-25): such a date reads as ISO 8601's expanded form.
+#[test]
+fn a_date_outside_four_digit_years_reads_as_expanded_iso_text() {
+    use std::time::{Duration, UNIX_EPOCH};
+    let at = |time| mac::from_plist(&plist::Value::Date(plist::Date::from(time)));
+    assert_eq!(
+        at(UNIX_EPOCH + Duration::from_secs(253_402_300_800 + 86_400 + 3_661)),
+        Value::String("+10000-01-02T01:01:01Z".into())
+    );
+    // Windows' SystemTime starts in 1601, so no plist date before it exists
+    // there.
+    if let Some(time) = UNIX_EPOCH.checked_sub(Duration::from_secs(62_167_219_200 + 365 * 86_400)) {
+        assert_eq!(at(time), Value::String("-00001-01-01T00:00:00Z".into()));
+    }
+    assert_eq!(
+        at(UNIX_EPOCH + Duration::from_secs(253_402_300_799)),
+        Value::String("9999-12-31T23:59:59Z".into())
+    );
+}
+
 /// CFNumber never reports the `kCFNumberIntType` Qt looks for.
 #[test]
 fn every_cfnumber_reads_as_a_long_long() {

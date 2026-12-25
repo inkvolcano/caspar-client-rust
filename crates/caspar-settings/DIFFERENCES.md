@@ -60,7 +60,8 @@ Qt, and the reverse native workflow has Qt read what the Rust client wrote.
   is streamed as a null `QString`, which is what `QString()` gives; Qt would
   stream `QString("")` with length 0. Both read back as an empty string. <!-- difference: settings/null-empty-strings -->
 - **Dates.** A plist `<date>` is read as its ISO 8601 text; Qt gives a
-  `QDateTime`. `@DateTime(...)` INI values are kept as opaque bytes and written
+  `QDateTime`. A date before the year 0 or past 9999 is written in ISO 8601's
+  expanded form (`+10000-01-02T01:01:01Z`). `@DateTime(...)` INI values are kept as opaque bytes and written
   back unchanged. <!-- difference: settings/dates -->
 - **JSON parsing** is Qt's own parser (`caspar_common::qt_json`), and the
   oracle replays saved targets with odd numbers, escapes, a BOM and invalid
