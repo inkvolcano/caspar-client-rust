@@ -142,6 +142,34 @@ async fn a_server_restart_in_the_middle_of_a_group_loses_only_what_was_due_while
     }
     let env = CoreEnv::new(Arc::clone(&database), devices.clone());
     let host = CoreHost::new(env.clone(), Arc::new(EventManager::new()));
+    // A rehearsal with a rundown of its own, now and once more from a timer:
+    // a program's code is read from disk when it first runs, and a runner's
+    // slow disk held the first play up for 0.3 s.
+    let mut rehearsal: Rundown<TestCommand> = Rundown::new(TriggerBanks::new());
+    let rehearsed = add(
+        &mut rehearsal,
+        None,
+        still("rehearsal", |c| c.duration = 100),
+    );
+    let (warm_up, _) = OnAir::spawn(
+        rehearsal,
+        Arc::new(env.clone()),
+        Arc::new(CoreHost::new(env.clone(), Arc::new(EventManager::new()))),
+    );
+    warm_up.execute(
+        PlayoutType::Play,
+        ActionSource::KeyPress,
+        Some(rehearsed),
+        false,
+    );
+    let mut read = Vec::new();
+    eventually("the rehearsal", Duration::from_secs(10), || {
+        read.extend(server.drain());
+        read.iter().any(|line| line.text.starts_with("STOP"))
+    })
+    .await;
+    drop(warm_up);
+
     let (onair, _events) = OnAir::spawn(rundown, Arc::new(env), Arc::new(host));
 
     let zero = Instant::now();

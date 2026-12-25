@@ -150,6 +150,33 @@ async fn a_write_that_panics_does_not_stop_the_chain() {
 
     let env = CoreEnv::new(Arc::clone(&database), devices.clone());
     let host = CoreHost::new(env.clone(), Arc::new(EventManager::new()));
+    // A rehearsal with a rundown of its own, now and once more from a timer:
+    // a program's code is read from disk when it first runs, and a runner's
+    // slow disk held the first play up for 0.3 s.
+    let mut rehearsal: Rundown<TestCommand> = Rundown::new(TriggerBanks::new());
+    let rehearsed = add(
+        &mut rehearsal,
+        None,
+        movie("rehearsal", |c| c.duration = 100),
+    );
+    let (warm_up, _) = OnAir::spawn(
+        rehearsal,
+        Arc::new(env.clone()),
+        Arc::new(CoreHost::new(env.clone(), Arc::new(EventManager::new()))),
+    );
+    warm_up.execute(
+        PlayoutType::Play,
+        ActionSource::KeyPress,
+        Some(rehearsed),
+        false,
+    );
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !lines.recv().await.unwrap().1.starts_with("STOP") {}
+    })
+    .await
+    .expect("the rehearsal");
+    drop(warm_up);
+
     let (onair, mut events) = OnAir::spawn(rundown, Arc::new(Faulty(env)), Arc::new(host));
 
     let zero = Instant::now();
