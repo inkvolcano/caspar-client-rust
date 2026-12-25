@@ -203,9 +203,50 @@ pub fn from_plist(value: &plist::Value) -> Value {
         ),
         // QDateTime::fromCFDate; this crate has no date type, so the ISO 8601
         // text stands in.
-        plist::Value::Date(d) => Value::String(d.to_xml_format()),
+        plist::Value::Date(d) => Value::String(date_text(d)),
         _ => Value::Invalid,
     }
+}
+
+/// A plist date as ISO 8601 text. `plist::Date::to_xml_format` panics on a
+/// year outside 0 to 9999, which a binary plist can hold; such a date is
+/// written here with a signed year of five digits or more (ISO 8601's
+/// expanded form), to the second.
+fn date_text(date: &plist::Date) -> String {
+    // 0000-01-01T00:00:00Z and 10000-01-01T00:00:00Z.
+    const FIRST: i128 = -62_167_219_200;
+    const PAST_LAST: i128 = 253_402_300_800;
+    let time = std::time::SystemTime::from(*date);
+    let seconds = match time.duration_since(std::time::UNIX_EPOCH) {
+        Ok(after) => after.as_secs() as i128,
+        Err(before) => {
+            let before = before.duration();
+            -(before.as_secs() as i128) - i128::from(before.subsec_nanos() > 0)
+        }
+    };
+    if (FIRST..PAST_LAST).contains(&seconds) {
+        return date.to_xml_format();
+    }
+    let days = seconds.div_euclid(86_400);
+    let second_of_day = seconds.rem_euclid(86_400);
+    // Howard Hinnant's civil_from_days.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i128::from(month <= 2);
+    format!(
+        "{}{:05}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        if year < 0 { '-' } else { '+' },
+        year.abs(),
+        second_of_day / 3600,
+        second_of_day / 60 % 60,
+        second_of_day % 60
+    )
 }
 
 /// A preferences property list read from (and written to) a file. Use it for
