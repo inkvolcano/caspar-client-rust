@@ -27,6 +27,7 @@ use std::time::Duration;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::task::JoinHandle;
 
+use crate::loaded_behind::{read_loaded_behind, LoadedBehind};
 use crate::packet::{process_packet, Argument, MalformedPacket, ReceivedMessage};
 use crate::value::OscValue;
 
@@ -207,9 +208,12 @@ impl MonitorListener {
     }
 
     /// Takes in one datagram. Every message that is not `/control...` replaces
-    /// whatever its path held in the current batch.
-    pub fn process_packet(&mut self, data: &[u8], from: Ipv4Addr) {
+    /// whatever its path held in the current batch. Returns what the datagram
+    /// says is loaded behind the layers, which does not wait for the batch.
+    pub fn process_packet(&mut self, data: &[u8], from: Ipv4Addr) -> LoadedBehind {
+        let mut behind = LoadedBehind::new();
         let (messages, result) = listen_packet(data, from);
+        let whole = result.is_ok();
         if let Err(error) = result {
             log::debug!(
                 "Dropped a malformed OSC monitor packet ({} bytes): {}",
@@ -221,6 +225,9 @@ impl MonitorListener {
             if m.message.starts_with("/control") {
                 continue;
             }
+            if whole {
+                read_loaded_behind(&m.message, &m.event.arguments, &mut behind);
+            }
             let key = QtKey(m.event.path);
             if self.events.len() >= self.max_paths && !self.events.contains_key(&key) {
                 self.dropped += 1;
@@ -228,6 +235,7 @@ impl MonitorListener {
             }
             self.events.insert(key, m.event.arguments);
         }
+        behind
     }
 
     /// `sendEventBatch`: the batch so far, in path order, leaving it empty.
@@ -364,11 +372,13 @@ pub fn bind_control(port: u16, events: UnboundedSender<OscEvent>) -> io::Result<
 
 /// Starts the monitor listener on `port`, handing over a batch every
 /// `batch_interval` (at least [`MINIMUM_BATCH_INTERVAL`]). Must be called
-/// inside a tokio runtime.
+/// inside a tokio runtime. `reports` hears what each datagram says is loaded
+/// behind the layers, as it arrives, with the sender's address.
 pub fn bind_monitor(
     port: u16,
     batch_interval: Duration,
     events: UnboundedSender<OscEvent>,
+    reports: impl Fn(&str, &LoadedBehind) + Send + 'static,
 ) -> io::Result<ListenerHandle> {
     let socket = bind_udp(port).inspect_err(|e| log::debug!("unable to bind udp socket: {e}"))?;
     let local_addr = socket.local_addr()?;
@@ -391,7 +401,10 @@ pub fn bind_monitor(
             tokio::select! {
                 received = receive(&socket, &mut buffer) => {
                     if let Some((data, from)) = received {
-                        listener.process_packet(data, from);
+                        let behind = listener.process_packet(data, from);
+                        if !behind.is_empty() {
+                            reports(&address_as_string(from), &behind);
+                        }
                     }
                 }
                 _ = timer.tick() => {

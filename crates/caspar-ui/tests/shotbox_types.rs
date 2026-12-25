@@ -30,13 +30,28 @@ use caspar_ui::onair_host::{Offline, OnAirHost, Outside, Servers};
 
 const SERVER: &str = "main";
 
+/// The `MIXER c-l CLEAR` that every item sends ahead of its content.
+/// A Reset item sends the same.
+fn is_reset(line: &str) -> bool {
+    let address = line.trim_end().strip_suffix(" CLEAR");
+    let address = address.and_then(|line| line.strip_prefix("MIXER "));
+    address.is_some_and(|address| address.contains('-'))
+}
+
 #[derive(Clone, Default)]
 struct FakeServers {
     sent: Rc<RefCell<Vec<String>>>,
 }
 
 impl FakeServers {
+    /// What was sent, without the layer resets.
     fn take(&self) -> Vec<String> {
+        let mut sent = self.take_all();
+        sent.retain(|line| !is_reset(line));
+        sent
+    }
+
+    fn take_all(&self) -> Vec<String> {
         self.sent.borrow_mut().drain(..).collect()
     }
 }
@@ -159,7 +174,7 @@ fn from_rundown(row: &Row) -> Vec<Vec<String>> {
                 },
                 &mut onair,
             );
-            servers.take()
+            servers.take_all()
         })
         .collect()
 }
@@ -180,7 +195,7 @@ fn from_shotbox(row: &Row) -> Vec<Vec<String>> {
                 },
                 &mut onair,
             );
-            servers.take()
+            servers.take_all()
         })
         .collect()
 }

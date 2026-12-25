@@ -40,17 +40,6 @@ port's tests state the behaviour chosen here.
   whose group is gone, and clears those pointers
   (`removing_a_group_drops_its_queue`). <!-- difference: rundown/removed-moved-rows-forgotten-autoplay-completely -->
 
-- **Extract Transforms keeps what it cannot make rows of.** The original
-  makes rows for fill, opacity, rotation, brightness, contrast, saturation and
-  volume, then clears the whole `TransformData`: a clip, crop, anchor,
-  perspective, levels, blend mode, keyer or entrance on the item was deleted
-  with no row to show for it (and an item with only those got "Extracted 0
-  transform(s)" and lost them all). The port leaves them on the item; the
-  status line is unchanged (`differs-extract-clears-clip-crop-anchor`,
-  `differs-extract-only-unextractable` in `tests/golden/transforms.cases`). <!-- difference: rundown/extract-transforms-keeps-what-cannot-make -->
-- **An extracted Fill keeps its mipmap.** Absorb copies a Fill row's mipmap
-  into the item, but Extract made the new Fill row with mipmap off. The port
-  carries it back (`differs-extract-fill-mipmap`). <!-- difference: rundown/extracted-fill-keeps-mipmap -->
 - **Absorb and Extract Transforms are undo steps.** The original made none,
   so Ctrl+Z after Absorb undid whatever came before it and the absorbed rows
   were gone for good. <!-- difference: rundown/absorb-extract-transforms-undo-steps -->
@@ -101,7 +90,7 @@ Odd, but something may rely on it; each has a test or a comment at the code.
   clearing the preview override, and a bank checks the lock before clearing it. <!-- difference: rundown/osc-triggers-single-rows-trigger-banks -->
 - Extract Transforms' status line counts the Commit row: one opacity reads
   "Extracted 2 transform(s) from item". <!-- difference: rundown/extract-transforms-status-line-counts-commit -->
-- The rows Extract makes read volume, saturation, contrast, brightness,
+- The rows Extract makes read anchor, crop, clip, volume, saturation, contrast, brightness,
   rotation, opacity, fill, then Commit: each is inserted at the item's row,
   so they end up in the reverse of the order the code handles them in. <!-- difference: rundown/rows-extract-makes-read-volume-saturation -->
 - Absorb and Extract compare and copy the effective channel, so on an item

@@ -1667,3 +1667,97 @@ Add a note here whenever a crate's deliberate differences (in its
   comes about 20 ms after the CLEAR and would otherwise arm the watch again.
   In `oracle/decided_fixes/apply.py`.
 - **Rust:** the same (`Engine::channel_cleared`, `FrozenWatch::cleared_run`).
+
+## 113. Embedded transform: an item with a rotation is mostly off the screen
+
+- **Where:** `TransformData::applyDeferred` sends `ANCHOR 0.5 0.5` with a
+  rotation, and `FILL 0 0 1 1` when Fill is not ticked.
+- **Effect:** the server puts the anchor point at the fill's position, so
+  the middle of the picture lands in the top left corner of the screen and
+  three quarters of it are gone. The same with Anchor alone. Seen in
+  pictures taken off 2.4.3 and 2.5.0.
+- **Fixed in C++** (`oracle/decided_fixes/apply.py`, nick 2026-12-22):
+  without a fill of its own, send the fill at the anchor (`FILL 0.5 0.5 1
+  1`).
+- **Rust:** the same (`TransformData::placement`).
+
+## 114. Embedded transform: an entrance never starts from its From value
+
+- **Where:** `TransformData::applyEntrance` sends only `To`; nothing sends
+  `entrance.from`.
+- **Effect:** a fade from 0 to 1 does nothing unless Opacity is ticked and
+  set to 0 as well.
+- **Fixed in C++** (`oracle/decided_fixes/apply.py`, nick 2026-12-22): send
+  From before the content, in the deferred block in place of the item's own
+  value, or alone when nothing else is set.
+- **Rust:** the same (`Entrance::start`).
+
+## 115. Five easing curves are refused, and the item does not play
+
+- **Where:** the entrance's tween list in `InspectorTransformWidget` offers
+  `EaseInExponential`, `EaseOutExponential`, `EaseInOutExponential` and
+  `EaseOutInExponential`; the server's names end in `Expo`. `EaseOutInBack`,
+  in this list and in the `Tween` table every other item uses, is
+  `EaseOutIntBack` on the server (a slip in `common/tweener.cpp`, 2.3 to
+  2.5).
+- **Effect:** the server answers `403`. An entrance does not run. A clip or
+  still played with a transition and `EaseOutInBack` is **not played at
+  all** (`PLAY 1-10 X MIX 25 EaseOutInBack RIGHT` gives `403 PLAY FAILED`).
+- **Fixed in C++** (`oracle/decided_fixes/apply.py`, nick 2026-12-22): every
+  command translates the name on its way out (`Common/TweenNames.h`); the
+  lists and the rundown files keep the client's names.
+- **Rust:** the same (`caspar_common::tween_names`).
+
+## 116. Embedded transform: blend modes of two words are Normal
+
+- **Where:** `TransformData`'s blend mode names have no underscore
+  (`SoftLight`); the server's do (`Soft_Light`), as the `BlendMode` table
+  has them.
+- **Effect:** ten of the 29 modes play as Normal, with a `202` reply. Only a
+  rundown file can set an embedded blend mode; the Inspector has no field.
+- **Fixed in C++** (`oracle/decided_fixes/apply.py`, nick 2026-12-22): use
+  the server's names.
+- **Rust:** the same (`BLEND_NAMES`). `Soft_Light` itself is not implemented
+  by the server, 2.4 and 2.5 alike: it draws Normal.
+
+## 117. Extract Transforms: clip, crop and anchor are lost
+
+- **Where:** `RundownTreeWidget::extractTransforms` makes no rows for clip,
+  crop and anchor, then clears the item's whole `TransformData`.
+- **Effect:** those three are deleted with no row to show for it, and an
+  extracted rotation has no anchor row to turn about.
+- **Fixed in C++** (`oracle/decided_fixes/apply.py`, nick 2026-12-22): make
+  rows for them, and for the anchor and fill an item with a rotation plays
+  with (item 113); keep a Fill's mipmap, and leave on the item what has no
+  row (perspective, levels, blend mode, keyer, entrance).
+- **Rust:** the same.
+
+## 118. Embedded transforms leak out of their item
+
+- **Where:** `RundownXWidget::executePlay` sends an item's `MIXER` commands
+  and then its `PLAY`; an item without transforms sends no `MIXER` at all.
+- **Effect:** three leaks. The settings stay on the layer for whatever plays
+  there next (`CLEAR` does not take them away either). They reach the picture
+  on air as well, which jumps for a frame or more before the new clip is
+  there. An AutoPlay clip that waits behind another (`LOADBG ... AUTO`) sends
+  its settings at once, so the clip in front wears them to its end. Seen frame
+  by frame in recordings of 2.4.3 and 2.5.0.
+- **Fixed in C++** (`oracle/decided_fixes/apply.py`, nick 2026-12-22: "we want
+  to have the embedded transforms behave just like their name. contained
+  within the object"): `Caspar/LayerTakes.h`, between the items and the
+  device. Every item clears the layer's mixer first. When the settings change
+  under a picture, the new content is loaded behind it (`LOADBG`) and taken
+  together with its settings once the server's OSC report shows it there (a
+  clip 40 ms after that). They go out as the report arrives: the server sends
+  it just before it draws the next frame, so they have nearly a whole frame to
+  land in. Without reports they go 100 ms after the `LOADBG`. The settings of an item that waits
+  with AUTO wait until 60 ms before the clip in front ends. A mixer row works
+  on what is on air when it is played, so Extract Transforms puts its rows
+  below the item, the Commit last.
+- **Not covered:** a template (`CG ADD` cannot be loaded behind) and an AUTO
+  item whose clip in front has reported no time. During a MIX, PUSH, SLIDE or
+  WIPE the server draws both pictures as one layer with one set of settings.
+  The settings and the `PLAY` are separate commands: without OSC reports about
+  one hand-over in fifty shows a single frame between them. With them there was
+  none in over 2,000 on 2.4.3 and 2.5.0, on a server on the same machine.
+- **Rust:** the same (`caspar_playout::Takes`).

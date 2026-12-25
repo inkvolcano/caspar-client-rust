@@ -9,6 +9,8 @@
 
 #![allow(dead_code)] // Not every test file uses every helper.
 
+pub mod stage;
+
 use std::sync::Arc;
 use std::time::Duration;
 

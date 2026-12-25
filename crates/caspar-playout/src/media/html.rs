@@ -156,10 +156,7 @@ impl Html {
                 c.use_auto,
             )
         };
-        let mut out = ctx.send(|_| {
-            c.transform
-                .wrap_play(c.channel, c.videolayer, vec![content.clone()])
-        });
+        let mut out = ctx.play(&c.transform.take(c.channel, c.videolayer, content));
         if ctx.mark_used_items {
             out.push(Effect::MarkUsed);
         }

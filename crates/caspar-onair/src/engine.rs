@@ -22,6 +22,7 @@ use caspar_rundown::autoloop::{AutoLoop, AutoLoopCountdown, AutoLoopTick};
 use crate::env::Env;
 use crate::item::{Outside, PlayItem};
 use crate::osc::{MovieOsc, MovieOscUpdate, RecorderOsc, RecorderOscMessage, RecorderOscUpdate};
+use crate::takes::SharedTakes;
 use crate::timers::{Pass, SchedulerId, TimerKind, TimerQueue};
 
 /// What the item that fired autoplay writes to its own flags once the
@@ -206,6 +207,13 @@ struct Slot {
     loop_seen: Option<bool>,
 }
 
+/// Commands for servers, as outputs.
+fn sends<K>(commands: Vec<(String, String)>) -> impl Iterator<Item = Output<K>> {
+    commands
+        .into_iter()
+        .map(|(device, command)| Output::Send { device, command })
+}
+
 /// The Loop a playing movie last told the server (noted from its command
 /// the first time it is asked); `None`, and forgotten, while it does not play.
 fn seen_loop(slot: &mut Slot) -> Option<bool> {
@@ -270,6 +278,7 @@ pub struct Engine<K> {
     shell_running: BTreeSet<K>,
     /// Off only in the timeline oracle: see [`Engine::without_earlier_run_guard`].
     earlier_run_guard: bool,
+    takes: SharedTakes,
 }
 
 impl<K> Default for Engine<K> {
@@ -279,6 +288,7 @@ impl<K> Default for Engine<K> {
             timers: TimerQueue::default(),
             shell_running: BTreeSet::new(),
             earlier_run_guard: true,
+            takes: SharedTakes::default(),
         }
     }
 }
@@ -287,6 +297,17 @@ impl<K: Copy + Ord> Engine<K> {
     /// An engine with no items and no timers.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Plays through `takes`, which other engines share: the rundowns and
+    /// the Shotbox put their items on the same layers.
+    pub fn share_takes(&mut self, takes: &SharedTakes) {
+        self.takes = takes.clone();
+    }
+
+    /// A command that goes to a server past the items.
+    pub(crate) fn pass_command(&self, device: &str, command: &str) -> Vec<(String, String)> {
+        self.takes.pass(device, command)
     }
 
     /// Acts on every complete OSC set as the original does, including sets
@@ -411,12 +432,13 @@ impl<K: Copy + Ord> Engine<K> {
 
     /// When the next timer is due.
     pub fn next_deadline(&self) -> Option<u64> {
-        self.timers.next_deadline()
+        let timer = self.timers.next_deadline();
+        timer.into_iter().chain(self.takes.next_deadline()).min()
     }
 
     /// Whether anything is waiting to fire.
     pub fn is_idle(&self) -> bool {
-        self.timers.is_empty()
+        self.timers.is_empty() && self.takes.next_deadline().is_none()
     }
 
     /// One pass of the event loop: runs the timers that are due by `now_ms`
@@ -464,7 +486,14 @@ impl<K: Copy + Ord> Engine<K> {
         pass: Pass,
         refresh: &mut dyn FnMut(K) -> Option<(String, PlayItem)>,
     ) -> Option<Vec<Output<K>>> {
-        let fired = self.timers.take_due(now_ms, pass)?;
+        let taken = self.takes.poll(now_ms, now_ms);
+        if !taken.is_empty() {
+            return Some(sends(taken).collect());
+        }
+        let Some(fired) = self.timers.take_due(now_ms, pass) else {
+            let taken = self.takes.poll(now_ms, u64::MAX);
+            return (!taken.is_empty()).then(|| sends(taken).collect());
+        };
         let mut out = Vec::new();
         // The timer is out of the queue before it runs, so one that panics
         // is not run again; the others due in this pass still run.
@@ -1032,6 +1061,20 @@ impl<K: Copy + Ord> Engine<K> {
             out.push(Output::MovieProgress { item: key, update });
             return out;
         }
+        // The item waiting behind this clip is taken as it ends.
+        if update.total_clip > 0.0 && movie.state.playing {
+            let targets = env.targets(device);
+            let remaining_ms = (update.remaining.max(0.0) * 1000.0) as u64;
+            for target in targets.primary.iter().chain(&targets.shadows) {
+                self.takes.clip(
+                    &target.name,
+                    (movie.command.channel, movie.command.videolayer),
+                    remaining_ms,
+                    movie.command.looping,
+                    now_ms,
+                );
+            }
+        }
         let mut early = false;
         if movie.send_auto_play && !movie.has_sent_auto_play {
             out.push(Output::AutoPlay {
@@ -1172,10 +1215,12 @@ impl<K: Copy + Ord> Engine<K> {
         out: &mut Vec<Output<K>>,
     ) {
         match effect {
-            Effect::Send(sent) => out.push(Output::Send {
-                device: sent.device,
-                command: sent.command,
-            }),
+            Effect::Send(sent) => {
+                out.extend(sends(self.pass_command(&sent.device, &sent.command)));
+            }
+            Effect::Take { device, take } => {
+                out.extend(sends(self.takes.play(&device, &take, now_ms)));
+            }
             Effect::Cancel(which) => {
                 // ItemScheduler::cancel stops all three of its timers.
                 let id = SchedulerId::from(which);

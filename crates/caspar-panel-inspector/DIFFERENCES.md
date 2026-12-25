@@ -38,6 +38,28 @@ they copy.
   truncates, so selecting a Crop row whose Left was read back from a file or
   an undo snapshot stores one pixel less (C++ known issue 105). <!-- difference: panel-inspector/crop-selection-never-writes-left -->
 
+## Redesigned (nick, 2026-12-21)
+
+- **Embedded Transform has a layout of its own.** The original is one grid
+  with the numbers of all parts always there. The port groups the parts
+  (Position, Picture, Sound, Going on air), shows the numbers of a part only
+  once it is ticked, draws where the item will be on the screen
+  (`TransformData::outline`, the server's own sum), puts a part back to where
+  it changes nothing with the arrow behind it, and says beside the section's
+  title how many parts are set. Bright. and Saturat. are written out. The
+  ranges, steps and what is saved are the original's. <!-- difference: panel-inspector/embedded-transform-layout -->
+- **A part starts from its defaults on every item.** The original's fields
+  keep the numbers of the item selected before, and ticking a part saves
+  them into this one. <!-- difference: panel-inspector/embedded-transform-defaults-on-each-item -->
+- **Ticking a part leaves the picture where it is.** The server puts the
+  anchor point at the fill's position, so with Fill set, ticking Rotation or
+  Anchor in the original throws the picture up and to the left; the port moves
+  Fill's X and Y along. A new entrance gets 25 frames (the original's 0 sends
+  nothing), and one of rotation ticks Anchor, as Rotation does. <!-- difference: panel-inspector/embedded-transform-ticking-keeps-the-picture -->
+- **What the section has no fields for is named.** Perspective, levels, blend
+  mode and keyer can only come from the rundown file; the original plays them
+  without showing them anywhere. <!-- difference: panel-inspector/embedded-transform-names-other-parts -->
+
 ## Different because of the toolkit
 
 - **Undo finds the field by probes, not an event filter.** Every input the

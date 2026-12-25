@@ -33,6 +33,9 @@
 //! * A movie row listens to its server's OSC for its channel and layer
 //!   ([`caspar_onair::osc::filters`]), which is how a movie with AutoPlay
 //!   hands over to the next row.
+//! * An item's transforms wait for its picture ([`caspar_onair::SharedTakes`])
+//!   and go out when the server is about to draw a frame: on the task that
+//!   hears its reports, not with the window's next frame.
 //!
 //! Everything else comes back as [`Event`]s for the panels.
 
@@ -46,9 +49,11 @@ use std::time::{Duration, Instant};
 
 use caspar_core::{ClientCore, GpiHandle};
 use caspar_onair::{
-    CoreEnv, CoreHost, Env, Event, MovieOscMessage, Output, Playout, PlayoutSource,
+    CoreEnv, CoreHost, Env, Event, MovieOscMessage, Output, Playout, PlayoutSource, ReportLink,
 };
-use caspar_osc::{OscSender, OscSubscription, OscSubscriptionRegistry, OscValue};
+use caspar_osc::{
+    OscSender, OscSubscription, OscSubscriptionRegistry, OscValue, ReportSubscription,
+};
 use caspar_playout::control::shell_command::{self, ShellProcess};
 use caspar_playout::control::ControlEffect;
 use caspar_rundown::{ActionSource, Effect, Host, ItemId, PlayoutType, PlayoutTypeExt, Rundown};
@@ -59,6 +64,12 @@ use crate::services::Services;
 pub trait Servers: Env {
     /// `CasparDevice::writeMessage` on the server of that name.
     fn send(&self, device: &str, command: &str);
+
+    /// The same from any thread and for as long as it is kept; `None` when
+    /// these servers cannot do that.
+    fn sender(&self) -> Option<caspar_onair::takes::Sender> {
+        None
+    }
 
     /// `DeviceManager::getDeviceByName(name)->getAddress()`, `None` when
     /// there is no server by that name.
@@ -79,6 +90,13 @@ pub trait Servers: Env {
 impl Servers for CoreEnv {
     fn send(&self, device: &str, command: &str) {
         CoreEnv::send(self, device, command);
+    }
+
+    fn sender(&self) -> Option<caspar_onair::takes::Sender> {
+        let env = self.clone();
+        Some(Arc::new(move |device, command| {
+            CoreEnv::send(&env, device, command);
+        }))
     }
 
     fn address_of(&self, name: &str) -> Option<String> {
@@ -331,6 +349,11 @@ impl Listens {
 /// One rundown's items on air.
 pub struct OnAirHost {
     playout: Playout,
+    /// What keeps embedded transforms inside their items, shared by every
+    /// host of the window ([`sibling`](OnAirHost::sibling)).
+    takes: caspar_onair::SharedTakes,
+    /// Hands the servers' reports to `takes`; as shared as they are.
+    reports: Arc<ReportSubscription>,
     /// When the clock started; `None` once [`stop_clock`](OnAirHost::stop_clock)
     /// stopped it.
     started: Option<Instant>,
@@ -407,15 +430,36 @@ impl OnAirHost {
         Self::with_registry(ClientCore::osc_registry().clone())
     }
 
+    /// A host for another rundown of the same window: on the same clock, and
+    /// what plays there plays through the same [`caspar_onair::SharedTakes`],
+    /// so that an item starts clean whichever rundown the last one was in.
+    pub fn sibling(&self) -> Self {
+        let mut host = Self::new();
+        host.started = self.started;
+        host.offset_ms = self.offset_ms;
+        host.takes = self.takes.clone();
+        host.reports = Arc::clone(&self.reports);
+        host.playout.share_takes(&host.takes);
+        host.shots.share_takes(&host.takes);
+        host
+    }
+
     /// With the movie subscriptions in `registry` instead of the client's.
     pub fn with_registry(registry: Arc<OscSubscriptionRegistry>) -> Self {
+        let takes = caspar_onair::SharedTakes::default();
+        let mut playout = Playout::new();
+        playout.share_takes(&takes);
+        let mut shots = caspar_onair::Engine::new();
+        shots.share_takes(&takes);
         OnAirHost {
-            playout: Playout::new(),
+            playout,
+            reports: Arc::new(takes.hear_reports(&registry)),
+            takes,
             started: Some(Instant::now()),
             offset_ms: 0,
             movies: MovieOsc::new(registry),
             rows_generation: None,
-            shots: caspar_onair::Engine::new(),
+            shots,
             shot_keys: BTreeMap::new(),
             shot_requests: Vec::new(),
             shot_info: BTreeMap::new(),
@@ -551,6 +595,15 @@ impl OnAirHost {
         if stale {
             self.movies
                 .sync(rundown, outside, &self.shot_movies, self.rows_generation);
+            if let Some(send) = outside.servers.sender() {
+                let link = ReportLink {
+                    send,
+                    started: self.started,
+                    offset_ms: self.offset_ms,
+                };
+                self.takes
+                    .connect(link, |device| outside.servers.osc_address_of(device));
+            }
             self.movies_synced = Some(Instant::now());
         }
         events
@@ -1349,6 +1402,7 @@ fn playout_events(item: ItemId, effects: Vec<caspar_playout::Effect>) -> Vec<Eve
             // status line and HTTP log entry); the item's timers and sends
             // are the engine's, which made them already.
             caspar_playout::Effect::Send(_)
+            | caspar_playout::Effect::Take { .. }
             | caspar_playout::Effect::Cancel(_)
             | caspar_playout::Effect::SchedulePlayAndStop { .. }
             | caspar_playout::Effect::ScheduleUpdate { .. }

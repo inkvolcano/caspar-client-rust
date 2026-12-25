@@ -67,6 +67,7 @@ fn sent(events: &[Event]) -> Vec<String> {
     events
         .iter()
         .filter_map(|e| match e {
+            Event::Send { command, .. } if is_reset(command) => None,
             Event::Send { device, command } => Some(format!("{device}: {command}")),
             _ => None,
         })

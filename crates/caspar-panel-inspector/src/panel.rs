@@ -13,7 +13,6 @@ use crate::output::OutputSection;
 use crate::section::{Ctx, Section, Selection};
 use crate::sections::{
     GatewaySection, GroupSection, HttpSection, MetadataSection, NdiInputSection, SimpleModeSection,
-    TransformSection,
 };
 use crate::template::TemplateSection;
 use crate::undo::{take_probed, FieldEvent};
@@ -86,7 +85,7 @@ pub fn section_margins(id: SectionId) -> (f32, f32) {
     // .ui grids' margins.
     const MEASURED: [(SectionId, (f32, f32)); 5] = [
         (SectionId::SimpleMode, (6.0, 6.0)),
-        (SectionId::EmbeddedTransform, (2.0, 2.0)),
+        (SectionId::EmbeddedTransform, (0.0, 8.0)),
         (SectionId::Kind(ItemKind::FileRecorder), (9.0, 9.0)),
         (SectionId::Kind(ItemKind::Gateway), (4.0, 4.0)),
         (SectionId::Kind(ItemKind::Shell), (10.0, 10.0)),
@@ -136,12 +135,17 @@ pub fn header_title_white(id: SectionId) -> bool {
 fn section_header(
     ui: &mut egui::Ui,
     title: &str,
+    summary: Option<&str>,
     fill: egui::Color32,
     text: egui::Color32,
 ) -> egui::Response {
     let size = egui::vec2(ui.available_width(), HEADER_HEIGHT);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
+    response.widget_info(|| {
+        let mut info = egui::WidgetInfo::labeled(egui::Role::Button, true, title);
+        info.current_text_value = summary.map(str::to_string);
+        info
+    });
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
         painter.rect_filled(rect, 0.0, fill);
@@ -152,6 +156,15 @@ fn section_header(
             egui::TextStyle::Body.resolve(ui.style()),
             text,
         );
+        if let Some(summary) = summary {
+            painter.text(
+                rect.right_center() - egui::vec2(6.0, 0.0),
+                egui::Align2::RIGHT_CENTER,
+                summary,
+                egui::TextStyle::Body.resolve(ui.style()),
+                text,
+            );
+        }
     }
     response
 }
@@ -266,7 +279,7 @@ pub fn visible_sections(kind: Option<ItemKind>) -> Vec<SectionId> {
     let Some(kind) = kind else {
         return shown;
     };
-    if crate::sections::has_transform(kind) {
+    if crate::transform_section::has_transform(kind) {
         shown.push(SectionId::EmbeddedTransform);
     }
     match kind {
@@ -360,9 +373,9 @@ impl InspectorPanel {
                     SectionId::Invoke => Slot::Invoke,
                     SectionId::Template => Slot::Template,
                     SectionId::TemplateSettings => Slot::TemplateSettings,
-                    SectionId::EmbeddedTransform => {
-                        Slot::Boxed(Box::new(TransformSection::default()))
-                    }
+                    SectionId::EmbeddedTransform => Slot::Boxed(Box::new(
+                        crate::transform_section::TransformSection::default(),
+                    )),
                     SectionId::Kind(kind @ (ItemKind::HttpGet | ItemKind::HttpPost)) => {
                         Slot::Http(Box::new(HttpSection::new(kind)))
                     }
@@ -769,7 +782,21 @@ impl InspectorPanel {
                         } else {
                             colors.header_text
                         };
-                        if section_header(ui, entry.title, colors.header_fill, text).clicked() {
+                        let summary = match &entry.slot {
+                            Slot::Boxed(section) => section.summary(),
+                            Slot::Template
+                            | Slot::TemplateSettings
+                            | Slot::Invoke
+                            | Slot::Http(_) => None,
+                        };
+                        let header = section_header(
+                            ui,
+                            entry.title,
+                            summary.as_deref(),
+                            colors.header_fill,
+                            text,
+                        );
+                        if header.clicked() {
                             entry.expanded = !entry.expanded;
                         }
                         if !entry.expanded {

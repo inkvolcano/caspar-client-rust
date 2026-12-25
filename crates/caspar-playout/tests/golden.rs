@@ -144,7 +144,12 @@ fn run(line: &str) -> Vec<String> {
         "transform" => {
             let channel = a[1].parse().unwrap();
             let videolayer = a[2].parse().unwrap();
-            parse_transform(a[3]).wrap_play(channel, videolayer, Vec::new())
+            parse_transform(a[3])
+                .take(channel, videolayer, String::new())
+                .lines()
+                .filter(|line| !line.is_empty())
+                .cloned()
+                .collect()
         }
         "templateData" => {
             let models = a[5]

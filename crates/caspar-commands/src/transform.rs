@@ -509,6 +509,62 @@ impl TransformData {
             || self.keyer.is_some()
     }
 
+    /// The fill and anchor the item plays with: an item with a rotation (its
+    /// own or its entrance's) turns about its middle when it has no anchor,
+    /// and without a fill of its own it stays where it is. The same rule as
+    /// `caspar-playout`'s `TransformData::placement`, which sends it.
+    pub fn placement(&self) -> (Fill, Anchor) {
+        let turns = self.rotation.is_some()
+            || self
+                .entrance
+                .as_ref()
+                .is_some_and(|e| e.duration > 0 && e.property == "rotation");
+        let anchor = self.anchor.unwrap_or(if turns {
+            Anchor::default()
+        } else {
+            Anchor { x: 0.0, y: 0.0 }
+        });
+        let fill = self.fill.unwrap_or(Fill {
+            x: anchor.x,
+            y: anchor.y,
+            ..Fill::default()
+        });
+        (fill, anchor)
+    }
+
+    /// Where the item's picture ends up on a channel `aspect` wide for its
+    /// height: its upper left, upper right, lower right and lower left
+    /// corners as fractions of the screen, before the clip cuts it. This is
+    /// the server's own sum (`image_kernel.cpp`: crop, perspective, scale and
+    /// turn about the anchor, move), with the rotation the item rests at
+    /// after its entrance. `tests/real_server/tests/transforms.rs` holds it
+    /// to the server's pictures.
+    pub fn outline(&self, aspect: f32) -> [(f32, f32); 4] {
+        let (fill, anchor) = self.placement();
+        let crop = self.crop.unwrap_or_default();
+        let p = self.perspective.unwrap_or_default();
+        let angle = match &self.entrance {
+            Some(e) if e.duration > 0 && e.property == "rotation" => e.to,
+            _ => self.rotation.unwrap_or(0.0),
+        };
+        let (sin, cos) = angle.to_radians().sin_cos();
+        // Each corner of the picture, and how far the perspective moves it.
+        [
+            (crop.left, crop.top, p.ul_x, p.ul_y),
+            (crop.right, crop.top, p.ur_x - 1.0, p.ur_y),
+            (crop.right, crop.bottom, p.lr_x - 1.0, p.lr_y - 1.0),
+            (crop.left, crop.bottom, p.ll_x, p.ll_y - 1.0),
+        ]
+        .map(|(x, y, dx, dy)| {
+            let x = (x + dx - anchor.x) * fill.scale_x;
+            let y = (y + dy - anchor.y) * fill.scale_y / aspect;
+            (
+                x * cos - y * sin + fill.x,
+                (x * sin + y * cos) * aspect + fill.y,
+            )
+        })
+    }
+
     /// Each property from its value or reset to CasparCG's default, deferred,
     /// so nothing a previous item left on the layer leaks into this one.
     pub fn apply_deferred(&self, channel: i32, videolayer: i32) -> Vec<DeviceCall> {

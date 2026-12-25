@@ -1,5 +1,6 @@
 //! What an item does when it is played, stopped and so on.
 
+use crate::takes::Take;
 use crate::target::Sent;
 
 /// Which of an item's timers an effect is about. Most items have one
@@ -22,6 +23,14 @@ pub enum Scheduler {
 pub enum Effect {
     /// A command to a device.
     Send(Sent),
+    /// An item is played on a device: its content with its embedded
+    /// transforms, for that device's [`Takes`](crate::Takes).
+    Take {
+        /// Server (device) name.
+        device: String,
+        /// What it sends.
+        take: Take,
+    },
     /// `ItemScheduler::cancel()`.
     Cancel(Scheduler),
     /// `ItemScheduler::schedulePlayAndStop(delay, duration, delayType, fps)`.
@@ -93,13 +102,17 @@ pub enum Effect {
     Control(crate::control::ControlEffect),
 }
 
-/// The commands among `effects`, as `(device, text)` pairs.
+/// The commands among `effects`, a take's as the item sends them, as `(device, text)` pairs.
 pub fn sent(effects: &[Effect]) -> Vec<(&str, &str)> {
     effects
         .iter()
-        .filter_map(|e| match e {
-            Effect::Send(s) => Some((s.device.as_str(), s.command.as_str())),
-            _ => None,
+        .flat_map(|e| match e {
+            Effect::Send(s) => vec![(s.device.as_str(), s.command.as_str())],
+            Effect::Take { device, take } => take
+                .lines()
+                .map(|line| (device.as_str(), line.as_str()))
+                .collect(),
+            _ => Vec::new(),
         })
         .collect()
 }

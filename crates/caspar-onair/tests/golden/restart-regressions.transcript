@@ -1,6 +1,8 @@
 case restart-47-seed-1797002390846541721
 do 0 play 0
+amcp 0 Studio A MIXER 1-20 CLEAR
 amcp 0 Studio A PLAY 1-20 "CLIPS/M2_210" MIX 7 Linear RIGHT
+amcp 0 Backup MIXER 1-20 CLEAR
 amcp 0 Backup PLAY 1-20 "CLIPS/M2_210" MIX 7 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.39999962
@@ -83,7 +85,9 @@ osc 4000 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:8.3999996
 osc 4000 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.mov
 osc 4000 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:4 f:8.39999962
 do 4008 next 1
+amcp 4008 Studio A MIXER 1-10 CLEAR
 amcp 4008 Studio A PLAY 1-10 "CLIPS/M3_200" CUT 0 Linear RIGHT
+amcp 4008 Backup MIXER 1-10 CLEAR
 amcp 4008 Backup PLAY 1-10 "CLIPS/M3_200" CUT 0 Linear RIGHT
 osc 4200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:8
@@ -206,8 +210,8 @@ osc 7400 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_210.
 osc 7400 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:7.4000001 f:8.39999962
 do 7411 stop 0
 do 7411 down main
-state 7411 main down
 amcp 7411 Backup STOP 1-20
+state 7411 main down
 do 12688 down backup
 state 12688 backup down
 do 13865 up main

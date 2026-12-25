@@ -61,10 +61,10 @@ The first comparison differed in about a third of every picture. Fixed in
 * **Reference picture.** An empty picture is the 128 by 72 framed box with
   "No picture" in it, as in the C++, not a bare label.
 * **Sliders** show their filled groove (`trailing_fill`).
-* **Embedded Transform** puts its values two to a line (X with Y, W with H,
-  L with T, R with B) with the tick boxes in a column on the left, each value
-  a slider and a spin box, as `InspectorTransformWidget.ui` does. It was one
-  value per line, about half as tall again.
+* **Embedded Transform** followed `InspectorTransformWidget.ui` here (values
+  two to a line, each a slider and a spin box). Since 2026-12-21 it has a
+  layout of its own at nick's request, so its pictures no longer match the
+  C++'s; see *Redesigned* in the panel's `DIFFERENCES.md`.
 * **HTTP GET/POST**: Trigger on next comes before the data table, as in the
   .ui file, and the table has its Key/Value header and full-width columns.
 * **Template**: add and remove sit above the table on the right, Update,

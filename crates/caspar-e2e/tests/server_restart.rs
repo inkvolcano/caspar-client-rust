@@ -257,10 +257,13 @@ fn heard(lines: &[Line], zero: Instant) -> Vec<(usize, u64, String)> {
         .collect()
 }
 
+/// What goes to a layer, without the `MIXER c-l CLEAR` that every item sends
+/// ahead of its content.
 fn plays(heard: &[(usize, u64, String)], target: &str) -> Vec<(usize, u64, String)> {
+    let reset = format!("MIXER {target} CLEAR");
     heard
         .iter()
-        .filter(|(_, _, text)| text.split_whitespace().nth(1) == Some(target))
+        .filter(|(_, _, text)| text.split_whitespace().nth(1) == Some(target) && *text != reset)
         .cloned()
         .collect()
 }

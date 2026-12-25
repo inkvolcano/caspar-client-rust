@@ -132,6 +132,10 @@ pub trait Section {
     fn bank_assignment_changed(&mut self, _cx: &mut Ctx) {}
     /// The Library filter changed.
     fn library_filter_changed(&mut self, _cx: &mut Ctx, _filter: &str) {}
+    /// A few words for the right end of the section's header.
+    fn summary(&self) -> Option<String> {
+        None
+    }
     /// Draws the section.
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx);
 }

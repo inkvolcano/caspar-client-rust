@@ -13,8 +13,12 @@
 //! One deliberate difference: Qt's chained `QString::arg` substitutes `%N`
 //! sequences found in an earlier argument, so a clip named `50%2` was sent
 //! mangled. These builders insert each value once, as written.
+//!
+//! An easing goes out under the server's name for it
+//! ([`caspar_common::tween_names`]).
 
 use caspar_common::stream_command;
+use caspar_common::tween_names::server_name;
 
 /// A float as `QString::arg(float)` writes it.
 fn g(value: f32) -> String {
@@ -281,6 +285,7 @@ pub fn play_html(
     direction: &str,
     use_auto: bool,
 ) -> String {
+    let easing = server_name(easing);
     if use_auto {
         return load_html(
             channel, videolayer, url, transition, duration, easing, direction, false, use_auto,
@@ -304,6 +309,7 @@ pub fn load_html(
     freeze_on_load: bool,
     use_auto: bool,
 ) -> String {
+    let easing = server_name(easing);
     format!(
         "{} {channel}-{videolayer} [HTML] \"{url}\" {transition} {duration} {easing} {direction} {}",
         if freeze_on_load { "LOAD" } else { "LOADBG" },
@@ -342,6 +348,7 @@ pub fn play_movie(
     looping: bool,
     use_auto: bool,
 ) -> String {
+    let easing = server_name(easing);
     if use_auto {
         return load_movie(
             channel, videolayer, name, transition, duration, easing, direction, seek, length,
@@ -372,6 +379,7 @@ pub fn load_movie(
     freeze_on_load: bool,
     use_auto: bool,
 ) -> String {
+    let easing = server_name(easing);
     format!(
         "{} {channel}-{videolayer} \"{name}\" {transition} {duration} {easing} {direction} {} {} {} {}",
         if freeze_on_load { "LOAD" } else { "LOADBG" },
@@ -395,6 +403,7 @@ pub fn play_audio(
     looping: bool,
     use_auto: bool,
 ) -> String {
+    let easing = server_name(easing);
     if use_auto {
         return load_audio(
             channel, videolayer, name, transition, duration, easing, direction, looping, use_auto,
@@ -419,6 +428,7 @@ pub fn load_audio(
     looping: bool,
     use_auto: bool,
 ) -> String {
+    let easing = server_name(easing);
     format!(
         "LOADBG {channel}-{videolayer} \"{name}\" {transition} {duration} {easing} {direction} {} {}",
         flag(looping, "LOOP"),
@@ -438,6 +448,7 @@ pub fn play_color(
     direction: &str,
     use_auto: bool,
 ) -> String {
+    let easing = server_name(easing);
     if use_auto {
         return load_color(
             channel, videolayer, color, transition, duration, easing, direction, use_auto,
@@ -458,6 +469,7 @@ pub fn load_color(
     direction: &str,
     use_auto: bool,
 ) -> String {
+    let easing = server_name(easing);
     format!(
         "LOADBG {channel}-{videolayer} \"{color}\" {transition} {duration} {easing} {direction} {}",
         flag(use_auto, "AUTO")
@@ -476,6 +488,7 @@ pub fn play_still(
     direction: &str,
     use_auto: bool,
 ) -> String {
+    let easing = server_name(easing);
     if use_auto {
         return load_still(
             channel, videolayer, name, transition, duration, easing, direction, use_auto,
@@ -496,6 +509,7 @@ pub fn load_still(
     direction: &str,
     use_auto: bool,
 ) -> String {
+    let easing = server_name(easing);
     // The original's format string has seven placeholders and is given eight
     // arguments, so Qt drops the last one: AUTO is never sent for a still.
     // Kept, because sending it would change what plays on air - a still would
@@ -636,6 +650,7 @@ pub fn set_blend_mode(channel: i32, videolayer: i32, blend_mode: &str) -> String
 }
 /// `CasparDevice::setGrid`: sends `MIXER <channel> GRID <grid> <duration> <easing> …`.
 pub fn set_grid(channel: i32, grid: i32, duration: i32, easing: &str, defer_: bool) -> String {
+    let easing = server_name(easing);
     format!(
         "MIXER {channel} GRID {grid} {duration} {easing} {}",
         defer(defer_)
@@ -672,6 +687,7 @@ macro_rules! single_value {
             easing: &str,
             defer_: bool,
         ) -> String {
+            let easing = server_name(easing);
             format!(
                 concat!("MIXER {}-{} ", $word, " {} {} {} {}"),
                 channel,
@@ -729,6 +745,7 @@ pub fn set_levels_tween(
     easing: &str,
     defer_: bool,
 ) -> String {
+    let easing = server_name(easing);
     format!(
         "MIXER {channel}-{videolayer} LEVELS {} {} {} {} {} {duration} {easing} {}",
         g(min_in),
@@ -796,6 +813,7 @@ pub fn set_fill_tween(
     defer_: bool,
     use_mipmap: bool,
 ) -> Vec<String> {
+    let easing = server_name(easing);
     with_mipmap(
         channel,
         videolayer,
@@ -849,6 +867,7 @@ macro_rules! four_value {
             easing: &str,
             defer_: bool,
         ) -> String {
+            let easing = server_name(easing);
             format!(
                 concat!("MIXER {}-{} ", $word, " {} {} {} {} {} {} {}"),
                 channel,
@@ -930,6 +949,7 @@ pub fn set_perspective_tween(
     defer_: bool,
     use_mipmap: bool,
 ) -> Vec<String> {
+    let easing = server_name(easing);
     with_mipmap(
         channel,
         videolayer,
@@ -969,6 +989,7 @@ pub fn set_anchor_tween(
     easing: &str,
     defer_: bool,
 ) -> String {
+    let easing = server_name(easing);
     format!(
         "MIXER {channel}-{videolayer} ANCHOR {} {} {duration} {easing} {}",
         g(position_x),

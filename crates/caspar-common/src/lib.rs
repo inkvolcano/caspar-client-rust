@@ -120,6 +120,7 @@ pub mod time_trigger_rules;
 pub mod timecode;
 #[cfg(feature = "egui")]
 pub mod tool_tip;
+pub mod tween_names;
 pub mod undo_snapshot;
 pub mod watch_folder_rules;
 #[cfg(feature = "egui")]

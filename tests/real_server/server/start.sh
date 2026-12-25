@@ -51,7 +51,8 @@ amcp() {
 }
 
 for _ in $(seq 1 60); do
-  if amcp "CLS" | grep -q '"AMB"'; then
+  # The scanner goes through the folder by name: TALL is the last.
+  if amcp "THUMBNAIL LIST" | grep -q '"TALL"'; then
     echo "CasparCG Server is up:"
     amcp "VERSION"
     exit 0

@@ -353,3 +353,12 @@ pub fn clear_output(
         caspar_playout::media::clear_output::ClearOutput::new(command).into(),
     )
 }
+
+/// The `MIXER c-l CLEAR` that every item sends ahead of its content. The
+/// tests that are about when items play, and not about what each one sends
+/// (that is takes.rs), leave it out of what they compare.
+pub fn is_reset(line: &str) -> bool {
+    let address = line.trim_end().strip_suffix(" CLEAR");
+    let address = address.and_then(|line| line.split_once("MIXER "));
+    address.is_some_and(|(_, address)| address.contains('-'))
+}

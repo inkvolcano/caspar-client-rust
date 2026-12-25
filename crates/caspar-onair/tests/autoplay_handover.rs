@@ -72,6 +72,9 @@ impl Show {
     fn record(&mut self, events: Vec<Event>) {
         for event in events {
             if let Event::Send { device, command } = event {
+                if is_reset(&command) {
+                    continue;
+                }
                 self.sent
                     .push((self.now, format!("{device}: {}", command.trim())));
             }

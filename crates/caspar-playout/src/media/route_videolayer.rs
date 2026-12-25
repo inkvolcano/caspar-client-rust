@@ -2,6 +2,7 @@
 
 use super::{layer, schedule_main, Context, PlayState, ResumeWith};
 use crate::effect::{Effect, Scheduler};
+use crate::takes::Take;
 use crate::PlayoutType;
 use caspar_amcp::commands as amcp;
 
@@ -122,7 +123,7 @@ impl RouteVideolayer {
                 )
             }
         };
-        let mut out = ctx.send_each(vec![content]);
+        let mut out = ctx.play(&Take::plain(c.channel, c.videolayer, content));
         if ctx.mark_used_items {
             out.push(Effect::MarkUsed);
         }

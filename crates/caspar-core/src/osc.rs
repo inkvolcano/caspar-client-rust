@@ -52,11 +52,22 @@ impl Running {
     }
 }
 
+/// Where the servers' reports go as they arrive, past the queue.
+#[derive(Clone)]
+struct Registry(Arc<OscSubscriptionRegistry>);
+
+impl std::fmt::Debug for Registry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Registry")
+    }
+}
+
 /// `OscMonitorListener`: what the servers report about themselves, in
 /// batches.
 #[derive(Debug)]
 pub struct UdpMonitorListener {
     events: UnboundedSender<OscEvent>,
+    registry: Registry,
     running: Running,
 }
 
@@ -72,10 +83,12 @@ impl OscMonitorListener for UdpMonitorListener {
     /// is handed on as zero, which `caspar-osc` runs as its shortest interval.
     fn start(&self, port: i32, batch_interval: i32) {
         let batch_interval = Duration::from_millis(u64::try_from(batch_interval).unwrap_or(0));
+        let registry = Arc::clone(&self.registry.0);
         self.running.set(caspar_osc::bind_monitor(
             port_number(port),
             batch_interval,
             self.events.clone(),
+            move |address, behind| registry.report(address, behind),
         ));
     }
 }
@@ -135,6 +148,7 @@ impl OscWebSocketListener for WebSocketListener {
 #[derive(Debug, Clone)]
 pub struct OscListeners {
     events: UnboundedSender<OscEvent>,
+    registry: Registry,
 }
 
 impl OscListeners {
@@ -142,7 +156,11 @@ impl OscListeners {
     /// `registry`.
     pub fn new(registry: Arc<OscSubscriptionRegistry>) -> (Self, OscDispatcher) {
         let (events, queue) = mpsc::unbounded_channel();
-        (Self { events }, OscDispatcher { registry, queue })
+        let listeners = Self {
+            events,
+            registry: Registry(Arc::clone(&registry)),
+        };
+        (listeners, OscDispatcher { registry, queue })
     }
 
     /// `new OscWebSocketListener(parent)`.
@@ -166,6 +184,7 @@ impl OscFactory for OscListeners {
     fn monitor_listener(&self) -> Arc<UdpMonitorListener> {
         Arc::new(UdpMonitorListener {
             events: self.events.clone(),
+            registry: self.registry.clone(),
             running: Running::default(),
         })
     }

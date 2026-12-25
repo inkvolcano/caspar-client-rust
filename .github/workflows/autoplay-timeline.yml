@@ -26,6 +26,7 @@ on:
       - "crates/caspar-amcp/**"
       - "crates/qtcompat/**"
       - "oracle/autoplay/**"
+      - "oracle/decided_fixes/**"
       - "Cargo.lock"
       - ".github/workflows/autoplay-timeline.yml"
   pull_request:
@@ -38,6 +39,7 @@ on:
       - "crates/caspar-amcp/**"
       - "crates/qtcompat/**"
       - "oracle/autoplay/**"
+      - "oracle/decided_fixes/**"
       - "Cargo.lock"
       - ".github/workflows/autoplay-timeline.yml"
   schedule:
@@ -84,6 +86,11 @@ jobs:
           path: original
           submodules: true
           token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
+
+      # nick's "fix both" decisions (oracle/decided_fixes): the C++ client is
+      # compared as it will be once they land there, as every oracle is.
+      - name: Apply the decided C++ fixes
+        run: python3 oracle/decided_fixes/apply.py original
 
       - name: Install the original's build dependencies
         run: |

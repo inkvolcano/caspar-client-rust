@@ -5,11 +5,6 @@
 //! `tests/golden/transforms.cases` and writes `transforms.golden`. This test
 //! runs the port on the same cases with `caspar-commands`' `Command` and must
 //! write the same bytes.
-//!
-//! Cases named `differs-*` are where the port departs from the original on
-//! purpose (DIFFERENCES.md). The original's output is still recorded in
-//! `transforms.golden`; the port's, checked by hand, is in
-//! `transforms.port.golden`.
 
 use caspar_commands::item_types;
 use caspar_commands::rundown_xml::{self, ItemData as XmlItem};
@@ -245,43 +240,21 @@ fn cases_of(text: &str) -> Vec<(String, String)> {
     cases
 }
 
-// difference: rundown/extract-transforms-keeps-what-cannot-make
-// difference: rundown/extracted-fill-keeps-mipmap
 // difference: rundown/extract-transforms-status-line-counts-commit
 // difference: rundown/rows-extract-makes-read-volume-saturation
 #[test]
 fn transforms_match_the_original() {
     let original = cases_of(&golden("transforms.golden"));
-    let port = cases_of(&golden("transforms.port.golden"));
     let docs = documents(&golden("transforms.cases"));
     assert_eq!(docs.len(), original.len(), "cases and golden disagree");
 
     let mut failures = Vec::new();
-    let mut port_out = String::new();
     for ((name, text), (golden_name, expected)) in docs.iter().zip(&original) {
         assert_eq!(name, golden_name);
         let actual = run_case(name, text);
-        if name.starts_with("differs-") {
-            // The original's own result must still be what the oracle says
-            // and differ from the port's; the port's is checked below.
-            assert_ne!(&actual, expected, "{name} no longer differs");
-            port_out.push_str(&actual);
-            let want = port
-                .iter()
-                .find(|(n, _)| n == name)
-                .map(|(_, t)| t.as_str())
-                .unwrap_or("(missing from transforms.port.golden)\n");
-            if actual != want {
-                failures.push(format!("{name} (port)\n--- want\n{want}--- got\n{actual}"));
-            }
-        } else if &actual != expected {
+        if &actual != expected {
             failures.push(format!("{name}\n--- want\n{expected}--- got\n{actual}"));
         }
-    }
-    if std::env::var_os("BLESS_PORT").is_some() {
-        let path =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden/transforms.port.golden");
-        std::fs::write(path, &port_out).unwrap();
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

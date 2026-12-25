@@ -48,6 +48,8 @@ loadHtml|1|10|http://host/page.html|MIX|20|Linear|RIGHT|0|0
 loadHtml|1|10|http://host/page.html|MIX|20|Linear|RIGHT|1|1
 playMovie|1|10|AMB|MIX|20|Linear|RIGHT|0|0|0|0
 playMovie|1|10|AMB|MIX|20|EaseInSine|LEFT|25|250|1|0
+playMovie|1|10|AMB|MIX|20|EaseOutInBack|LEFT|0|0|0|0
+playMovie|1|10|AMB|MIX|20|EaseOutInBack|LEFT|0|0|0|1
 playMovie|1|10|AMB|MIX|20|Linear|RIGHT|25|250|1|1
 loadMovie|1|10|AMB|CUT|0|Linear|RIGHT|0|0|0|0|0
 loadMovie|1|10|AMB|CUT|0|Linear|RIGHT|10|0|1|1|1

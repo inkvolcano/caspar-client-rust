@@ -17,6 +17,8 @@ transform|1|10|keyer=0
 transform|3|30|opacity=0;entrance=opacity,0,1,25,EaseInSine
 transform|3|30|entrance=opacity,0,1,25,Linear
 transform|3|30|entrance=rotation,0,90,10,Linear
+transform|3|30|opacity=0.5;entrance=rotation,-90,30,10,EaseOutInBack
+transform|3|30|blend=12;entrance=opacity,0.25,1,10,EaseInOutExponential
 transform|3|30|entrance=brightness,0,1.5,10,Linear
 transform|3|30|entrance=contrast,0,1.5,10,Linear
 transform|3|30|entrance=saturation,0,1.5,10,Linear
@@ -69,6 +71,7 @@ color| a bcc
 color|abcd
 # NDI input commands.
 ndi|PLAY|2|10|STUDIO-PC (Camera 1)|MIX|20|Linear|RIGHT|0
+ndi|PLAY|2|10|STUDIO-PC (Camera 1)|MIX|20|EaseOutInBack|RIGHT|0
 ndi|LOADBG|1|20|STUDIO-PC (Camera 1)|CUT|1|Linear|RIGHT|1
 ndi|PLAY|1|10|  PC (Cam)  ||0|||0
 ndi|PLAY|1|10|PC (say "hi") \\ back|MIX|5|Linear|LEFT|1

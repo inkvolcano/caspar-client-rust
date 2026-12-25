@@ -151,6 +151,8 @@ fn piece() -> impl Strategy<Value = String> {
         "CUT",
         "Linear",
         "EaseInOutSine",
+        "EaseOutInBack",
+        "EaseInExponential",
         "EaseOutBounce",
         "LEFT",
         "RIGHT",
@@ -640,12 +642,9 @@ fn show(text: &str) -> String {
 }
 
 fn line(name: &str, effects: &[Effect]) -> String {
-    let sent: Vec<String> = effects
-        .iter()
-        .filter_map(|e| match e {
-            Effect::Send(s) => Some(show(&s.command)),
-            _ => None,
-        })
+    let sent: Vec<String> = caspar_playout::effect::sent(effects)
+        .into_iter()
+        .map(|(_, command)| show(command))
         .collect();
     if sent.is_empty() {
         format!("  {name}")
@@ -1054,7 +1053,12 @@ fn media_results(line: &str) -> Vec<String> {
         "transform" => {
             let channel = a[1].parse().unwrap();
             let videolayer = a[2].parse().unwrap();
-            parse_transform(a[3]).wrap_play(channel, videolayer, Vec::new())
+            parse_transform(a[3])
+                .take(channel, videolayer, String::new())
+                .lines()
+                .filter(|line| !line.is_empty())
+                .cloned()
+                .collect()
         }
         "templateData" => {
             let models = a[5]

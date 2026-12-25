@@ -15,6 +15,7 @@ use crate::engine::{Engine, Output};
 use crate::env::Env;
 use crate::item::PlayItem;
 use crate::osc::{MovieOscMessage, RecorderOscMessage};
+use crate::takes::SharedTakes;
 
 /// A command type the playout layer can play: the bridge from the commands
 /// crate (`Core/Commands`) to the item types of `caspar-playout`.
@@ -116,6 +117,11 @@ impl<C: PlayoutSource> Player<C> {
             rundown,
             playout: Playout::new(),
         }
+    }
+
+    /// See [`Engine::share_takes`].
+    pub fn share_takes(&mut self, takes: &SharedTakes) {
+        self.playout.share_takes(takes);
     }
 
     /// The rundown being played.
@@ -294,6 +300,11 @@ impl Playout {
     /// The items on air and their timers.
     pub fn engine(&self) -> &Engine<ItemId> {
         &self.engine
+    }
+
+    /// See [`Engine::share_takes`].
+    pub fn share_takes(&mut self, takes: &SharedTakes) {
+        self.engine.share_takes(takes);
     }
 
     /// `shouldPreviewRedirect()` from now on: the PVW toggle is on or the
@@ -688,10 +699,14 @@ impl Playout {
                     device,
                     channel,
                     videolayer,
-                } => events.push(Event::Send {
-                    device,
-                    command: caspar_amcp::commands::clear_videolayer(channel, videolayer),
-                }),
+                } => {
+                    let command = caspar_amcp::commands::clear_videolayer(channel, videolayer);
+                    let sent = self.engine.pass_command(&device, &command);
+                    events.extend(
+                        sent.into_iter()
+                            .map(|(device, command)| Event::Send { device, command }),
+                    );
+                }
                 Effect::ChannelCleared {
                     ref device,
                     channel,

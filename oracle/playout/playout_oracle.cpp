@@ -7,7 +7,8 @@
 // Case lines, fields separated by '|':
 //   transform|channel|videolayer|spec   TransformData as the media items apply
 //                                        it: applyDeferred + commit when it has
-//                                        any transform, then applyEntrance.
+//                                        any transform, else applyEntranceStart;
+//                                        then applyEntrance.
 //                                        spec: name=v,v,...;name=...
 //   templateData|stored|json|upper|newline|key=value~key=value
 //                                        TemplateCommand::getTemplateData
@@ -131,6 +132,8 @@ int main(int argc, char* argv[])
                 t.applyDeferred(&device, channel, videolayer);
                 t.commit(&device, channel);
             }
+            else
+                t.applyEntranceStart(&device, channel, videolayer);
             if (t.entrance.has_value())
                 t.applyEntrance(&device, channel, videolayer);
             results = written;

@@ -85,7 +85,7 @@
 <items>
 <item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>STILL</type><devicename>srv</devicename><label>s</label><name>s</name><channel>1</channel><videolayer>10</videolayer><transform><opacity>0.5</opacity></transform></item><item><type>SEPARATOR</type><devicename>srv</devicename><label>separator</label><name>separator</name><channel>1</channel><videolayer>10</videolayer></item></items></item>
 </items>
-=== extract-from-a-template extract 0.0
+=== extract-rotation-from-a-template extract 0.0
 <items>
 <item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>TEMPLATE</type><devicename>other</devicename><label>t</label><name>t</name><channel>1</channel><videolayer>10</videolayer><transform><volume>0</volume><rotation>-90</rotation></transform></item></items></item>
 </items>
@@ -117,15 +117,15 @@
 <items>
 <item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>SEPARATOR</type><devicename>srv</devicename><label>a</label><name>a</name><channel>1</channel><videolayer>10</videolayer></item><item><type>HTML</type><devicename>srv</devicename><label>h</label><name>h</name><channel>1</channel><videolayer>10</videolayer><transform><saturation>0</saturation></transform></item><item><type>SEPARATOR</type><devicename>srv</devicename><label>b</label><name>b</name><channel>1</channel><videolayer>10</videolayer></item></items></item>
 </items>
-=== differs-extract-clears-clip-crop-anchor extract 0.0
+=== extract-clears-clip-crop-anchor extract 0.0
 <items>
 <item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer><transform><clip><x>0.1</x><y>0.1</y><width>0.5</width><height>0.5</height></clip><crop><left>0.1</left></crop><anchor><x>0.2</x></anchor><opacity>0.5</opacity></transform></item></items></item>
 </items>
-=== differs-extract-only-unextractable extract 0.0
+=== extract-only-unextractable extract 0.0
 <items>
 <item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer><transform><perspective><ulx>0.1</ulx></perspective><levels><gamma>1.2</gamma></levels><blendmode>3</blendmode><keyer>true</keyer><entrance><duration>10</duration></entrance></transform></item></items></item>
 </items>
-=== differs-extract-fill-mipmap extract 0.0
+=== extract-fill-mipmap extract 0.0
 <items>
 <item><type>GROUP</type><label>G</label><expanded>true</expanded><items><item><type>MOVIE</type><devicename>srv</devicename><label>m</label><name>m</name><channel>1</channel><videolayer>10</videolayer><transform><fill><x>0.5</x><y>0.5</y><scalex>0.5</scalex><scaley>0.5</scaley><mipmap>true</mipmap></fill></transform></item></items></item>
 </items>

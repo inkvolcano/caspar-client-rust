@@ -105,6 +105,14 @@ impl PlayoutSource for TestCommand {
 
 const SERVER: &str = "main";
 
+/// The `MIXER c-l CLEAR` that every item sends ahead of its content, which
+/// these tests leave out.
+fn is_reset(line: &str) -> bool {
+    let address = line.trim_end().strip_suffix(" CLEAR");
+    let address = address.and_then(|line| line.strip_prefix("MIXER "));
+    address.is_some_and(|address| address.contains('-'))
+}
+
 fn row(
     type_name: &str,
     label: &str,
@@ -165,6 +173,8 @@ struct FakeServers {
     osc_port: i32,
     /// The server's name is still being looked up; counts the asks.
     resolving: Rc<std::cell::Cell<Option<usize>>>,
+    /// What was written past the window, when a report arrived.
+    released: Arc<std::sync::Mutex<Vec<String>>>,
 }
 
 impl FakeServers {
@@ -212,9 +222,19 @@ impl Env for FakeServers {
 
 impl Servers for FakeServers {
     fn send(&self, device: &str, command: &str) {
+        if is_reset(command) {
+            return;
+        }
         self.sent
             .borrow_mut()
             .push((device.to_string(), command.to_string()));
+    }
+
+    fn sender(&self) -> Option<caspar_onair::takes::Sender> {
+        let released = Arc::clone(&self.released);
+        Some(Arc::new(move |_, command| {
+            released.lock().unwrap().push(command.to_string());
+        }))
     }
 
     fn address_of(&self, name: &str) -> Option<String> {
@@ -354,6 +374,57 @@ fn a_file_dialog_left_open_does_not_move_a_timer() {
     }
     assert!(picker.is_open(), "the dialog is still up");
     assert!(stopped, "the Duration ran out");
+}
+
+/// An item's transforms wait for its picture, and the server's report sets
+/// them free without the window (known issue 118).
+#[test]
+fn a_report_sends_transforms_without_a_frame() {
+    use caspar_playout::media::transform::TransformData;
+    let registry = Arc::new(OscSubscriptionRegistry::new());
+    let servers = FakeServers::default();
+    let outside = outside(&servers, None);
+    let mut onair = host_with(registry.clone());
+    let mut dim = still("B", 0);
+    if let Some(caspar_onair::PlayItem::Still(still)) = &mut dim.command.play {
+        still.command.transform = TransformData {
+            opacity: Some(0.5),
+            ..TransformData::default()
+        };
+    }
+    let (mut rundown, ids) = rundown(vec![still("A", 0), dim]);
+    for id in ids {
+        onair.execute(
+            &mut rundown,
+            &outside,
+            PlayoutType::Play,
+            ActionSource::KeyPress,
+            Some(id),
+            false,
+        );
+        onair.frame(&mut rundown, &outside, Vec::new());
+    }
+    let sent = servers.take();
+    assert!(sent[0].starts_with("PLAY 1-20 \"A\""), "{sent:?}");
+    assert!(sent[1].starts_with("LOADBG 1-20 \"B\""), "{sent:?}");
+    assert_eq!(sent.len(), 2);
+    let report = |address: &str| {
+        use std::collections::BTreeMap;
+        let behind = BTreeMap::from([(1, BTreeMap::from([(20, "image".to_string())]))]);
+        registry.report(address, &behind);
+        std::mem::take(&mut *servers.released.lock().unwrap())
+    };
+    assert!(report("127.0.0.2").is_empty(), "another server's");
+    let released = report("127.0.0.1");
+    assert!(
+        released.iter().any(|c| c.contains(" OPACITY 0.5 ")),
+        "{released:?}"
+    );
+    assert_eq!(released.last().unwrap(), "PLAY 1-20");
+    // Nothing is left for the timer.
+    onair.advance(2000);
+    onair.frame(&mut rundown, &outside, Vec::new());
+    assert!(servers.take().is_empty());
 }
 
 #[test]

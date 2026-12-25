@@ -169,7 +169,9 @@ shadow: MIXER 2 CLEAR
 LOADBG 2-15 DECKLINK DEVICE 2 FORMAT PAL
 shadow: LOADBG 2-15 DECKLINK DEVICE 2 FORMAT PAL
 == key F2
+MIXER 2-15 CLEAR
 PLAY 2-15
+shadow: MIXER 2-15 CLEAR
 shadow: PLAY 2-15
 == key F4
 PAUSE 2-15
@@ -185,7 +187,9 @@ shadow: RESUME 2-15
 STOP 2-15
 shadow: STOP 2-15
 == key shift+F2
+MIXER 2-15 CLEAR
 PLAY 2-15 DECKLINK DEVICE 2 FORMAT PAL
+shadow: MIXER 2-15 CLEAR
 shadow: PLAY 2-15 DECKLINK DEVICE 2 FORMAT PAL
 == key F10
 CLEAR 2-15
@@ -302,10 +306,10 @@ MIXER 2-1 CLEAR
 MIXER 2-2 CLEAR
 MIXER 2-3 CLEAR
 MIXER 2-4 CLEAR
-MIXER 2-1 CLEAR
-MIXER 2-2 CLEAR
-MIXER 2-3 CLEAR
-MIXER 2-4 CLEAR
+shadow: MIXER 2-1 CLEAR
+shadow: MIXER 2-2 CLEAR
+shadow: MIXER 2-3 CLEAR
+shadow: MIXER 2-4 CLEAR
 == key shift+F2
 MIXER 2 GRID 2 0 Linear
 shadow: MIXER 2 GRID 2 0 Linear
@@ -314,19 +318,19 @@ MIXER 2-1 CLEAR
 MIXER 2-2 CLEAR
 MIXER 2-3 CLEAR
 MIXER 2-4 CLEAR
-MIXER 2-1 CLEAR
-MIXER 2-2 CLEAR
-MIXER 2-3 CLEAR
-MIXER 2-4 CLEAR
+shadow: MIXER 2-1 CLEAR
+shadow: MIXER 2-2 CLEAR
+shadow: MIXER 2-3 CLEAR
+shadow: MIXER 2-4 CLEAR
 == key F11
 MIXER 2-1 CLEAR
 MIXER 2-2 CLEAR
 MIXER 2-3 CLEAR
 MIXER 2-4 CLEAR
-MIXER 2-1 CLEAR
-MIXER 2-2 CLEAR
-MIXER 2-3 CLEAR
-MIXER 2-4 CLEAR
+shadow: MIXER 2-1 CLEAR
+shadow: MIXER 2-2 CLEAR
+shadow: MIXER 2-3 CLEAR
+shadow: MIXER 2-4 CLEAR
 == key F12
 CLEAR 2
 MIXER 2 CLEAR
@@ -423,7 +427,9 @@ shadow: MIXER 2 CLEAR
 LOADBG 2-23 "AMB" CUT 0 Linear RIGHT
 shadow: LOADBG 2-23 "AMB" CUT 0 Linear RIGHT
 == key F2
+MIXER 2-23 CLEAR
 PLAY 2-23
+shadow: MIXER 2-23 CLEAR
 shadow: PLAY 2-23
 == key F4
 PAUSE 2-23
@@ -433,7 +439,9 @@ RESUME 2-23
 shadow: RESUME 2-23
 == key F5
 == key F6
+MIXER 2-23 CLEAR
 PLAY 2-23 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 2-23 CLEAR
 shadow: PLAY 2-23 "AMB" CUT 0 Linear RIGHT
 == key F7
 == key F8
@@ -442,7 +450,9 @@ PLAY 2-23 "AMB" CUT 0 Linear RIGHT
 STOP 2-23
 shadow: STOP 2-23
 == key shift+F2
+MIXER 2-23 CLEAR
 PLAY 2-23 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 2-23 CLEAR
 shadow: PLAY 2-23 "AMB" CUT 0 Linear RIGHT
 == key F10
 CLEAR 2-23
@@ -460,7 +470,9 @@ shadow: MIXER 2 CLEAR
 LOADBG 2-24 "AMB" CUT 0 Linear RIGHT
 shadow: LOADBG 2-24 "AMB" CUT 0 Linear RIGHT
 == key F2
+MIXER 2-24 CLEAR
 PLAY 2-24
+shadow: MIXER 2-24 CLEAR
 shadow: PLAY 2-24
 == key F4
 PAUSE 2-24
@@ -470,7 +482,9 @@ RESUME 2-24
 shadow: RESUME 2-24
 == key F5
 == key F6
+MIXER 2-24 CLEAR
 PLAY 2-24 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 2-24 CLEAR
 shadow: PLAY 2-24 "AMB" CUT 0 Linear RIGHT
 == key F7
 == key F8
@@ -479,7 +493,9 @@ PLAY 2-24 "AMB" CUT 0 Linear RIGHT
 STOP 2-24
 shadow: STOP 2-24
 == key shift+F2
+MIXER 2-24 CLEAR
 PLAY 2-24 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 2-24 CLEAR
 shadow: PLAY 2-24 "AMB" CUT 0 Linear RIGHT
 == key F10
 CLEAR 2-24
@@ -497,7 +513,9 @@ shadow: MIXER 2 CLEAR
 LOADBG 2-25 "CG1080I50" CUT 0 Linear RIGHT
 shadow: LOADBG 2-25 "CG1080I50" CUT 0 Linear RIGHT
 == key F2
+MIXER 2-25 CLEAR
 PLAY 2-25
+shadow: MIXER 2-25 CLEAR
 shadow: PLAY 2-25
 == key F4
 PAUSE 2-25
@@ -514,7 +532,9 @@ PLAY 2-25 "CG1080I50" CUT 0 Linear RIGHT
 STOP 2-25
 shadow: STOP 2-25
 == key shift+F2
+MIXER 2-25 CLEAR
 PLAY 2-25 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 2-25 CLEAR
 shadow: PLAY 2-25 "CG1080I50" CUT 0 Linear RIGHT
 == key F10
 CLEAR 2-25
@@ -598,7 +618,9 @@ shadow: MIXER 2 CLEAR
 CG 2-28 ADD 1 CASPAR_TEXT "0" "<templateData></templateData>"
 shadow: CG 2-28 ADD 1 CASPAR_TEXT "0" "<templateData></templateData>"
 == key F2
+MIXER 2-28 CLEAR
 CG 2-28 PLAY 1
+shadow: MIXER 2-28 CLEAR
 shadow: CG 2-28 PLAY 1
 == key F4
 == key F4
@@ -617,7 +639,9 @@ CG 2-28 ADD 1 "CASPAR_TEXT" 1 "<templateData></templateData>"
 CG 2-28 STOP 1
 shadow: CG 2-28 STOP 1
 == key shift+F2
+MIXER 2-28 CLEAR
 CG 2-28 ADD 1 "CASPAR_TEXT" 1 "<templateData></templateData>"
+shadow: MIXER 2-28 CLEAR
 shadow: CG 2-28 ADD 1 "CASPAR_TEXT" 1 "<templateData></templateData>"
 == key F10
 CG 2-28 REMOVE 1
@@ -686,7 +710,9 @@ shadow: MIXER 2 COMMIT
 LOADBG 2-31 "CG1080I50" BLUR 0 SPEED 8
 shadow: LOADBG 2-31 "CG1080I50" BLUR 0 SPEED 8
 == key F2
+MIXER 2-31 CLEAR
 PLAY 2-31
+shadow: MIXER 2-31 CLEAR
 shadow: PLAY 2-31
 == key F4
 PAUSE 2-31
@@ -702,7 +728,9 @@ shadow: RESUME 2-31
 STOP 2-31
 shadow: STOP 2-31
 == key shift+F2
+MIXER 2-31 CLEAR
 PLAY 2-31 "CG1080I50" BLUR 0 SPEED 8
+shadow: MIXER 2-31 CLEAR
 shadow: PLAY 2-31 "CG1080I50" BLUR 0 SPEED 8
 == key F10
 CLEAR 2-31
@@ -781,10 +809,14 @@ shadow: CLEAR 2
 shadow: MIXER 2 CLEAR
 == select 25
 == key F3
+MIXER 2-35 CLEAR
 PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-35 CLEAR
 shadow: PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
 == key F2
+MIXER 2-35 CLEAR
 PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-35 CLEAR
 shadow: PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
 == key F4
 PAUSE 2-35
@@ -793,7 +825,9 @@ shadow: PAUSE 2-35
 PLAY 2-35
 shadow: PLAY 2-35
 == key F5
+MIXER 2-35 CLEAR
 PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-35 CLEAR
 shadow: PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
 == key F6
 == key F7
@@ -803,7 +837,9 @@ LOADBG 2-35 "#ff000000" CUT 0 Linear RIGHT
 STOP 2-35
 shadow: STOP 2-35
 == key shift+F2
+MIXER 2-35 CLEAR
 PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-35 CLEAR
 shadow: PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
 == key F10
 CLEAR 2-35
@@ -886,10 +922,14 @@ shadow: CUSTOM CLEARCHANNEL
 == key F12
 == select 29
 == key F3
+MIXER 2-39 CLEAR
 PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-39 CLEAR
 shadow: PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
 == key F2
+MIXER 2-39 CLEAR
 PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-39 CLEAR
 shadow: PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
 == key F4
 PAUSE 2-39
@@ -898,7 +938,9 @@ shadow: PAUSE 2-39
 PLAY 2-39
 shadow: PLAY 2-39
 == key F5
+MIXER 2-39 CLEAR
 PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-39 CLEAR
 shadow: PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
 == key F6
 == key F7
@@ -907,7 +949,9 @@ shadow: PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
 STOP 2-39
 shadow: STOP 2-39
 == key shift+F2
+MIXER 2-39 CLEAR
 PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-39 CLEAR
 shadow: PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
 == key F10
 CLEAR 2-39
@@ -1105,7 +1149,9 @@ shadow: MIXER 2-46 CLEAR
 LOADBG 2-47 [HTML] "" CUT 0 Linear RIGHT
 shadow: LOADBG 2-47 [HTML] "" CUT 0 Linear RIGHT
 == key F2
+MIXER 2-47 CLEAR
 PLAY 2-47
+shadow: MIXER 2-47 CLEAR
 shadow: PLAY 2-47
 == key F4
 PAUSE 2-47
@@ -1115,7 +1161,9 @@ RESUME 2-47
 shadow: RESUME 2-47
 == key F5
 == key F6
+MIXER 2-47 CLEAR
 PLAY 2-47 [HTML] "" CUT 0 Linear RIGHT
+shadow: MIXER 2-47 CLEAR
 shadow: PLAY 2-47 [HTML] "" CUT 0 Linear RIGHT
 == key F7
 == key F8
@@ -1124,7 +1172,9 @@ LOAD 2-47 [HTML] "" CUT 0 Linear RIGHT
 STOP 2-47
 shadow: STOP 2-47
 == key shift+F2
+MIXER 2-47 CLEAR
 PLAY 2-47 [HTML] "" CUT 0 Linear RIGHT
+shadow: MIXER 2-47 CLEAR
 shadow: PLAY 2-47 [HTML] "" CUT 0 Linear RIGHT
 == key F10
 STOP 2-47
@@ -1140,7 +1190,9 @@ shadow: STOP 2-47
 LOADBG 2-48 route://1
 shadow: LOADBG 2-48 route://1
 == key F2
+MIXER 2-48 CLEAR
 PLAY 2-48
+shadow: MIXER 2-48 CLEAR
 shadow: PLAY 2-48
 == key F4
 PAUSE 2-48
@@ -1156,7 +1208,9 @@ shadow: RESUME 2-48
 STOP 2-48
 shadow: STOP 2-48
 == key shift+F2
+MIXER 2-48 CLEAR
 PLAY 2-48 route://1
+shadow: MIXER 2-48 CLEAR
 shadow: PLAY 2-48 route://1
 == key F10
 CLEAR 2-48
@@ -1174,7 +1228,9 @@ shadow: MIXER 2 CLEAR
 LOADBG 2-49 route://1-1
 shadow: LOADBG 2-49 route://1-1
 == key F2
+MIXER 2-49 CLEAR
 PLAY 2-49
+shadow: MIXER 2-49 CLEAR
 shadow: PLAY 49-49
 == key F4
 PAUSE 2-49
@@ -1190,7 +1246,9 @@ shadow: RESUME 2-49
 STOP 2-49
 shadow: STOP 2-49
 == key shift+F2
+MIXER 2-49 CLEAR
 PLAY 2-49 route://1-1
+shadow: MIXER 2-49 CLEAR
 shadow: PLAY 2-49 route://1-1
 == key F10
 CLEAR 2-49
@@ -1238,9 +1296,13 @@ LOADBG 2-61 "AMB" CUT 0 Linear RIGHT
 shadow: LOADBG 2-60 "CG1080I50" CUT 0 Linear RIGHT
 shadow: LOADBG 2-61 "AMB" CUT 0 Linear RIGHT
 == key F2
+MIXER 2-60 CLEAR
 PLAY 2-60
+MIXER 2-61 CLEAR
 PLAY 2-61
+shadow: MIXER 2-60 CLEAR
 shadow: PLAY 2-60
+shadow: MIXER 2-61 CLEAR
 shadow: PLAY 2-61
 == key F4
 PAUSE 2-60
@@ -1254,7 +1316,9 @@ shadow: PLAY 2-60
 shadow: RESUME 2-61
 == key F5
 == key F6
+MIXER 2-61 CLEAR
 PLAY 2-61 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 2-61 CLEAR
 shadow: PLAY 2-61 "AMB" CUT 0 Linear RIGHT
 == key F7
 == key F8
@@ -1266,9 +1330,13 @@ STOP 2-61
 shadow: STOP 2-60
 shadow: STOP 2-61
 == key shift+F2
+MIXER 2-60 CLEAR
 PLAY 2-60 "CG1080I50" CUT 0 Linear RIGHT
+MIXER 2-61 CLEAR
 PLAY 2-61 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 2-60 CLEAR
 shadow: PLAY 2-60 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 2-61 CLEAR
 shadow: PLAY 2-61 "AMB" CUT 0 Linear RIGHT
 == key F10
 CLEAR 2-60
@@ -1501,7 +1569,9 @@ shadow: MIXER 2 CLEAR
 LOADBG 2-15 DECKLINK DEVICE 2 FORMAT PAL
 shadow: LOADBG 2-15 DECKLINK DEVICE 2 FORMAT PAL
 == pulse 1
+MIXER 2-15 CLEAR
 PLAY 2-15
+shadow: MIXER 2-15 CLEAR
 shadow: PLAY 2-15
 == pulse 3
 PAUSE 2-15
@@ -1517,7 +1587,9 @@ shadow: RESUME 2-15
 STOP 2-15
 shadow: STOP 2-15
 == pulse 2
+MIXER 2-15 CLEAR
 PLAY 2-15 DECKLINK DEVICE 2 FORMAT PAL
+shadow: MIXER 2-15 CLEAR
 shadow: PLAY 2-15 DECKLINK DEVICE 2 FORMAT PAL
 == pulse 9
 CLEAR 2-15
@@ -1634,10 +1706,10 @@ MIXER 2-1 CLEAR
 MIXER 2-2 CLEAR
 MIXER 2-3 CLEAR
 MIXER 2-4 CLEAR
-MIXER 2-1 CLEAR
-MIXER 2-2 CLEAR
-MIXER 2-3 CLEAR
-MIXER 2-4 CLEAR
+shadow: MIXER 2-1 CLEAR
+shadow: MIXER 2-2 CLEAR
+shadow: MIXER 2-3 CLEAR
+shadow: MIXER 2-4 CLEAR
 == pulse 2
 MIXER 2 GRID 2 0 Linear
 shadow: MIXER 2 GRID 2 0 Linear
@@ -1646,19 +1718,19 @@ MIXER 2-1 CLEAR
 MIXER 2-2 CLEAR
 MIXER 2-3 CLEAR
 MIXER 2-4 CLEAR
-MIXER 2-1 CLEAR
-MIXER 2-2 CLEAR
-MIXER 2-3 CLEAR
-MIXER 2-4 CLEAR
+shadow: MIXER 2-1 CLEAR
+shadow: MIXER 2-2 CLEAR
+shadow: MIXER 2-3 CLEAR
+shadow: MIXER 2-4 CLEAR
 == pulse 10
 MIXER 2-1 CLEAR
 MIXER 2-2 CLEAR
 MIXER 2-3 CLEAR
 MIXER 2-4 CLEAR
-MIXER 2-1 CLEAR
-MIXER 2-2 CLEAR
-MIXER 2-3 CLEAR
-MIXER 2-4 CLEAR
+shadow: MIXER 2-1 CLEAR
+shadow: MIXER 2-2 CLEAR
+shadow: MIXER 2-3 CLEAR
+shadow: MIXER 2-4 CLEAR
 == pulse 11
 CLEAR 2
 MIXER 2 CLEAR
@@ -1755,7 +1827,9 @@ shadow: MIXER 2 CLEAR
 LOADBG 2-23 "AMB" CUT 0 Linear RIGHT
 shadow: LOADBG 2-23 "AMB" CUT 0 Linear RIGHT
 == pulse 1
+MIXER 2-23 CLEAR
 PLAY 2-23
+shadow: MIXER 2-23 CLEAR
 shadow: PLAY 2-23
 == pulse 3
 PAUSE 2-23
@@ -1765,7 +1839,9 @@ RESUME 2-23
 shadow: RESUME 2-23
 == pulse 5
 == pulse 6
+MIXER 2-23 CLEAR
 PLAY 2-23 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 2-23 CLEAR
 shadow: PLAY 2-23 "AMB" CUT 0 Linear RIGHT
 == pulse 7
 == pulse 8
@@ -1774,7 +1850,9 @@ PLAY 2-23 "AMB" CUT 0 Linear RIGHT
 STOP 2-23
 shadow: STOP 2-23
 == pulse 2
+MIXER 2-23 CLEAR
 PLAY 2-23 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 2-23 CLEAR
 shadow: PLAY 2-23 "AMB" CUT 0 Linear RIGHT
 == pulse 9
 CLEAR 2-23
@@ -1792,7 +1870,9 @@ shadow: MIXER 2 CLEAR
 LOADBG 2-24 "AMB" CUT 0 Linear RIGHT
 shadow: LOADBG 2-24 "AMB" CUT 0 Linear RIGHT
 == pulse 1
+MIXER 2-24 CLEAR
 PLAY 2-24
+shadow: MIXER 2-24 CLEAR
 shadow: PLAY 2-24
 == pulse 3
 PAUSE 2-24
@@ -1802,7 +1882,9 @@ RESUME 2-24
 shadow: RESUME 2-24
 == pulse 5
 == pulse 6
+MIXER 2-24 CLEAR
 PLAY 2-24 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 2-24 CLEAR
 shadow: PLAY 2-24 "AMB" CUT 0 Linear RIGHT
 == pulse 7
 == pulse 8
@@ -1811,7 +1893,9 @@ PLAY 2-24 "AMB" CUT 0 Linear RIGHT
 STOP 2-24
 shadow: STOP 2-24
 == pulse 2
+MIXER 2-24 CLEAR
 PLAY 2-24 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 2-24 CLEAR
 shadow: PLAY 2-24 "AMB" CUT 0 Linear RIGHT
 == pulse 9
 CLEAR 2-24
@@ -1829,7 +1913,9 @@ shadow: MIXER 2 CLEAR
 LOADBG 2-25 "CG1080I50" CUT 0 Linear RIGHT
 shadow: LOADBG 2-25 "CG1080I50" CUT 0 Linear RIGHT
 == pulse 1
+MIXER 2-25 CLEAR
 PLAY 2-25
+shadow: MIXER 2-25 CLEAR
 shadow: PLAY 2-25
 == pulse 3
 PAUSE 2-25
@@ -1846,7 +1932,9 @@ PLAY 2-25 "CG1080I50" CUT 0 Linear RIGHT
 STOP 2-25
 shadow: STOP 2-25
 == pulse 2
+MIXER 2-25 CLEAR
 PLAY 2-25 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 2-25 CLEAR
 shadow: PLAY 2-25 "CG1080I50" CUT 0 Linear RIGHT
 == pulse 9
 CLEAR 2-25
@@ -1930,7 +2018,9 @@ shadow: MIXER 2 CLEAR
 CG 2-28 ADD 1 CASPAR_TEXT "0" "<templateData></templateData>"
 shadow: CG 2-28 ADD 1 CASPAR_TEXT "0" "<templateData></templateData>"
 == pulse 1
+MIXER 2-28 CLEAR
 CG 2-28 PLAY 1
+shadow: MIXER 2-28 CLEAR
 shadow: CG 2-28 PLAY 1
 == pulse 3
 == pulse 3
@@ -1949,7 +2039,9 @@ CG 2-28 ADD 1 "CASPAR_TEXT" 1 "<templateData></templateData>"
 CG 2-28 STOP 1
 shadow: CG 2-28 STOP 1
 == pulse 2
+MIXER 2-28 CLEAR
 CG 2-28 ADD 1 "CASPAR_TEXT" 1 "<templateData></templateData>"
+shadow: MIXER 2-28 CLEAR
 shadow: CG 2-28 ADD 1 "CASPAR_TEXT" 1 "<templateData></templateData>"
 == pulse 9
 CG 2-28 REMOVE 1
@@ -2018,7 +2110,9 @@ shadow: MIXER 2 COMMIT
 LOADBG 2-31 "CG1080I50" BLUR 0 SPEED 8
 shadow: LOADBG 2-31 "CG1080I50" BLUR 0 SPEED 8
 == pulse 1
+MIXER 2-31 CLEAR
 PLAY 2-31
+shadow: MIXER 2-31 CLEAR
 shadow: PLAY 2-31
 == pulse 3
 PAUSE 2-31
@@ -2034,7 +2128,9 @@ shadow: RESUME 2-31
 STOP 2-31
 shadow: STOP 2-31
 == pulse 2
+MIXER 2-31 CLEAR
 PLAY 2-31 "CG1080I50" BLUR 0 SPEED 8
+shadow: MIXER 2-31 CLEAR
 shadow: PLAY 2-31 "CG1080I50" BLUR 0 SPEED 8
 == pulse 9
 CLEAR 2-31
@@ -2113,10 +2209,14 @@ shadow: CLEAR 2
 shadow: MIXER 2 CLEAR
 == select 25
 == pulse 4
+MIXER 2-35 CLEAR
 PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-35 CLEAR
 shadow: PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
 == pulse 1
+MIXER 2-35 CLEAR
 PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-35 CLEAR
 shadow: PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
 == pulse 3
 PAUSE 2-35
@@ -2125,7 +2225,9 @@ shadow: PAUSE 2-35
 PLAY 2-35
 shadow: PLAY 2-35
 == pulse 5
+MIXER 2-35 CLEAR
 PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-35 CLEAR
 shadow: PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
 == pulse 6
 == pulse 7
@@ -2135,7 +2237,9 @@ LOADBG 2-35 "#ff000000" CUT 0 Linear RIGHT
 STOP 2-35
 shadow: STOP 2-35
 == pulse 2
+MIXER 2-35 CLEAR
 PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-35 CLEAR
 shadow: PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
 == pulse 9
 CLEAR 2-35
@@ -2218,10 +2322,14 @@ shadow: CUSTOM CLEARCHANNEL
 == pulse 11
 == select 29
 == pulse 4
+MIXER 2-39 CLEAR
 PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-39 CLEAR
 shadow: PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
 == pulse 1
+MIXER 2-39 CLEAR
 PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-39 CLEAR
 shadow: PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
 == pulse 3
 PAUSE 2-39
@@ -2230,7 +2338,9 @@ shadow: PAUSE 2-39
 PLAY 2-39
 shadow: PLAY 2-39
 == pulse 5
+MIXER 2-39 CLEAR
 PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-39 CLEAR
 shadow: PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
 == pulse 6
 == pulse 7
@@ -2239,7 +2349,9 @@ shadow: PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
 STOP 2-39
 shadow: STOP 2-39
 == pulse 2
+MIXER 2-39 CLEAR
 PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-39 CLEAR
 shadow: PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
 == pulse 9
 CLEAR 2-39
@@ -2437,7 +2549,9 @@ shadow: MIXER 2-46 CLEAR
 LOADBG 2-47 [HTML] "" CUT 0 Linear RIGHT
 shadow: LOADBG 2-47 [HTML] "" CUT 0 Linear RIGHT
 == pulse 1
+MIXER 2-47 CLEAR
 PLAY 2-47
+shadow: MIXER 2-47 CLEAR
 shadow: PLAY 2-47
 == pulse 3
 PAUSE 2-47
@@ -2447,7 +2561,9 @@ RESUME 2-47
 shadow: RESUME 2-47
 == pulse 5
 == pulse 6
+MIXER 2-47 CLEAR
 PLAY 2-47 [HTML] "" CUT 0 Linear RIGHT
+shadow: MIXER 2-47 CLEAR
 shadow: PLAY 2-47 [HTML] "" CUT 0 Linear RIGHT
 == pulse 7
 == pulse 8
@@ -2456,7 +2572,9 @@ LOAD 2-47 [HTML] "" CUT 0 Linear RIGHT
 STOP 2-47
 shadow: STOP 2-47
 == pulse 2
+MIXER 2-47 CLEAR
 PLAY 2-47 [HTML] "" CUT 0 Linear RIGHT
+shadow: MIXER 2-47 CLEAR
 shadow: PLAY 2-47 [HTML] "" CUT 0 Linear RIGHT
 == pulse 9
 STOP 2-47
@@ -2472,7 +2590,9 @@ shadow: STOP 2-47
 LOADBG 2-48 route://1
 shadow: LOADBG 2-48 route://1
 == pulse 1
+MIXER 2-48 CLEAR
 PLAY 2-48
+shadow: MIXER 2-48 CLEAR
 shadow: PLAY 2-48
 == pulse 3
 PAUSE 2-48
@@ -2488,7 +2608,9 @@ shadow: RESUME 2-48
 STOP 2-48
 shadow: STOP 2-48
 == pulse 2
+MIXER 2-48 CLEAR
 PLAY 2-48 route://1
+shadow: MIXER 2-48 CLEAR
 shadow: PLAY 2-48 route://1
 == pulse 9
 CLEAR 2-48
@@ -2506,7 +2628,9 @@ shadow: MIXER 2 CLEAR
 LOADBG 2-49 route://1-1
 shadow: LOADBG 2-49 route://1-1
 == pulse 1
+MIXER 2-49 CLEAR
 PLAY 2-49
+shadow: MIXER 2-49 CLEAR
 shadow: PLAY 49-49
 == pulse 3
 PAUSE 2-49
@@ -2522,7 +2646,9 @@ shadow: RESUME 2-49
 STOP 2-49
 shadow: STOP 2-49
 == pulse 2
+MIXER 2-49 CLEAR
 PLAY 2-49 route://1-1
+shadow: MIXER 2-49 CLEAR
 shadow: PLAY 2-49 route://1-1
 == pulse 9
 CLEAR 2-49
@@ -2570,9 +2696,13 @@ LOADBG 2-61 "AMB" CUT 0 Linear RIGHT
 shadow: LOADBG 2-60 "CG1080I50" CUT 0 Linear RIGHT
 shadow: LOADBG 2-61 "AMB" CUT 0 Linear RIGHT
 == pulse 1
+MIXER 2-60 CLEAR
 PLAY 2-60
+MIXER 2-61 CLEAR
 PLAY 2-61
+shadow: MIXER 2-60 CLEAR
 shadow: PLAY 2-60
+shadow: MIXER 2-61 CLEAR
 shadow: PLAY 2-61
 == pulse 3
 PAUSE 2-60
@@ -2586,7 +2716,9 @@ shadow: PLAY 2-60
 shadow: RESUME 2-61
 == pulse 5
 == pulse 6
+MIXER 2-61 CLEAR
 PLAY 2-61 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 2-61 CLEAR
 shadow: PLAY 2-61 "AMB" CUT 0 Linear RIGHT
 == pulse 7
 == pulse 8
@@ -2598,9 +2730,13 @@ STOP 2-61
 shadow: STOP 2-60
 shadow: STOP 2-61
 == pulse 2
+MIXER 2-60 CLEAR
 PLAY 2-60 "CG1080I50" CUT 0 Linear RIGHT
+MIXER 2-61 CLEAR
 PLAY 2-61 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 2-60 CLEAR
 shadow: PLAY 2-60 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 2-61 CLEAR
 shadow: PLAY 2-61 "AMB" CUT 0 Linear RIGHT
 == pulse 9
 CLEAR 2-60
@@ -2833,7 +2969,9 @@ shadow: MIXER 2 CLEAR
 LOADBG 2-15 DECKLINK DEVICE 2 FORMAT PAL
 shadow: LOADBG 2-15 DECKLINK DEVICE 2 FORMAT PAL
 == osc /control/play 1
+MIXER 2-15 CLEAR
 PLAY 2-15
+shadow: MIXER 2-15 CLEAR
 shadow: PLAY 2-15
 == osc /control/pause 1
 PAUSE 2-15
@@ -2849,7 +2987,9 @@ shadow: RESUME 2-15
 STOP 2-15
 shadow: STOP 2-15
 == osc /control/playnow 1
+MIXER 2-15 CLEAR
 PLAY 2-15 DECKLINK DEVICE 2 FORMAT PAL
+shadow: MIXER 2-15 CLEAR
 shadow: PLAY 2-15 DECKLINK DEVICE 2 FORMAT PAL
 == osc /control/clear 1
 CLEAR 2-15
@@ -2966,10 +3106,10 @@ MIXER 2-1 CLEAR
 MIXER 2-2 CLEAR
 MIXER 2-3 CLEAR
 MIXER 2-4 CLEAR
-MIXER 2-1 CLEAR
-MIXER 2-2 CLEAR
-MIXER 2-3 CLEAR
-MIXER 2-4 CLEAR
+shadow: MIXER 2-1 CLEAR
+shadow: MIXER 2-2 CLEAR
+shadow: MIXER 2-3 CLEAR
+shadow: MIXER 2-4 CLEAR
 == osc /control/playnow 1
 MIXER 2 GRID 2 0 Linear
 shadow: MIXER 2 GRID 2 0 Linear
@@ -2978,19 +3118,19 @@ MIXER 2-1 CLEAR
 MIXER 2-2 CLEAR
 MIXER 2-3 CLEAR
 MIXER 2-4 CLEAR
-MIXER 2-1 CLEAR
-MIXER 2-2 CLEAR
-MIXER 2-3 CLEAR
-MIXER 2-4 CLEAR
+shadow: MIXER 2-1 CLEAR
+shadow: MIXER 2-2 CLEAR
+shadow: MIXER 2-3 CLEAR
+shadow: MIXER 2-4 CLEAR
 == osc /control/clearvideolayer 1
 MIXER 2-1 CLEAR
 MIXER 2-2 CLEAR
 MIXER 2-3 CLEAR
 MIXER 2-4 CLEAR
-MIXER 2-1 CLEAR
-MIXER 2-2 CLEAR
-MIXER 2-3 CLEAR
-MIXER 2-4 CLEAR
+shadow: MIXER 2-1 CLEAR
+shadow: MIXER 2-2 CLEAR
+shadow: MIXER 2-3 CLEAR
+shadow: MIXER 2-4 CLEAR
 == osc /control/clearchannel 1
 CLEAR 2
 MIXER 2 CLEAR
@@ -3087,7 +3227,9 @@ shadow: MIXER 2 CLEAR
 LOADBG 2-23 "AMB" CUT 0 Linear RIGHT
 shadow: LOADBG 2-23 "AMB" CUT 0 Linear RIGHT
 == osc /control/play 1
+MIXER 2-23 CLEAR
 PLAY 2-23
+shadow: MIXER 2-23 CLEAR
 shadow: PLAY 2-23
 == osc /control/pause 1
 PAUSE 2-23
@@ -3097,7 +3239,9 @@ RESUME 2-23
 shadow: RESUME 2-23
 == osc /control/next 1
 == osc /control/update 1
+MIXER 2-23 CLEAR
 PLAY 2-23 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 2-23 CLEAR
 shadow: PLAY 2-23 "AMB" CUT 0 Linear RIGHT
 == osc /control/invoke 1
 == osc /control/preview 1
@@ -3106,7 +3250,9 @@ PLAY 2-23 "AMB" CUT 0 Linear RIGHT
 STOP 2-23
 shadow: STOP 2-23
 == osc /control/playnow 1
+MIXER 2-23 CLEAR
 PLAY 2-23 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 2-23 CLEAR
 shadow: PLAY 2-23 "AMB" CUT 0 Linear RIGHT
 == osc /control/clear 1
 CLEAR 2-23
@@ -3124,7 +3270,9 @@ shadow: MIXER 2 CLEAR
 LOADBG 2-24 "AMB" CUT 0 Linear RIGHT
 shadow: LOADBG 2-24 "AMB" CUT 0 Linear RIGHT
 == osc /control/play 1
+MIXER 2-24 CLEAR
 PLAY 2-24
+shadow: MIXER 2-24 CLEAR
 shadow: PLAY 2-24
 == osc /control/pause 1
 PAUSE 2-24
@@ -3134,7 +3282,9 @@ RESUME 2-24
 shadow: RESUME 2-24
 == osc /control/next 1
 == osc /control/update 1
+MIXER 2-24 CLEAR
 PLAY 2-24 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 2-24 CLEAR
 shadow: PLAY 2-24 "AMB" CUT 0 Linear RIGHT
 == osc /control/invoke 1
 == osc /control/preview 1
@@ -3143,7 +3293,9 @@ PLAY 2-24 "AMB" CUT 0 Linear RIGHT
 STOP 2-24
 shadow: STOP 2-24
 == osc /control/playnow 1
+MIXER 2-24 CLEAR
 PLAY 2-24 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 2-24 CLEAR
 shadow: PLAY 2-24 "AMB" CUT 0 Linear RIGHT
 == osc /control/clear 1
 CLEAR 2-24
@@ -3161,7 +3313,9 @@ shadow: MIXER 2 CLEAR
 LOADBG 2-25 "CG1080I50" CUT 0 Linear RIGHT
 shadow: LOADBG 2-25 "CG1080I50" CUT 0 Linear RIGHT
 == osc /control/play 1
+MIXER 2-25 CLEAR
 PLAY 2-25
+shadow: MIXER 2-25 CLEAR
 shadow: PLAY 2-25
 == osc /control/pause 1
 PAUSE 2-25
@@ -3178,7 +3332,9 @@ PLAY 2-25 "CG1080I50" CUT 0 Linear RIGHT
 STOP 2-25
 shadow: STOP 2-25
 == osc /control/playnow 1
+MIXER 2-25 CLEAR
 PLAY 2-25 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 2-25 CLEAR
 shadow: PLAY 2-25 "CG1080I50" CUT 0 Linear RIGHT
 == osc /control/clear 1
 CLEAR 2-25
@@ -3262,7 +3418,9 @@ shadow: MIXER 2 CLEAR
 CG 2-28 ADD 1 CASPAR_TEXT "0" "<templateData></templateData>"
 shadow: CG 2-28 ADD 1 CASPAR_TEXT "0" "<templateData></templateData>"
 == osc /control/play 1
+MIXER 2-28 CLEAR
 CG 2-28 PLAY 1
+shadow: MIXER 2-28 CLEAR
 shadow: CG 2-28 PLAY 1
 == osc /control/pause 1
 == osc /control/pause 1
@@ -3281,7 +3439,9 @@ CG 2-28 ADD 1 "CASPAR_TEXT" 1 "<templateData></templateData>"
 CG 2-28 STOP 1
 shadow: CG 2-28 STOP 1
 == osc /control/playnow 1
+MIXER 2-28 CLEAR
 CG 2-28 ADD 1 "CASPAR_TEXT" 1 "<templateData></templateData>"
+shadow: MIXER 2-28 CLEAR
 shadow: CG 2-28 ADD 1 "CASPAR_TEXT" 1 "<templateData></templateData>"
 == osc /control/clear 1
 CG 2-28 REMOVE 1
@@ -3350,7 +3510,9 @@ shadow: MIXER 2 COMMIT
 LOADBG 2-31 "CG1080I50" BLUR 0 SPEED 8
 shadow: LOADBG 2-31 "CG1080I50" BLUR 0 SPEED 8
 == osc /control/play 1
+MIXER 2-31 CLEAR
 PLAY 2-31
+shadow: MIXER 2-31 CLEAR
 shadow: PLAY 2-31
 == osc /control/pause 1
 PAUSE 2-31
@@ -3366,7 +3528,9 @@ shadow: RESUME 2-31
 STOP 2-31
 shadow: STOP 2-31
 == osc /control/playnow 1
+MIXER 2-31 CLEAR
 PLAY 2-31 "CG1080I50" BLUR 0 SPEED 8
+shadow: MIXER 2-31 CLEAR
 shadow: PLAY 2-31 "CG1080I50" BLUR 0 SPEED 8
 == osc /control/clear 1
 CLEAR 2-31
@@ -3445,10 +3609,14 @@ shadow: CLEAR 2
 shadow: MIXER 2 CLEAR
 == select 25
 == osc /control/load 1
+MIXER 2-35 CLEAR
 PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-35 CLEAR
 shadow: PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
 == osc /control/play 1
+MIXER 2-35 CLEAR
 PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-35 CLEAR
 shadow: PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
 == osc /control/pause 1
 PAUSE 2-35
@@ -3457,7 +3625,9 @@ shadow: PAUSE 2-35
 PLAY 2-35
 shadow: PLAY 2-35
 == osc /control/next 1
+MIXER 2-35 CLEAR
 PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-35 CLEAR
 shadow: PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
 == osc /control/update 1
 == osc /control/invoke 1
@@ -3467,7 +3637,9 @@ LOADBG 2-35 "#ff000000" CUT 0 Linear RIGHT
 STOP 2-35
 shadow: STOP 2-35
 == osc /control/playnow 1
+MIXER 2-35 CLEAR
 PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-35 CLEAR
 shadow: PLAY 2-35 "#ff000000" CUT 0 Linear RIGHT
 == osc /control/clear 1
 CLEAR 2-35
@@ -3550,10 +3722,14 @@ shadow: CUSTOM CLEARCHANNEL
 == osc /control/clearchannel 1
 == select 29
 == osc /control/load 1
+MIXER 2-39 CLEAR
 PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-39 CLEAR
 shadow: PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
 == osc /control/play 1
+MIXER 2-39 CLEAR
 PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-39 CLEAR
 shadow: PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
 == osc /control/pause 1
 PAUSE 2-39
@@ -3562,7 +3738,9 @@ shadow: PAUSE 2-39
 PLAY 2-39
 shadow: PLAY 2-39
 == osc /control/next 1
+MIXER 2-39 CLEAR
 PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-39 CLEAR
 shadow: PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
 == osc /control/update 1
 == osc /control/invoke 1
@@ -3571,7 +3749,9 @@ shadow: PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
 STOP 2-39
 shadow: STOP 2-39
 == osc /control/playnow 1
+MIXER 2-39 CLEAR
 PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
+shadow: MIXER 2-39 CLEAR
 shadow: PLAY 2-39 "#00000000" CUT 0 Linear RIGHT
 == osc /control/clear 1
 CLEAR 2-39
@@ -3769,7 +3949,9 @@ shadow: MIXER 2-46 CLEAR
 LOADBG 2-47 [HTML] "" CUT 0 Linear RIGHT
 shadow: LOADBG 2-47 [HTML] "" CUT 0 Linear RIGHT
 == osc /control/play 1
+MIXER 2-47 CLEAR
 PLAY 2-47
+shadow: MIXER 2-47 CLEAR
 shadow: PLAY 2-47
 == osc /control/pause 1
 PAUSE 2-47
@@ -3779,7 +3961,9 @@ RESUME 2-47
 shadow: RESUME 2-47
 == osc /control/next 1
 == osc /control/update 1
+MIXER 2-47 CLEAR
 PLAY 2-47 [HTML] "" CUT 0 Linear RIGHT
+shadow: MIXER 2-47 CLEAR
 shadow: PLAY 2-47 [HTML] "" CUT 0 Linear RIGHT
 == osc /control/invoke 1
 == osc /control/preview 1
@@ -3788,7 +3972,9 @@ LOAD 2-47 [HTML] "" CUT 0 Linear RIGHT
 STOP 2-47
 shadow: STOP 2-47
 == osc /control/playnow 1
+MIXER 2-47 CLEAR
 PLAY 2-47 [HTML] "" CUT 0 Linear RIGHT
+shadow: MIXER 2-47 CLEAR
 shadow: PLAY 2-47 [HTML] "" CUT 0 Linear RIGHT
 == osc /control/clear 1
 STOP 2-47
@@ -3804,7 +3990,9 @@ shadow: STOP 2-47
 LOADBG 2-48 route://1
 shadow: LOADBG 2-48 route://1
 == osc /control/play 1
+MIXER 2-48 CLEAR
 PLAY 2-48
+shadow: MIXER 2-48 CLEAR
 shadow: PLAY 2-48
 == osc /control/pause 1
 PAUSE 2-48
@@ -3820,7 +4008,9 @@ shadow: RESUME 2-48
 STOP 2-48
 shadow: STOP 2-48
 == osc /control/playnow 1
+MIXER 2-48 CLEAR
 PLAY 2-48 route://1
+shadow: MIXER 2-48 CLEAR
 shadow: PLAY 2-48 route://1
 == osc /control/clear 1
 CLEAR 2-48
@@ -3838,7 +4028,9 @@ shadow: MIXER 2 CLEAR
 LOADBG 2-49 route://1-1
 shadow: LOADBG 2-49 route://1-1
 == osc /control/play 1
+MIXER 2-49 CLEAR
 PLAY 2-49
+shadow: MIXER 2-49 CLEAR
 shadow: PLAY 49-49
 == osc /control/pause 1
 PAUSE 2-49
@@ -3854,7 +4046,9 @@ shadow: RESUME 2-49
 STOP 2-49
 shadow: STOP 2-49
 == osc /control/playnow 1
+MIXER 2-49 CLEAR
 PLAY 2-49 route://1-1
+shadow: MIXER 2-49 CLEAR
 shadow: PLAY 2-49 route://1-1
 == osc /control/clear 1
 CLEAR 2-49
@@ -3902,9 +4096,13 @@ LOADBG 2-61 "AMB" CUT 0 Linear RIGHT
 shadow: LOADBG 2-60 "CG1080I50" CUT 0 Linear RIGHT
 shadow: LOADBG 2-61 "AMB" CUT 0 Linear RIGHT
 == osc /control/play 1
+MIXER 2-60 CLEAR
 PLAY 2-60
+MIXER 2-61 CLEAR
 PLAY 2-61
+shadow: MIXER 2-60 CLEAR
 shadow: PLAY 2-60
+shadow: MIXER 2-61 CLEAR
 shadow: PLAY 2-61
 == osc /control/pause 1
 PAUSE 2-60
@@ -3918,7 +4116,9 @@ shadow: PLAY 2-60
 shadow: RESUME 2-61
 == osc /control/next 1
 == osc /control/update 1
+MIXER 2-61 CLEAR
 PLAY 2-61 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 2-61 CLEAR
 shadow: PLAY 2-61 "AMB" CUT 0 Linear RIGHT
 == osc /control/invoke 1
 == osc /control/preview 1
@@ -3930,9 +4130,13 @@ STOP 2-61
 shadow: STOP 2-60
 shadow: STOP 2-61
 == osc /control/playnow 1
+MIXER 2-60 CLEAR
 PLAY 2-60 "CG1080I50" CUT 0 Linear RIGHT
+MIXER 2-61 CLEAR
 PLAY 2-61 "AMB" CUT 0 Linear RIGHT
+shadow: MIXER 2-60 CLEAR
 shadow: PLAY 2-60 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 2-61 CLEAR
 shadow: PLAY 2-61 "AMB" CUT 0 Linear RIGHT
 == osc /control/clear 1
 CLEAR 2-60
@@ -3999,8 +4203,10 @@ shadow: MIXER 2 CLEAR
 == mark
 == key F2
 == wait 5000
+MIXER 2-70 CLEAR	+600
 PLAY 2-70 "CG1080I50" CUT 0 Linear RIGHT	+600
 STOP 2-70	+700
+shadow: MIXER 2-70 CLEAR
 shadow: PLAY 2-70 "CG1080I50" CUT 0 Linear RIGHT
 shadow: STOP 2-70
 == unmark
@@ -4015,12 +4221,18 @@ shadow: MIXER 2 CLEAR
 == select 47
 == mark
 == key F2
+MIXER 2-71 CLEAR	+0
 PLAY 2-71 "CG1080I50" CUT 0 Linear RIGHT	+0
+shadow: MIXER 2-71 CLEAR
 shadow: PLAY 2-71 "CG1080I50" CUT 0 Linear RIGHT
 == wait 5000
+MIXER 1-72 CLEAR	+500
 PLAY 1-72 "CG1080I50" CUT 0 Linear RIGHT	+500
+MIXER 1-73 CLEAR	+600
 PLAY 1-73 "CG1080I50" CUT 0 Linear RIGHT	+600
+shadow: MIXER 1-72 CLEAR
 shadow: PLAY 1-72 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 1-73 CLEAR
 shadow: PLAY 1-73 "CG1080I50" CUT 0 Linear RIGHT
 == unmark
 == key F1
@@ -4046,7 +4258,9 @@ shadow: MIXER 2 CLEAR
 == select 48
 == mark
 == key F2
+MIXER 2-76 CLEAR	+0
 PLAY 2-76 "CG1080I50" CUT 0 Linear RIGHT	+0
+shadow: MIXER 2-76 CLEAR
 shadow: PLAY 2-76 "CG1080I50" CUT 0 Linear RIGHT
 == wait 5000
 == unmark
@@ -4061,36 +4275,66 @@ shadow: MIXER 2 CLEAR
 == select 49
 == mark
 == key F2
+MIXER 2-74 CLEAR	+0
 PLAY 2-74 "CG1080I50" CUT 0 Linear RIGHT	+0
+MIXER 1-75 CLEAR	+400
 PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT	+400
+shadow: MIXER 2-74 CLEAR
 shadow: PLAY 2-74 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 1-75 CLEAR
 shadow: PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT
 == wait 5000
+MIXER 2-74 CLEAR	+800
 PLAY 2-74 "CG1080I50" CUT 0 Linear RIGHT	+800
+MIXER 1-75 CLEAR	+1200
 PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT	+1200
+MIXER 2-74 CLEAR	+1600
 PLAY 2-74 "CG1080I50" CUT 0 Linear RIGHT	+1600
+MIXER 1-75 CLEAR	+2000
 PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT	+2000
+MIXER 2-74 CLEAR	+2400
 PLAY 2-74 "CG1080I50" CUT 0 Linear RIGHT	+2400
+MIXER 1-75 CLEAR	+2800
 PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT	+2800
+MIXER 2-74 CLEAR	+3200
 PLAY 2-74 "CG1080I50" CUT 0 Linear RIGHT	+3200
+MIXER 1-75 CLEAR	+3600
 PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT	+3600
+MIXER 2-74 CLEAR	+4000
 PLAY 2-74 "CG1080I50" CUT 0 Linear RIGHT	+4000
+MIXER 1-75 CLEAR	+4400
 PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT	+4400
+MIXER 2-74 CLEAR	+4800
 PLAY 2-74 "CG1080I50" CUT 0 Linear RIGHT	+4800
+MIXER 1-75 CLEAR	+5200
 PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT	+5200
+MIXER 2-74 CLEAR	+5600
 PLAY 2-74 "CG1080I50" CUT 0 Linear RIGHT	+5600
+shadow: MIXER 2-74 CLEAR
 shadow: PLAY 2-74 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 1-75 CLEAR
 shadow: PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 2-74 CLEAR
 shadow: PLAY 2-74 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 1-75 CLEAR
 shadow: PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 2-74 CLEAR
 shadow: PLAY 2-74 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 1-75 CLEAR
 shadow: PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 2-74 CLEAR
 shadow: PLAY 2-74 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 1-75 CLEAR
 shadow: PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 2-74 CLEAR
 shadow: PLAY 2-74 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 1-75 CLEAR
 shadow: PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 2-74 CLEAR
 shadow: PLAY 2-74 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 1-75 CLEAR
 shadow: PLAY 1-75 "CG1080I50" CUT 0 Linear RIGHT
+shadow: MIXER 2-74 CLEAR
 shadow: PLAY 2-74 "CG1080I50" CUT 0 Linear RIGHT
 == unmark
 == key F1

@@ -71,10 +71,12 @@ invoke rows, the template / HTTP GET / HTTP POST data tables and their key/value
 
 - Typing a target name renames the label after the first key only (`N` for `NOT-IN-LIBRARY`): the
   label stops matching the previous target text after one key. Rust does the same.
-- Embedded Transform spin values stay as they were when another item is selected, in both.
 - Template Settings' Newline behaviour defaults to innerHTML.
 
 ## Layout differences (no effect on saved data)
 
-- Embedded Transform stacks X, Y, W, H one per row; C++ uses a 2×2 grid.
+- Embedded Transform has its own layout in Rust, and its fields start from their defaults on every
+  item (C++ keeps the numbers of the item before, so ticking Fill there saves them). See *Redesigned*
+  in `crates/caspar-panel-inspector/DIFFERENCES.md`; the three cases it changes are in
+  `inspector_window.known`.
 - Editable combo boxes (Target, Source) are a text box with a ▾ list button.

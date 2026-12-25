@@ -1625,7 +1625,7 @@ fn auto_loop_rows_due_together_keep_qt_s_start_order() {
     let sent = replay(&case, &steps);
     let at_3000: Vec<&str> = sent["Studio A"]
         .iter()
-        .filter(|(ms, _)| *ms == 3000)
+        .filter(|(ms, command)| *ms == 3000 && command.starts_with("PLAY "))
         .map(|(_, command)| command.as_str())
         .collect();
     assert_eq!(at_3000.len(), 2, "{sent:?}");

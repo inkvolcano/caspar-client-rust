@@ -25,15 +25,15 @@ found; the crate that owns that file has not written it, or worded it differentl
 
 | Where | Level | Text | Status | Port |
 |---|---|---|---|---|
-| OscControlListener.cpp:39 | qDebug | `Listening for incoming OSC control messages over UDP on port %d` | ported | crates/caspar-osc/src/listener.rs:345 |
+| OscControlListener.cpp:39 | qDebug | `Listening for incoming OSC control messages over UDP on port %d` | ported | crates/caspar-osc/src/listener.rs:353 |
 | OscControlListener.cpp:51 | qDebug | `%s` | too short to find |  |
-| OscControlListener.cpp:67 | qDebug | `Dropped a malformed OSC control packet (%d bytes): %s` | ported | crates/caspar-osc/src/listener.rs:132 |
-| OscControlListener.cpp:103 | qDebug | `Received OSC control message over UDP from %s:%d: %s` | ported | crates/caspar-osc/src/listener.rs:142 |
-| OscMonitorListener.cpp:38 | qDebug | `Listening for incoming OSC monitor messages over UDP on port %d` | ported | crates/caspar-osc/src/listener.rs:376 |
+| OscControlListener.cpp:67 | qDebug | `Dropped a malformed OSC control packet (%d bytes): %s` | ported | crates/caspar-osc/src/listener.rs:133 |
+| OscControlListener.cpp:103 | qDebug | `Received OSC control message over UDP from %s:%d: %s` | ported | crates/caspar-osc/src/listener.rs:143 |
+| OscMonitorListener.cpp:38 | qDebug | `Listening for incoming OSC monitor messages over UDP on port %d` | ported | crates/caspar-osc/src/listener.rs:386 |
 | OscMonitorListener.cpp:50 | qDebug | `%s` | too short to find |  |
-| OscMonitorListener.cpp:64 | qDebug | `Dropped a malformed OSC monitor packet (%d bytes): %s` | ported | crates/caspar-osc/src/listener.rs:215 |
-| OscThread.cpp:25 | qDebug | `OSC thread stopped on an unhandled exception: %s` | ported | crates/caspar-osc/src/listener.rs:293 |
-| OscThread.cpp:29 | qDebug | `OSC thread stopped on an unknown exception` | ported | crates/caspar-osc/src/listener.rs:294 |
+| OscMonitorListener.cpp:64 | qDebug | `Dropped a malformed OSC monitor packet (%d bytes): %s` | ported | crates/caspar-osc/src/listener.rs:219 |
+| OscThread.cpp:25 | qDebug | `OSC thread stopped on an unhandled exception: %s` | ported | crates/caspar-osc/src/listener.rs:301 |
+| OscThread.cpp:29 | qDebug | `OSC thread stopped on an unknown exception` | ported | crates/caspar-osc/src/listener.rs:302 |
 | OscWebSocketListener.cpp:34 | qDebug | `Listening for incoming OSC messages over WebSocket on port %d` | ported | crates/caspar-osc/src/websocket.rs:135 |
 | OscWebSocketListener.cpp:40 | qWarning | `Unable to listen on port %d` | ported | crates/caspar-osc/src/websocket.rs:132 |
 | OscWebSocketListener.cpp:48 | qDebug | `Accepted connection from %s` | ported | crates/caspar-osc/src/websocket.rs:399 |
@@ -44,7 +44,7 @@ found; the crate that owns that file has not written it, or worded it differentl
 
 | Where | Level | Text | Status | Port |
 |---|---|---|---|---|
-| AmcpDevice.cpp:126 | qDebug | `Sent message to %s:%d: %s\r\n` | ported | crates/caspar-amcp/src/connection.rs:526 |
+| AmcpDevice.cpp:126 | qDebug | `Sent message to %s:%d: %s\r\n` | ported | crates/caspar-amcp/src/connection.rs:555 |
 | CasparDevice.cpp:672 | qDebug | `Received message from %s:%d: %s\r\n` | ported | crates/caspar-amcp/src/notify.rs:57 |
 
 ## src/Widgets
@@ -60,8 +60,8 @@ found; the crate that owns that file has not written it, or worded it differentl
 | LoudnessMonitor.cpp:182 | qInfo | `Loudness: %s channel %d - no NDI audio for 5 s, estimating from OSC` | text only | crates/caspar-preview/src/loudness_monitor.rs:173 |
 | PresenterOutputDialog.cpp:220 | qInfo | `Presenter view put on %s channel %d layer %d: %s` | ported | crates/caspar-preview/src/presenter_output.rs:345 |
 | PresenterOutputDialog.cpp:244 | qInfo | `Presenter view taken off %s channel %d layer %d` | ported | crates/caspar-preview/src/presenter_output.rs:373 |
-| SettingsDialog.cpp:4028 | qDebug | `GPO   changed -- rising edge:   pulse length:  ms` | ported | crates/caspar-panel-settings/src/settings_dialog.rs:453 |
-| SettingsDialog.cpp:4085 | qDebug | `GPO Device changed -- Serial port:   Baud rate: ` | ported | crates/caspar-panel-settings/src/settings_dialog.rs:447 |
+| SettingsDialog.cpp:4028 | qDebug | `GPO   changed -- rising edge:   pulse length:  ms` | ported | crates/caspar-panel-settings/src/settings_dialog.rs:568 |
+| SettingsDialog.cpp:4085 | qDebug | `GPO Device changed -- Serial port:   Baud rate: ` | ported | crates/caspar-panel-settings/src/settings_dialog.rs:562 |
 | SheetCacheServer.cpp:204 | qDebug | `Hosting the sheet cache on port %d, files in %s` | ported | crates/caspar-sheets/src/cache_server.rs:1008 |
 | SheetCacheServer.cpp:206 | qWarning | `Unable to host the sheet cache on port %d: %s` | ported | crates/caspar-sheets/src/cache_server.rs:1014 |
 | SheetDataResolver.cpp:279 | qWarning | `Sheet %s tab %s unreachable (%s); answering from the copy held since %s` | ported | crates/caspar-sheets/src/resolver.rs:953 |
@@ -83,7 +83,7 @@ found; the crate that owns that file has not written it, or worded it differentl
 
 | Where | Level | Text | Status | Port |
 |---|---|---|---|---|
-| InspectorWidget.cpp:314 | qDebug | `Building the Inspector's sections took %lld ms` | ported | crates/caspar-panel-inspector/src/panel.rs:409 |
+| InspectorWidget.cpp:314 | qDebug | `Building the Inspector's sections took %lld ms` | ported | crates/caspar-panel-inspector/src/panel.rs:422 |
 
 ## src/Widgets/Rundown
 
@@ -257,7 +257,7 @@ found; the crate that owns that file has not written it, or worded it differentl
 | Main.cpp:393 | qCritical | `Unable to parse command line: %s` | ported | crates/caspar-client/src/main.rs:178 |
 | Main.cpp:456 | qWarning | `Safe start: %s are off` | text only | crates/caspar-ui/src/startup.rs:141 |
 | Main.cpp:458 | qWarning | `The last session did not close normally` | ported | crates/caspar-client/src/main.rs:126 |
-| Main.cpp:508 | qDebug | `Starting the client took %lld ms, of which the window took %lld ms` | ported | crates/caspar-ui/src/app.rs:633 |
+| Main.cpp:508 | qDebug | `Starting the client took %lld ms, of which the window took %lld ms` | ported | crates/caspar-ui/src/app.rs:641 |
 
 ## src/Web
 

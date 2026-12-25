@@ -2,6 +2,7 @@
 
 use super::{layer, schedule_main, Context, PlayState, ResumeWith};
 use crate::effect::{Effect, Scheduler};
+use crate::takes::Take;
 use crate::PlayoutType;
 use caspar_amcp::commands as amcp;
 
@@ -101,7 +102,7 @@ impl DeckLinkInput {
         } else {
             amcp::play_device_input(c.channel, c.videolayer, c.device, &c.format)
         };
-        let mut out = ctx.send_each(vec![content]);
+        let mut out = ctx.play(&Take::plain(c.channel, c.videolayer, content));
         if ctx.mark_used_items {
             out.push(Effect::MarkUsed);
         }

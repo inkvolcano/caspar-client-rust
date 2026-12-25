@@ -1,0 +1,4 @@
+# panel-inspector/embedded-transform-defaults-on-each-item: the original's fields still hold the item selected before (X 0.25, W 0.5), and ticking Fill saves them.
+MOVIE | Embedded Transform | Fill | check | flip\n+ Embedded Transform | W | spin | 0.5
+STILL | Embedded Transform | Fill | check | flip
+TEMPLATE | Embedded Transform | Fill | check | flip

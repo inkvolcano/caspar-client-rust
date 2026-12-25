@@ -1,9 +1,11 @@
 == play on A
+S1#1| MIXER 1-10 CLEAR
 S1#1| PLAY 1-10 "on A" CUT 1 Linear RIGHT
 log| Play | on A | A 1-10
 connections| A 127.0.0.1 up, B 127.0.0.2 up
 icons| A connected, B connected, C disconnected
 == play on B
+S2#1| MIXER 1-10 CLEAR
 S2#1| PLAY 1-10 "on B" CUT 1 Linear RIGHT
 log| Play | on B | B 1-10
 connections| A 127.0.0.1 up, B 127.0.0.2 up
@@ -13,6 +15,7 @@ log| Play | on C | C 1-10
 connections| A 127.0.0.1 up, B 127.0.0.2 up
 icons| A connected, B connected, C disconnected
 == play held on A
+S1#1| MIXER 1-10 CLEAR
 S1#1| PLAY 1-10 "held on A" CUT 1 Linear RIGHT
 log| Play | held on A | A 1-10
 connections| A 127.0.0.1 up, B 127.0.0.2 up
@@ -21,11 +24,13 @@ icons| A connected, B connected, C disconnected
 connections| A 127.0.0.1 up, B 127.0.0.2 up, C 127.0.0.1 up
 icons| A connected, B connected, C connected
 == play on A
+S1#1| MIXER 1-10 CLEAR
 S1#1| PLAY 1-10 "on A" CUT 1 Linear RIGHT
 log| Play | on A | A 1-10
 connections| A 127.0.0.1 up, B 127.0.0.2 up, C 127.0.0.1 up
 icons| A connected, B connected, C connected
 == play on C
+S1#2| MIXER 1-10 CLEAR
 S1#2| PLAY 1-10 "on C" CUT 1 Linear RIGHT
 log| Play | on C | C 1-10
 connections| A 127.0.0.1 up, B 127.0.0.2 up, C 127.0.0.1 up
@@ -46,11 +51,13 @@ icons| A connected, B disconnected, C connected
 connections| A 127.0.0.1 up, B 127.0.0.2 up, C 127.0.0.1 up
 icons| A connected, B connected, C connected
 == play on B
+S2#2| MIXER 1-10 CLEAR
 S2#2| PLAY 1-10 "on B" CUT 1 Linear RIGHT
 log| Play | on B | B 1-10
 connections| A 127.0.0.1 up, B 127.0.0.2 up, C 127.0.0.1 up
 icons| A connected, B connected, C connected
 == play held on A
+S1#1| MIXER 1-10 CLEAR
 S1#1| PLAY 1-10 "held on A" CUT 1 Linear RIGHT
 log| Play | held on A | A 1-10
 connections| A 127.0.0.1 up, B 127.0.0.2 up, C 127.0.0.1 up

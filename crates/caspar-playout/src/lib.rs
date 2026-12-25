@@ -12,6 +12,7 @@
 //!
 //! * [`media`] - items that put media on a layer (movie, still, template...),
 //!   ported from item 13 of the porting plan.
+//! * [`takes`] - what keeps an item's embedded transforms inside the item.
 //! * [`control`] - mixer and control items (item 14 of the plan).
 //!
 //! [`Context`]: media::Context
@@ -28,8 +29,10 @@ pub mod effect;
 pub mod from_commands;
 pub mod media;
 pub mod playout_type;
+pub mod takes;
 pub mod target;
 
 pub use effect::{Effect, Scheduler};
 pub use playout_type::PlayoutType;
+pub use takes::{Take, Takes};
 pub use target::{DeviceTarget, Sent, Targets};

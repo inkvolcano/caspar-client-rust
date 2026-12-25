@@ -18,7 +18,7 @@ use caspar_core::{AmcpDevice, DeviceManager, EventManager};
 use caspar_db::{ConfigurationModel, DeviceModel};
 use caspar_onair::{CoreEnv, CoreHost, Event, OnAir};
 use caspar_rundown::{ActionSource, Item, ItemId, PlayoutType, Rundown, TriggerBanks};
-use common::{group, movie, still, TestCommand};
+use common::{group, is_reset, movie, still, TestCommand};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
@@ -77,6 +77,9 @@ impl FakeServer {
     fn drain(&mut self, zero: Instant) -> Vec<(u64, String)> {
         let mut out = Vec::new();
         while let Ok((at, line)) = self.lines.try_recv() {
+            if is_reset(&line) {
+                continue;
+            }
             out.push((at.saturating_duration_since(zero).as_millis() as u64, line));
         }
         out
@@ -237,8 +240,16 @@ async fn a_rundown_plays_on_its_server_and_the_shadow_in_order_and_on_time() {
 
     let (onair, mut events) = OnAir::spawn(rundown, Arc::new(env), Arc::new(host));
 
-    // The operator: Play on both groups and Play Now on the loop, at once.
+    // The operator: Play Now on the loop and Play on both groups, at once.
+    // Play Now comes first, because a group's timer may fire before the next
+    // key press reaches the engine.
     let zero = Instant::now();
+    onair.execute(
+        PlayoutType::PlayNow,
+        ActionSource::KeyPress,
+        Some(looped),
+        false,
+    );
     onair.execute(
         PlayoutType::Play,
         ActionSource::KeyPress,
@@ -249,12 +260,6 @@ async fn a_rundown_plays_on_its_server_and_the_shadow_in_order_and_on_time() {
         PlayoutType::Play,
         ActionSource::KeyPress,
         Some(chain),
-        false,
-    );
-    onair.execute(
-        PlayoutType::PlayNow,
-        ActionSource::KeyPress,
-        Some(looped),
         false,
     );
     // ...and Stop on the loop after its second round.
@@ -310,6 +315,9 @@ async fn a_rundown_plays_on_its_server_and_the_shadow_in_order_and_on_time() {
     let mut sent = Vec::new();
     while let Ok(event) = events.try_recv() {
         if let Event::Send { device, command } = event {
+            if is_reset(&command) {
+                continue;
+            }
             sent.push((device, command.trim().to_string()));
         }
     }
@@ -359,6 +367,10 @@ async fn a_server_that_is_down_is_skipped_and_the_shadow_still_plays() {
 
     let zero = Instant::now();
     onair.execute(PlayoutType::Play, ActionSource::KeyPress, Some(a), false);
+    let (_, line) = within("the shadow's reset", backup.lines.recv())
+        .await
+        .unwrap();
+    assert_eq!(line, "MIXER 1-10 CLEAR");
     let (at, line) = within("the shadow's command", backup.lines.recv())
         .await
         .unwrap();

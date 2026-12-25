@@ -82,7 +82,10 @@ async fn the_servers_osc_drives_progress_and_the_autoplay_hand_over() {
             Event::Item(Output::MovieProgress { item, update }) if item == movie => {
                 progress.push(update);
             }
-            Event::Send { command, .. } => commands.push(command),
+            // Each item clears what the layer's mixer had, then plays.
+            Event::Send { command, .. } if !command.trim_end().ends_with(" CLEAR") => {
+                commands.push(command)
+            }
             _ => {}
         }
     }
