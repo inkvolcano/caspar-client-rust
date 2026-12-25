@@ -30,7 +30,8 @@ impl From<FileItem> for ItemData<Command> {
                 color: row.color,
                 timecode: row.timecode,
                 command: row.command,
-            },
+            }
+            .into(),
             expanded: row.expanded,
             children: row.children.into_iter().map(ItemData::from).collect(),
         }
@@ -39,15 +40,16 @@ impl From<FileItem> for ItemData<Command> {
 
 impl From<ItemData<Command>> for FileItem {
     fn from(row: ItemData<Command>) -> Self {
+        let item = row.item.into_inner();
         FileItem {
-            item_type: row.item.type_name,
-            device_name: row.item.device_name,
-            label: row.item.label,
-            name: row.item.name,
-            color: row.item.color,
-            timecode: row.item.timecode,
+            item_type: item.type_name,
+            device_name: item.device_name,
+            label: item.label,
+            name: item.name,
+            color: item.color,
+            timecode: item.timecode,
             expanded: row.expanded,
-            command: row.item.command,
+            command: item.command,
             children: row.children.into_iter().map(FileItem::from).collect(),
         }
     }
@@ -56,7 +58,7 @@ impl From<ItemData<Command>> for FileItem {
 /// A new row of a type with its command's defaults and the colour its
 /// widget starts with; `None` for a type the client does not know.
 pub fn new_item(item_type: &str) -> Option<Item<Command>> {
-    Some(ItemData::from(FileItem::new(item_type)?).item)
+    Some(ItemData::from(FileItem::new(item_type)?).item.into_inner())
 }
 
 /// A new row for a Library item, as `RundownTreeWidget::insertRundownItem`
@@ -71,7 +73,7 @@ pub fn library_item(
     videolayer: i32,
 ) -> Option<Item<Command>> {
     let row = caspar_commands::item_factory::create(item, settings)?;
-    let mut row = ItemData::from(row).item;
+    let mut row = ItemData::from(row).item.into_inner();
     if !row.kind().is_gateway() {
         row.command.base_mut().set_channel(channel);
         row.command.base_mut().set_videolayer(videolayer);

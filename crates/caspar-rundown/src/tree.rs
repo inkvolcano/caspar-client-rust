@@ -4,9 +4,9 @@
 //! so an id kept by something else (an autoplay queue, a trigger bank) can be
 //! checked for still naming a row, which a `QTreeWidgetItem*` could not.
 
-use std::collections::HashMap;
+use caspar_common::id_hash::IdMap;
 
-use crate::item::{Item, ItemData};
+use crate::item::{Item, ItemData, Share, Shared};
 
 /// Groups are allowed at depth 0 and 1, other items at depth 0, 1 and 2.
 pub const MAX_GROUP_DEPTH: usize = 1;
@@ -25,10 +25,10 @@ impl ItemId {
 }
 
 /// A row: the item and the state the tree kept beside it.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Node<C> {
     /// The item on this row.
-    pub item: Item<C>,
+    pub item: Shared<Item<C>>,
     /// `QTreeWidgetItem::isExpanded`. Only ever true for a group.
     pub expanded: bool,
     /// `AbstractRundownWidget::setActive`: the last item fired on its channel.
@@ -52,9 +52,9 @@ impl<C> Node<C> {
 }
 
 /// The item tree: rows in an arena, named by [`ItemId`].
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Tree<C> {
-    nodes: HashMap<ItemId, Node<C>>,
+    nodes: IdMap<ItemId, Node<C>>,
     root: Vec<ItemId>,
     next_id: u64,
     /// Bumped on every row put in, taken out or moved: the model's
@@ -66,7 +66,7 @@ pub struct Tree<C> {
 impl<C> Default for Tree<C> {
     fn default() -> Self {
         Tree {
-            nodes: HashMap::new(),
+            nodes: IdMap::default(),
             root: Vec::new(),
             next_id: 1,
             changes: 0,
@@ -133,11 +133,6 @@ impl<C> Tree<C> {
     /// The command of the item on row `id`.
     pub fn command(&self, id: ItemId) -> &C {
         &self.node(id).item.command
-    }
-
-    /// The command of the item on row `id`, for changing.
-    pub fn command_mut(&mut self, id: ItemId) -> &mut C {
-        &mut self.node_mut(id).item.command
     }
 
     /// Whether it is group.
@@ -214,7 +209,13 @@ impl<C> Tree<C> {
     /// The item and everything under it, parents before children.
     pub fn subtree(&self, id: ItemId) -> Vec<ItemId> {
         let mut out = Vec::new();
-        let mut stack = vec![id];
+        self.walk_from(vec![id], &mut out);
+        out
+    }
+
+    /// Takes the rows on `stack` from its end, each with everything under
+    /// it, into `out`.
+    fn walk_from(&self, mut stack: Vec<ItemId>, out: &mut Vec<ItemId>) {
         while let Some(at) = stack.pop() {
             if !self.contains(at) {
                 continue;
@@ -222,12 +223,13 @@ impl<C> Tree<C> {
             out.push(at);
             stack.extend(self.children(Some(at)).iter().rev());
         }
-        out
     }
 
     /// Every item in document order.
     pub fn all(&self) -> Vec<ItemId> {
-        self.root.iter().flat_map(|&id| self.subtree(id)).collect()
+        let mut out = Vec::with_capacity(self.len());
+        self.walk_from(self.root.iter().rev().copied().collect(), &mut out);
+        out
     }
 
     /// Whether every ancestor is expanded, so the row is on screen.
@@ -293,7 +295,13 @@ impl<C> Tree<C> {
     /// Adds a row under `parent` at `index`. An index past the end appends,
     /// as `QTreeWidgetItem::insertChild` does not but every caller in the
     /// original relied on by passing a row it had just computed.
-    pub fn insert(&mut self, parent: Option<ItemId>, index: usize, item: Item<C>) -> ItemId {
+    pub fn insert(
+        &mut self,
+        parent: Option<ItemId>,
+        index: usize,
+        item: impl Into<Shared<Item<C>>>,
+    ) -> ItemId {
+        let item = item.into();
         let id = self.allocate();
         self.nodes.insert(
             id,
@@ -314,7 +322,7 @@ impl<C> Tree<C> {
     }
 
     /// Adds `item` as the last child of `parent` and returns its row.
-    pub fn append(&mut self, parent: Option<ItemId>, item: Item<C>) -> ItemId {
+    pub fn append(&mut self, parent: Option<ItemId>, item: impl Into<Shared<Item<C>>>) -> ItemId {
         let end = self.child_count(parent);
         self.insert(parent, end, item)
     }
@@ -383,7 +391,12 @@ impl<C> Tree<C> {
     }
 }
 
-impl<C: Clone> Tree<C> {
+impl<C: Share> Tree<C> {
+    /// The command of the item on row `id`, for changing.
+    pub fn command_mut(&mut self, id: ItemId) -> &mut C {
+        &mut self.node_mut(id).item.command
+    }
+
     /// The item with everything under it, as detached data.
     pub fn to_data(&self, id: ItemId) -> ItemData<C> {
         let node = self.node(id);
@@ -437,6 +450,30 @@ mod tests {
 
     fn group(label: &str) -> Item<()> {
         Item::new("GROUP", label, "", "", ())
+    }
+
+    #[test]
+    fn a_snapshot_keeps_what_it_was_and_shares_the_rows_that_did_not_change() {
+        let mut tree = Tree::new();
+        let top = tree.append(None, group("G"));
+        let a = tree.append(Some(top), leaf("a"));
+        tree.append(Some(top), leaf("b"));
+        let before = tree.snapshot();
+        tree.node_mut(a).item.label = "changed".into();
+        let after = tree.snapshot();
+        assert_eq!(before[0].children[0].item.label, "a");
+        assert_eq!(after[0].children[0].item.label, "changed");
+        assert_ne!(before, after);
+        assert!(before[0].item.is_same_copy(&after[0].item));
+        assert!(!before[0].children[0]
+            .item
+            .is_same_copy(&after[0].children[0].item));
+        assert!(before[0].children[1]
+            .item
+            .is_same_copy(&after[0].children[1].item));
+        // Equal by value, too, when the copies are not the same one.
+        tree.node_mut(a).item.label = "a".into();
+        assert_eq!(tree.snapshot(), before);
     }
 
     fn labels(tree: &Tree<()>, ids: &[ItemId]) -> Vec<String> {

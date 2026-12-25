@@ -103,6 +103,12 @@ impl Signals {
     pub fn blocked(&self) -> bool {
         self.blocked
     }
+
+    /// Whether a clone, which has no signals and blocks none, would not be
+    /// all that this is.
+    pub fn copy_differs(&self) -> bool {
+        self.blocked || !self.pending.is_empty()
+    }
 }
 
 impl Clone for Signals {

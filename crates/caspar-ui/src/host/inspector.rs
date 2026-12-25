@@ -1186,11 +1186,7 @@ impl InspectorHost for Bridge<'_, '_> {
         let Some(db) = self.db() else {
             return Vec::new();
         };
-        db.get_library_by_device_id(device_id)
-            .into_iter()
-            .filter(|m| m.r#type == kind)
-            .map(|m| m.name)
-            .collect()
+        db.get_library_names(device_id, kind)
     }
 
     fn emit(&mut self, event: InspectorEvent) {

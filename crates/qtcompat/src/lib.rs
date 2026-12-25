@@ -305,7 +305,22 @@ pub fn checksum(data: &[u8]) -> u16 {
 /// Differs from `str::cmp` (code point order) only where a character above the
 /// basic plane meets one in U+E000..U+FFFF, but that is a difference.
 pub fn compare_utf16(left: &str, right: &str) -> Ordering {
-    left.encode_utf16().cmp(right.encode_utf16())
+    let (left, right) = (left.as_bytes(), right.as_bytes());
+    // UTF-8 bytes sort in code point order, which is UTF-16 order but for
+    // the characters above the basic plane (lead bytes F0..F4): their
+    // surrogates sort before U+E000..U+FFFF (lead bytes EE and EF). Every
+    // key of the OSC monitor's batch is compared here thousands of times a
+    // second, so nothing is decoded.
+    let order = left.cmp(right);
+    if order == Ordering::Equal {
+        return order;
+    }
+    let differing = left.iter().zip(right).find(|(l, r)| l != r);
+    match differing {
+        Some((&l, &r)) if l >= 0xF0 && matches!(r, 0xEE | 0xEF) => Ordering::Less,
+        Some((&l, &r)) if r >= 0xF0 && matches!(l, 0xEE | 0xEF) => Ordering::Greater,
+        _ => order,
+    }
 }
 
 /// `QString::compare(a, b, Qt::CaseInsensitive)`: code units compared after
@@ -449,6 +464,46 @@ pub fn to_double(text: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The byte comparison is the UTF-16 one, for every pair of texts made
+    /// of characters on both sides of the surrogates.
+    #[test]
+    fn compare_utf16_is_code_unit_order() {
+        let parts = [
+            "",
+            "a",
+            "B",
+            "/",
+            "\u{7F}",
+            "\u{80}",
+            "\u{7FF}",
+            "\u{800}",
+            "\u{D7FF}",
+            "\u{E000}",
+            "\u{EFFF}",
+            "\u{F000}",
+            "\u{FFFF}",
+            "\u{10000}",
+            "\u{1F600}",
+            "\u{10FFFF}",
+        ];
+        let mut texts = Vec::new();
+        for a in parts {
+            for b in parts {
+                texts.push(format!("{a}{b}"));
+                texts.push(format!("x{a}/{b}y"));
+            }
+        }
+        for a in &texts {
+            for b in &texts {
+                assert_eq!(
+                    compare_utf16(a, b),
+                    a.encode_utf16().cmp(b.encode_utf16()),
+                    "{a:?} {b:?}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn to_int_and_to_double_whitespace_and_nul_as_qt() {

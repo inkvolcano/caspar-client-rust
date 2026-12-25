@@ -35,6 +35,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::{mpsc, Arc, Mutex};
 
 use caspar_commands::Command as RowCommand;
+use caspar_common::id_hash::IdMap;
 use caspar_core::events::ChannelActivityEvent as ChannelActivity;
 use caspar_core::events::Event;
 use caspar_core::{DeviceManagerEvent, Subscription};
@@ -1042,23 +1043,29 @@ pub struct TabTriggers<'a> {
     rundown: &'a Rundown<RowCommand>,
     tab: TabId,
     path: String,
-    cache: HashMap<u64, ItemData>,
-    ids: HashMap<u64, ItemId>,
+    /// The rows with a "Fire at" time; [`TabTriggers::untimed`] stands for
+    /// every other.
+    cache: IdMap<u64, ItemData>,
+    untimed: ItemData,
+    /// Every row, when `cache` has any.
+    ids: IdMap<u64, ItemId>,
     fired: Vec<OpsPlayout>,
 }
 
 impl<'a> TabTriggers<'a> {
     /// The tab's rows, as much of each as the time triggers read (its
     /// time, whether it is disabled, its label and name): this runs over
-    /// every open tab each second, so no full copy of the rows.
+    /// every open tab each second, so only the rows with a time are copied.
     pub fn new(vm: &'a CoreRundownVm, tab: TabId) -> Option<Self> {
         let rundown = vm.rundown_of(tab)?;
-        let mut cache = HashMap::new();
-        let mut ids = HashMap::new();
-        for id in rundown.tree().all() {
-            ids.insert(id.raw(), id);
+        let mut cache = IdMap::default();
+        let all = rundown.tree().all();
+        for &id in &all {
             let item = &rundown.tree().node(id).item;
             let base = item.command.base();
+            if base.fire_at().is_empty() {
+                continue;
+            }
             cache.insert(
                 id.raw(),
                 ItemData {
@@ -1070,6 +1077,11 @@ impl<'a> TabTriggers<'a> {
                 },
             );
         }
+        let ids = if cache.is_empty() {
+            IdMap::default()
+        } else {
+            all.iter().map(|&id| (id.raw(), id)).collect()
+        };
         let path = vm
             .workspace()
             .tab(tab)
@@ -1080,6 +1092,7 @@ impl<'a> TabTriggers<'a> {
             tab,
             path,
             cache,
+            untimed: ItemData::default(),
             ids,
             fired: Vec::new(),
         })
@@ -1126,7 +1139,12 @@ impl OpsRundown for TabTriggers<'_> {
         self.rundown.tree().parent(id).map(ItemId::raw)
     }
     fn item(&self, item: OpsId) -> Option<&ItemData> {
-        self.cache.get(&item)
+        self.cache
+            .get(&item)
+            .or_else(|| self.ids.contains_key(&item).then_some(&self.untimed))
+    }
+    fn may_fire_at_a_time(&self) -> bool {
+        !self.cache.is_empty()
     }
     /// Read only: the time triggers change no row.
     fn item_mut(&mut self, _item: OpsId) -> Option<&mut ItemData> {

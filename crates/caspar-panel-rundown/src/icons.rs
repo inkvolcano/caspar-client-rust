@@ -130,7 +130,10 @@ struct Cache(HashMap<&'static str, Option<TextureHandle>>);
 /// time it is asked for in this context.
 pub fn texture(ctx: &Context, name: &'static str) -> Option<TextureHandle> {
     let id = Id::NULL.with("caspar-panel-rundown-icons");
-    if let Some(found) = ctx.data(|d| d.get_temp::<Cache>(id).and_then(|c| c.0.get(name).cloned()))
+    // Looked up in place: every icon of every row in view asks here each
+    // frame, and `get_temp` would copy the whole table each time.
+    if let Some(found) =
+        ctx.data_mut(|d| d.get_temp_mut_or_default::<Cache>(id).0.get(name).cloned())
     {
         return found;
     }

@@ -48,6 +48,7 @@ pub mod global;
 #[cfg(feature = "egui")]
 pub mod group_box;
 pub mod hotkey_release;
+pub mod id_hash;
 #[cfg(feature = "egui")]
 pub mod images;
 pub mod inspector_undo_rules;

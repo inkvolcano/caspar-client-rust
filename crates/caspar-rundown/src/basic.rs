@@ -2,7 +2,7 @@
 //! implementation the crate's own tests run on, and something to fill a
 //! rundown with before the real command types are joined on.
 
-use crate::item::{types, GatewayProps, Item, RundownCommand};
+use crate::item::{types, GatewayProps, Item, RundownCommand, Share};
 use crate::transforms::{self, Transform, TransformCommand};
 
 /// A plain rundown command: the fields rundown logic reads, and nothing else.
@@ -75,6 +75,8 @@ impl Default for BasicCommand {
         }
     }
 }
+
+impl Share for BasicCommand {}
 
 impl RundownCommand for BasicCommand {
     fn channel(&self) -> i32 {

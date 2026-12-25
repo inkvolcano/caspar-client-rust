@@ -292,7 +292,10 @@ impl Theme {
         if high_contrast::palette().is_some() {
             return None;
         }
-        PaneFrame::from_stylesheet(self.stylesheet())
+        // Asked for every panel on every frame.
+        static FRAMES: [OnceLock<Option<PaneFrame>>; 3] =
+            [OnceLock::new(), OnceLock::new(), OnceLock::new()];
+        *FRAMES[self as usize].get_or_init(|| PaneFrame::from_stylesheet(self.stylesheet()))
     }
 
     /// The theme's colours, read from its stylesheets.

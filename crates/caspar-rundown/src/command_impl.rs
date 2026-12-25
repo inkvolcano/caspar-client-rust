@@ -7,7 +7,13 @@ use caspar_commands::ptree;
 use caspar_commands::xml_writer::XmlWriter;
 use caspar_commands::Command;
 
-use crate::item::{GatewayProps, RundownCommand};
+use crate::item::{GatewayProps, RundownCommand, Share};
+
+impl Share for Command {
+    fn copy_differs(&self) -> bool {
+        self.signals.copy_differs()
+    }
+}
 
 impl RundownCommand for Command {
     fn allow_remote_triggering(&self) -> bool {
@@ -194,6 +200,32 @@ impl RundownCommand for Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Signals nobody has taken stay with the row that emitted them, as a
+    /// copied `QObject` never had the original's: not with a snapshot of
+    /// it, nor lost when the row changes after one.
+    #[test]
+    fn a_snapshot_leaves_a_rows_signals_with_the_row() {
+        let mut tree = crate::tree::Tree::new();
+        let row = tree.append(None, crate::file::new_item("MOVIE").unwrap());
+        tree.command_mut(row).take_signals();
+        tree.command_mut(row).base_mut().set_delay(5);
+        let snapshot = tree.snapshot();
+        assert!(snapshot[0].item.command.signals.pending().is_empty());
+        let copy = tree.insert_data(None, 1, &snapshot[0], 2);
+        assert!(tree.command(copy).signals.pending().is_empty());
+        tree.command_mut(row).base_mut().set_delay(6);
+        assert_eq!(
+            tree.command_mut(row).take_signals(),
+            [
+                "delayChanged",
+                "propertyChanged",
+                "delayChanged",
+                "propertyChanged"
+            ]
+        );
+        assert_eq!(snapshot[0].item.command.base().delay(), 5);
+    }
     use caspar_commands::{GatewayCommand, GroupCommand, KeyValueModel, TemplateCommand};
 
     fn movie() -> Command {

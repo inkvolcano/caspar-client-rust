@@ -891,17 +891,39 @@ impl<K: Copy + Ord> Engine<K> {
         env: &dyn Env,
         now_ms: u64,
     ) -> Vec<Output<K>> {
+        self.movie_osc_ref(key, &message, env, now_ms)
+    }
+
+    /// [`Engine::movie_osc`] on a message the caller keeps: with a large
+    /// show one message reaches hundreds of rows, dozens of times a second,
+    /// so it is not copied for each, and the row is looked up once.
+    pub(crate) fn movie_osc_ref(
+        &mut self,
+        key: K,
+        message: &crate::osc::MovieOscMessage,
+        env: &dyn Env,
+        now_ms: u64,
+    ) -> Vec<Output<K>> {
         let mut out = Vec::new();
-        if let Some(Slot {
+        let Some(slot) = self.slots.get_mut(&key) else {
+            return out;
+        };
+        if let Slot {
             item: PlayItem::Audio(audio),
             osc,
             ..
-        }) = self.slots.get_mut(&key)
+        } = slot
         {
             // `RundownAudioWidget`: the same set as a movie's (time, frame
             // rate and this file's name; `fireProgressEvent` clears all but
             // the clip), with no autoplay, no freeze check and no run.
-            if let Some(update) = osc.receive(message, &audio.command.audio_name) {
+            let own = match message {
+                crate::osc::MovieOscMessage::Name(name) => {
+                    crate::osc::names_file(name, &audio.command.audio_name)
+                }
+                _ => false,
+            };
+            if let Some(update) = osc.receive_named(message, own) {
                 out.push(Output::AudioProgress {
                     item: key,
                     update,
@@ -911,23 +933,27 @@ impl<K: Copy + Ord> Engine<K> {
             }
             return out;
         }
-        let Some(Slot {
+        let Slot {
             item: PlayItem::Movie(movie),
             device,
             frozen: watch,
             foreign_time,
+            osc,
+            run,
             ..
-        }) = self.slots.get_mut(&key)
+        } = slot
         else {
             return out;
         };
-        if let crate::osc::MovieOscMessage::Time { .. } = &message {
+        let mut own_name = false;
+        if let crate::osc::MovieOscMessage::Time { .. } = message {
             *foreign_time = watch.own_file == Some(false);
         }
         // `timeSubscriptionReceived`: the time message on its own, counted
         // while the layer names this item's file (`osc::names_file`).
-        if let crate::osc::MovieOscMessage::Name(name) = &message {
+        if let crate::osc::MovieOscMessage::Name(name) = message {
             let own = crate::osc::names_file(name, &movie.command.video_name);
+            own_name = own;
             watch.own_file = Some(own);
             if !own {
                 // Another file took the layer: this clip is not on air there
@@ -947,7 +973,7 @@ impl<K: Copy + Ord> Engine<K> {
             }
         }
         if let (crate::osc::MovieOscMessage::Time { time, total }, Some(true)) =
-            (&message, watch.own_file)
+            (message, watch.own_file)
         {
             let (time, total) = (*time, *total);
             watch.total = total;
@@ -971,18 +997,7 @@ impl<K: Copy + Ord> Engine<K> {
                 );
             }
         }
-        let Some(Slot {
-            item: PlayItem::Movie(movie),
-            device,
-            osc,
-            run,
-            foreign_time,
-            ..
-        }) = self.slots.get_mut(&key)
-        else {
-            return out;
-        };
-        let Some(update) = osc.receive(message, &movie.command.video_name) else {
+        let Some(update) = osc.receive_named(message, own_name) else {
             return out;
         };
         // `file/time` counts from the start of the file, not from the in

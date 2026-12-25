@@ -9,6 +9,10 @@
 //! `caspar_commands::Command`, which implements the trait in
 //! [`crate::command_impl`].
 
+use std::fmt;
+use std::ops::{Deref, DerefMut};
+use std::sync::Arc;
+
 /// The `Rundown::` item type names of `Common/Global.h` that rundown logic
 /// tells apart.
 pub mod types {
@@ -130,7 +134,7 @@ pub use caspar_commands::GatewayProps;
 /// `Clone` is how an item is duplicated; `PartialEq` is how undo knows whether
 /// an operation changed anything (the original compared two serialisations of
 /// the rundown).
-pub trait RundownCommand: Clone + PartialEq {
+pub trait RundownCommand: Share + PartialEq {
     /// `AbstractCommand::getChannel`: the preview override when one is set,
     /// the configured channel otherwise.
     fn channel(&self) -> i32;
@@ -293,24 +297,120 @@ impl<C> Item<C> {
     }
 }
 
+/// What [`Shared`] asks of a value before it holds it for more than one.
+pub trait Share: Clone {
+    /// Whether a copy is not all that the value is, because `Clone` leaves
+    /// something of it behind: a command's signals that nobody has taken
+    /// yet stay with the row that emitted them. Such a value is copied at
+    /// once: shared, the copy would have the signals too, and the row would
+    /// lose them when it is next changed.
+    fn copy_differs(&self) -> bool {
+        false
+    }
+}
+
+impl Share for () {}
+
+impl<C: Share> Share for Item<C> {
+    fn copy_differs(&self) -> bool {
+        self.command.copy_differs()
+    }
+}
+
+/// A value held once by everything that has the same one, and copied when
+/// one of them changes it. An undo step holds the whole rundown before and
+/// after (`serializeTree`), and so does each autosave: at 2,000 rows a copy
+/// of every row took milliseconds and megabytes per edit, where most rows
+/// are the same in every step.
+///
+/// It reads and writes as the value itself.
+pub struct Shared<T>(Arc<T>);
+
+impl<T: Clone> Shared<T> {
+    /// The value, copied only while something else holds it too.
+    pub fn into_inner(self) -> T {
+        Arc::unwrap_or_clone(self.0)
+    }
+}
+
+#[cfg(test)]
+impl<T> Shared<T> {
+    /// Whether both are the one copy, not only equal.
+    pub(crate) fn is_same_copy(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl<T: Share> Clone for Shared<T> {
+    fn clone(&self) -> Self {
+        if self.0.copy_differs() {
+            return Shared(Arc::new(T::clone(&self.0)));
+        }
+        Shared(Arc::clone(&self.0))
+    }
+}
+
+impl<T> From<T> for Shared<T> {
+    fn from(value: T) -> Self {
+        Shared(Arc::new(value))
+    }
+}
+
+impl<T> Deref for Shared<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T: Clone> DerefMut for Shared<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+impl<T: PartialEq> PartialEq for Shared<T> {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) || self.0 == other.0
+    }
+}
+
+impl<T: fmt::Debug> fmt::Debug for Shared<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
 /// An item with everything under it, detached from any rundown: what is on
 /// the clipboard, in a file, or in an undo step. It mirrors the `<item>`
 /// element `RundownTreeBaseWidget::writeProperties` writes.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub struct ItemData<C> {
-    /// The item itself.
-    pub item: Item<C>,
+    /// The item itself, shared with the rundown it was taken from until one
+    /// of the two changes.
+    pub item: Shared<Item<C>>,
     /// Written for groups only; false for everything else.
     pub expanded: bool,
     /// Child items.
     pub children: Vec<ItemData<C>>,
 }
 
+impl<C: Share> Clone for ItemData<C> {
+    fn clone(&self) -> Self {
+        ItemData {
+            item: self.item.clone(),
+            expanded: self.expanded,
+            children: self.children.clone(),
+        }
+    }
+}
+
 impl<C> ItemData<C> {
     /// An item with no children.
-    pub fn leaf(item: Item<C>) -> Self {
+    pub fn leaf(item: impl Into<Shared<Item<C>>>) -> Self {
         ItemData {
-            item,
+            item: item.into(),
             expanded: false,
             children: Vec::new(),
         }
@@ -319,7 +419,7 @@ impl<C> ItemData<C> {
     /// A group with its children.
     pub fn group(item: Item<C>, expanded: bool, children: Vec<ItemData<C>>) -> Self {
         ItemData {
-            item,
+            item: item.into(),
             expanded,
             children,
         }

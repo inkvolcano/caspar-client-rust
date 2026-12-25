@@ -6,10 +6,10 @@
 //! `caspar_commands::rundown_xml` (`read_items`, `copy_items`,
 //! `serialise_rundown`).
 
-use caspar_rundown::ItemData;
+use caspar_rundown::{ItemData, Share};
 
 /// What reading rundown XML gives.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub struct Document<C> {
     /// The rows read, in order. When reading stopped at a damaged row these
     /// are the rows before it.
@@ -19,6 +19,16 @@ pub struct Document<C> {
     /// Why reading stopped early (a value of the wrong type inside an item):
     /// the text the original shows as `lastParseError()`.
     pub error: Option<String>,
+}
+
+impl<C: Share> Clone for Document<C> {
+    fn clone(&self) -> Self {
+        Document {
+            items: self.items.clone(),
+            allow_remote_triggering: self.allow_remote_triggering,
+            error: self.error.clone(),
+        }
+    }
 }
 
 impl<C> Default for Document<C> {

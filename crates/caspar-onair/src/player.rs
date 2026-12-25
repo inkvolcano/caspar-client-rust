@@ -9,6 +9,7 @@
 //! It has no clock and no sockets. [`crate::OnAir`] drives one against
 //! tokio's clock and the real servers.
 
+use caspar_common::id_hash::IdSet;
 use caspar_rundown::{ActionSource, Effect, Host, Item, ItemId, Rundown, RundownCommand};
 
 use crate::engine::{Engine, Output};
@@ -282,7 +283,7 @@ pub struct Playout {
     carried_unticked: std::collections::HashSet<ItemId>,
     /// The rows [`Playout::movie_osc_all`] copied while the caller's row
     /// number stayed the one kept here.
-    copied: Option<(u64, std::collections::HashSet<ItemId>)>,
+    copied: Option<(u64, IdSet<ItemId>)>,
 }
 
 impl Playout {
@@ -493,18 +494,18 @@ impl Playout {
     /// `rows` is a number the caller changes whenever a row of `rundown`
     /// may have been edited (`None`: unknown). While it stays the same, a
     /// row copied in an earlier pass is not copied again.
-    pub fn movie_osc_all<C: PlayoutSource>(
+    pub fn movie_osc_all<'m, C: PlayoutSource>(
         &mut self,
         rundown: &mut Rundown<C>,
         host: &dyn Host,
         env: &dyn Env,
         now_ms: u64,
         rows: Option<u64>,
-        messages: impl IntoIterator<Item = (ItemId, MovieOscMessage)>,
+        messages: impl IntoIterator<Item = (ItemId, &'m MovieOscMessage)>,
     ) -> Vec<Event> {
         let mut fresh = match (rows, self.copied.take()) {
             (Some(now), Some((then, copied))) if now == then => copied,
-            _ => std::collections::HashSet::new(),
+            _ => IdSet::default(),
         };
         let mut events = Vec::new();
         for (item, message) in messages {
@@ -513,8 +514,11 @@ impl Playout {
                     self.engine.set_item(item, &device, row);
                 }
             }
-            let outputs = self.engine.movie_osc(item, message, env, now_ms);
-            self.handle(rundown, outputs, host, env, now_ms, &mut events);
+            let outputs = self.engine.movie_osc_ref(item, message, env, now_ms);
+            // Most messages complete no set and say nothing.
+            if !outputs.is_empty() {
+                self.handle(rundown, outputs, host, env, now_ms, &mut events);
+            }
         }
         self.copied = rows.map(|rows| (rows, fresh));
         events

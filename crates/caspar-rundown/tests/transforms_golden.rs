@@ -28,6 +28,12 @@ struct Row {
     timecode: String,
 }
 
+impl caspar_rundown::Share for Row {
+    fn copy_differs(&self) -> bool {
+        self.command.copy_differs()
+    }
+}
+
 impl RundownCommand for Row {
     fn channel(&self) -> i32 {
         self.command.base().channel()
@@ -113,7 +119,7 @@ fn to_row(x: &XmlItem) -> ItemData<Row> {
         },
     );
     ItemData {
-        item,
+        item: item.into(),
         expanded: x.expanded,
         children: x.children.iter().map(to_row).collect(),
     }

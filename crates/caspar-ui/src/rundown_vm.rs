@@ -224,6 +224,24 @@ fn row_flags(rundown: &Rundown<Cmd>) -> u64 {
     hash
 }
 
+/// The built row `id`, in a group or not.
+fn built_row(
+    rows: &mut [RundownItem],
+    id: caspar_panel_rundown::model::ItemId,
+) -> Option<&mut RundownItem> {
+    for row in rows {
+        if row.id == id {
+            return Some(row);
+        }
+        if let Some(group) = row.group.as_mut() {
+            if let Some(found) = built_row(&mut group.children, id) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
 /// The rundown panel's view model over the window's rundown tabs.
 pub struct CoreRundownVm {
     workspace: Workspace<Cmd>,
@@ -601,7 +619,7 @@ impl CoreRundownVm {
     }
 
     /// [`CoreRundownVm::rows_generation`] for one tab: changes whenever that
-    /// tab's rows may have changed.
+    /// tab's rows may have changed. Opening or closing a group changes none.
     pub fn tab_rows_generation(&self, tab: TabId) -> u64 {
         self.tab_generations.get(&tab).copied().unwrap_or(0)
     }
@@ -1127,22 +1145,6 @@ impl CoreRundownVm {
             .get(&tab)
             .and_then(|a| a.get(&id))
             .map(|(time, _)| *time);
-        fn find(
-            rows: &mut [RundownItem],
-            id: caspar_panel_rundown::model::ItemId,
-        ) -> Option<&mut RundownItem> {
-            for row in rows {
-                if row.id == id {
-                    return Some(row);
-                }
-                if let Some(group) = row.group.as_mut() {
-                    if let Some(found) = find(&mut group.children, id) {
-                        return Some(found);
-                    }
-                }
-            }
-            None
-        }
         let target = caspar_panel_rundown::model::ItemId(id.raw());
         let mut found = false;
         if !self.stale_all && !self.stale.contains(&tab) {
@@ -1150,7 +1152,7 @@ impl CoreRundownVm {
                 if view_tab.id.0 != tab.0 {
                     continue;
                 }
-                if let Some(row) = find(&mut view_tab.items, target) {
+                if let Some(row) = built_row(&mut view_tab.items, target) {
                     if row.playback != playback {
                         row.playback = playback.clone();
                     }
@@ -1163,6 +1165,51 @@ impl CoreRundownVm {
         if !found {
             self.stale.insert(tab);
             self.rebuild();
+        }
+    }
+
+    /// Opens or closes a group and says so on its built row, without
+    /// building the tab's rows again (~12 ms at 2,000 rows): folding changes
+    /// nothing else a row shows, and nothing that hears of changed rows
+    /// ([`CoreRundownVm::tab_rows_generation`]) looks at it. A tab whose
+    /// rows are due to be built anyway has them built.
+    fn fold(&mut self, tab: TabId, id: ItemId, expanded: bool) {
+        let Some(entry) = self.workspace.tab_mut(tab) else {
+            return;
+        };
+        if !entry.rundown.tree().is_group(id) {
+            return;
+        }
+        entry.rundown.set_expanded(id, expanded);
+        self.show_folded(tab, id);
+    }
+
+    /// The built row's half of [`CoreRundownVm::fold`], from the tree.
+    fn show_folded(&mut self, tab: TabId, id: ItemId) {
+        if self.stale_all || self.stale.contains(&tab) {
+            return;
+        }
+        let Some(entry) = self.workspace.tab(tab) else {
+            return;
+        };
+        let expanded = entry.rundown.tree().node(id).expanded;
+        let target = caspar_panel_rundown::model::ItemId(id.raw());
+        let group = self
+            .view
+            .panes
+            .iter_mut()
+            .flat_map(|pane| pane.tabs.iter_mut())
+            .filter(|view_tab| view_tab.id.0 == tab.0)
+            .find_map(|view_tab| built_row(&mut view_tab.items, target))
+            .and_then(|row| row.group.as_mut());
+        match group {
+            Some(group) => {
+                group.expanded = expanded;
+                self.flags.insert(tab, row_flags(&entry.rundown));
+            }
+            None => {
+                self.stale.insert(tab);
+            }
         }
     }
 
@@ -1934,7 +1981,8 @@ impl CoreRundownVm {
         let item = &node.item;
         let c = &item.command;
         let mut row = RundownItem::new(id.raw(), &item.type_name, &item.label);
-        row.name = item.name.clone();
+        // Into the text already there: this runs for every row of a tab.
+        item.name.clone_into(&mut row.name);
         row.device = item.device_name.clone();
         row.channel = RundownCommand::channel(c);
         row.videolayer = RundownCommand::videolayer(c);
@@ -2021,7 +2069,7 @@ impl CoreRundownVm {
         row.stopped_in_out = env.last_in_out.and_then(|l| l.get(&id)).cloned();
         row.fire_at = env.fire_at.and_then(|f| f.get(&id)).cloned();
         if !item.color.is_empty() {
-            row.color = item.color.clone();
+            item.color.clone_into(&mut row.color);
         }
         if let Some(g) = RundownCommand::gateway(c) {
             use chrono::Timelike;
@@ -2750,7 +2798,9 @@ impl RundownViewModel for CoreRundownVm {
                 // keystroke cost a frame at 2,000 rows (item 289).
                 | RundownAction::Reveal { .. }
                 // A click selects; only a double click may open or close a
-                // group, and that press marks its tab stale itself.
+                // group, and that press shows it on the row itself, as the
+                // arrow does.
+                | RundownAction::SetExpanded { .. }
                 | RundownAction::MousePress { .. }
                 | RundownAction::MouseRelease { .. }
         );
@@ -2768,10 +2818,8 @@ impl RundownViewModel for CoreRundownVm {
         }
         // A row's command may have changed: its linked clones follow at the
         // next pump. Folding a group changes no command.
-        if !selection_only && !matches!(action, RundownAction::SetExpanded { .. }) {
-            self.clones_due = true;
-        }
         if !selection_only {
+            self.clones_due = true;
             for pane in [PaneId::Primary, PaneId::Secondary] {
                 if let Some(&tab) = self
                     .workspace
@@ -2810,8 +2858,8 @@ impl RundownViewModel for CoreRundownVm {
                 if let Some(t) = self.workspace.tab_mut(tab) {
                     let outcome = model.press(&mut t.rundown, click, double);
                     self.mouse.insert(tab, model);
-                    if outcome.toggled.is_some() {
-                        self.stale.insert(tab);
+                    if let Some((group, _)) = outcome.toggled {
+                        self.show_folded(tab, group);
                     }
                 }
             }
@@ -2839,9 +2887,7 @@ impl RundownViewModel for CoreRundownVm {
             } => {
                 let tab = self.tab_of(tab);
                 if let Some(id) = self.id_of(tab, item) {
-                    if let Some(r) = self.rundown_of_mut(tab) {
-                        r.set_expanded(id, expanded);
-                    }
+                    self.fold(tab, id, expanded);
                 }
             }
             RundownAction::Key { tab, command, held } => {
@@ -3388,6 +3434,53 @@ mod tests {
             ),
             before
         );
+    }
+
+    /// Folding a group changes the built row alone, and leaves the view as
+    /// building every row again would.
+    #[test]
+    fn folding_a_group_builds_no_rows_and_shows_what_a_build_would() {
+        let mut vm = CoreRundownVm::in_memory();
+        let tab = vm.active_tab().unwrap();
+        vm.load_xml(
+            tab,
+            r#"<items><item><type>GROUP</type><label>Outer</label><expanded>true</expanded><items><item><type>GROUP</type><label>Inner</label><expanded>true</expanded><items><item><type>MOVIE</type><label>Intro</label><name>AMB</name></item></items></item></items></item></items>"#,
+        )
+        .unwrap();
+        vm.settle();
+        for (label, expanded) in [
+            ("Inner", false),
+            ("Outer", false),
+            ("Outer", true),
+            ("Inner", true),
+        ] {
+            let item = view_id_in(&vm, tab, label);
+            let generation = vm.tab_rows_generation(tab);
+            vm.apply(RundownAction::SetExpanded {
+                tab: ViewTab(tab.0),
+                item,
+                expanded,
+            });
+            assert_eq!(vm.tab_rows_generation(tab), generation);
+            let shown = vm.view().panes[0].tabs[0].clone();
+            let row = shown.walk().into_iter().find(|(i, _)| i.id == item);
+            assert_eq!(row.unwrap().0.is_expanded(), expanded, "{label}");
+            // The on-air engine sees rows built as they are now.
+            vm.play_on(tab, |_| (), |()| true);
+            assert!(vm.tab_rows_settled(tab));
+            vm.stale_all = true;
+            vm.refresh();
+            assert_eq!(vm.view().panes[0].tabs[0], shown, "{label}");
+        }
+        // A movie row has nothing to fold.
+        let intro = view_id_in(&vm, tab, "Intro");
+        let before = vm.view().panes[0].tabs[0].clone();
+        vm.apply(RundownAction::SetExpanded {
+            tab: ViewTab(tab.0),
+            item: intro,
+            expanded: true,
+        });
+        assert_eq!(vm.view().panes[0].tabs[0], before);
     }
 
     /// `scrollToItem` opens a collapsed group around the match, and the

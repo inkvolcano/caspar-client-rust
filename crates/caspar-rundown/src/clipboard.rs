@@ -8,12 +8,12 @@
 use crate::banks::RundownId;
 use crate::edit::Place;
 use crate::effect::Effect;
-use crate::item::{ItemData, RundownCommand};
+use crate::item::{ItemData, RundownCommand, Share};
 use crate::rundown::Rundown;
 use crate::tree::ItemId;
 
 /// What Copy leaves behind.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub struct Clipboard<C> {
     /// The copied items, each with everything under it.
     pub items: Vec<ItemData<C>>,
@@ -26,6 +26,17 @@ pub struct Clipboard<C> {
     /// `s_isCutOperation`: the copy was made by Cut, so the next plain paste
     /// keeps the clone links.
     pub is_cut: bool,
+}
+
+impl<C: Share> Clone for Clipboard<C> {
+    fn clone(&self) -> Self {
+        Clipboard {
+            items: self.items.clone(),
+            source: self.source,
+            source_rows: self.source_rows.clone(),
+            is_cut: self.is_cut,
+        }
+    }
 }
 
 /// What a paste is told beyond where to land.

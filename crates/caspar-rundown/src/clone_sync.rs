@@ -152,12 +152,15 @@ impl CloneSync {
                 self.read.push((key, group_id));
             }
             for item in rundown.tree.all() {
+                // Looked at before it is borrowed for changing: that copies
+                // a row shared with an undo step.
+                let command = rundown.tree.command(item).command();
+                if command.signals.pending().is_empty() {
+                    continue;
+                }
                 let key = (rundown_id, item);
                 let command = rundown.tree.command_mut(item).command_mut();
                 let emitted = command.take_signals_in_sequence_linked();
-                if emitted.is_empty() {
-                    continue;
-                }
                 let before = self.known.get(&key).map(String::as_str).unwrap_or("");
                 if let Some(sequence) = first_change_in_group(&emitted, before) {
                     if hooked(rundown, item) {

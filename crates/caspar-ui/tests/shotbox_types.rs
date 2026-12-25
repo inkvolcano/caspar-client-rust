@@ -138,7 +138,7 @@ fn from_rundown(row: &Row) -> Vec<Vec<String>> {
     let mut onair = host();
     let mut rundown: Rundown<caspar_commands::Command> = Rundown::default();
     let item = caspar_rundown::ItemData::from(row.clone()).item;
-    rundown.insert_item(item, Place::AfterCurrent);
+    rundown.insert_item(item.into_inner(), Place::AfterCurrent);
     let id = rundown.tree().top_level()[0];
     let _ = rundown.take_effects();
     ACTIONS
