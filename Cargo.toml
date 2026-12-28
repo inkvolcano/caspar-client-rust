@@ -42,7 +42,7 @@ log = "0.4"
 loom = { version = "0.7", features = ["futures"] }
 md-5 = "0.11"
 # The native macOS menu bar (item 280). macOS only; no default features (no GTK).
-muda = { version = "0.17", default-features = false }
+muda = { version = "0.22", default-features = false }
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
 proptest = { version = "1.9", default-features = false, features = ["std"] }
