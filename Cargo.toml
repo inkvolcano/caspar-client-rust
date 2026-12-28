@@ -21,7 +21,7 @@ repository = "https://github.com/inkvolcano/caspar-client-rust"
 # and add their own features; see docs/dependencies.md.
 [workspace.dependencies]
 # The system colour emoji font (caspar-ui colour_emoji.rs); same as eframe's system_fonts.
-fontique = { version = "0.13.0", default-features = false, features = ["system", "fontconfig-dlopen"] }
+fontique = { version = "0.14.0", default-features = false, features = ["system", "fontconfig-dlopen"] }
 backtrace = "0.3"
 base64 = "0.23"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
