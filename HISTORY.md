@@ -4,6 +4,7 @@ Written by `perf-gates history` on every push to main and every nightly run (`.g
 
 | When (UTC) | Run | Commit | `startup_first_frame_ms` | `startup_rundown_2000_ms` | `coldstart_first_frame_ms` | `coldstart_servers_ms` | `coldstart_library_ms` | `rundown_open_2000_ms` | `library_load_10k_ms` | `library_read_10k_ms` | `osc_50hz_dropped` | `osc_50hz_cpu_ms_per_s` | `idle_cpu_percent` | `idle_rss_mb` | `idle_rss_growth_mb` | `idle_long_frames` | `frame_allocs_idle` | `frame_allocs_scroll` | `frame_allocs_osc` | `client_binary_mib` |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2027-01-02 10:38 | nightly | 383040a | 125 | 207 | 157 | 154 | 286 | 43.5 | 45.8 | 8.55 | 0.00 | 12.0 | 34.6 | 218 | 10.9 | 0.00 | 6263 | 7135 | 8739 | 61.8 |
 | 2027-01-01 11:16 | nightly | 383040a | 145 | 242 | 190 | 186 | 341 | 49.3 | 55.6 | 11.0 | 0.00 | 15.0 | 43.1 | 215 | 9.70 | 0.00 | 6162 | 7011 | 8611 | 61.8 |
 | 2026-12-31 10:55 | nightly | 383040a | 158 | 255 | 197 | 192 | 325 | 53.7 | 56.0 | 11.0 | 0.00 | 15.0 | 44.2 | 215 | 10.1 | 0.00 | 6261 | 7131 | 8733 | 61.8 |
 | 2026-12-30 10:56 | nightly | 383040a | 106 | 180 | 130 | 126 | 235 | 46.5 | 38.3 | 7.28 | 0.00 | 12.0 | 28.7 | 220 | 10.5 | 0.00 | 6266 | 7133 | 8728 | 61.8 |
